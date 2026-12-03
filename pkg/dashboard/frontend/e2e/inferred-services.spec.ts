@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { listboxValue, pickOption } from './listbox';
 import { appReady } from './ready';
+import { openMoreDetails } from './home';
 
 // Inferred services against the built WASM demo (examples/demo/source_fleet.go): the
 // k8s-production-workloads source reads three workloads no contract describes, and the
@@ -15,19 +17,20 @@ const INFERRED = 7;
 test.describe('WASM demo: inferred services', () => {
   test('the Overview segment counts them and lands on the Services list filtered to them', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await appReady(page, '/#/fleet');
+    await appReady(page, '/#/fleet?showing=all');
+    await openMoreDetails(page);
 
     const line = page.getByTestId('overview-services-line');
     await expect(line).toContainText(`${INFERRED} inferred`, { timeout: T });
     const segment = page.getByTestId('overview-inferred');
-    await expect(segment).toHaveAttribute('href', '#/fleet/services?declaration=inferred');
+    await expect(segment).toHaveAttribute('href', '#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
     await segment.click();
-    await expect(page).toHaveURL(/#\/fleet\/services\?declaration=inferred$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services&declaration=inferred$/);
 
     const rows = page.locator('[data-testid="service-list"] li');
     await expect(rows).toHaveCount(INFERRED, { timeout: T });
     await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(INFERRED);
-    await expect(page.getByLabel('Filter by declaration')).toHaveValue('inferred');
+    await expect.poll(() => listboxValue(page.getByLabel('Filter by declaration'))).toBe('inferred');
   });
 
   test('the Services list filter keeps one muted row per inferred workload and Clear removes it', async ({ page }) => {
@@ -35,8 +38,8 @@ test.describe('WASM demo: inferred services', () => {
     await appReady(page, '/#/fleet/services');
 
     const select = page.getByLabel('Filter by declaration');
-    await expect(select).toHaveValue('');
-    await select.selectOption('inferred');
+    expect(await listboxValue(select)).toBe('');
+    await pickOption(select, 'inferred');
     await expect(page).toHaveURL(/declaration=inferred/);
     const row = page.locator('[data-testid="service-list"] li.sv-inferred', { hasText: 'legacy-billing' });
     await expect(row).toBeVisible({ timeout: T });
@@ -45,9 +48,31 @@ test.describe('WASM demo: inferred services', () => {
     expect(await row.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
     await expect(row.getByRole('button', { name: 'Inferred service: from its Deployment' })).toBeVisible();
 
-    await select.selectOption('declared');
+    await pickOption(select, 'declared');
     await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(0, { timeout: T });
     await expect(page.locator('[data-testid="service-list"] li').first()).toBeVisible();
+  });
+
+  test('Home holds the Services list: its Show filter changes the route and its count follows it (#600 P24)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await appReady(page, '/#/fleet/services');
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/);
+    const fold = page.getByTestId('service-list-fold');
+    await expect(fold).toHaveAttribute('open', '', { timeout: T });
+    await expect(fold.getByTestId('service-list')).toBeVisible({ timeout: T });
+    const show = page.getByTestId('services-show');
+    await show.getByRole('link', { name: 'Inferred' }).click();
+    await expect(page).toHaveURL(/services=inferred/);
+    await expect(fold.locator('.fold-meta')).toHaveText(`${INFERRED} services`, { timeout: T });
+    await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(INFERRED);
+    await show.getByRole('link', { name: 'Needs someone' }).click();
+    await expect(page).toHaveURL(/services=problems/);
+    await expect(page.locator('[data-testid="service-list"] li.sv-inferred')).toHaveCount(0, { timeout: T });
+    // A row opens its service page.
+    await show.getByRole('link', { name: 'Every service' }).click();
+    await expect(page).not.toHaveURL(/services=/);
+    await page.locator('[data-testid="service-list"] li a.entity-link').first().click();
+    await expect(page).toHaveURL(/#\/fleet\/services\/.+/);
   });
 
   test('the inferred entity page shows its essentials first and the paths behind one fold', async ({ page }) => {
@@ -78,6 +103,18 @@ test.describe('WASM demo: inferred services', () => {
     await expect(page.getByRole('note').filter({ hasText: 'containers[name=billing].image' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(mark).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('the inferred service draws what Pacto saw of its own workload, and its call opens the service (#600 P17)', async ({ page }) => {
+    await appReady(page, '/#/fleet/services?declaration=inferred');
+    await page.locator('[data-testid="service-list"] a', { hasText: 'legacy-billing' }).first().click();
+    const fig = page.getByTestId('inferred-evidence');
+    await expect(fig.getByText('What did Pacto see, and what would a contract say?')).toBeVisible({ timeout: T });
+    // The evidence is this service's own: its workload, never another service's.
+    await expect(fig).toContainText('shop/legacy-billing');
+    await expect(fig).toContainText('owner: billing-ops');
+    await fig.getByRole('link', { name: /payments-service/ }).first().click();
+    await expect(page).toHaveURL(/#\/fleet\/services\/[^?]*payments-service/);
   });
 
   test('the inferred service shows the owner and domain the Backstage catalog holds as muted text with one mark', async ({ page }) => {

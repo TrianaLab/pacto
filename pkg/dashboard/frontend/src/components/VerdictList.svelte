@@ -1,5 +1,5 @@
 <script>
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import DigestText from './DigestText.svelte';
   import { miraLink, verdictBadge, unknownHelp, gateLabel, UNKNOWN_DOCS, timeLabel } from '../lib/delivery.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
@@ -45,7 +45,7 @@
           {#if v.citation?.code}<code class="vl-code" data-testid="verdict-code" title={provenanceTitle(v.citation.provenance)}>{v.citation.code}</code>{/if}
           <span class="t-meta">{v.phase === 'pre' ? 'before the change' : v.phase === 'verify' ? 'after the change' : v.phase}</span>
         </div>
-        {#if v.message}<p class="vl-msg t-body-2">{v.message}</p>{/if}
+        {#if v.message}<p class="vl-msg t-body-2"><DigestText text={v.message} /></p>{/if}
         {#if pactos.length}
           <ul class="vl-pactos t-body-2" data-testid="contract-pactos" aria-label="Pactos it judged">
             {#each pactos as p (p.name)}
@@ -78,13 +78,13 @@
                     <a {href} target="_blank" rel="noopener noreferrer" data-testid="mira-link">Open the spans in Mira</a>
                     {#if v.citation.from}<span class="t-meta">(window {v.citation.from} to {v.citation.to})</span>{/if}
                   {:else}
-                    <span>Mira query:</span> <CopyableIdentifier value={v.citation.query} label="Mira query" />
+                    <span>Mira query:</span> <Copyable value={v.citation.query} label="Mira query" />
                   {/if}
                 </p>
               {/if}
             {/if}
             {#if v.rerun}
-              <p class="vl-proof t-body-2"><span>Run it again:</span> <CopyableIdentifier value={v.rerun} label="command" /></p>
+              <p class="vl-proof t-body-2"><span>Run it again:</span> <Copyable value={v.rerun} label="command" /></p>
             {/if}
           </details>
         {/if}

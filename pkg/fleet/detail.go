@@ -149,6 +149,20 @@ type ProductReadiness struct {
 	Checks        ReadinessChecksPreview `json:"checks"`
 }
 
+// readinessHistory is the readiness revision log decl declares, as written,
+// at most MaxDetailPreview entries, and the count of every entry when more
+// were declared.
+func readinessHistory(decl *contract.Readiness) ([]contract.ReadinessRevision, int) {
+	if decl == nil || len(decl.History) == 0 {
+		return nil, 0
+	}
+	h, total, trunc := boundSlice(decl.History, MaxDetailPreview)
+	if !trunc {
+		total = 0
+	}
+	return h, total
+}
+
 // productReadiness maps a raw readiness.Result to the bounded product shape,
 // preserving every scalar fact and bounding the per-check list. A nil result
 // (no readiness declared) yields nil.
@@ -737,7 +751,12 @@ type RevisionDetailData struct {
 	Provenance RevisionProvenance           `json:"provenance"`
 	Valid      bool                         `json:"valid"`
 	Readiness  *ProductReadiness            `json:"readiness,omitempty"`
-	Validation FindingsPreview              `json:"validation"`
+	// ReadinessHistory is the revision log the contract declares for its
+	// readiness assessment, at most MaxDetailPreview entries;
+	// ReadinessHistoryTotal counts every entry when more were declared.
+	ReadinessHistory      []contract.ReadinessRevision `json:"readinessHistory,omitempty"`
+	ReadinessHistoryTotal int                          `json:"readinessHistoryTotal,omitempty"`
+	Validation            FindingsPreview              `json:"validation"`
 	// Stages is how each stage of the validation run ended, in run order. Empty
 	// when the contract document was never validated.
 	Stages []ValidationStage `json:"stages"`
@@ -753,19 +772,31 @@ type RevisionDetailData struct {
 	Workload       string                `json:"workload,omitempty"`
 	State          *StateSummary         `json:"state,omitempty"`
 	Dependencies   RelationshipsPreview  `json:"dependencies"`
-	Tools          ToolsPreview          `json:"tools"`
-	Skills         StringsPreview        `json:"skills"`
-	Docs           DocsPreview           `json:"docs"`
+	// UnresolvedDependencies are the dependencies this revision declares that no
+	// visible service resolves, external ones included; HiddenDependencies counts
+	// those the viewer may not see, never naming them.
+	UnresolvedDependencies UnresolvedDependenciesPreview `json:"unresolvedDependencies"`
+	HiddenDependencies     int                           `json:"hiddenDependencies,omitempty"`
+	Tools                  ToolsPreview                  `json:"tools"`
+	Skills                 StringsPreview                `json:"skills"`
+	Docs                   DocsPreview                   `json:"docs"`
 	// SBOM is the bounded summary of the revision's software inventory, absent when
 	// the bundle ships none (or ships one that could not be parsed — see the
 	// snapshot limitations, which distinguish the two).
 	SBOM *SBOMSummary `json:"sbom,omitempty"`
 	// Metadata is the contract's declared free-form metadata, bounded at Build.
-	Metadata        RuntimePreview `json:"metadata"`
-	ExactTargets    RefPreview     `json:"exactTargets"`
-	InferredTargets RefPreview     `json:"inferredTargets"`
-	Previous        *EntityRef     `json:"previous,omitempty"`
-	Next            *EntityRef     `json:"next,omitempty"`
+	Metadata RuntimePreview `json:"metadata"`
+	// Extensions is the contract's free-form extensions map, flattened and
+	// bounded like Metadata.
+	Extensions RuntimePreview `json:"extensions"`
+	// Publish and Checks are what the contract declares for publishing and the
+	// test or eval suites it ships (pactoVersion 2.1), as declared.
+	Publish         *contract.Publish `json:"publish,omitempty"`
+	Checks          []contract.Check  `json:"checks,omitempty"`
+	ExactTargets    RefPreview        `json:"exactTargets"`
+	InferredTargets RefPreview        `json:"inferredTargets"`
+	Previous        *EntityRef        `json:"previous,omitempty"`
+	Next            *EntityRef        `json:"next,omitempty"`
 	// Position is this revision's place among its service's Revisions, newest
 	// first (1 is the newest), in the order Previous and Next walk. Current
 	// says it is the service's current revision: the newest one a target runs,
@@ -773,6 +804,11 @@ type RevisionDetailData struct {
 	Position  int  `json:"position"`
 	Revisions int  `json:"revisions"`
 	Current   bool `json:"current,omitempty"`
+	// CurrentRevision names the service's current revision when this one is not it.
+	CurrentRevision *EntityRef `json:"currentRevision,omitempty"`
+	// ContractCompleteness is this revision's contract checklist, the same
+	// computation the service page shows for its current revision.
+	ContractCompleteness *ServiceCompleteness `json:"contractCompleteness,omitempty"`
 	// ServiceTargets counts every visible target of the service, so the exact
 	// and inferred targets read as this revision's share of them.
 	ServiceTargets int `json:"serviceTargets"`
@@ -901,6 +937,7 @@ type DomainDetailData struct {
 	Owners      RefPreview       `json:"owners"`
 	Deployments RefPreview       `json:"deployments"`
 	Attention   AttentionPreview `json:"attention"`
+	Relations   DomainRelations  `json:"relations" doc:"Which domains it serves and relies on, and which teams carry it"`
 }
 
 // OfferingUse is one service consuming a provider of a platform offering, by a
@@ -1413,6 +1450,8 @@ type EntityDetail struct {
 	// ReplacedFrom is set when a service was asked for by the key of an
 	// inferred service it replaced.
 	ReplacedFrom *Replacement `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
+	// EntityStatus is the entity's one status strip (see [Query.StatusOf]).
+	EntityStatus *EntityStatus `json:"entityStatus,omitempty" doc:"The five-part status strip: contract valid, runtime conforms, dependencies fit, health and ready for production, with the worst part's reason. Absent for a source and an external system"`
 }
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
@@ -1423,6 +1462,7 @@ func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error)
 	if err != nil {
 		return nil, err
 	}
+	d.EntityStatus = q.StatusOf(d.Entity.Kind, d.Entity.Key)
 	// One terminal deep copy severs every alias into the snapshot: a caller may
 	// mutate any nested map, slice or pointer without touching the snapshot or a
 	// later answer (requirement: product-query immutability).
@@ -1563,43 +1603,52 @@ func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
 	shownEvidence, nEvidence, moreEvidence := boundSlice(evidenceRefs, MaxEvidenceSources)
 	cfgRefs, polRefs := q.revisionRefResolutions(rev.Key)
 	cfgs, pols := withSchemaContent(q.snap, rev, withConfigResolutions(rev.configurations, cfgRefs), policiesPreview(rev.Contract.Policies, polRefs))
+	envs := environmentsPreview(MarkExpired(rev.Environments, q.snap.GeneratedAt))
+	withEnvironmentSets(rev, envs.Items)
+	history, historyTotal := readinessHistory(rev.Contract.Readiness)
 	data := &RevisionDetailData{
-		Configurations:       cfgs,
-		Policies:             pols,
-		Service:              q.serviceRef(rev.ServiceKey),
-		Version:              rev.Version,
-		PactoVersion:         rev.PactoVersion,
-		Lifecycle:            rev.Contract.Service.Lifecycle,
-		Identity:             revisionIdentity(rev.Digest, rev.RequestedRef, rev.ResolvedRef),
-		Provenance:           revisionProvenance(rev),
-		Valid:                rev.Valid,
-		Readiness:            productReadiness(rev.Readiness),
-		Validation:           findingsPreview(rev.Validation),
-		Stages:               append([]ValidationStage{}, rev.Stages...),
-		Environments:         environmentsPreview(MarkExpired(rev.Environments, q.snap.GeneratedAt)),
-		Capabilities:         capabilitiesPreview(rev.Contract.Capabilities, rev.Extensions),
-		Interfaces:           interfacesPreview(rev.Contract.Interfaces, rev.Tools, rev.SpecsRead, q.snap.GeneratedAt),
-		Breaks:               q.breaksPreview(rev),
-		InferredUnreadable:   rev.recordUnreadable,
-		Workload:             rev.Contract.Workload,
-		State:                stateSummary(rev.Contract.State),
-		Dependencies:         relationshipsPreview(q.revisionEdges(rev.Key)),
-		Tools:                toolsPreview(rev.Tools),
-		Skills:               stringsPreview(rev.Skills),
-		Docs:                 docsPreview(rev.Docs),
-		SBOM:                 rev.SBOM,
-		Metadata:             rev.Metadata,
-		ExactTargets:         refPreview(exact),
-		InferredTargets:      refPreview(inferred),
-		Previous:             prev,
-		Next:                 next,
-		Position:             place.position,
-		Revisions:            place.revisions,
-		Current:              place.current,
-		ServiceTargets:       place.targets,
-		EvidenceSources:      RefPreview{Total: nEvidence, Count: len(shownEvidence), Truncated: moreEvidence, Items: shownEvidence},
-		EvidenceSourceCounts: evidenceCounts,
-		Ownership:            revisionOwnership(rev),
+		Configurations:        cfgs,
+		Policies:              pols,
+		Service:               q.serviceRef(rev.ServiceKey),
+		Version:               rev.Version,
+		PactoVersion:          rev.PactoVersion,
+		Lifecycle:             rev.Contract.Service.Lifecycle,
+		Identity:              revisionIdentity(rev.Digest, rev.RequestedRef, rev.ResolvedRef),
+		Provenance:            revisionProvenance(rev),
+		Valid:                 rev.Valid,
+		Readiness:             productReadiness(rev.Readiness),
+		ReadinessHistory:      history,
+		ReadinessHistoryTotal: historyTotal,
+		Validation:            findingsPreview(rev.Validation),
+		Stages:                append([]ValidationStage{}, rev.Stages...),
+		Environments:          envs,
+		Capabilities:          capabilitiesPreview(rev.Contract.Capabilities, rev.Extensions),
+		Interfaces:            interfacesPreview(rev.Contract.Interfaces, rev.Tools, rev.SpecsRead, q.snap.GeneratedAt),
+		Breaks:                q.breaksPreview(rev),
+		InferredUnreadable:    rev.recordUnreadable,
+		Workload:              rev.Contract.Workload,
+		State:                 stateSummary(rev.Contract.State),
+		Dependencies:          relationshipsPreview(q.revisionEdges(rev.Key)),
+		Tools:                 toolsPreview(rev.Tools),
+		Skills:                stringsPreview(rev.Skills),
+		Docs:                  docsPreview(rev.Docs),
+		SBOM:                  rev.SBOM,
+		Metadata:              rev.Metadata,
+		Extensions:            runtimePreview(rev.Contract.Extensions),
+		Publish:               rev.Contract.Publish,
+		Checks:                rev.Contract.Checks,
+		ExactTargets:          refPreview(exact),
+		InferredTargets:       refPreview(inferred),
+		Previous:              prev,
+		Next:                  next,
+		Position:              place.position,
+		Revisions:             place.revisions,
+		Current:               place.current,
+		CurrentRevision:       place.currentRef,
+		ServiceTargets:        place.targets,
+		EvidenceSources:       RefPreview{Total: nEvidence, Count: len(shownEvidence), Truncated: moreEvidence, Items: shownEvidence},
+		EvidenceSourceCounts:  evidenceCounts,
+		Ownership:             revisionOwnership(rev),
 	}
 	data.PactoVersionCurrent, data.PactoVersionUnknown = pactoVersionStatus(rev.PactoVersion)
 	data.MigratedFrom = migratedFrom(rev)
@@ -1607,6 +1656,8 @@ func (q *Query) revisionDetail(key string) (*EntityDetail, error) {
 	data.Inferred = markAttested(data.Inferred, rev)
 	data.DiscoveryFindings = discoveryFindings(rev.Record)
 	data.InferredCoverage, data.InferredHidden, data.Declaration = declarationDetail(rev)
+	data.UnresolvedDependencies, data.HiddenDependencies = q.revisionUnresolved(rev)
+	data.ContractCompleteness = q.completenessOf(q.snap.Services[rev.ServiceKey], rev, "Pacto could not read this contract")
 	return &EntityDetail{
 		Meta: q.productMeta(), Entity: revisionEntityRef(rev), Status: revisionStatus(rev),
 		Revision: data, Actions: []string{"open-graph", "compare", "impact"},
@@ -1707,7 +1758,7 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 		if !claimed[sk] || s.Inferred() {
 			continue
 		}
-		if claims := q.ownerClaimsOf(s); !containsStr(claims.keys, key) {
+		if !q.ownerClaimsOf(s).hasKey(key) {
 			continue
 		}
 		services = append(services, serviceEntityRef(s))
@@ -1766,7 +1817,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 		services = append(services, serviceEntityRef(s))
 		sum.addService(q, s)
 		q.addOwnership(&ownership, s)
-		for _, k := range q.ownerClaimsOf(s).keys {
+		for k := range q.ownerClaimsOf(s).keys() {
 			owners[k] = true
 		}
 		for _, rk := range s.Revisions {
@@ -1805,6 +1856,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 			Owners:      refPreview(ownerRefs),
 			Deployments: refPreview(deployments),
 			Attention:   attentionPreviewFromList(attention),
+			Relations:   q.DomainRelations(key),
 		},
 	}, nil
 }
@@ -2161,6 +2213,7 @@ func (q *Query) siblingRevisions(rev *ContractRevision) (prev, next *EntityRef) 
 type revisionPlacement struct {
 	position, revisions, targets int
 	current                      bool
+	currentRef                   *EntityRef
 }
 
 func (q *Query) revisionPlace(rev *ContractRevision) revisionPlacement {
@@ -2187,7 +2240,11 @@ func (q *Query) revisionPlace(rev *ContractRevision) revisionPlacement {
 	}
 	p.position++
 	p.revisions = len(all)
-	p.current = newestInUse(active, all) == rev
+	cur := newestInUse(active, all)
+	p.current = cur == rev
+	if !p.current && cur != nil {
+		p.currentRef = new(revisionEntityRef(cur))
+	}
 	return p
 }
 
@@ -2645,6 +2702,21 @@ func (q *Query) serviceSources(view *ServiceView) []EntityRef {
 	return out
 }
 
+// revisionUnresolved is what rev declares that no visible service resolves and
+// how many of its dependencies the viewer may not see.
+func (q *Query) revisionUnresolved(rev *ContractRevision) (UnresolvedDependenciesPreview, int) {
+	var deps []Relationship
+	hidden := 0
+	for rel := range q.snap.declaredEdges() {
+		if rel.FromRevision != rev.Key || rel.Type != RelationshipDependency || rel.Provenance != ProvenanceDeclared {
+			continue
+		}
+		hidden += b2i(rel.Hidden)
+		deps = append(deps, *rel)
+	}
+	return unresolvedDependencyItems(q.serviceRef(rev.ServiceKey), deps), hidden
+}
+
 // unresolvedDependencyItems lists the service's declared dependencies (deps is
 // [ServiceView.Dependencies]) that no
 // visible service resolves (external ones included), one row per ref: External
@@ -2667,6 +2739,9 @@ func unresolvedDependencyItems(self EntityRef, deps []Relationship) UnresolvedDe
 		out[i].External = out[i].External || rel.External
 		if out[i].Version == "" {
 			out[i].Version = rel.Version
+		}
+		if out[i].Identity == "" {
+			out[i].Identity = rel.ToExternal
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Ref < out[j].Ref })

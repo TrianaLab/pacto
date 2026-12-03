@@ -21,7 +21,7 @@
 # configuration reference, and the adapter last reported it Ready in production.
 # orders-service depends on postgresql, and the adapter could not observe that
 # resource (outcome Insufficient), so its status is Unknown. The adapter could
-# not provision ticketing-service 1.2.0's postgresql-ha database in staging, so
+# not provision ticketing-service 1.2.1's postgresql-ha database in staging, so
 # that request reads Failed. Each entry names the consumer revision by its
 # content digest, the digest `pacto fleet --local` gives its bundle directory.
 # File entries are unsigned, and every surface says so. All four reports carry
@@ -29,7 +29,7 @@
 # older than the provisioning window (24h), catalog-service's database reads
 # Unknown with reportedPhase Ready, which is the freshness rule at work. A
 # wider --freshness, such as 100000h, shows it Ready. notification-worker
-# 1.0.0 depends on email-provider, a service that declares no offering, and the
+# 1.0.1 depends on email-provider, a service that declares no offering, and the
 # mail adapter reported that resource Failed. Under the provisioning window the
 # CLI reads it as a stale Failed report (Unknown, PROVISIONING_STALE); a
 # --freshness that covers the date shows it Failed (PROVISIONING_FAILED). The
@@ -251,7 +251,7 @@ provisioning:
     producer: platform-adapter
     observedAt: 2026-07-29T09:40:00Z
   - service: notification-worker
-    digest: sha256:03978604c856d024541bef040d2d409290d6a225cdc71b8a53c2f70afe9c4d3e
+    digest: sha256:5a0b54f2acdcbf58383459c3ce1738a39558fb17b0fad232f6d14cb4bd5b8c37
     kind: dependency
     name: email-provider
     provider: mail-adapter
@@ -259,10 +259,10 @@ provisioning:
     phase: Failed
     producer: mail-adapter
     observedAt: 2026-07-29T09:40:00Z
-  # The platform adapter could not provision ticketing-service 1.2.0's
+  # The platform adapter could not provision ticketing-service 1.2.1's
   # postgresql-ha database in staging: the offering's one failed request.
   - service: ticketing-service
-    digest: sha256:501814592279d10aa10c96b6556407372f241818e18cd94c9bf471f5a63aed38
+    digest: sha256:a90713bb94eb0f5c28a603ea243bc7ad7ed376921ca0ab0db6a2a43bed8171fd
     kind: dependency
     name: postgresql-ha
     environment: staging

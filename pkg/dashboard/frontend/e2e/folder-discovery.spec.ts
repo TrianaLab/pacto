@@ -28,7 +28,7 @@ test.describe('WASM demo — a service whose folder Pacto reads', () => {
     await page.goto('/#/fleet/revisions?service=newsletter-service');
     const link = page.locator('main a[href*="/fleet/revisions/"]').first();
     await expect(link).toBeVisible({ timeout: T });
-    await page.goto(`/${await link.getAttribute('href')}`);
+    await page.goto(`/${await link.getAttribute('href')}?section=fields`); // the Field provenance fold (#600 P20)
 
     const inferred = page.getByTestId('revision-inferred');
     await expect(inferred).toBeVisible({ timeout: T });
@@ -66,10 +66,10 @@ test.describe('WASM demo — a service whose folder Pacto reads', () => {
     const build = (await row('publish.build').boundingBox())!;
     expect(build.x + build.width).toBeLessThanOrEqual(block.x + block.width + 1);
 
+    // Discovery findings sit in Validation and checks (#600 P20).
+    await page.goto(`/${await link.getAttribute('href')}?section=validation`);
     const findings = page.getByTestId('revision-discovery-findings');
-    await expect(findings).not.toHaveAttribute('open', /.*/);
-    await expect(findings.locator('summary')).toContainText('2 discovery findings');
-    await findings.locator('summary').click();
+    await expect(findings).toContainText('2 discovery findings', { timeout: T });
     await expect(findings).toContainText('both chart (chart) and manifests (deploy/deployment.yaml) found; declare publish');
     await expect(findings).toContainText("chart dependency 'redis' has no Chart.lock digest, not read");
     await expect(findings).toContainText('chart/Chart.yaml:5');
@@ -89,7 +89,7 @@ test.describe('WASM demo — an owner note with long paths on a phone', () => {
     await page.goto('/#/fleet/revisions?service=newsletter-service');
     const link = page.locator('main a[href*="/fleet/revisions/"]').first();
     await expect(link).toBeVisible({ timeout: T });
-    await page.goto(`/${await link.getAttribute('href')}`);
+    await page.goto(`/${await link.getAttribute('href')}?section=fields`); // the Field provenance fold (#600 P20)
     await page.setViewportSize({ width: 320, height: 700 }); // appReady needs the wide nav
     const more = page.getByTestId('revision-inferred').locator('.ifl-more');
     await expect(more).toBeAttached({ timeout: T });

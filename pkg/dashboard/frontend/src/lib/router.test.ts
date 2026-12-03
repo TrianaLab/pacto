@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   parseHash, navigate, serviceUrl, serviceVersionUrl, diffUrl, compareDiffUrl, ownersUrl, ownerUrl,
   readinessUrl, fleetUrl,
-  hashForHref, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl,
+  hashForHref, fleetOverviewUrl, fleetServicesUrl, fleetTeamsUrl, fleetSourcesUrl,
   fleetEntityUrl, fleetGraphFocusUrl, fleetAttentionUrl, fleetChangesUrl,
   legacyRedirectTarget, replaceHash, fleetEntityListUrl, fleetGoldenPathsUrl, goldenPathDeclareUrl, fleetOfferingsUrl, fleetExternalsUrl, serviceChangesUrl, serviceDeclareUrl,
   deliveryHistoryUrl, metricsUrl, settingsUrl,
+  fleetFeedUrl, glossaryUrl, buildUrl, metricsRunsUrl, fleetPersonUrl, fleetClusterUrl, deliveryStageUrl, repositoryUrl,
+  interimTarget,
 } from './router.ts';
 
 describe('parseHash', () => {
@@ -127,8 +129,12 @@ describe('parseHash', () => {
     expect(parseHash('#/diff')).toEqual({ view: 'diff', params: {} });
   });
 
-  it('returns list view for unknown routes', () => {
-    expect(parseHash('#/unknown')).toEqual({ view: 'list', params: {} });
+  // #600 P37-0: an address no page answers says so, never Home in its place.
+  it('returns the not-found view for unknown routes and keeps #/services on the list', () => {
+    expect(parseHash('#/unknown')).toEqual({ view: 'not-found', params: { path: 'unknown' } });
+    expect(parseHash('#/vulnerabilities/CVE-1?x=1')).toEqual({ view: 'not-found', params: { path: 'vulnerabilities/CVE-1' } });
+    expect(parseHash('#/services')).toEqual({ view: 'list', params: {} });
+    expect(parseHash('#/settings')).toEqual({ view: 'settings', params: {} });
   });
 
   it('handles null/undefined hash', () => {
@@ -345,6 +351,9 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet?groupBy=team&lens=observed&only=problems&focus=a%2Fb&hops=2&rail=closed&bogus=1')).toEqual({
       view: 'fleet-overview', params: { groupBy: 'team', lens: 'observed', only: 'problems', focus: 'a/b', hops: '2', rail: 'closed' },
     });
+    // Home keeps its More details fold open in the query; the full-screen map has none.
+    expect(parseHash('#/fleet?more=1').params).toEqual({ more: '1' });
+    expect(parseHash('#/fleet/graph?more=1').params).toEqual({});
     expect(parseHash('#/fleet/graph?groupBy=environment&env=prod&gaps=expected-only')).toEqual({
       view: 'fleet', params: { groupBy: 'environment', env: 'prod', gaps: 'expected-only' },
     });
@@ -359,32 +368,29 @@ describe('parseHash — fleet product IA', () => {
   });
 
   it('parses the bare /fleet/services list route (A3 canonical services href)', () => {
-    expect(parseHash('#/fleet/services')).toEqual({ view: 'fleet-services', params: {} });
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services')).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services' } });
   });
 
   it('parses the /fleet/services filters and offset from the query (A3/C)', () => {
-    expect(parseHash('#/fleet/services?owner=team-a&status=NonCompliant&domain=payments&offset=100')).toEqual({
-      view: 'fleet-services',
-      params: { owner: 'team-a', status: 'NonCompliant', domain: 'payments', offset: '100' },
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&owner=team-a&status=NonCompliant&domain=payments&soffset=100')).toEqual({
+      view: 'fleet-overview',
+      params: { groupBy: 'domain', showing: 'all', fold: 'services', owner: 'team-a', status: 'NonCompliant', domain: 'payments', soffset: '100' },
     });
   });
 
   it('drops the inert scope/source params the Services list does not implement (F1)', () => {
     // scope is a target-only Entities filter and source was never wired into the
     // Services list, so neither round-trips into the route state.
-    expect(parseHash('#/fleet/services?scope=prod&source=k8s&owner=team-a')).toEqual({
-      view: 'fleet-services',
-      params: { owner: 'team-a' },
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&scope=prod&source=k8s&owner=team-a')).toEqual({
+      view: 'fleet-overview',
+      params: { groupBy: 'domain', showing: 'all', fold: 'services', owner: 'team-a', source: 'k8s' },
     });
     // fleetServicesUrl accepts only the implemented filters.
-    expect(fleetServicesUrl({ owner: 'team-a', offset: 25 })).toBe('#/fleet/services?owner=team-a&offset=25');
+    expect(fleetServicesUrl({ owner: 'team-a', offset: 25 })).toBe('#/fleet?groupBy=domain&showing=all&fold=services&owner=team-a&soffset=25');
     // A phase only narrows the consumers of an offering.
-    expect(fleetServicesUrl({ consumes: 'pg', phase: 'failed' })).toBe('#/fleet/services?consumes=pg&phase=failed');
-    expect(fleetServicesUrl({ phase: 'failed' })).toBe('#/fleet/services');
-    // 508-S9: the By repository lens and its segment round-trip.
-    expect(fleetServicesUrl({ tab: 'repos', rf: 'gap', ownerKey: 'team:a' })).toBe('#/fleet/services?tab=repos&ownerKey=team%3Aa&rf=gap');
-    expect(parseHash('#/fleet/services?tab=repos&rf=gap')).toEqual({ view: 'fleet-services', params: { tab: 'repos', rf: 'gap' } });
-    expect(parseHash('#/fleet/services?consumes=pg&phase=failed').params).toEqual({ consumes: 'pg', phase: 'failed' });
+    expect(fleetServicesUrl({ consumes: 'pg', phase: 'failed' })).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=pg&phase=failed');
+    expect(fleetServicesUrl({ phase: 'failed' })).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&consumes=pg&phase=failed').params).toEqual({ groupBy: 'domain', showing: 'all', fold: 'services', consumes: 'pg', phase: 'failed' });
   });
 
   it('carries declared-ownership as route state, so an aggregate finding is a link', () => {
@@ -392,23 +398,23 @@ describe('parseHash — fleet product IA', () => {
     // followed link has to survive a copy-paste and a Back. Ownership (a state:
     // consistent / conflicting / unowned) is a different question from owner (a name),
     // so the two are separate params and compose.
-    expect(parseHash('#/fleet/services?ownership=unowned')).toEqual({
-      view: 'fleet-services', params: { ownership: 'unowned' },
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned')).toEqual({
+      view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', ownership: 'unowned' },
     });
-    expect(parseHash('#/fleet/services?owner=team-a&ownership=conflicting')).toEqual({
-      view: 'fleet-services', params: { owner: 'team-a', ownership: 'conflicting' },
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&owner=team-a&ownership=conflicting')).toEqual({
+      view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', owner: 'team-a', ownership: 'conflicting' },
     });
     const url = fleetServicesUrl({ text: 'pay', owner: 'team-a', ownership: 'consistent', status: 'Unknown', domain: 'core', offset: 25 });
-    expect(url).toBe('#/fleet/services?text=pay&owner=team-a&ownership=consistent&status=Unknown&domain=core&offset=25');
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&text=pay&owner=team-a&ownership=consistent&status=Unknown&domain=core&soffset=25');
     expect(parseHash(url)).toEqual({
-      view: 'fleet-services',
-      params: { text: 'pay', owner: 'team-a', ownership: 'consistent', status: 'Unknown', domain: 'core', offset: '25' },
+      view: 'fleet-overview',
+      params: { groupBy: 'domain', showing: 'all', fold: 'services', text: 'pay', owner: 'team-a', ownership: 'consistent', status: 'Unknown', domain: 'core', soffset: '25' },
     });
   });
 
   it('carries the knowledge gap as route state', () => {
-    expect(fleetServicesUrl({ gap: 'no-summary', ownership: 'unknown' })).toBe('#/fleet/services?ownership=unknown&gap=no-summary');
-    expect(parseHash('#/fleet/services?gap=not-deployed')).toEqual({ view: 'fleet-services', params: { gap: 'not-deployed' } });
+    expect(fleetServicesUrl({ gap: 'no-summary', ownership: 'unknown' })).toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unknown&gap=no-summary');
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services&gap=not-deployed')).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', gap: 'not-deployed' } });
   });
 
   // Owner SEARCH and owner IDENTITY are two questions, so they are two params and both
@@ -417,14 +423,14 @@ describe('parseHash — fleet product IA', () => {
   // `team-a` would also select the services of `team-a-platform`.
   it('carries the exact owner and the free-text owner search as separate route state', () => {
     expect(fleetServicesUrl({ ownerKey: 'team-a', ownership: 'consistent' }))
-      .toBe('#/fleet/services?ownerKey=team-a&ownership=consistent');
+      .toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownerKey=team-a&ownership=consistent');
     expect(fleetAttentionUrl({ ownerKey: 'team:platform' }))
       .toBe('#/fleet/attention?ownerKey=team%3Aplatform');
     // They compose rather than override: a reader can narrow a search to one owner.
     const url = fleetServicesUrl({ owner: 'team', ownerKey: 'team-a' });
-    expect(url).toBe('#/fleet/services?owner=team&ownerKey=team-a');
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&owner=team&ownerKey=team-a');
     expect(parseHash(url)).toEqual({
-      view: 'fleet-services', params: { owner: 'team', ownerKey: 'team-a' },
+      view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', owner: 'team', ownerKey: 'team-a' },
     });
     expect(parseHash('#/fleet/attention?ownerKey=team-a&category=stale')).toEqual({
       view: 'fleet-overview', params: { ownerKey: 'team-a', category: 'stale', rail: 'open' },
@@ -434,12 +440,13 @@ describe('parseHash — fleet product IA', () => {
   it('a bare /fleet/services must NOT be shadowed by service detail (regression A3)', () => {
     // /fleet/services is the LIST; /fleet/services/:key is one service. The list must
     // never fall through to the entity route (which needs a key) or the overview.
-    expect(parseHash('#/fleet/services').view).toBe('fleet-services');
+    expect(parseHash('#/fleet?groupBy=domain&showing=all&fold=services').view).toBe('fleet-overview');
     expect(parseHash('#/fleet/services/payments').view).toBe('fleet-entity');
   });
 
-  it('parses the bare /fleet/owners and /fleet/sources product list routes (G)', () => {
-    expect(parseHash('#/fleet/owners')).toEqual({ view: 'fleet-owners', params: {} });
+  it('parses the bare /fleet/sources product list route, and /fleet/owners as Home grouped by team (G, #600 P23)', () => {
+    expect(parseHash('#/fleet/owners')).toEqual({ view: 'fleet-overview', params: { groupBy: 'team' } });
+    expect(parseHash('#/fleet/owners?hasNonCompliant=1&text=x')).toEqual({ view: 'fleet-overview', params: { groupBy: 'team', only: 'problems' } });
     expect(parseHash('#/fleet/sources')).toEqual({ view: 'fleet-sources', params: {} });
     expect(parseHash('#/fleet/sources?sourceHealth=unavailable&offset=25')).toEqual({
       view: 'fleet-sources', params: { sourceHealth: 'unavailable', offset: '25' },
@@ -449,9 +456,9 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet/sources/kubernetes').view).toBe('fleet-entity');
   });
 
-  it('fleetOwnersUrl / fleetSourcesUrl build filtered/paged list URLs', () => {
-    expect(fleetOwnersUrl()).toBe('#/fleet/owners');
-    expect(fleetOwnersUrl({ text: 'team', offset: 25 })).toBe('#/fleet/owners?text=team&offset=25');
+  it('fleetTeamsUrl / fleetSourcesUrl build Home by team and the filtered/paged source list', () => {
+    expect(fleetTeamsUrl()).toBe('#/fleet?groupBy=team');
+    expect(fleetTeamsUrl({ problems: true })).toBe('#/fleet?groupBy=team&only=problems');
     expect(fleetSourcesUrl({ sourceHealth: 'stale' })).toBe('#/fleet/sources?sourceHealth=stale');
   });
 
@@ -461,10 +468,10 @@ describe('parseHash — fleet product IA', () => {
 
   it('every Fleet list keeps its page size and order in the URL', () => {
     expect(fleetSourcesUrl({ offset: 50, limit: 50, sort: 'name' })).toBe('#/fleet/sources?offset=50&limit=50&sort=name');
-    expect(fleetServicesUrl({ limit: 100 })).toBe('#/fleet/services?limit=100');
+    expect(fleetServicesUrl({ limit: 100 })).toBe('#/fleet?groupBy=domain&showing=all&fold=services&slimit=100');
     expect(fleetAttentionUrl({ limit: 0, offset: 0 })).toBe('#/fleet/attention');
     expect(parseHash('#/fleet/sources?limit=50&sort=name').params).toEqual({ limit: '50', sort: 'name' });
-    expect(parseHash('#/fleet/services?sort=health').params).toEqual({ sort: 'health' });
+    expect(parseHash('#/fleet/services?sort=health').params).toEqual({ groupBy: 'domain', showing: 'all', fold: 'services', ssort: 'health' });
     expect(parseHash('#/fleet/revisions?limit=100').params).toEqual({ kind: 'revision', limit: '100' });
     expect(parseHash('#/fleet/attention?limit=100').params).toEqual({ rail: 'open' });
   });
@@ -478,8 +485,11 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet/graph/target/prod%2Fk8s%2Fapp')).toEqual({ view: 'fleet', params: { kind: 'target', sel: 'prod/k8s/app' } });
   });
 
-  it('falls back to the overview for an unknown /fleet/* route', () => {
-    expect(parseHash('#/fleet/bogus/x')).toEqual({ view: 'fleet-overview', params: {} });
+  it('returns the not-found view for an unknown /fleet/* or /delivery/* route', () => {
+    expect(parseHash('#/fleet/bogus/x')).toEqual({ view: 'not-found', params: { path: 'fleet/bogus/x' } });
+    expect(parseHash('#/delivery/bogus')).toEqual({ view: 'not-found', params: { path: 'delivery/bogus' } });
+    expect(parseHash('#/delivery/inbox').view).toBe('delivery-inbox');
+    expect(parseHash('#/delivery').view).toBe('delivery-inbox');
   });
 });
 
@@ -511,10 +521,10 @@ describe('centralized fleet navigation builders', () => {
       .toBe('#/fleet/graph/service/a%2Fb?depth=2&maxNodes=500');
   });
   it('fleetServicesUrl carries filters and a non-zero offset, dropping page 1', () => {
-    expect(fleetServicesUrl()).toBe('#/fleet/services');
-    expect(fleetServicesUrl({ offset: 0 })).toBe('#/fleet/services');
+    expect(fleetServicesUrl()).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
+    expect(fleetServicesUrl({ offset: 0 })).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
     expect(fleetServicesUrl({ owner: 'team-a', status: 'NonCompliant', offset: 100 }))
-      .toBe('#/fleet/services?owner=team-a&status=NonCompliant&offset=100');
+      .toBe('#/fleet?groupBy=domain&showing=all&fold=services&owner=team-a&status=NonCompliant&soffset=100');
   });
   it('fleetAttentionUrl carries category + offset + triage filters, dropping page 1', () => {
     expect(fleetAttentionUrl({ offset: 0 })).toBe('#/fleet/attention');
@@ -649,7 +659,7 @@ describe('backend-href / frontend-router contract (A3)', () => {
     { cls: 'overview', href: '/fleet', view: 'fleet-overview', params: {} },
     { cls: 'attention', href: '/fleet/attention', view: 'fleet-overview', params: { rail: 'open' } },
     { cls: 'attention category', href: '/fleet/attention?category=non-compliant', view: 'fleet-overview', params: { category: 'non-compliant', rail: 'open' } },
-    { cls: 'services list', href: '/fleet/services', view: 'fleet-services', params: {} },
+    { cls: 'services list', href: '/fleet/services', view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services' } },
     { cls: 'service detail', href: `/fleet/services/${k(svcKey)}`, view: 'fleet-entity', params: { kind: 'service', key: svcKey } },
     { cls: 'revision detail', href: `/fleet/revisions/${k(revKey)}`, view: 'fleet-entity', params: { kind: 'revision', key: revKey } },
     { cls: 'target detail', href: `/fleet/targets/${k(tgtKey)}`, view: 'fleet-entity', params: { kind: 'target', key: tgtKey } },
@@ -671,7 +681,8 @@ describe('backend-href / frontend-router contract (A3)', () => {
 
   it('no non-overview canonical href silently falls through to the overview', () => {
     for (const c of cases) {
-      if (c.cls === 'overview' || c.cls.startsWith('attention')) continue;
+      // The Services list folded into Home grouped by domain (#600 P24).
+      if (c.cls === 'overview' || c.cls.startsWith('attention') || c.cls === 'services list') continue;
       expect(parseHash(hashForHref(c.href)).view).not.toBe('fleet-overview');
     }
   });
@@ -681,12 +692,16 @@ describe('legacyRedirectTarget (Part 1: legacy -> product canonicalization)', ()
   it('maps static 1:1 legacy roots to their canonical product routes', () => {
     expect(legacyRedirectTarget('#/')).toBe('#/fleet');
     expect(legacyRedirectTarget('')).toBe('#/fleet');
-    expect(legacyRedirectTarget('#/services')).toBe('#/fleet/services');
+    expect(legacyRedirectTarget('#/services')).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
     expect(legacyRedirectTarget('#/graph')).toBe('#/fleet/graph');
-    expect(legacyRedirectTarget('#/owners')).toBe('#/fleet/owners');
+    expect(legacyRedirectTarget('#/owners')).toBe('#/fleet?groupBy=team');
+    // The Owners list folded into Home (amendment 2026-11-25i): its old URL canonicalizes there.
+    expect(legacyRedirectTarget('#/fleet/owners')).toBe('#/fleet?groupBy=team');
+    expect(legacyRedirectTarget('#/fleet/owners?hasNonCompliant=1')).toBe('#/fleet?groupBy=team&only=problems');
+    expect(legacyRedirectTarget('#/fleet/owners/team%3Aa')).toBeNull();
   });
   it('ignores a query string on the legacy root', () => {
-    expect(legacyRedirectTarget('#/services?owner=x')).toBe('#/fleet/services');
+    expect(legacyRedirectTarget('#/services?owner=x')).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
   });
   it('returns null for name-bearing legacy detail URLs (migrated via the Product API)', () => {
     expect(legacyRedirectTarget('#/services/payments')).toBeNull();
@@ -715,7 +730,7 @@ describe('legacyRedirectTarget (Part 1: legacy -> product canonicalization)', ()
   });
   it('returns null for product routes (no redirect)', () => {
     expect(legacyRedirectTarget('#/fleet')).toBeNull();
-    expect(legacyRedirectTarget('#/fleet/services')).toBeNull();
+    expect(legacyRedirectTarget('#/fleet?groupBy=domain&showing=all&fold=services')).toBeNull();
     expect(legacyRedirectTarget('#/fleet/changes')).toBeNull();
   });
 });
@@ -726,11 +741,11 @@ describe('replaceHash', () => {
     let fired = 0;
     const h = () => { fired++; };
     window.addEventListener('hashchange', h);
-    replaceHash('#/fleet/services');
-    expect(location.hash).toBe('#/fleet/services');
+    replaceHash('#/fleet?groupBy=domain&showing=all&fold=services');
+    expect(location.hash).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
     expect(fired).toBe(1);
     // A replace to the current hash is a no-op (no event, no history churn).
-    replaceHash('#/fleet/services');
+    replaceHash('#/fleet?groupBy=domain&showing=all&fold=services');
     expect(fired).toBe(1);
     window.removeEventListener('hashchange', h);
   });
@@ -767,7 +782,7 @@ describe('scoped inventory lists (/fleet/revisions, /fleet/targets)', () => {
   // Owners, sources and services already have list pages of their own; the builder
   // sends those kinds there rather than inventing a second inventory for them.
   it('routes a kind that already has a list page to that page', () => {
-    expect(fleetEntityListUrl('owner')).toBe(fleetOwnersUrl());
+    expect(fleetEntityListUrl('owner')).toBe(fleetTeamsUrl());
     expect(fleetEntityListUrl('source')).toBe(fleetSourcesUrl());
     expect(fleetEntityListUrl('service')).toBe(fleetServicesUrl());
     expect(fleetEntityListUrl('nonsense')).toBe(fleetServicesUrl());
@@ -818,15 +833,15 @@ describe('golden paths routes', () => {
     expect(url).toBe('#/fleet/golden-paths?declaration=inferred&declare=template%3Adefault%2Fspringboot-service&signed=sha256%3Aabc');
     expect(parseHash(url)).toEqual({ view: 'fleet-golden-paths', params: { declaration: 'inferred', declare: 'template:default/springboot-service', signed: 'sha256:abc' } });
     expect(goldenPathDeclareUrl('template:default/x', { signed: 's' })).toBe('#/fleet/golden-paths?declare=template%3Adefault%2Fx&signed=s');
-    for (const list of ['owners', 'sources', 'domains', 'offerings']) {
+    for (const list of ['sources', 'offerings']) {
       expect(parseHash(`#/fleet/${list}?declaration=inferred&declare=template:a/b&signed=s&text=a`).params).toEqual({ text: 'a' });
     }
   });
 
   it('keeps the services created from a golden path in the Services list URL', () => {
     const url = fleetServicesUrl({ createdFrom: 'ghcr.io/acme/http-service' });
-    expect(url).toBe('#/fleet/services?createdFrom=ghcr.io%2Facme%2Fhttp-service');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { createdFrom: 'ghcr.io/acme/http-service' } });
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&createdFrom=ghcr.io%2Facme%2Fhttp-service');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', createdFrom: 'ghcr.io/acme/http-service' } });
   });
 });
 
@@ -853,11 +868,11 @@ describe('offerings list routes', () => {
 
   it('parses #/fleet/offerings?consumable=1 into route.params.consumable', () => {
     expect(parseHash('#/fleet/offerings?consumable=1')).toEqual({ view: 'fleet-offerings', params: { consumable: '1' } });
-    expect(parseHash('#/fleet/owners?consumable=1&text=a').params).toEqual({ text: 'a' });
+    expect(parseHash('#/fleet/golden-paths?consumable=1&text=a').params).toEqual({ text: 'a' });
   });
 
   it('keeps lifecycle, failed and inferred off the other group lists', () => {
-    for (const list of ['owners', 'sources', 'domains', 'golden-paths']) {
+    for (const list of ['sources', 'golden-paths']) {
       expect(parseHash(`#/fleet/${list}?lifecycle=deprecated&failed=1&inferred=1&text=a`).params).toEqual({ text: 'a' });
     }
   });
@@ -900,13 +915,21 @@ describe('settings route', () => {
 });
 
 describe('metrics route', () => {
-  it('parses #/metrics and round-trips its window, metric, environment and both page offsets', () => {
+  it('parses #/metrics/runs and round-trips its metric, bucket, environment and page', () => {
+    const url = metricsRunsUrl({ window: '7d', metric: 'blocked', environment: 'prod', since: '2026-11-01T00:00:00Z', until: '2026-11-08T00:00:00Z', offset: '25', limit: '50', showing: 'team:a' });
+    expect(parseHash(url)).toEqual({ view: 'metrics-runs', params: { window: '7d', metric: 'blocked', environment: 'prod', since: '2026-11-01T00:00:00Z', until: '2026-11-08T00:00:00Z', offset: '25', limit: '50', showing: 'team:a' } });
+    // The records panel of Metrics opens the run records page.
+    expect(legacyRedirectTarget('#/metrics?window=7d&metric=leadTime&environment=prod&offset=25'))
+      .toBe('#/metrics/runs?window=7d&metric=leadTime&environment=prod&offset=25');
+  });
+
+  it('parses #/metrics and round-trips its window, lens, team filter and services page', () => {
     expect(parseHash('#/metrics')).toEqual({ view: 'metrics', params: {} });
     expect(metricsUrl()).toBe('#/metrics');
-    const url = metricsUrl({ window: '7d', metric: 'leadTime', environment: 'prod', offset: '25', limit: '50', servicesOffset: '100', servicesLimit: '100' });
-    expect(url).toBe('#/metrics?window=7d&metric=leadTime&environment=prod&offset=25&limit=50&servicesOffset=100&servicesLimit=100');
+    const url = metricsUrl({ window: '7d', lens: 'cost', showing: 'team:a', servicesOffset: '100', servicesLimit: '100' });
+    expect(url).toBe('#/metrics?window=7d&servicesOffset=100&servicesLimit=100&lens=cost&showing=team%3Aa');
     expect(parseHash(url)).toEqual({
-      view: 'metrics', params: { window: '7d', metric: 'leadTime', environment: 'prod', offset: '25', limit: '50', servicesOffset: '100', servicesLimit: '100' },
+      view: 'metrics', params: { window: '7d', lens: 'cost', showing: 'team:a', servicesOffset: '100', servicesLimit: '100' },
     });
     expect(parseHash('#/metrics?other=1').params).toEqual({});
   });
@@ -923,13 +946,21 @@ describe('metrics route', () => {
 });
 
 describe('external-system routes', () => {
-  it('parses and serialises the class filter of the Externals list', () => {
-    const url = fleetExternalsUrl({ text: 'pay', class: 'vendor-api', offset: 25, sort: 'consumers' });
-    expect(url).toBe('#/fleet/externals?text=pay&class=vendor-api&offset=25&sort=consumers');
-    expect(parseHash(url)).toEqual({ view: 'fleet-externals', params: { text: 'pay', class: 'vendor-api', offset: '25', sort: 'consumers' } });
-    expect(fleetExternalsUrl()).toBe('#/fleet/externals');
-    expect(parseHash(fleetExternalsUrl({ outsideContract: true })).params).toEqual({ outsideContract: '1' });
-    expect(fleetEntityListUrl('external')).toBe('#/fleet/externals');
+  it('opens the External systems fold of Home, from the builder and the old list URL', () => {
+    const url = fleetExternalsUrl({ text: 'pay', class: 'vendor-api' });
+    expect(url).toBe('#/fleet?showing=all&fold=externals&xq=pay&class=vendor-api');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { showing: 'all', fold: 'externals', xq: 'pay', class: 'vendor-api' } });
+    expect(fleetExternalsUrl()).toBe('#/fleet?showing=all&fold=externals');
+    expect(parseHash(fleetExternalsUrl({ outsideContract: true })).params).toEqual({ showing: 'all', fold: 'externals', outsideContract: '1' });
+    expect(fleetEntityListUrl('external')).toBe('#/fleet?showing=all&fold=externals');
+    expect(parseHash('#/fleet/externals?text=pay&offset=25&sort=name')).toEqual({ view: 'fleet-overview', params: { showing: 'all', fold: 'externals', xq: 'pay', xoffset: '25', xsort: 'name' } });
+    expect(legacyRedirectTarget('#/fleet/externals?text=pay&class=legacy')).toBe('#/fleet?showing=all&fold=externals&xq=pay&class=legacy');
+  });
+
+  it('canonicalizes the old Services list URL to Home grouped by domain with its filters', () => {
+    expect(legacyRedirectTarget('#/fleet/services?status=NonCompliant&offset=25')).toBe(fleetServicesUrl({ status: 'NonCompliant', offset: 25 }));
+    expect(legacyRedirectTarget('#/fleet/services')).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
+    expect(parseHash('#/fleet?groupBy=domain&services=problems&text=pay').params).toEqual({ groupBy: 'domain', services: 'problems', text: 'pay' });
   });
 
   it('round-trips an identity that holds slashes', () => {
@@ -960,26 +991,26 @@ describe('repository routes (508-S9)', () => {
 describe('fleetServicesUrl group (509-S3)', () => {
   it('carries the group key and parses it back', () => {
     const url = fleetServicesUrl({ declaration: 'inferred', group: 'argocd/shop/shop' });
-    expect(url).toBe('#/fleet/services?declaration=inferred&group=argocd%2Fshop%2Fshop');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { declaration: 'inferred', group: 'argocd/shop/shop' } });
-    expect(fleetServicesUrl({ group: '' })).toBe('#/fleet/services');
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred&group=argocd%2Fshop%2Fshop');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', declaration: 'inferred', group: 'argocd/shop/shop' } });
+    expect(fleetServicesUrl({ group: '' })).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
   });
 });
 
 describe('fleetServicesUrl declaration (509-S1)', () => {
   it('carries the declaration filter and parses it back', () => {
     const url = fleetServicesUrl({ declaration: 'inferred' });
-    expect(url).toBe('#/fleet/services?declaration=inferred');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { declaration: 'inferred' } });
-    expect(fleetServicesUrl({ status: 'Unknown', declaration: '' })).toBe('#/fleet/services?status=Unknown');
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', declaration: 'inferred' } });
+    expect(fleetServicesUrl({ status: 'Unknown', declaration: '' })).toBe('#/fleet?groupBy=domain&showing=all&fold=services&status=Unknown');
   });
 });
 
 describe('cluster filter on the services and targets lists', () => {
   it('round-trips cluster on the Services list and keeps it across paging', () => {
     const url = fleetServicesUrl({ status: 'NonCompliant', cluster: 'uid-eu', offset: 25 });
-    expect(url).toBe('#/fleet/services?status=NonCompliant&cluster=uid-eu&offset=25');
-    expect(parseHash(url)).toEqual({ view: 'fleet-services', params: { status: 'NonCompliant', cluster: 'uid-eu', offset: '25' } });
+    expect(url).toBe('#/fleet?groupBy=domain&showing=all&fold=services&status=NonCompliant&cluster=uid-eu&soffset=25');
+    expect(parseHash(url)).toEqual({ view: 'fleet-overview', params: { groupBy: 'domain', showing: 'all', fold: 'services', status: 'NonCompliant', cluster: 'uid-eu', soffset: '25' } });
   });
 
   it('round-trips cluster on the Targets list and drops it on revisions', () => {
@@ -1012,5 +1043,43 @@ describe('serviceDeclareUrl', () => {
     // createReturn (515-S6): back from a signing login the panel resumes the kept inputs.
     expect(parseHash('#/fleet/services/http-service?create=1&signed=sha256%3Aabc').params).toEqual({ kind: 'service', key: 'http-service', create: '1', signed: 'sha256:abc' });
     expect(parseHash('#/fleet/externals/x?create=1').params).toEqual({ kind: 'external', key: 'x' });
+  });
+});
+
+describe('the #600 frame routes (P10)', () => {
+  // Every new route parses and its builder round-trips, keys with slashes and spaces too.
+  it.each([
+    ['#/me', { view: 'me', params: {} }],
+    [fleetFeedUrl(), { view: 'fleet-feed', params: {} }],
+    [fleetFeedUrl({ window: '7d', type: 'publish' }), { view: 'fleet-feed', params: { window: '7d', type: 'publish' } }],
+    [glossaryUrl(), { view: 'glossary', params: {} }],
+    [glossaryUrl('stage'), { view: 'glossary', params: { term: 'stage' } }],
+    [buildUrl(), { view: 'build', params: {} }],
+    [metricsRunsUrl(), { view: 'metrics-runs', params: {} }],
+    [fleetPersonUrl('ana@acme.io'), { view: 'fleet-person', params: { id: 'ana@acme.io' } }],
+    [fleetPersonUrl('oidc#a/b'), { view: 'fleet-person', params: { id: 'oidc#a/b' } }],
+    [fleetClusterUrl('us west'), { view: 'fleet-cluster', params: { name: 'us west' } }],
+    [deliveryStageUrl('billing', 'production'), { view: 'delivery-stage', params: { namespace: 'billing', name: 'production' } }],
+    [repositoryUrl('github.com', 'acme/invoices'), { view: 'fleet-entity', params: { kind: 'repository', key: 'github.com/acme/invoices' } }],
+  ])('%s', (hash, want) => {
+    expect(parseHash(hash)).toEqual(want);
+  });
+
+  it('keeps the repository path readable', () => {
+    expect(repositoryUrl('github.com', 'acme/my repo')).toBe('#/repositories/github.com/acme/my%20repo');
+  });
+
+  it('opens the closest existing page for a page a later phase draws', () => {
+    expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBeNull();
+    expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBeNull();
+    // P22 draws the cluster and Stage pages: they open in place.
+    expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBeNull();
+    expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBeNull();
+    for (const h of [metricsRunsUrl(), glossaryUrl(), buildUrl(), '#/me', fleetFeedUrl(), '#/fleet', '#/metrics', '#/delivery/changes/a/b']) expect(interimTarget(parseHash(h))).toBeNull();
+  });
+
+  // Amendment 26g: an empty URL and the old #/me open Home, which starts by role; a bare #/ stays Home.
+  it('keeps a bare #/ on Home', () => {
+    expect(legacyRedirectTarget('#/')).toBe('#/fleet');
   });
 });

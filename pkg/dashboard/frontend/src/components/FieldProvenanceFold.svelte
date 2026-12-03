@@ -3,6 +3,7 @@
   import FieldProvenanceRow from './FieldProvenanceRow.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import WorkloadFacts from './WorkloadFacts.svelte';
+  import CompletenessRing from './figure/CompletenessRing.svelte';
   import { fieldLabel, fieldProvenanceText, replacementLine } from '../lib/fieldProvenance.ts';
   import { formatCount } from '../lib/format.ts';
   import { completenessText, COMPLETENESS_STATE } from '../lib/entityLabels.ts';
@@ -20,7 +21,8 @@
   // First, how complete the contract is (509-S12, fleet.ServiceCompleteness): one row per
   // checklist section that applies, one mark whose tip says declared, inferred only,
   // missing or unknown and why, and for a gap the record can fill, the YAML to declare it.
-  let { fields = null, replaces = [], replacesTotal = 0, replacesHidden = 0, asOf = '', completeness = null } = $props();
+  // contractHref opens the contract page, where each section is declared (#600 P17).
+  let { fields = null, replaces = [], replacesTotal = 0, replacesHidden = 0, asOf = '', completeness = null, contractHref = '' } = $props();
   let showInferred = $state(true);
 
   const items = $derived(fields?.items ?? []);
@@ -56,9 +58,12 @@
   const facts = $derived(list.find((r) => r.workload));
 </script>
 
-<Fold title="Where the values come from" meta={foldMeta} testid="field-provenance-fold">
+<Fold title="Contract completeness" id="sec-completeness" toc meta={foldMeta} testid="field-provenance-fold">
   <div class="fpf">
+    {#if contractHref}<a class="fpf-open" href={contractHref} data-testid="completeness-open-contract">Open the contract</a>{/if}
     {#if sections.length}
+      <div class="fpf-ring">
+      <CompletenessRing {sections} />
       <dl class="fpf-rows" data-testid="contract-completeness">
         {#each sections as x (x.section)}
           <div class="fpf-row" class:fpf-inferred={x.state === 'inferred'} data-state={x.state}>
@@ -77,6 +82,7 @@
           </div>
         {/each}
       </dl>
+      </div>
     {/if}
     {#if truncated}<p class="t-meta fpf-p" data-nofilter>Showing {formatCount(count)} of {formatCount(total)}</p>{/if}
     {#if anyInferred}
@@ -106,6 +112,10 @@
   .fpf-p { margin: 0; overflow-wrap: anywhere; }
   .fpf-filter { display: inline-flex; align-items: center; gap: var(--sp-1); min-block-size: 32px; font-size: var(--text-sm); }
   .fpf-rows { margin: 0; display: flex; flex-direction: column; }
+  .fpf-ring { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; min-inline-size: 0; }
+  .fpf-ring > .fpf-rows { flex: 1 1 18rem; min-inline-size: 0; }
+  .fpf-open { align-self: flex-start; display: inline-flex; align-items: center; min-block-size: 24px; }
+  @media (pointer: coarse) { .fpf-open { display: inline-flex; align-items: center; min-block-size: 44px; } }
   /* The completeness rows; field rows draw through FieldProvenanceRow. */
   .fpf-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px var(--sp-3); padding: var(--sp-1) 0; border-block-end: 1px solid var(--c-border); min-inline-size: 0; }
   @container (min-width: 28rem) {

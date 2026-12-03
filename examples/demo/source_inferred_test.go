@@ -41,7 +41,7 @@ func TestDemoHasInferredServices(t *testing.T) {
 	found := false
 	for _, c := range snap.UncontractedCallers {
 		if c.Caller == "k8s:"+prodClusterID+"/shop/Deployment/legacy-billing" {
-			found = c.ToService == fleet.NewServiceKey("payments-service") && c.Entity == billing
+			found = found || c.ToService == fleet.NewServiceKey("payments-service") && c.Entity == billing
 		}
 	}
 	if !found {

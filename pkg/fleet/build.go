@@ -1556,6 +1556,9 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		}
 	}
 	rev.Docs = docsFrom(b.FS)
+	if b.FS != nil {
+		rev.source = DocRef{Path: SourcePath, Title: SourcePath, digest: docDigest(b.FS, SourcePath)}
+	}
 	s, doc, err := sbomSummary(b.FS)
 	if err != nil {
 		// The bundle ships an SBOM we could not read. Say so, because a missing

@@ -1,5 +1,6 @@
 <script>
   import { pageView, offsetOfPage, pageSizes } from '../lib/paging.ts';
+  import Listbox from '../lib/primitives/Listbox.svelte';
   import { formatCount } from '../lib/format.ts';
 
   // The one pager every long list uses. The server answers the page; every
@@ -53,11 +54,9 @@
       </form>
     {/if}
     {#if v.total > sizes[0]}
-      <label class="pl-size">Per page
-        <select value={v.limit} onchange={(e) => { location.hash = href(0, Number(e.currentTarget.value)); }} data-testid={`${testid}-size`}>
-          {#each sizes as n (n)}<option value={n}>{n}</option>{/each}
-        </select>
-      </label>
+      <span class="pl-size"><span aria-hidden="true">Per page</span>
+        <Listbox label="Per page" value={String(v.limit)} options={sizes.map(String)} onchange={(n) => { location.hash = href(0, Number(n)); }} testid={`${testid}-size`} />
+      </span>
     {/if}
   </nav>
 {/if}

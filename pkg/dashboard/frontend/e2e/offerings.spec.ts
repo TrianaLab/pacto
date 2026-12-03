@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickOption } from './listbox';
 import AxeBuilder from '@axe-core/playwright';
 import { settle } from './ready';
 
@@ -32,7 +33,7 @@ test.describe('WASM demo — platform offerings', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Platform offerings' })).toBeVisible({ timeout: T });
     await expect(tab).toHaveAttribute('aria-current', 'page');
     // The bar's controls stay on screen beside the sidebar.
-    await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: /^Switch to (light|dark) theme$/ })).toBeInViewport();
     expect(await noSideScroll(page)).toBe(true);
   });
 
@@ -85,7 +86,7 @@ test.describe('WASM demo — platform offerings', () => {
   test('postgresql is the deprecated offering: the lifecycle filter lists it alone', async ({ page }) => {
     await page.goto('/#/fleet/offerings');
     await expect(page.getByTestId('offering-list')).toBeVisible({ timeout: T });
-    await page.getByLabel('Lifecycle').selectOption('deprecated');
+    await pickOption(page.getByLabel('Lifecycle', { exact: true }), 'deprecated');
     await expect(page).toHaveURL(/#\/fleet\/offerings\?lifecycle=deprecated$/);
     await expect(page.locator('.filter-chips')).toContainText('Deprecated');
     const rows = page.getByTestId('offering-list').locator('tbody tr');

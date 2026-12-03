@@ -70,6 +70,10 @@ type DeclareWorkload struct {
 	// Template is set when the subject is an inferred golden path; the
 	// workload fields are then empty.
 	Template *fleet.InferredTemplate
+	// Owner and Domain are what a source outside every contract (a catalog)
+	// reports for the inferred service: the plan proposes them, and each
+	// stays out of pacto.yaml unless the person accepts it.
+	Owner, Domain *fleet.InferredFact
 }
 
 // DraftRef names one draft by its tag and the digest the person was shown.
@@ -81,7 +85,7 @@ type DraftRef struct {
 // DeclareInput asks for a declaration plan.
 type DeclareInput struct {
 	ServiceKey string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
-	Accept     []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts"`
+	Accept     []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	FromDraft  *DraftRef `json:"fromDraft,omitempty" doc:"Plan accepting this draft instead: its own texts, what nothing backs and an intent digest that covers the draft digest"`
 	// IntentDigest names the plan a signing login was started for.
 	IntentDigest string `json:"intentDigest,omitempty" doc:"The intent a signing login was started for: back from that login, the accepted ranges are the ones it was started with, whatever accept says"`
@@ -111,7 +115,7 @@ type ClaimInput struct {
 // DeclareAcceptInput carries out a plan the person reviewed.
 type DeclareAcceptInput struct {
 	ServiceKey   string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
-	Accept       []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts"`
+	Accept       []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	IntentDigest string    `json:"intentDigest" minLength:"1" doc:"The intent digest of the plan the person reviewed: a plan that moved since is refused with PlanStale"`
 	Mode         string    `json:"mode" enum:"sign,draft" doc:"sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later"`
 	FromDraft    *DraftRef `json:"fromDraft,omitempty" doc:"Accept this draft: its tag must still name the digest the plan showed"`
@@ -145,6 +149,14 @@ type DeclareRange struct {
 	Accepted      bool   `json:"accepted,omitempty"`
 }
 
+// DeclareField is one service field a declaration may accept.
+type DeclareField struct {
+	Field    string `json:"field" enum:"service.owner,service.domain"`
+	Value    string `json:"value" doc:"The proposed value: an owner key (team:<name> or dri:<name>) or a domain"`
+	Source   string `json:"source" doc:"Where it was read: the workload's team label or the catalog record"`
+	Accepted bool   `json:"accepted,omitempty"`
+}
+
 // DeclareSigner is who signs a declaration.
 type DeclareSigner struct {
 	Subject string `json:"subject,omitempty"`
@@ -173,6 +185,7 @@ type DeclarePlan struct {
 	Baseline          *DeclareBaseline                   `json:"baseline,omitempty"`
 	Deploy            string                             `json:"deploy" doc:"The baseline deploy artifact the version reuses, or none"`
 	Ranges            []DeclareRange                     `json:"ranges"`
+	Fields            []DeclareField                     `json:"fields,omitempty" doc:"The service fields a source proposes (service.owner, service.domain); each stays out of pacto.yaml unless accept names it"`
 	Owner             string                             `json:"owner,omitempty"`
 	MayAccept         []string                           `json:"mayAccept,omitempty" doc:"Who may set the owner this plan changes"`
 	Signer            DeclareSigner                      `json:"signer"`
@@ -384,7 +397,7 @@ func (s *Server) declareWorkload(ctx context.Context, key string) (DeclareWorklo
 	}
 	wl := rec.Workload
 	return DeclareWorkload{Key: key, Name: wl.Name, Cluster: wl.Cluster, Namespace: wl.Namespace, Kind: wl.Kind,
-		Repositories: wl.Repositories, RepositoryUnknown: wl.RepositoriesIncomplete()}, nil
+		Repositories: wl.Repositories, RepositoryUnknown: wl.RepositoriesIncomplete(), Owner: rec.InferredOwner, Domain: rec.InferredBusinessDomain}, nil
 }
 
 // offeringContribution is the verified contribution of rec when rec is an

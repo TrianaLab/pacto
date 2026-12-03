@@ -1,0 +1,283 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+
+const plan = vi.fn();
+const accept = vi.fn();
+const declare = vi.fn();
+const declareAccept = vi.fn();
+const entities = vi.fn();
+const blockCheck = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockGet: async () => ({ setup: [] }) } }));
+const { ui } = await import('../../ui.svelte.ts');
+const { default: Area } = await import('./Area.svelte');
+const { route } = await import('../../router.ts');
+import type { Catalog, Off } from '../../data/api/offerings.ts';
+const { shapeOf, planPreview, inputSchemaOf } = await import('../../data/api/offerings.ts');
+
+const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: '17.0.0', prov: 'declared', pub: 'ci@acme', src: 'provided by postgresql', xrd: false, fixed: [], tune: [{ k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' }], life: 'supported', consumers: 8, hidden: 0, requestable: true, ...o });
+const cat: Catalog = {
+  offerings: [off({}), off({ n: 'xbucket', key: 'k/xbucket', prov: 'inferred', pub: 'crossplane', xrd: true, src: 'xbuckets.acme.io', requestable: false, v: '', _muted: true })],
+  offTotal: 1, inferredOff: 1,
+  golden: [{ n: 'http-service', key: 'http-service', v: '', prov: 'declared', pub: 'platform', sig: 'signature Unknown', created: 0 }],
+  gpTotal: 1, asOf: '2026-11-30T09:40:00Z', partial: true, limits: ['SOURCE_PARTIAL'],
+};
+const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', key: 'http-service', label: 'http-service', template: true }, service: { currentRevision: { version: '1.0.0' }, template: { plugins: [{ name: 'dockerfile' }], requirements: { items: [{ offering: 'postgresql' }] }, instantiate: { ref: 'oci://r/http-service', cli: 'pacto init <name> --from oci://r/http-service', mcp: 'pacto_create with from' } } } } };
+
+describe('the catalog pages', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck]) f.mockReset(); });
+  const show = (hash: string, props: Record<string, unknown>) => {
+    location.hash = hash;
+    const r = route(hash);
+    if (r.kind !== 'area') throw new Error('not an area: ' + hash);
+    app = mount(Area, { target: document.body, props: { route: r.route, ...props } });
+    flushSync();
+  };
+
+  it('draws each offering as its shape, the inferred one muted and only for review, and says a partial catalog leaves gaps', () => {
+    show('#/offerings', { catalog: cat });
+    const cards = [...document.querySelectorAll('.offcards article')];
+    expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql', 'xbucket']);
+    expect(cards[0].querySelector('.tag')?.textContent).toBe('declared, publisher ci@acme');
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Request (preview)']);
+    expect(cards[1].className).toContain('muted');
+    expect([...cards[1].querySelectorAll('.actions a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/xbucket', '#/offerings/xbucket?accept=1']);
+    expect(cards[1].querySelector('dfn.term')?.getAttribute('data-term')).toBe('xrd');
+    expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
+    expect(document.querySelector('[data-partial]')?.textContent).toContain('unknown');
+    expect(document.querySelector('.bk-newo')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1');
+    expect(document.querySelector('.ph + .builtby')).not.toBeNull();
+  });
+
+  it('lists the golden paths with Create service for a declared one', () => {
+    show('#/offerings?tab=golden-paths', { catalog: cat });
+    expect(document.querySelector('h2.fq')?.textContent).toBe('Which golden paths created the services in the fleet?');
+    expect(document.querySelector('.gpcards .actions a')?.getAttribute('href')).toBe('#/golden-paths/http-service/create');
+    expect(document.querySelector('.gpcards .tkids')?.textContent).toBe('no services yet');
+  });
+
+  it('picks an offering for a service, renders its choices as controls and says the later steps arrive with the platform builder', () => {
+    entities.mockResolvedValue({ entities: [] });
+    show('#/offerings/postgresql/create?step=0&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
+    expect(document.querySelector('a.pk-i')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
+    expect(document.querySelector('.pk-i.no .pk-why')?.textContent).toContain('not accepted yet');
+    unmount(app!); app = undefined;
+    show('#/offerings/postgresql/create?step=1', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('h1')?.textContent).toBe('Use postgresql in a service');
+    expect([...document.querySelectorAll('.ci-envv select, .ci-envv input')].some((x) => (x as HTMLInputElement).disabled)).toBe(false);
+    expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
+    expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
+    unmount(app!); app = undefined;
+    show('#/offerings/postgresql/create?step=3', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('[data-arrives]')?.textContent).toContain("arrives with the platform builder's plan");
+    unmount(app!); app = undefined;
+    show('#/offerings/nope/create?step=1', { catalog: cat, off: null });
+    expect(document.querySelector('.empty b')?.textContent).toBe('No offering named nope');
+  });
+
+  // the demo's postgresql: an enum, a range, a boolean, a nested integer and a sensitive field, with the server's snippet
+  const pg = off({
+    tune: shapeOf([
+      { path: 'size', configuration: 'default', tier: 'tunable', required: true, sensitive: false, type: 'string', enum: ['small', 'medium', 'large'], default: 'small' },
+      { path: 'storageGi', configuration: 'default', tier: 'tunable', required: true, sensitive: false, type: 'integer', minimum: 10, maximum: 1000 },
+      { path: 'highAvailability', configuration: 'default', tier: 'contract', required: false, sensitive: false, type: 'boolean', default: false },
+      { path: 'backups.retentionDays', configuration: 'default', tier: 'tunable', required: false, sensitive: false, type: 'integer', minimum: 1, maximum: 35, default: 7 },
+      { path: 'adminPassword', configuration: 'default', tier: 'contract', required: false, sensitive: true, type: 'string' },
+    ]).tune,
+    snippet: { ref: 'oci://r/postgresql', digest: 'sha256:d', yaml: 'dependencies:\n  - name: postgresql\n    ref: oci://r/postgresql\n# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference\nconfigurations:\n  - name: postgresql\n', entries: { configurations: [{ name: 'postgresql', ref: 'oci://r/postgresql:17.0.1', required: true, values: { size: 'small', storageGi: 10 } }] } },
+  });
+  const field = (k: string) => document.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="p.${k}"]`)!;
+  const set = (k: string, v: string, ev: 'input' | 'change' = 'change') => { const el = field(k); el.value = v; el.dispatchEvent(new Event(ev, { bubbles: true })); flushSync(); };
+
+  it('suggests the services a person may request for as they type, their own first', async () => {
+    entities.mockImplementation(async (q: { text?: string; viewScope?: string }) => {
+      const all = [{ label: 'payments-service', owner: 'payments-team' }, { label: 'orders-service', owner: 'orders-team' }, { label: 'pay-agent', owner: 'payments-team' }];
+      const mine = q.viewScope === 'me' ? all.filter((r) => r.owner === 'payments-team') : all;
+      return { entities: mine.filter((r) => !q.text || r.label.includes(q.text)) };
+    });
+    show('#/offerings/postgresql/create?step=1', { catalog: cat, off: pg });
+    const inp = document.querySelector<HTMLInputElement>('input[name="svc"]')!;
+    expect(inp.getAttribute('list')).toBe('ci-svcs');
+    inp.value = 'pay'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], declaration: 'declared', template: 'exclude', text: 'pay', viewScope: 'me' }));
+    expect([...document.querySelectorAll('#ci-svcs option')].map((o) => [(o as HTMLOptionElement).value, o.textContent])).toEqual([['pay-agent', 'payments-team'], ['payments-service', 'payments-team']]);
+  });
+
+  it('makes every parameter a control of its input_schema, locks a sensitive one, shows what the check refuses and previews the change', async () => {
+    entities.mockResolvedValue({ entities: [] });
+    blockCheck.mockImplementation(async (b: { values: { storageGi?: number } }) => ({ ref: '', refusals: (b.values.storageGi ?? 0) > 1000 ? [{ code: 'ParameterOutOfRange', path: 'values.storageGi', message: 'storageGi 5000 is above the maximum 1000', cli: '' }] : [] }));
+    show('#/offerings/postgresql/create?step=1&svc=gifts', { catalog: cat, off: pg });
+    expect([field('size').tagName, field('storageGi').type, field('storageGi').min, field('storageGi').max, field('highAvailability').tagName, field('backups.retentionDays').value]).toEqual(['SELECT', 'number', '10', '1000', 'SELECT', '7']);
+    expect([...field('highAvailability').options].map((o) => o.value)).toEqual(['', 'true', 'false']);
+    expect(field('adminPassword').disabled).toBe(true);
+    expect(field('adminPassword').closest('label')?.textContent).toContain('Locked: sensitive');
+    set('size', 'large');
+    expect(location.hash).toContain('p.size=large');
+    set('highAvailability', 'true');
+    set('storageGi', '5000');
+    await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(blockCheck).toHaveBeenLastCalledWith({ ref: 'oci://r/postgresql:17.0.1', values: { size: 'large', storageGi: 5000, highAvailability: true, 'backups': { retentionDays: 7 } } });
+    expect(document.querySelector('.ferr[data-err="storageGi"]')?.textContent).toBe('ParameterOutOfRange storageGi 5000 is above the maximum 1000');
+    expect(field('storageGi').getAttribute('aria-invalid')).toBe('true');
+    set('storageGi', '300');
+    await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(document.querySelector('.ferr')).toBeNull();
+    // Review the change: the check judges the values the address holds, and the server's snippet carries them
+    unmount(app!); app = undefined;
+    show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
+    await settle();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
+    expect(yaml).toContain('# pacto.yaml of gifts\ndependencies:');
+    expect(yaml).toContain('    values:\n      size: "large"\n      storageGi: 300\n      highAvailability: true\n      backups:\n        retentionDays: 7\n');
+    expect(yaml).not.toContain('adminPassword');
+  });
+
+  it('says Review the change is not checked when no check can run, never that the values are fine', async () => {
+    entities.mockResolvedValue({ entities: [] });
+    blockCheck.mockRejectedValue(new Error('no registry'));
+    show('#/offerings/postgresql/create?step=2&svc=gifts&p.storageGi=5000', { catalog: cat, off: pg });
+    await settle();
+    expect(document.querySelector('[data-checked="0"]')?.textContent).toBe('Pacto could not check these values, so they are not checked.');
+  });
+
+  it('draws the input_schema from the parameters: nested by path, required, tier and writeOnly as the API reads them', () => {
+    const s = inputSchemaOf(pg.tune);
+    expect(s.required).toEqual(['size', 'storageGi']);
+    expect(s.properties!.storageGi).toEqual({ type: 'integer', minimum: 10, maximum: 1000, 'x-pacto-tier': 'tunable' });
+    expect(s.properties!.backups.properties!.retentionDays).toMatchObject({ type: 'integer', minimum: 1, maximum: 35, default: '7' });
+    expect(s.properties!.adminPassword).toEqual({ type: 'string', writeOnly: true });
+    expect(s.properties!.highAvailability).toEqual({ type: 'boolean', default: 'false' });
+  });
+
+  it('previews from the values the page holds as state (a proxy), never failing to copy them', () => {
+    const c = pg.snippet!.entries!.configurations![0];
+    const held = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: new Proxy({ ...c.values }, {}) }] } } };
+    expect(planPreview(held, { size: 'medium' })).toContain('      size: "medium"\n');
+  });
+
+  // secretsNeverInCode (C0 F18): a writeOnly value renders as the Secret reference the server writes, never as a value a
+  // person typed, in every YAML the page shows
+  it('secretsNeverInCode: a sensitive parameter keeps its Secret reference in the previewed contract', () => {
+    const c = pg.snippet!.entries!.configurations![0];
+    const ref = { secretKeyRef: { name: 'postgresql-admin', key: 'password' } };
+    const withRef = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: { ...c.values, adminPassword: ref } }] } } };
+    const y = planPreview(withRef, { size: 'medium', adminPassword: 'hunter2' });
+    expect(y).not.toContain('hunter2');
+    expect(y).toContain('      adminPassword:\n        secretKeyRef:\n          name: "postgresql-admin"\n          key: "password"\n');
+  });
+
+  it('publishes a new service: the plan, then a draft when the host has no signing login', async () => {
+    plan.mockResolvedValue({ plan: { service: 'gifts', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/gifts', initCli: 'pacto init gifts' }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
+    accept.mockResolvedValue({ draft: true, acceptUrl: '/#/fleet/services/gifts?declare=1', initCli: 'pacto init gifts' });
+    show('#/golden-paths/http-service/create', { gp });
+    const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
+    set(0, 'gifts'); set(1, 'payments-team'); set(2, 'prod');
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'prod', repository: undefined, intentDigest: undefined });
+    expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i', revision: 'r1' }));
+    expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
+  });
+
+  it('shows every refusal with its code and writes nothing', async () => {
+    plan.mockResolvedValue({ refusals: [{ code: 'ServiceExists', message: 'gifts exists', path: 'name', cli: '' }], offerings: [], signing: { mode: 'none' }, write: { available: true } });
+    show('#/golden-paths/http-service/create', { gp });
+    const ins = document.querySelectorAll<HTMLInputElement>('.form input');
+    for (const [i, v] of [[0, 'gifts'], [1, 'payments-team'], [2, 'prod']] as const) { ins[i].value = v; ins[i].dispatchEvent(new Event('input')); }
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
+    await settle();
+    expect(document.querySelector('.callout.warn b.mono')?.textContent).toBe('ServiceExists');
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  const ev = (i: number) => ({ time: `2026-11-2${i}T10:00:00Z`, registry: 'registry.eu.acme.io', repository: 'platform/offerings/postgresql', digest: 'sha256:' + i, kind: 'application/vnd.pacto.block.offering.v1', action: 'published', actor: 'ci', object: 'postgresql', verdict: 'verified', tags: ['1.0.0'] });
+  const audit = { events: [1, 2, 3, 4, 5].map(ev), total: 12, hidden: 0, registries: [{ registry: 'harbor.labs.acme.io', state: 'unknown' }] };
+  const detail = { meta: { asOf: '2026-11-30T09:40:00Z' }, entity: { kind: 'offering', key: 'postgresql' }, offering: {
+    consumers: { total: 2, items: [{ compatibility: '^16.0.0', consumer: { label: 'billing', status: 'Compliant' } }, { consumer: { label: 'orders', status: 'NotEvaluated' } }] }, hiddenConsumers: 0,
+    availability: { state: 'available', asOf: '2026-11-30T09:40:00Z', byEnvironment: [{ environment: 'production', state: 'available', reporting: 1, targets: 1 }] },
+    providers: { items: [{ consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
+  const page = (o: Partial<Off> = {}, d: unknown = detail, record?: string) => ({ o: off(o), d, record, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
+
+  it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', () => {
+    show('#/offerings/postgresql', { page: page() });
+    expect(document.querySelector('h1')?.textContent).toBe('postgresql');
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Use in a service');
+    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
+    expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
+    expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next provider version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
+    expect(document.querySelector('.cost-sec')?.getAttribute('data-arrives')).toBe('515-S14');
+    expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
+    expect(document.querySelector<HTMLAnchorElement>('.cost-sec a[href="#/settings"]')?.textContent).toBe('Cloud costs');
+    expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
+    expect(document.querySelectorAll('.aud-mrows li').length).toBe(5);
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('harbor.labs.acme.io did not answer');
+    expect(document.querySelector('.howto .off-who')?.textContent).toContain("Crossplane's provider");
+    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('What platform teams offer.');
+  });
+
+  it('pages the consumers table past 50 consumers (the parity map\'s Previous page and Next page)', () => {
+    const items = Array.from({ length: 120 }, (_, i) => ({ consumer: { label: `svc-${i}`, status: 'Compliant' } }));
+    show('#/offerings/postgresql?page=2', { page: page({}, { ...detail, offering: { ...detail.offering, consumers: { total: 120, items } } }) });
+    const pager = document.querySelector('.pager [role=navigation]')!;
+    expect(pager.querySelector('[aria-label="Previous page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-label="Next page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-current=page]')!.textContent).toBe('2');
+    expect(document.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
+  });
+
+  it('opens Delete with what uses the offering and hands over the command: deleting from the page arrives with the platform builder', () => {
+    show('#/offerings/postgresql', { page: page() });
+    document.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
+    flushSync();
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
+  });
+
+  it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
+    const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
+    declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
+    declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
+    show('#/offerings/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Review and accept');
+    expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
+    expect(document.querySelector('.cost-sec')).toBeNull();
+    expect([...document.querySelectorAll('.drawer .actions .btn')].map((b) => b.textContent)).toEqual(['Accept and sign', 'Cancel']);
+    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
+    await settle();
+    expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
+    expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
+    expect(document.querySelector('.drawer .callout.ok')?.textContent).toContain('draft-1');
+    unmount(app!); app = undefined;
+    declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
+    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
+    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
+    await settle();
+    expect(document.querySelector('.drawer .callout.warn b')?.textContent).toBe('OwnerRequired');
+  });
+
+  it('draws a golden path page: what it starts from, what it created, how a developer uses it, Retire and Delete beside its actions', () => {
+    const t = { ...gp.d.service.template, createdServices: { total: 1, items: [{ label: 'gift-cards', status: 'Unknown' }] }, unresolvedRequirements: { items: [{ ref: 'database' }] } };
+    show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'What does http-service start from, and what did it create?', 'How a developer uses it', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Retire golden path', 'Delete golden path', '{ } Code']);
+    expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
+    expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
+    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');
+  });
+
+  it('says the catalog\'s Audit log is unknown when Pacto could not read it', () => {
+    show('#/offerings', { catalog: cat, audit: null });
+    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about the catalog');
+    expect(document.querySelector('.aud-mini p')?.textContent).toContain('unknown');
+    unmount(app!); app = undefined;
+    show('#/golden-paths/http-service/create', { gp });
+    expect([...document.querySelectorAll('.ph-del')].map((b) => b.textContent)).toEqual(['Retire golden path', 'Delete golden path']);
+  });
+});

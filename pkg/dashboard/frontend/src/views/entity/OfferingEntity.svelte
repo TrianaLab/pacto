@@ -7,6 +7,7 @@
   import { acceptsLabel } from '../../lib/entityLabels.ts';
   import { inService } from '../../lib/identityContext.ts';
   import { declareTarget } from '../../lib/declare.ts';
+  import { df, previewFields } from '../../lib/serviceCore.ts';
   import { publisherTip } from '../../lib/publisher.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import NextActionLink from '../../components/NextActionLink.svelte';
@@ -14,7 +15,7 @@
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
-  import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
+  import Copyable from '../../components/Copyable.svelte';
   import HelpTip from '../../components/HelpTip.svelte';
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
   import GuaranteeTerms from '../../components/GuaranteeTerms.svelte';
@@ -57,16 +58,20 @@
   let picked = $state(/** @type {{ row: number, i: number } | null} */ (null));
   const pickedUse = $derived(picked ? consumers.items?.[picked.row] : null);
   const pickedRequest = $derived(pickedUse?.provisioning?.[picked?.i ?? -1] ?? null);
+  // Every element names the offering fields it renders (field-homes.yaml, page offering).
+  const O = 'ProductOfferingDetail';
   // "Expose the UI" per provider card, off by default.
   let expose = $state(/** @type {Record<string, boolean>} */ ({}));
 </script>
 
 <div class="offering-entity">
-  <OfferingFigure offering={key} {providers} {consumers} hidden={hiddenConsumers} providersHref={fleetServicesUrl({ offering: key })} />
-  {#if d.availability}<OfferingAvailability availability={d.availability} hiddenProviders={d.hiddenProviders ?? 0} />{/if}
+  <div data-field={df(O, 'consumers.failed', 'consumers.phaseConsumers', 'consumers.phases', 'consumers.range')}>
+    <OfferingFigure offering={key} {providers} {consumers} hidden={hiddenConsumers} providersHref={fleetServicesUrl({ offering: key })} />
+  </div>
+  {#if d.availability}<div data-field={df(O, 'availability.asOf', 'availability.byEnvironment', 'availability.state', 'availability.total', 'hiddenProviders')}><OfferingAvailability availability={d.availability} hiddenProviders={d.hiddenProviders ?? 0} /></div>{/if}
   <!-- An environment offering's targets (515-S13): one card per target, collapsed; its ProviderConfig, code and next step in the tip. -->
   {#if d.targets}
-    <div data-testid="offering-targets">
+    <div data-testid="offering-targets" data-field={df(O, 'targets.asOf', 'targets.completeness', 'targets.items')}>
       <PreviewSection title="Targets" collapsible open={false} total={d.targets.items.length} count={d.targets.items.length}
         empty="This offering lists no target." help="Each value of the parameter that picks where the environment's cluster runs, with the state of the ProviderConfig it maps to. Unknown never counts as available.">
         <ul class="oe-targets">
@@ -88,7 +93,7 @@
   <PreviewSection title="Providers" total={providers.total ?? 0} count={providers.count ?? 0} truncated={providers.truncated}
     viewAllHref={fleetServicesUrl({ offering: key })} viewAllLabel="View all providers" empty="No service provides this offering."
     help="Services whose contract declares this platform offering.">
-    <ul class="oe-providers">
+    <ul class="oe-providers" data-field={previewFields(O, 'providers')}>
       {#each providers.items ?? [] as p (p.service?.key)}
         {@const self = p.service?.label ?? ''}
         <li class="inset-card oe-provider" data-testid="offering-provider">
@@ -149,7 +154,7 @@
               {@const yaml = exposed ? x.yaml : p.consume.yaml}
               <div class="oe-row">
                 <span class="oe-caption">Add this to your contract to consume {key} from {self}.</span>
-                <CopyableIdentifier value={yaml} label="consume snippet" iconOnly />
+                <Copyable value={yaml} label="consume snippet" iconOnly />
               </div>
               <!-- A provider with a web UI: off keeps it inside the cluster; on fills the ui slots
                    from the catalog and shows the composite as one declaration (26e). -->
@@ -185,7 +190,7 @@
   <PreviewSection title="Consumers" total={consumers.total ?? 0} count={consumers.count ?? 0} truncated={consumers.truncated}
     viewAllHref={fleetServicesUrl({ consumes: key })} viewAllLabel="View all consumers"
     empty="No service has a resolved declaration that consumes this offering. References that are not digest-pinned or locked cannot be resolved and are not counted." help="Services whose contract declares a dependency on a provider of this offering or references its configuration or policy, once Pacto resolves the declaration. A configuration or policy reference resolves only when it is digest-pinned or locked.">
-    <ul class="oe-uses">
+    <ul class="oe-uses" data-field={previewFields(O, 'consumers')}>
       {#each consumers.items ?? [] as u, ui (`${u.consumer?.key}:${u.provider?.key}:${u.via}:${ui}`)}
         {@const sb = successorBadge(u.successorRange, u.compatibility)}
         <!-- The latest supported revision is the fallback when the successor itself cannot be graded. -->
@@ -212,19 +217,19 @@
   {/if}
   <!-- Outside the section so the count shows when the list is empty; the empty text above stays true. -->
   {#if unresolved > 0}
-    <p class="oe-note" data-testid="unresolved-uses">
-      <IdentityBadge label="inferred" tone="info" title="Matched by the reference's repository or name" describe />
+    <p class="oe-note" data-testid="unresolved-uses" data-field={df(O, 'unresolvedUses.count', 'unresolvedUses.provenance', 'unresolvedUses.reason')}>
+      <IdentityBadge label={d.unresolvedUses?.provenance || 'inferred'} tone="info" title="Matched by the reference's repository or name" describe />
       {formatCount(unresolved)} declared {unresolved === 1 ? 'use' : 'uses'} may name a provider of this offering but did not resolve{#if d.unresolvedUses?.reason}: <bdi>{d.unresolvedUses.reason}</bdi>{/if}.
       <a href={UNRESOLVED_DOCS} target="_blank" rel="noopener noreferrer">How Pacto resolves a use</a>
     </p>
   {/if}
   <!-- Outside the section so the count shows when every consumer is hidden. -->
-  {#if hiddenConsumers > 0}<p class="oe-note" data-testid="hidden-consumers">{formatCount(hiddenConsumers)} {hiddenConsumers === 1 ? 'consumer' : 'consumers'} you may not see</p>{/if}
+  {#if hiddenConsumers > 0}<p class="oe-note" data-testid="hidden-consumers" data-field={df(O, 'hiddenConsumers')}>{formatCount(hiddenConsumers)} {hiddenConsumers === 1 ? 'consumer' : 'consumers'} you may not see</p>{/if}
 
   <PreviewSection title="Adapters reporting" summary="Who reports on these requests?" total={adapters.total ?? 0} count={adapters.count ?? 0} truncated={adapters.truncated}
     empty={hiddenConsumers > 0 ? 'No adapter has reported on the requests you can see. Provisioning status is Unknown.' : 'No adapter has reported. Provisioning status is Unknown.'}
     help="The programs that report what they provisioned for these requests, as their reports name them. The provider is the service that declares the offering.">
-    <div class="oe-adapters-box"><ul class="oe-adapters" data-testid="offering-adapters">
+    <div class="oe-adapters-box"><ul class="oe-adapters" data-testid="offering-adapters" data-field={previewFields(O, 'adapters')}>
       {#each adapters.items ?? [] as a, ai (`${a.provider}:${a.producer}:${a.verified}:${ai}`)}
         <li class="inset-card oe-adapter" data-testid="offering-adapter">
           <div class="oe-head" title={adapterLine(a)}>
@@ -248,13 +253,13 @@
       {/each}
     </ul></div>
   </PreviewSection>
-  {#if (adapters.conflicting ?? 0) > 0}<p class="oe-note" data-testid="adapters-conflicting">{countOf(adapters.conflicting, 'request')} where adapters disagree, so their status is Unknown</p>{/if}
-  {#if (adapters.unattributed ?? 0) > 0}<p class="oe-note" data-testid="adapters-unattributed">{countOf(adapters.unattributed, 'request')} no adapter reports on</p>{/if}
+  {#if (adapters.conflicting ?? 0) > 0}<p class="oe-note" data-testid="adapters-conflicting" data-field={df(O, 'adapters.conflicting')}>{countOf(adapters.conflicting, 'request')} where adapters disagree, so their status is Unknown</p>{/if}
+  {#if (adapters.unattributed ?? 0) > 0}<p class="oe-note" data-testid="adapters-unattributed" data-field={df(O, 'adapters.unattributed')}>{countOf(adapters.unattributed, 'request')} no adapter reports on</p>{/if}
 
   <PreviewSection title="Also calling a provider" total={observed.total ?? 0} count={observed.count ?? 0} truncated={observed.truncated}
     empty="No observation source saw an undeclared caller. A caller outside the observed sources is not seen." emptyBody={hiddenObserved > 0 ? hiddenObservedNote : null}
     help="Callers an observation source saw reaching a provider of this offering without declaring it. Observed, never declared.">
-    <ul class="oe-uses" data-testid="observed-consumers">
+    <ul class="oe-uses" data-testid="observed-consumers" data-field={previewFields(O, 'observedConsumers')}>
       {#each observed.items ?? [] as o, oi (`${o.consumer?.key ?? o.caller}:${o.provider?.key}:${oi}`)}
         <li data-testid="observed-consumer">
           <!-- An uncontracted caller links to the inferred service behind it when there is one. -->
@@ -274,7 +279,7 @@
     {#if observed.truncated}<p class="oe-note">+{formatCount((observed.total ?? 0) - (observed.count ?? 0))} more callers</p>{/if}
   </PreviewSection>
   <!-- With nothing visible to list, the section body is this note and never the empty copy. -->
-  {#snippet hiddenObservedNote()}<p class="oe-note" data-testid="hidden-observed-consumers">{countOf(hiddenObserved, 'caller')} you may not see</p>{/snippet}
+  {#snippet hiddenObservedNote()}<p class="oe-note" data-testid="hidden-observed-consumers" data-field={df(O, 'hiddenObservedConsumers')}>{countOf(hiddenObserved, 'caller')} you may not see</p>{/snippet}
   {#if hiddenObserved > 0 && (observed.total ?? 0) > 0}{@render hiddenObservedNote()}{/if}
 
   <p class="oe-foot t-body-2">Pacto validates what consumers request and shows what providers report. Provisioning runs in your platform's tools. <a href={DOCS} target="_blank" rel="noopener noreferrer">Provision infrastructure through contracts</a></p>

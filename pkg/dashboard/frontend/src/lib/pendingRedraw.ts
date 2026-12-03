@@ -1,0 +1,36 @@
+/**
+ * The pages #600 has still to redraw (P11). The no-table rule (a table only behind
+ * "Search / table view") and the figure rules of architecture.test.ts apply to a page
+ * from the commit that redraws it; until then its entry here exempts it, in the Vitest
+ * rules (by its files and the components only they reach) and in the layout gate's
+ * noDefaultTable check (by its page id, which App.svelte sets on <main data-page>).
+ * Each page phase deletes the entries it redraws. What remains belongs to P26 and P27a,
+ * which wait for the block kernel (amendment 26b) and delete their own entries.
+ *
+ * A page id is the route view, and for an entity page the view and the kind
+ * (`fleet-entity:service`), since one view draws every kind and phases redraw them apart.
+ */
+export interface Pending {
+  /** The phase of the #600 plan that redraws the page. */
+  phase: string;
+  /** The page's own source files, relative to src/. */
+  files: string[];
+}
+
+const ENTITY = 'views/FleetEntityView.svelte';
+
+export const PENDING_REDRAW: Record<string, Pending> = {
+  'fleet-offerings': { phase: 'P26', files: ['views/FleetOfferingsView.svelte'] },
+  'fleet-golden-paths': { phase: 'P26', files: ['views/FleetGoldenPathsView.svelte'] },
+  'fleet-entity:offering': { phase: 'P26', files: [ENTITY, 'views/entity/OfferingEntity.svelte'] },
+  build: { phase: 'P27a', files: ['views/BuildView.svelte'] },
+};
+
+/**
+ * The offline `pacto doc` export's own views, exempt by path (#600 Out of scope, Q3:
+ * the export keeps its tables as the fine-search exception). No live host serves them.
+ */
+export const LEGACY_VIEWS = ['list', 'detail', 'diff', 'graph', 'owners', 'owner-detail', 'readiness'];
+export const isLegacyFile = (rel: string): boolean =>
+  rel.startsWith('sections/') || rel === 'components/ServicesTable.svelte' ||
+  /^views\/(ServiceListView|ServiceDetailView|OwnersView|OwnerDetailView|ReadinessView|DiffView|GraphPageView)\.svelte$/.test(rel);

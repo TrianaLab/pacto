@@ -3,6 +3,7 @@
  * domain on a service page, the environment on targets and the domain filter on
  * attention. No domain and Unknown never read as healthy.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 
@@ -27,7 +28,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
 // @ts-expect-error — Svelte component has no declaration file
 import FleetEntityView from './FleetEntityView.svelte';
 // @ts-expect-error — Svelte component has no declaration file
-import FleetServicesView from './FleetServicesView.svelte';
+import FleetServicesView from '../components/ServiceList.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import FleetEntityListView from './FleetEntityListView.svelte';
 
@@ -58,7 +59,7 @@ describe('FleetServicesView — Registry, Domain and capability filters', () => 
       [{ kind: 'service', key: 'payments', label: 'payments', href: '/fleet/services/payments', businessDomain: 'commerce' }],
       { aggregate: { matched: 1, services: 1, capabilities: [{ type: 'health', services: 1 }, { type: 'metrics', services: 3 }], capabilityTypes: 2 } },
     ));
-    const { target, done } = mountView(FleetServicesView, { businessDomain: '(none)', capability: 'health', domain: 'ghcr.io/acme' });
+    const { target, done } = mountView(FleetServicesView, { open: true, businessDomain: '(none)', capability: 'health', domain: 'ghcr.io/acme' });
     await vi.waitFor(() => expect(target.querySelectorAll('.sv-item').length).toBe(1));
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ businessDomain: '(none)', capability: 'health', domain: 'ghcr.io/acme' }));
     const text = target.textContent || '';
@@ -66,7 +67,7 @@ describe('FleetServicesView — Registry, Domain and capability filters', () => 
     expect(target.querySelector('input[aria-label="Filter by registry path"]')?.getAttribute('placeholder')).toBe('exact registry path');
     expect(target.querySelector('[data-testid="svc-search"]')?.getAttribute('aria-label')).toBe('Search services by name, key or registry');
     expect(target.querySelector('[data-testid="svc-domain"]')).toBeTruthy();
-    const opts = Array.from(target.querySelectorAll('select[aria-label="Filter by self-declared capability"] option')).map((o) => o.textContent);
+    const opts = asSelect(target.querySelector('button[aria-label=\"Filter by self-declared capability\"]')).options.map((o) => o.textContent);
     expect(opts).toEqual(['Any', 'health (1)', 'metrics (3)']);
     expect(text).toContain('Declared capability');
     const chips = Array.from(target.querySelectorAll('.chip, [data-testid="filter-chip"]')).map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
@@ -81,17 +82,18 @@ describe('FleetServicesView — Registry, Domain and capability filters', () => 
       [{ kind: 'service', key: 'redis', label: 'redis', href: '/fleet/services/redis', offering: 'redis' }],
       { aggregate: { matched: 1, services: 1, offerings: [{ type: 'shared-config', services: 2 }, { type: 'redis', services: 1 }], offeringCount: 0 } },
     ));
-    const { target, done } = mountView(FleetServicesView, { offering: 'postgresql' });
+    location.hash = '#/fleet?groupBy=domain&showing=all&fold=services&offering=postgresql';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    const { target, done } = mountView(FleetServicesView, { open: true, offering: 'postgresql' });
     await vi.waitFor(() => expect(target.querySelectorAll('.sv-item').length).toBe(1));
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], offering: 'postgresql' }));
-    const sel = target.querySelector('select[aria-label="Filter by platform offering"]') as HTMLSelectElement;
+    const sel = asSelect(target.querySelector('button[aria-label=\"Filter by platform offering\"]'));
     // A selected offering the match no longer holds stays listed, so the select never reads Any.
     expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Any', 'postgresql (0)', 'shared-config (2)', 'redis (1)']);
     const chips = Array.from(target.querySelectorAll('.chip, [data-testid="filter-chip"]')).map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
     expect(chips.join(' | ')).toMatch(/Offering.*postgresql/);
     sel.value = 'redis';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(location.hash).toBe('#/fleet/services?offering=redis');
+    expect(location.hash).toBe('#/fleet?groupBy=domain&showing=all&fold=services&offering=redis');
     done();
   });
 });

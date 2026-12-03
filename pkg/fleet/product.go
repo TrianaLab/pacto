@@ -81,7 +81,7 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 	switch {
 	case kind != "":
 		return []EntityKind{EntityKind(kind)}
-	case f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "":
+	case f.serviceOnly():
 		return []EntityKind{KindService}
 	case f.Readiness != "":
 		return []EntityKind{KindRevision}
@@ -99,6 +99,11 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		out = append(out, EntityKind(k))
 	}
 	return out
+}
+
+// serviceOnly reports whether f filters on a field only services carry.
+func (f EntityFilter) serviceOnly() bool {
+	return f.Template == TemplateOnly || f.Declaration == DeclarationInferred || f.Group != "" || f.NeedsSomeone || f.Linked
 }
 
 // externalOnly reports whether f filters on a field only external systems
@@ -282,6 +287,9 @@ type EntityRef struct {
 	// JoinedBy is, on an EXTERNAL list row, how its consumers join it (see
 	// [ExternalRecord.JoinedBy]).
 	JoinedBy string `json:"joinedBy,omitempty" enum:"identity,catalog-alias,host,normalized-name" doc:"On an external list row, how its consumers join it"`
+	// Unclaimed is, on an EXTERNAL list row, that no declared contract claims
+	// it (a claim the viewer may not see still counts as claimed).
+	Unclaimed bool `json:"unclaimed,omitempty" doc:"On an external list row: no declared contract claims it; a claim the viewer may not see counts as claimed"`
 	// Publishers is, on an OFFERING list row, who signed its visible
 	// providers' current revisions (see [PublisherLabel]), distinct and sorted,
 	// at most MaxRowPublishers; PublishersMore counts the rest. Its Signature
@@ -386,6 +394,8 @@ type ProductMeta struct {
 	// when it knows one (see [ClusterSummary]).
 	Clusters          []ClusterSummary `json:"clusters,omitempty" doc:"The status of each cluster the answer knows, least healthy first when truncated. Absent when no cluster is known."`
 	ClustersTruncated bool             `json:"clustersTruncated,omitempty" doc:"The snapshot knows more clusters than the answer carries."`
+	// Scope is the scope a scoped read covers; absent on an unscoped one.
+	Scope *ViewScope `json:"scope,omitempty" doc:"The scope a scoped read covers: me, my teams or the fleet. Absent when the read asked no scope"`
 }
 
 // ClusterSummary is the status of one cluster in an answer: the worst status
@@ -563,6 +573,9 @@ func revisionEntityRef(r *ContractRevision) EntityRef {
 		FetchedAt: copyTime(r.FetchedAt),
 	}
 }
+
+// RevisionRef is revisionEntityRef for callers outside the package.
+func RevisionRef(r *ContractRevision) EntityRef { return revisionEntityRef(r) }
 
 // declaredBusinessDomain is the business domain a revision itself declares, empty
 // when its contract was not read or the value is not a domain slug.
@@ -986,9 +999,21 @@ type Overview struct {
 	FirstRisks     FirstRisks       `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
 }
 
-// Overview computes the product landing summary in a single pass over the
-// immutable snapshot. The golden paths and their revisions are counted apart.
-func (q *Query) Overview() *Overview {
+// Overview is the product landing summary, computed once per query (every
+// view polls it); each caller gets its own deep copy.
+func (q *Query) Overview() *Overview { return jsonClone(q.overview()) }
+
+// Precompute builds what a dashboard's first paint reads, the whole-fleet
+// map and the overview, so a host can do it when it publishes a snapshot.
+func (q *Query) Precompute() {
+	_, _ = q.Map(MapQuery{})
+	q.overview()
+}
+
+// buildOverview computes the product landing summary in a single pass over
+// the immutable snapshot. The golden paths and their revisions are counted
+// apart.
+func (q *Query) buildOverview() *Overview {
 	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}}
 	sum := &ov.Summary
 	for _, s := range q.snap.Services {
@@ -1232,6 +1257,8 @@ type AttentionItem struct {
 	// Caller is the inferred service an uncontracted caller is; Entity and
 	// Service stay on the service it calls.
 	Caller *EntityRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	// Check is the readiness check a readiness item's drill opens.
+	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
 	// rank orders items within their category, highest first: how many
 	// services use an unowned external system, 0 for every other item.
 	rank int
@@ -1373,6 +1400,9 @@ type AttentionFilter struct {
 	// name contains theirs. They compose.
 	Owner    string
 	OwnerKey string
+	// Audience keeps the items of the services of a person or of some owners
+	// (see [Audience]).
+	Audience *Audience
 	// BusinessDomain keeps the items of services in this business domain, of
 	// services with none for NoBusinessDomain, or of services whose domain is
 	// unknown for UnknownBusinessDomain.
@@ -1450,20 +1480,21 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
-	// The owner question walks a service's revisions, so it is asked once per
-	// service, never once per item: an owner page at 3000 services answered in
-	// 700 ms before.
-	byService := map[string]bool{}
-	for _, it := range items {
-		if !q.attentionMatches(it, f) {
-			continue
-		}
-		ok, seen := byService[it.Service]
+	audience := q.audienceServices(f.Audience)
+	// The service questions (owner, owner key, domain) are asked once per service,
+	// never once per item: an owner question walks the service's revisions, and a
+	// service with a long history carries many items.
+	served := map[string]bool{}
+	inScope := func(svc string) bool {
+		ok, seen := served[svc]
 		if !seen {
-			ok = q.attentionServiceMatches(it.Service, f)
-			byService[it.Service] = ok
+			ok = q.attentionServiceMatches(svc, f)
+			served[svc] = ok
 		}
-		if ok {
+		return ok
+	}
+	for _, it := range items {
+		if q.attentionMatches(it, f) && inScope(it.Service) && audience.has(ServiceKey(it.Service)) {
 			filtered = append(filtered, it)
 		}
 	}
@@ -1562,6 +1593,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.crossEnvironmentAttention()...)
 	items = append(items, q.deployedTemplateAttention()...)
 	items = append(items, q.clusterLinkAttention()...)
+	items = append(items, q.readinessAttention()...)
 	items = append(items, q.repositoryAttention()...)
 	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.goldenPath(ServiceKey(it.Service)) })
 }
@@ -1685,6 +1717,9 @@ func (q *Query) revisionAttention(r *ContractRevision) []AttentionItem {
 // dead pseudo-edge.
 func (q *Query) unresolvedAttention() []AttentionItem {
 	var out []AttentionItem
+	// Each revision of a service declares its dependencies again, so the same
+	// problem arrives once per revision that declares it: it is one item.
+	seen := map[[4]string]bool{}
 	for i := range q.snap.Relationships {
 		rel := q.snap.Relationships[i]
 		// Dependencies only: the unresolved and out-of-range attention judges dependencies.
@@ -1694,27 +1729,39 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 		// A declared dependency's FromService always exists: it is the service
 		// whose revision declares the dependency.
 		svc := q.snap.Services[rel.FromService]
-		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning}
-		switch {
-		case rel.missing():
-			item.Code, item.Category = "UNRESOLVED_DEPENDENCY", categoryUnresolved
-			item.Summary = "Declared dependency is unresolved"
-			item.Reason = "the declared dependency " + rel.To + " is not resolved in the fleet"
-			item.NextStep = "Publish or resolve the dependency"
-		case rel.RangeStatus == RangeUnsatisfied:
-			versions := providerVersions(q.snap, rel)
-			sort.Strings(versions)
-			item.Code, item.Category = LimitationRangeUnsatisfied, categoryOutOfRange
+		code, reason, category, ok := q.dependencyProblem(rel, svc)
+		if !ok || seen[[4]string{string(rel.FromService), rel.To, code, reason}] {
+			continue
+		}
+		seen[[4]string{string(rel.FromService), rel.To, code, reason}] = true
+		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning,
+			Code: code, Category: category, Reason: reason}
+		if category == categoryUnresolved {
+			item.Summary, item.NextStep = "Declared dependency is unresolved", "Publish or resolve the dependency"
+		} else {
 			item.Summary = "Dependency version is outside the accepted range"
-			item.Reason = svc.Name + " accepts " + rel.To + " " + rel.Compatibility + ", but the fleet holds " + rel.To + " " + strings.Join(versions, ", ")
 			item.NextStep = "Ship a version of " + rel.To + " inside the range, or widen the range in " + svc.Name + "'s contract"
 			item.NextAction = editContract()
-		default:
-			continue
 		}
 		out = append(out, item)
 	}
 	return out
+}
+
+// dependencyProblem is what the declared dependency rel of svc needs
+// attention for, shared by the attention items and the status strip: an
+// unresolved dependency, or a provider in the fleet outside the declared
+// range. ok is false when it needs none.
+func (q *Query) dependencyProblem(rel Relationship, svc *ServiceRecord) (code, reason, category string, ok bool) {
+	switch {
+	case rel.missing():
+		return "UNRESOLVED_DEPENDENCY", "the declared dependency " + rel.To + " is not resolved in the fleet", categoryUnresolved, true
+	case rel.RangeStatus == RangeUnsatisfied:
+		versions := providerVersions(q.snap, rel)
+		sort.Strings(versions)
+		return LimitationRangeUnsatisfied, svc.Name + " accepts " + rel.To + " " + rel.Compatibility + ", but the fleet holds " + rel.To + " " + strings.Join(versions, ", "), categoryOutOfRange, true
+	}
+	return "", "", "", false
 }
 
 // attentionMatches applies the filter's guards on one item's own fields. An
@@ -1739,8 +1786,8 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
 }
 
-// attentionServiceMatches applies the filter's owner and business domain
-// guards to the service an item is about.
+// attentionServiceMatches applies the filters an item answers through its service:
+// owner, owner key and business domain.
 func (q *Query) attentionServiceMatches(svc string, f AttentionFilter) bool {
 	return (f.Owner == "" || q.serviceOwnedBy(svc, f.Owner)) &&
 		(f.OwnerKey == "" || q.serviceOwnedByKey(svc, f.OwnerKey)) &&

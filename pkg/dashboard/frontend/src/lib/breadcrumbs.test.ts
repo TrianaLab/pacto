@@ -28,7 +28,7 @@ describe('fleetEntityBreadcrumbs (H) — entity-relationship trails from canonic
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'service', key: 'domain-a/payments', label: 'payments' } });
     expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'payments']);
     expect(t[0].href).toBe('#/fleet');
-    expect(t[1].href).toBe('#/fleet/services');
+    expect(t[1].href).toBe('#/fleet?groupBy=domain&showing=all&fold=services');
   });
 
   it('golden path: Overview > Golden paths > http-service', () => {
@@ -58,16 +58,16 @@ describe('fleetEntityBreadcrumbs (H) — entity-relationship trails from canonic
     expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'payments', 'prod/payments']);
   });
 
-  it('owner: Overview > Owners > platform-team', () => {
+  it('owner: Overview > Teams > platform-team, Teams being Home grouped by team', () => {
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'owner', key: 'platform-team', label: 'platform-team' } });
-    expect(t.map((c) => c.label)).toEqual(['Overview', 'Owners', 'platform-team']);
-    expect(t[1].href).toBe('#/fleet/owners');
+    expect(t.map((c) => c.label)).toEqual(['Overview', 'Teams', 'platform-team']);
+    expect(t[1].href).toBe('#/fleet?groupBy=team');
   });
 
-  it('external: Overview > Services > External systems > Stripe (Services hosts the list)', () => {
+  it('external: Overview > External systems > Stripe (a fold of Home)', () => {
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'external', key: 'stripe', label: 'Stripe' } });
-    expect(t.map((c) => c.label)).toEqual(['Overview', 'Services', 'External systems', 'Stripe']);
-    expect(t[2].href).toBe('#/fleet/externals');
+    expect(t.map((c) => c.label)).toEqual(['Overview', 'External systems', 'Stripe']);
+    expect(t[1].href).toBe('#/fleet?showing=all&fold=externals');
   });
 
   it('environment: Overview > Environments > pr-482 (the Delivery Environments view lists it)', () => {

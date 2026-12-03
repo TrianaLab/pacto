@@ -1145,3 +1145,41 @@ func (s *Service) acceptDrafts(ctx context.Context, repo string, notes []string)
 	}
 	return out, len(ns), notes
 }
+
+// revisionAcceptances reads and judges every acceptance record attached to
+// repo@digest, a bundle of c, for the revision page: ranges and breaks, with
+// why they could not all be read.
+// ponytail: an attested owner is not read here (prov.Check would check this
+// same bundle again) and a break's expiry is not looked up from the
+// provider, so such records read routed or expired; impact judges them in
+// full.
+func (s *Service) revisionAcceptances(prov *ProvenanceChecker) func(ctx context.Context, repo, dgst string, c *contract.Contract) *fleet.RevisionAcceptances {
+	return func(ctx context.Context, repo, dgst string, c *contract.Contract) *fleet.RevisionAcceptances {
+		out := &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}}
+		st := s.ownerRuled(newAcceptanceStore(ctx, s.env(), prov.Trust), nil)
+		judged, notes, err := st.readAcceptances(ctx, acceptanceQuery{Subject: repo + "@" + dgst, Repo: repo,
+			Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), c.Service.Name)), Version: c.Service.Version,
+			Owner: declaredOwner(c, nil), Contract: c, Wants: func(impact.Acceptance) bool { return false }})
+		switch {
+		case err != nil:
+			out.Unavailable = capReason("The acceptance records could not be read: " + err.Error())
+			return out
+		case slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, AcceptancesTruncated) }):
+			out.Unavailable = fmt.Sprintf("More than %d acceptance records are attached: only the first were read.", delivery.MaxAcceptances)
+		}
+		for _, j := range judged {
+			a := j.ForImpact()
+			v := fleet.RevisionAcceptance{Record: a.Record, State: a.State, Reason: capReason(a.Reason), Signer: a.By, Fields: a.Fields}
+			if !a.SignedAt.IsZero() {
+				v.SignedAt = &a.SignedAt
+			}
+			if a.Break == nil {
+				out.Ranges = append(out.Ranges, v)
+				continue
+			}
+			v.Provider, v.Version = fleet.ServiceKey(a.Break.Provider), a.Break.Version
+			out.Breaks = append(out.Breaks, v)
+		}
+		return out
+	}
+}

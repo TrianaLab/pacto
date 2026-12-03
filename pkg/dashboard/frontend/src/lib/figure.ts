@@ -42,22 +42,6 @@ export function stackGeometry(layers: number, w = 150, plinth = false) {
   };
 }
 
-/**
- * plinthGeometry is a target on its place (SPEC 3, Plinth): `count` slabs (1 to 3, one
- * per thing that runs there) on a wider base. The anchor is the top slab's right corner.
- */
-export function plinthGeometry(count: number, w = 150) {
-  const n = Math.max(1, Math.min(3, count));
-  const cx = w / 2, hw = 40, t = 12, gap = 18, top = 28;
-  const by = top + (n - 1) * gap + 30;
-  return {
-    W: w, H: by + 44,
-    base: slab(cx, by, 64, 8),
-    slabs: Array.from({ length: n }, (_, k) => slab(cx, top + k * gap, hw, t)),
-    anchor: { x: cx + hw, y: top + t / 2 },
-  };
-}
-
 /** S1: a figure degrades by its own width. */
 export type WidthClass = 'wide' | 'mid' | 'narrow' | 'col';
 export const widthClass = (w: number): WidthClass => (w >= 800 ? 'wide' : w >= 560 ? 'mid' : w >= 480 ? 'narrow' : 'col');
@@ -220,6 +204,8 @@ export const KIND_GLYPH = {
   source: 'M12 20 V12 M12 12 A3 3 0 1 0 12 6 A3 3 0 1 0 12 12 Z M6 4 A9 9 0 0 0 6 14 M18 4 A9 9 0 0 1 18 14',
   environment: 'M3 18 H21 M5 18 V10 L12 6 L19 10 V18 M10 18 V13 H14 V18',
   snapshot: 'M4 8 H20 V19 H4 Z M9 8 L10.5 5 H13.5 L15 8 M12 16.5 A3 3 0 1 0 12 10.5 A3 3 0 1 0 12 16.5 Z',
+  // A ledger page with its lines and a check beside it: the Audit log.
+  audit: 'M4 3 H14 V21 H4 Z M7 7 H11 M7 11 H11 M7 15 H10 M16 13 L18 15 L22 10',
 } as const;
 type KindGlyph = keyof typeof KIND_GLYPH;
 

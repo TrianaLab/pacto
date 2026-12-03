@@ -118,7 +118,7 @@ test.describe('WASM demo — retained rows answer the question that is on screen
     // A user decision: a page turn keeps the page being left, whole and labelled as such,
     // under a quiet loading line -- no skeleton flash. The pager still describes the rows
     // on screen, so nothing reads as page 2 until page 2 is there.
-    await expect(page.getByTestId('snapshot-age')).toHaveText('Loading another page…');
+    await expect(page.getByTestId('svc-paging')).toHaveText('Loading another page…');
     await expect(skeleton(page)).toHaveCount(0);
     await expect(page.getByTestId('service-list').locator('li')).toHaveCount(25);
     expect(await page.getByTestId('service-list').locator('li').first().textContent()).toContain('service-000');
@@ -128,7 +128,7 @@ test.describe('WASM demo — retained rows answer the question that is on screen
     await expect(page.getByTestId('service-list').locator('li')).toHaveCount(25, { timeout: T });
     await expect(page.getByText(/Showing\s+26[–-]50\s+of\s+60/)).toBeVisible();
     expect(await page.getByTestId('service-list').locator('li').first().textContent()).toContain('service-025');
-    await expect(page.getByTestId('snapshot-age')).not.toHaveText('Loading another page…');
+    await expect(page.getByTestId('svc-paging')).not.toHaveText('Loading another page…');
   });
 
   test('an Attention filter committed mid-flight does not leave the previous backlog on screen', async ({ page }) => {
@@ -151,28 +151,6 @@ test.describe('WASM demo — retained rows answer the question that is on screen
       || (await rail.getByText('Nothing needs attention with these filters.').count()) > 0
       || (await rail.getByTestId('fleet-map-rail-unknown').count()) > 0, { timeout: T }).toBe(true);
     for (const label of await rail.locator('section').evaluateAll((ss) => ss.map((x) => x.getAttribute('aria-label')))) expect(label).toBe('Error');
-  });
-
-  test('an Owners search committed mid-flight does not leave the previous owners on screen', async ({ page }) => {
-    await page.goto('/#/fleet/owners');
-    await expect(page.getByTestId('owner-list')).toBeVisible({ timeout: T });
-    const before = await page.getByTestId('owner-list').locator('tbody tr').count();
-    expect(before).toBeGreaterThan(1);
-    const firstOwner = (await page.getByTestId('owner-list').locator('tbody th').first().textContent())!.trim();
-
-    const g = gate(page);
-    await g.hold('/api/fleet/entities');
-    await page.getByLabel('Search owners').fill(firstOwner.split(/\s+/)[0]);
-    // The list's own Search submit, not the navbar's global search trigger.
-    await page.locator('form[role="search"] button[type="submit"]').click();
-    await g.awaitHeld();
-
-    await expect(page.getByTestId('owner-list')).toHaveCount(0);
-    await expect(skeleton(page)).toBeVisible();
-
-    await g.release();
-    await expect(skeleton(page)).toHaveCount(0, { timeout: T });
-    expect(await page.getByTestId('owner-list').locator('tbody tr').count()).toBeLessThanOrEqual(before);
   });
 
   test('changing the scoped Revisions inventory mid-flight does not show one service under another', async ({ page }) => {

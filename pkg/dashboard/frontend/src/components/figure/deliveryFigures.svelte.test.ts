@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import ChangeFigure from './ChangeFigure.svelte';
-// @ts-expect-error — Svelte component has no declaration file
-import InboxFigure from './InboxFigure.svelte';
+import MetroMap from './MetroMap.svelte';
+import { createRawSnippet } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import Station from './Station.svelte';
 // @ts-expect-error — Svelte component has no declaration file
@@ -67,110 +67,25 @@ describe('ChangeFigure', () => {
   });
 });
 
-describe('InboxFigure', () => {
-  const byEnvironment = [
-    { environment: 'test', errored: 1, held: 2, frozen: 0, upstream: [] },
-    { environment: 'prod', errored: 0, held: 1, frozen: 1, upstream: ['test'] },
-    { environment: '', errored: 0, held: 3, frozen: 0, upstream: [] },
-  ];
-  const href = (env: string, kind: string, except?: string[]) => `#/delivery/inbox?environment=${env}&show=${kind}${except ? `&except=${except.join('|')}` : ''}`;
-
-  it('draws neutral stations, one queue per environment and links every count it can filter (T3, S10)', async () => {
-    const { target, c } = render(InboxFigure, { byEnvironment, href }, false);
+describe('MetroMap', () => {
+  it('draws each station once, a legend that highlights one line, and every marker as a link', async () => {
+    // jsdom has no layout: every box is empty, so no track or marker is placed; the lines
+    // and the marker geometry are pinned in lib/metro.test.ts (gateOnLine).
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const station = createRawSnippet((id: () => string) => ({ render: () => `<b>${id()}</b>` }));
+    const { target, c } = render(MetroMap, {
+      label: 'Environments', station,
+      stations: [{ id: 'dev', ups: [] }, { id: 'staging', ups: ['dev'] }, { id: 'perf', ups: ['staging'] }],
+      lines: [{ id: 'ladder', name: 'Installation ladder', path: ['dev', 'staging'] }, { id: 'p', name: 'perf (proposed)', path: ['staging', 'perf'], inferred: true }],
+      markers: [],
+    }, false);
     await settle();
-    expect([...target.querySelectorAll('.stn')].map((s) => s.getAttribute('class'))).toEqual(['stn mk t-neutral', 'stn mk t-neutral', 'stn mk t-neutral']);
-    expect([...target.querySelectorAll('.pst-name')].map((n) => n.textContent)).toEqual(['test', 'prod', 'Stages you cannot read']);
-    // An environment's name is an identity: one line, elided by segment, the whole name in its title.
-    expect([...target.querySelectorAll('.pst-name')].map((n) => n.getAttribute('title'))).toEqual(['test', 'prod', null]);
-    const rows = [...target.querySelectorAll('.qrow')];
-    expect(rows.map((r) => r.textContent!.trim())).toEqual(['1 errored', '2 held', '1 held', '1 frozen', '3 held']);
-    expect(rows.map((r) => r.getAttribute('href'))).toEqual([href('test', 'errored'), href('test', 'held'), href('prod', 'held'), href('prod', 'frozen'), null]);
-    expect(rows[4].hasAttribute('data-nofilter')).toBe(true);
-    expect(target.querySelector('figcaption')?.textContent).toContain('1 errored change, 6 held changes and 1 frozen Stage wait for you.');
-    expect(target.querySelector('[data-m="qb1frozen"]')?.classList.contains('t-frost')).toBe(true);
-    expect(target.querySelectorAll('.opencap')).toHaveLength(0);
+    expect([...target.querySelectorAll('[data-station]')].map((e) => e.textContent)).toEqual(['dev', 'staging', 'perf']);
+    const lg = [...target.querySelectorAll<HTMLButtonElement>('.mm-lg')];
+    expect(lg.map((b) => b.textContent!.trim())).toEqual(['Installation ladder', 'perf (proposed)']);
+    lg[0].click(); flushSync();
+    expect(lg[0].getAttribute('aria-pressed')).toBe('true');
     unmount(c);
-    const p = render(InboxFigure, { byEnvironment, href, partial: true }, false);
-    expect(p.target.querySelector('figcaption')?.textContent).toContain('Namespaces you cannot list are not counted, so each queue may hold more.');
-    // S5a: every queue bar ends open, with the same glyph beside the sentence.
-    expect(p.target.querySelectorAll('.qrow .opencap')).toHaveLength(5);
-    expect(p.target.querySelectorAll('figcaption .opencap')).toHaveLength(1);
-    unmount(p.c);
-  });
-
-  it('keeps the reduced-motion step-through inside a narration a revalidation shrinks, and its controls focusable', async () => {
-    const props = $state({ byEnvironment, href });
-    const { target, c } = render(InboxFigure, props, true);
-    await settle();
-    expect(target.textContent).toContain('Step 2 of 2');
-    const btn = (name: string) => [...target.querySelectorAll('button')].find((x) => x.textContent === name) as HTMLButtonElement;
-    // At the last step Next is idle but keeps focus: aria-disabled, never disabled.
-    expect([btn('Next').disabled, btn('Next').getAttribute('aria-disabled')]).toEqual([false, 'true']);
-    btn('Next').click();
-    flushSync();
-    expect(target.textContent).toContain('Step 2 of 2');
-    // The poll clears the held changes: one step left, and nothing points past it.
-    props.byEnvironment = [{ environment: 'test', errored: 1, held: 0, frozen: 0, upstream: [] }];
-    await settle();
-    expect(target.textContent).toContain('Step 1 of 1');
-    expect(target.querySelector('.step-now')?.textContent).toContain('errored');
-    unmount(c);
-  });
-
-  it('links the folded station to the lists of every environment it folds (S2, T3)', async () => {
-    const many = Array.from({ length: 9 }, (_, i) => ({ environment: `e${i}`, errored: i + 1, held: 0, frozen: 0, upstream: [] }));
-    const { target, c } = render(InboxFigure, { byEnvironment: many, href }, false);
-    await settle();
-    const fold = [...target.querySelectorAll('.station')].at(-1)!;
-    const drawn = ['e3', 'e4', 'e5', 'e6', 'e7', 'e8'];
-    expect(fold.querySelector('a.pst-name')?.textContent).toBe('3 more environments');
-    expect(fold.querySelector('a.pst-name')?.getAttribute('href')).toBe(href('', '', drawn));
-    expect(fold.querySelector('a.qrow')?.getAttribute('href')).toBe(href('', 'errored', drawn));
-    expect(fold.querySelector('a.qrow')?.textContent?.trim()).toBe('6 errored');
-    unmount(c);
-  });
-
-  it('folds the drawing away with a remembered Compact toggle, keeping the caption (L3)', async () => {
-    const a = render(InboxFigure, { byEnvironment, href }, false);
-    await settle();
-    const btn = () => [...document.querySelectorAll('button')].find((x) => x.textContent === 'Compact') as HTMLButtonElement;
-    expect(btn().getAttribute('aria-pressed')).toBe('false');
-    btn().click();
-    await settle();
-    const fig = a.target.querySelector('figure')!;
-    expect(fig.hasAttribute('data-compact')).toBe(true);
-    expect(btn().getAttribute('aria-pressed')).toBe('true');
-    expect([...a.target.querySelectorAll('button')].map((x) => x.textContent)).toEqual(['Compact']);
-    expect(a.target.querySelector('figcaption')?.textContent).toContain('wait for you');
-    expect(JSON.parse(localStorage.getItem('pacto-fig-compact')!)).toEqual(['inbox']);
-    unmount(a.c);
-    // Remembered: the next visit starts folded, and plays nothing.
-    const b = render(InboxFigure, { byEnvironment, href }, false);
-    await settle();
-    expect(b.target.querySelector('figure')?.hasAttribute('data-compact')).toBe(true);
-    expect(b.target.querySelector('figure')?.getAttribute('data-narration')).toBe('done');
-    btn().click();
-    await settle();
-    expect(b.target.querySelector('figure')?.hasAttribute('data-compact')).toBe(false);
-    expect(localStorage.getItem('pacto-fig-compact')).toBe('[]');
-    unmount(b.c);
-    // Storage that throws still folds, unremembered.
-    vi.stubGlobal('localStorage', { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, clear() {} });
-    const d = render(InboxFigure, { byEnvironment, href }, false);
-    await settle();
-    btn().click();
-    await settle();
-    expect(d.target.querySelector('figure')?.hasAttribute('data-compact')).toBe(true);
-    unmount(d.c);
-  });
-
-  it('renders the same drawing under reduced motion (G2)', async () => {
-    const a = render(InboxFigure, { byEnvironment, href }, false);
-    const b = render(InboxFigure, { byEnvironment, href }, true);
-    await settle();
-    expect(stage(b.target)).toBe(stage(a.target));
-    expect(b.target.textContent).toContain('Step 2 of 2');
-    unmount(a.c); unmount(b.c);
   });
 });
 
@@ -306,7 +221,7 @@ describe('HistoryFigure', () => {
     expect([...target.querySelectorAll('a.tl-n')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['3', href(buckets[3].start, buckets[3].end)], ['3', href(buckets[5].start, buckets[5].end)]]);
     expect(target.querySelectorAll('.tl-n[data-nofilter]')).toHaveLength(10);
     expect(target.querySelectorAll('.tl-c.gap .tl-x')).toHaveLength(1);
-    expect(target.querySelector('.tl-gaps')?.textContent).toBe('Missing: one record between 06:00 and 07:59.');
+    expect(target.querySelector('.tl-gaps')?.textContent).toBe('Missing: one record between Nov 8 06:00 and Nov 8 07:59.');
     expect(target.querySelector('figure svg text')).toBeNull();
     unmount(c);
     const cl = render(HistoryFigure, { timeline, href, source: 'cluster', live: true }, false);

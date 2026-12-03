@@ -1,0 +1,92 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import rows from './conformance-form.fixtures.json';
+
+// The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
+// row: pkg/dashboard TestConformanceForm writes the fixture from the route itself and fails when it goes stale.
+type Row = { name: string; form: string; field?: string; schema: JsonSchema; values: Record<string, unknown>; environments?: Record<string, Record<string, unknown>>; refusals: Refusal[] };
+const ROWS = rows as unknown as Row[];
+
+let apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.forEach((a) => unmount(a)); apps = []; document.body.innerHTML = ''; vi.useRealTimers(); });
+const show = (props: Record<string, unknown>) => { const target = document.body.appendChild(document.createElement('div')); apps.push(mount(SchemaForm, { target, props: props as never })); flushSync(); return target; };
+// the values a page holds as state, as a binding hands them in
+const held = (v: Record<string, string>) => { const s = $state(v); return s; };
+const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+
+describe('SchemaForm', () => {
+  it('formMirrorsSchema: offers one control per field of every fixture schema, with its enum and bounds', () => {
+    const schemas = [...new Map(ROWS.map((r) => [JSON.stringify(r.schema), r.schema])).values()];
+    expect(schemas.length).toBeGreaterThan(0);
+    for (const schema of schemas) {
+      const el = show({ schema, vals: held({}), check: null });
+      for (const l of leaves(schema)) {
+        const c = el.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="p.${l.k}"]`);
+        expect(c, l.k).not.toBeNull();
+        if (l.s.writeOnly) { expect(c!.disabled).toBe(true); continue; }
+        if (l.s.enum) expect([...c!.options].map((o) => o.value).filter(Boolean)).toEqual(l.s.enum.map(String));
+        else if (l.s.type === 'boolean') expect([...c!.options].map((o) => o.value).filter(Boolean)).toEqual(['true', 'false']);
+        else if (l.s.type === 'integer' || l.s.type === 'number') expect([c!.type, c!.min, c!.max]).toEqual(['number', String(l.s.minimum ?? ''), String(l.s.maximum ?? '')]);
+        else expect(c!.type).toBe('text');
+      }
+      expect(el.querySelectorAll('[name^="p."]').length).toBe(leaves(schema).length);
+      apps.forEach((a) => unmount(a)); apps = []; document.body.innerHTML = '';
+    }
+  });
+
+  // TestConformanceForm: every row with a form code, entered in the form, shows that code from the check's answer at the
+  // row's field (or above the fields when it names none); a row marked n/a disables the control in an environment's form.
+  for (const row of ROWS) {
+    it(`TestConformanceForm: ${row.name} (${row.form})`, async () => {
+      vi.useFakeTimers();
+      const check = vi.fn(async () => row.refusals);
+      const base = show({ schema: row.schema, vals: held(flat(row.values)), check });
+      const envs = Object.entries(row.environments ?? {}).map(([env, v]) => [env, show({ schema: row.schema, vals: held(flat(v)), env, check })] as const);
+      await waitCheck();
+      expect(check).toHaveBeenCalledWith(valuesOf(row.schema, flat(row.values)));
+      if (row.form === 'n/a') {
+        for (const [, el] of envs) expect(el.querySelector<HTMLInputElement>(`[name="p.${row.field}"]`)?.disabled, row.field).toBe(true);
+        return;
+      }
+      for (const r of row.refusals) {
+        const env = /^environments\[([^\]]+)\]\.values\.(.+)$/.exec(r.path), own = /^values\.(.+)$/.exec(r.path);
+        const el = env ? envs.find(([e]) => e === env[1])![1] : base;
+        const k = env ? env[2] : own?.[1];
+        const field = k && el.querySelector(`[name="p.${k}"]`) ? k : '';
+        expect(el.querySelector(`.ferr[data-err="${field}"]`)?.textContent, r.path).toContain(row.form);
+      }
+    });
+  }
+
+  it('says a check that cannot run leaves the values not checked, never fine', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', properties: { size: { type: 'integer', minimum: 1, maximum: 5 } } };
+    expect(show({ schema, vals: held({}), check: null }).querySelector('[data-sfstate="unchecked"]')).not.toBeNull();
+    const el = show({ schema, vals: held({ size: '9' }), check: async () => { throw new Error('no registry'); } });
+    await waitCheck();
+    expect(el.querySelector('[data-sfstate="failed"]')?.textContent).toBe('Pacto could not check these values (no registry), so they are not checked.');
+    expect(el.querySelector('.ferr')).toBeNull();
+  });
+
+  it('checks again 250 ms after the last change, with the typed values', async () => {
+    vi.useFakeTimers();
+    const check = vi.fn(async () => []);
+    const vals = held({});
+    const el = show({ schema: { type: 'object', properties: { size: { type: 'integer' }, ha: { type: 'boolean' } } }, vals, check });
+    await waitCheck();
+    const inp = el.querySelector<HTMLInputElement>('[name="p.size"]')!;
+    inp.value = '3'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    vi.advanceTimersByTime(CHECK_MS - 50);
+    expect(check).toHaveBeenCalledTimes(1);
+    await waitCheck();
+    expect(check).toHaveBeenLastCalledWith({ size: 3 });
+  });
+
+  it('secretsNeverInCode: a writeOnly field takes no literal and shows none, even one an address carried', () => {
+    const el = show({ schema: { type: 'object', properties: { password: { type: 'string', writeOnly: true } } }, vals: held({ password: 'hunter2' }), check: null });
+    const c = el.querySelector<HTMLInputElement>('[name="p.password"]')!;
+    expect([c.disabled, c.value]).toEqual([true, '']);
+    expect(el.textContent).not.toContain('hunter2');
+  });
+});

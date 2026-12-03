@@ -195,7 +195,9 @@ func TestRemoteErrorPartialClusterListing(t *testing.T) {
 	noOps := euCluster()
 	noOps.opsErr = errors.New("operations forbidden")
 	asOf := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
-	recorded := RemoteDelivery{Cluster: fleet.Cluster{ID: "rec-uid", Name: "ap"}, API: euCluster(), AsOf: &asOf}
+	rec := euCluster()
+	rec.heartbeatErr = errors.New("no heartbeat lease in a recorded cluster")
+	recorded := RemoteDelivery{Cluster: fleet.Cluster{ID: "rec-uid", Name: "ap"}, API: rec, AsOf: &asOf}
 	base := startRemotes(t, sampleCluster("acme:team-checkout"), down, RemoteDelivery{Cluster: fleet.Cluster{ID: "r1"}, API: refusing},
 		RemoteDelivery{Cluster: fleet.Cluster{ID: "r2"}, API: noOps}, recorded)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
@@ -207,6 +209,15 @@ func TestRemoteErrorPartialClusterListing(t *testing.T) {
 	expect(t, cls[4].(map[string]any)["asOf"] == "2026-11-20T08:00:00Z" && cls[4].(map[string]any)["completeness"] == "complete",
 		"a recorded cluster carries its records' time: %v", cls[4])
 	expect(t, strings.Join(clustersIn(inbox["held"]), ",") == ",,rec-uid", "only the read cluster's items: %v", inbox["held"])
+	// A recorded cluster reads no heartbeat: its Stages are judged by when its records were read.
+	_, envs := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
+	for _, r := range envs["environments"].([]any) {
+		if m := r.(map[string]any); clusterOf(m) == "rec-uid" {
+			p, _ := m["paused"].(map[string]any)
+			expect(t, p["reason"] == delivery.PausedPromoterUnknown && strings.HasPrefix(p["message"].(string), "not heard from ap since "),
+				"a recorded cluster heard from long ago is unknown: %v", m)
+		}
+	}
 }
 
 func TestHiddenRemoteCountedNotListed(t *testing.T) {

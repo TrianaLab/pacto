@@ -7,7 +7,7 @@ import {
   versionLabel, shortDigests, digestParts, sentence, timeLabel,
   verdictBadge, isBreaking, andList, reasonWords, verificationLabel, outcomeTone, reasonAfter, actorBadge, autonomyOf, unknownHelp, undoCause, UNKNOWN_DOCS,
   exceptParam, exceptList, offerLabel, checkText, watchText, progressStamp, isCommand, offerRequest, lifecycleWords,
-  causeText, historyWindow, windowSince, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
+  causeText, historyRange, rangeBounds, samePerson, classSourceLabel, accessSourceLabel, gateLabel, applierLine, serverNow,
   placementTip, ladderCommand, memberStateLabel, placementSourceLabel, memberRefusalLine, pausedTip, RAMP_TYPE,
 } from './delivery.ts';
 import { envStateWord } from './envFigure.ts';
@@ -113,7 +113,7 @@ describe('delivery routes', () => {
   it('parse and build every delivery view', () => {
     expect(parseHash('#/delivery')).toEqual({ view: 'delivery-inbox', params: {} });
     expect(parseHash(deliveryInboxUrl()).view).toBe('delivery-inbox');
-    expect(parseHash('#/delivery/nonsense').view).toBe('delivery-inbox');
+    expect(parseHash('#/delivery/nonsense').view).toBe('not-found');
     expect(parseHash(deliveryEnvironmentsUrl()).view).toBe('delivery-environments');
     expect(parseHash(deliveryPublishUrl()).view).toBe('delivery-publish');
     expect(parseHash(deliveryHistoryUrl())).toEqual({ view: 'delivery-history', params: {} });
@@ -154,10 +154,10 @@ describe('names and versions', () => {
   });
 
   it('shortens full digests inside sentences and turns notes into sentences', () => {
-    expect(shortDigests(`promote ${D} on Stage x`)).toBe('promote sha256:abababababab on Stage x');
+    expect(shortDigests(`promote ${D} on Stage x`)).toBe('promote sha256:abababa on Stage x');
     expect(shortDigests(undefined)).toBe('');
     expect(shortDigests(`${D} -> x`, { [D]: '2.4.0' })).toBe('2.4.0 (abababababab) -> x');
-    expect(sentence(`the Stage runs ${D}`)).toBe('The Stage runs sha256:abababababab.');
+    expect(sentence(`the Stage runs ${D}`)).toBe('The Stage runs sha256:abababa.');
     expect(sentence('Done!')).toBe('Done!');
     expect(sentence('  ')).toBe('');
     expect(sentence(undefined)).toBe('');
@@ -182,9 +182,9 @@ describe('names and versions', () => {
     const E = 'sha256:' + 'ab'.repeat(6) + 'cd'.repeat(26);
     expect(digestParts(`from ${D} on`)).toEqual([{ text: 'from ' }, { text: 'abababababab', full: D }, { text: ' on' }]);
     expect(digestParts('seq 2 from sha256:abababababab', [D, undefined, 'x'])).toEqual([{ text: 'seq 2 from ' }, { text: 'abababababab', full: D }]);
-    expect(digestParts('sha256:abababababab', [D, E])).toEqual([{ text: 'sha256:abababababab' }]);
+    expect(digestParts('sha256:abababababab', [D, E])).toEqual([{ text: 'sha256:abababa' }]);
     expect(digestParts('sha256:abababababab', [D, D])).toEqual([{ text: 'abababababab', full: D }]);
-    expect(digestParts('sha256:ababababababab is not one')).toEqual([{ text: 'sha256:ababababababab is not one' }]);
+    expect(digestParts('sha256:ababababababab is not one')).toEqual([{ text: 'sha256:abababa is not one' }]);
     expect(digestParts(undefined)).toEqual([]);
     // A fork: the record the history kept is known by its short id; a whole id in the text is cut short too.
     const F = 'sha256:' + 'ef'.repeat(32);
@@ -442,17 +442,19 @@ describe('history filters (B3)', () => {
     expect(causeText({ operation: 'u1' })).toBe('operation u1');
     expect(causeText(undefined)).toBe('');
   });
-  it('names the window a URL holds, and custom for a timeline slice', () => {
+  it('reads the window a URL holds as the shared time range, custom for a timeline slice', () => {
     const now = Date.parse('2026-11-11T12:00:00Z');
-    expect(historyWindow('', '', '', now)).toBe('all');
-    expect(historyWindow('2026-11-04T12:00:00Z', '', '', now)).toBe('7d');
-    expect(historyWindow('2026-11-10T12:00:00Z', '', '', now)).toBe('24h');
-    expect(historyWindow('2026-10-12T12:00:00Z', '', '', now)).toBe('30d');
-    expect(historyWindow('2026-11-11T08:00:00Z', '', '', now)).toBe('custom');
-    expect(historyWindow('2026-11-10T12:00:00Z', '2026-11-11T00:00:00Z', '', now)).toBe('custom');
-    expect(historyWindow('2026-11-10T12:00:00Z', '', '1', now)).toBe('custom');
-    expect(windowSince('7d', now)).toBe('2026-11-04T12:00:00Z');
-    expect(windowSince('all', now)).toBeUndefined();
+    expect(historyRange('', '', '', now)).toBe('all');
+    expect(historyRange('2026-11-04T12:00:00Z', '', '', now)).toBe('7d');
+    expect(historyRange('2026-11-10T12:00:00Z', '', '', now)).toBe('24h');
+    expect(historyRange('2026-10-12T12:00:00Z', '', '', now)).toBe('30d');
+    expect(historyRange('2026-11-11T08:00:00Z', '', '', now)).toBe('2026-11-11T08:00Z..');
+    expect(historyRange('2026-11-10T12:00:00Z', '2026-11-11T00:00:00Z', '', now)).toBe('2026-11-10T12:00Z..2026-11-11T00:00Z');
+    expect(historyRange('2026-11-10T12:00:00Z', '', '1', now)).toBe('2026-11-10T12:00Z..');
+    expect(historyRange('', '2026-11-11T00:00:00Z', '', now)).toBe('..2026-11-11T00:00Z');
+    expect(rangeBounds('7d', now)).toEqual({ since: '2026-11-04T12:00:00Z', until: undefined });
+    expect(rangeBounds('2026-11-10T12:00Z..2026-11-11T00:00Z', now)).toEqual({ since: '2026-11-10T12:00:00Z', until: '2026-11-11T00:00:00Z' });
+    expect(rangeBounds('all', now)).toEqual({ since: undefined, until: undefined });
   });
 });
 

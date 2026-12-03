@@ -24,16 +24,13 @@ const TOLERANCE = 8;
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 async function openService(page: Page) {
-  // Narrowed by name: the story's services push it off the list's first page.
-  await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
-  // By canonical key, not by label: the demo publishes same-named services in two
-  // domains, so a visible name is not an identity.
-  await page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first().click();
+  // The kept detail route, by canonical key: the services list page is gone, and the demo
+  // publishes same-named services in two domains, so a visible name is not an identity.
+  await page.goto('/#/fleet/services/payments-service');
   await expect(page.getByRole('heading', { level: 1, name: /^Service: / })).toBeVisible({ timeout: T });
 }
 
@@ -56,13 +53,15 @@ const PAGES: Array<[string, (p: Page) => Promise<void>]> = [
 ];
 
 /**
- * Scroll to the last section heading on the page and report where we ended up. The
+ * Scroll to the last visible section heading on the page and report where we ended up. The
  * scroll is issued from INSIDE the page (Playwright's own scrollIntoViewIfNeeded is
  * driven over the protocol and does not dispatch a scroll event), so this is the same
  * event the product sees from a real wheel or keyboard scroll.
  */
 async function scrollToLastSection(page: Page) {
-  const heading = page.locator('main h2, main h3').last();
+  // The last VISIBLE heading: a collapsed 'More details' fold keeps its headings in the
+  // DOM but hidden, and a reader cannot be reading what they cannot see.
+  const heading = page.locator('main h2:visible, main h3:visible').last();
   await expect(heading).toBeVisible({ timeout: T });
   await heading.evaluate((el) => {
     window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80);

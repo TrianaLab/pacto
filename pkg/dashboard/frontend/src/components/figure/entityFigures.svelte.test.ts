@@ -3,10 +3,6 @@ import { mount, unmount, tick } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import RevisionFigures from './RevisionFigures.svelte';
 // @ts-expect-error — Svelte component has no declaration file
-import ServiceRevisionsFigure from './ServiceRevisionsFigure.svelte';
-// @ts-expect-error — Svelte component has no declaration file
-import TargetFigure from './TargetFigure.svelte';
-// @ts-expect-error — Svelte component has no declaration file
 import SourceFigure from './SourceFigure.svelte';
 // @ts-expect-error — Svelte component has no declaration file
 import OfferingFigure from './OfferingFigure.svelte';
@@ -42,7 +38,7 @@ describe('RevisionFigures', () => {
       evidenceSources: { total: 5, count: 3, items: [{ ...ref('source', 'edge'), status: 'unavailable', secondary: 'kubernetes' }, { ...ref('source', 'files'), status: 'stale' }, { ...ref('source', 'oci'), status: 'available' }] },
       evidenceSourceCounts: { total: 5, available: 2, stale: 1, unavailable: 1 },
     },
-    self: 'svc@2', service: 'svc', historyHref: '#/fleet/revisions?service=svc',
+    self: 'svc@2',
   };
   it('walks the validation rail to the same final frame under reduced motion (G2)', async () => {
     const a = render(RevisionFigures, props);
@@ -53,23 +49,6 @@ describe('RevisionFigures', () => {
     expect(a.target.querySelector('#fig-validation .fig-q')?.textContent).toBe('Where did validation stop?');
     expect(a.target.querySelector('#fig-validation figcaption')?.textContent).toContain('Validation stopped at Policy');
     unmount(a.c); unmount(b.c);
-  });
-  it('draws the revision between its neighbours, with the service name dropped', async () => {
-    const { target, c } = render(RevisionFigures, props);
-    await settle();
-    expect([...target.querySelectorAll('#fig-around .stack-row')].map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['2.0.0 this revision', '1.9.0 previous']);
-    expect(target.querySelectorAll('#fig-around .slab.dash')).toHaveLength(1);
-    expect(target.querySelector('figure svg text')).toBeNull();
-    unmount(c);
-  });
-  it('says where the revision stands and how many of the service\'s targets run it (r3)', async () => {
-    const { target, c } = render(RevisionFigures, props);
-    await settle();
-    const aside = target.querySelector('#fig-around .fig-aside')!.textContent!.replace(/\s+/g, ' ');
-    expect(aside).toContain('Current: 1 of 214 revisions, newest first');
-    expect(aside).toContain("8 of the service's 11 run this revision");
-    expect((target.querySelector('#fig-around .fig-aside a[href*="targets"]') as HTMLAnchorElement).textContent).toBe('11');
-    unmount(c);
   });
   it('wires each source into the revision in its state\'s style and counts the rest', async () => {
     const { target, c } = render(RevisionFigures, props);
@@ -88,58 +67,12 @@ describe('RevisionFigures', () => {
     const { target, c } = render(RevisionFigures, { ...props, revision: { ...props.revision, evidenceSources: { total: 0 }, revisions: 0 } });
     await settle();
     expect(target.querySelector('#fig-evidence')).toBeNull();
-    expect(target.textContent).not.toContain('Position');
     unmount(c);
   });
   it('draws no rail for a revision never validated', async () => {
     const { target, c } = render(RevisionFigures, { ...props, stages: [] });
     await settle();
     expect(target.querySelector('#fig-validation')).toBeNull();
-    unmount(c);
-  });
-});
-
-describe('ServiceRevisionsFigure', () => {
-  it('stacks five layers and folds the rest into a plinth that links to the history', async () => {
-    const items = Array.from({ length: 7 }, (_, i) => ref('revision', `svc@${i}`, `svc 1.0.${9 - i}`));
-    const { target, c } = render(ServiceRevisionsFigure, { revisions: { total: 214, count: 7, items }, current: items[1], self: 'svc', allHref: '#/fleet/revisions?service=svc' });
-    await settle();
-    expect(target.querySelectorAll('.slab')).toHaveLength(6);
-    expect(target.querySelectorAll('.slab.t-accent')).toHaveLength(1);
-    const plinth = target.querySelector('[data-a="lplinth"] a') as HTMLAnchorElement;
-    expect(plinth.textContent).toBe('209 earlier revisions');
-    expect(target.querySelector('.fig-aside a')?.textContent).toBe('214');
-    expect(target.textContent).not.toContain('Oldest');
-    expect(marks(target, 'revisions')).toBeLessThanOrEqual(20);
-    expect(target.querySelector('.fig-aside')?.textContent).toContain('Current1.0.8');
-    unmount(c);
-  });
-  it('names the revision in use when it is folded into the plinth', async () => {
-    const items = Array.from({ length: 7 }, (_, i) => ref('revision', `svc@${i}`, `svc 1.0.${9 - i}`));
-    const { target, c } = render(ServiceRevisionsFigure, { revisions: { total: 214, count: 7, items }, current: items[6], self: 'svc', allHref: '#' });
-    await settle();
-    expect(target.querySelectorAll('.slab.t-accent')).toHaveLength(0);
-    expect(target.querySelector('[data-a="lplinth"]')?.textContent).toContain('the current 1.0.3 is among them');
-    expect(target.querySelector('.fig-aside a[href="#/fleet/revisions/svc%406"]')?.textContent).toBe('1.0.3');
-    unmount(c);
-  });
-});
-
-describe('TargetFigure', () => {
-  it('wires the plinth to the revision it runs and stamps its compliance', async () => {
-    const { target, c } = render(TargetFigure, { target: { linkState: 'inferred', revision: ref('revision', 'svc@1', 'svc 1.0.0') }, status: 'NonCompliant', revisionLabel: '1.0.0' });
-    await settle();
-    expect(target.querySelector('.plinth .slab.t-accent')).toBeTruthy();
-    expect(target.querySelector('.stamp.t-err')?.textContent).toBe('Not compliant');
-    expect(target.querySelector('[data-a="rev"] a')?.textContent).toBe('1.0.0');
-    unmount(c);
-  });
-  it('names no revision on an ambiguous link', async () => {
-    const { target, c } = render(TargetFigure, { target: { linkState: 'ambiguous', revision: ref('revision', 'svc@1') }, status: 'Unknown', revisionLabel: '' });
-    await settle();
-    expect(target.querySelector('[data-a="rev"] a')).toBeNull();
-    expect(target.textContent).toContain('No revision named');
-    expect(target.querySelector('.stamp.t-neutral')).toBeTruthy();
     unmount(c);
   });
 });
@@ -167,7 +100,7 @@ describe('OfferingFigure', () => {
   const provider = (k: string) => ({ service: ref('service', k) });
   it('draws two provider marks, the phase track from the tally and the failed consumers the backend named', async () => {
     const { target, c } = render(OfferingFigure, {
-      offering: 'postgres', hidden: 2, providersHref: '#/fleet/services?offering=postgres',
+      offering: 'postgres', hidden: 2, providersHref: '#/fleet?groupBy=domain&showing=all&fold=services&offering=postgres',
       providers: { total: 25, count: 3, items: [provider('a'), provider('b'), provider('c')] },
       consumers: { total: 9, range: { satisfied: 6, unsatisfied: 1, unknown: 1, none: 1 }, phases: { requested: 1, provisioning: 1, ready: 5, failed: 4, unknown: 2 },
         phaseConsumers: { requested: 1, provisioning: 1, ready: 2, failed: 4, unknown: 1 },
@@ -183,15 +116,15 @@ describe('OfferingFigure', () => {
     const more = target.querySelector('.ph-chips > a:not(.chip)') as HTMLAnchorElement;
     expect(more.textContent).toBe('1 more');
     expect(more.getAttribute('aria-label')).toBe('1 more failed consumer');
-    expect(more.getAttribute('href')).toBe('#/fleet/services?consumes=postgres&phase=failed');
+    expect(more.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgres&phase=failed');
     // A station counts requests; its link says how many consumers the filter lists (C14, T3).
     const ready = target.querySelector('.ph-ready a') as HTMLAnchorElement;
     expect(target.querySelector('.ph-ready [data-nofilter]')?.textContent).toBe('5 · 38%');
-    expect(ready.getAttribute('href')).toBe('#/fleet/services?consumes=postgres&phase=ready');
+    expect(ready.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgres&phase=ready');
     expect(ready.textContent).toBe('2 consumers ready');
     expect(ready.getAttribute('data-lists')).toBe('2');
     const unknown = target.querySelector('.ph-unknown a') as HTMLAnchorElement;
-    expect(unknown.getAttribute('href')).toBe('#/fleet/services?consumes=postgres&phase=unknown');
+    expect(unknown.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgres&phase=unknown');
     expect(unknown.getAttribute('data-lists')).toBe('1');
     expect(target.querySelector('.ph-deleting a')).toBeNull();
     expect(target.querySelector('.ph-deleting [data-nofilter]')?.textContent).toBe('0 · 0%');

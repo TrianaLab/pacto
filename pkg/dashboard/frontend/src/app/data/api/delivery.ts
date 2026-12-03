@@ -1,0 +1,615 @@
+// Delivery's data (#600, phase M8): the mockup's orgLadder, dlvModel, lmModel, needsYou and dlvHistory, filled from the
+// generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
+// moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
+// tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
+import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage } from '../../../lib/api.ts';
+import { actions, type Done } from '../../kit/acting.ts';
+import type { ActionPlan } from '../../kit/prompts.ts';
+import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
+import { scopeQuery } from './home.ts';
+import { cached, forget } from '../core.ts';
+import { frame, loadInbox } from '../frame.svelte.ts';
+import { live } from '../../../lib/live.svelte.ts';
+import { localStamp, plural } from '../../kit/kit.ts';
+import { promptOf, decSpec } from '../../kit/prompts.ts';
+
+type Env = DeliveryEnvironments;
+type Row = NonNullable<Env['environments']>[number];
+type Moving = NonNullable<Env['moving']>[number];
+type Held = NonNullable<DeliveryInbox['held']>[number];
+
+// One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number };
+// One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
+// place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
+export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
+// One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
+export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[] };
+export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string };
+// One change on the map (the mockup's token): where it is (k: its environment, at: n inside it, c at the gate into it).
+export type Tok = {
+  id: string; svc: string; ver: string; st: 'moving' | 'running' | 'waiting' | 'held'; why: string; k: number; at: 'n' | 'c';
+  from: string | null; lad: string; pi: number; prog?: { done: number; total: number }; you: boolean; key: string; href: string;
+  pv: [string, string][]; ns: string; name: string;
+  // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
+  reach: number; step: { id: string; label: string } | null;
+};
+export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
+export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string };
+// a promote asks to confirm where the change lands (the mockup's per-type verb); every other held change asks to approve
+const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
+export type DlvModel = {
+  asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
+  // the environments the promoter proposes from what it found, not confirmed yet (none while its ladder records are unread)
+  proposed: { name: string; source: string }[];
+  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
+  hidden: number; unreadable: string[];
+  // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
+  counts: { moving: number; atGate: number; held: number; needYou: number } | null;
+};
+// One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
+export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
+
+// A vulnerability gate reads unknown until Pacto reads scans (515-S15): it never counts as passed.
+// The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person), read from its rule.
+// The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
+export function gateLabel(type: string, full: string): string {
+  const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
+  if (type === 'readiness') { const m = rule.match(/(\d+)/); return m ? `readiness ${m[1]}` : 'readiness'; }
+  if (type === 'vuln') return 'vulnerabilities';
+  if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
+  return type;
+}
+
+const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;
+// targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown.
+function targetOf(r: Row): Target {
+  const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
+  const why = r.frozen ? `held: ${r.frozenReason || 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
+  const pl = r.placement;
+  return { name: r.cluster || r.namespace, group: r.cluster ? `cluster ${r.cluster}` : `namespace ${r.namespace}`, st, why, ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
+}
+
+// The environment graph: every ladder's stations in order, then any environment no ladder passes through.
+export function graphOf(env: Env): { rungs: Rung[]; ladders: Ladder[] } {
+  const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
+    id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source,
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: (g.type as string) === 'vuln' ? 'unknown' : g.state, rule: g.rule, stages: g.stages }))])),
+  }));
+  const ids: string[] = [];
+  const add = (id: string) => { if (id && !ids.includes(id)) ids.push(id); };
+  ladders.forEach((l) => l.path.forEach(add));
+  (env.environments ?? []).forEach((r) => add(r.environment));
+  // promotion order: an environment after every one it promotes from, else in the order read (a cycle keeps the read order)
+  const ups = new Map(ids.map((id) => [id, new Set<string>()]));
+  ladders.forEach((l) => l.path.forEach((v, i) => { if (i) ups.get(v)!.add(l.path[i - 1]); }));
+  const order: string[] = [];
+  for (const left = [...ids]; left.length;) { const i = left.findIndex((id) => [...ups.get(id)!].every((u) => order.includes(u))); order.push(...left.splice(Math.max(0, i), 1)); }
+  const rows = env.environments ?? [];
+  const rungs = order.map((id): Rung => {
+    const on = ladders.filter((l) => l.path.includes(id));
+    const first = on[0];
+    // one target per place, its worst state
+    const byName = new Map<string, Target>();
+    for (const r of rows.filter((x) => x.environment === id)) {
+      const t = targetOf(r); const o = byName.get(t.name);
+      if (!o || ORDER.indexOf(t.st) < ORDER.indexOf(o.st)) byName.set(t.name, t);
+    }
+    return {
+      id, name: id, source: first?.provenance ?? 'declared', prov: first?.source ?? 'declared by the Stages that run in it',
+      ups: [...new Set(on.flatMap((l) => { const i = l.path.indexOf(id); return i > 0 ? [l.path[i - 1]] : []; }))],
+      envs: [...byName.values()], ladders: on.map((l) => l.id),
+    };
+  });
+  return { rungs, ladders };
+}
+
+const TOK_ST: Record<string, Tok['st']> = { moving: 'moving', verifying: 'running', waiting: 'waiting' };
+const opKey = (ns: string, name: string) => `${ns}/${name}`;
+
+// The changes on the map: one token per moving change, at the gate into its environment while it waits or moves along
+// the step, inside it while it verifies. A change waiting for this person carries "needs you".
+const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
+const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
+// autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
+// person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
+// The next step up is the level the autonomy read proposes for that Stage; with the autonomy read given and no proposal there is
+// no step to ask for (never a guessed level). Without it, the next level up is offered.
+export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, string>): { reach: number; step: Tok['step'] } {
+  const at = (e: string) => rows.filter((r) => r.service === svc && r.environment === e);
+  let reach = -1;
+  while (reach + 1 < path.length) { const rs = at(path[reach + 1]); if (!rs.length || !rs.every(onItsOwn)) break; reach++; }
+  const next = path[reach + 1]; const r = next ? at(next)[0] : undefined;
+  if (!r) return { reach, step: null };
+  const to = proposals ? proposals.get(`${r.namespace}/${r.stage}`) : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
+  if (!to) return { reach, step: null };
+  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Next step up: on its own to ${next}` : `Next step up: ${to} in ${next}` } };
+}
+
+export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+  const idx = new Map(rungs.map((r, i) => [r.id, i]));
+  return moving.filter((m) => idx.has(m.environment)).map((m) => {
+    const lad = ladders.find((l) => l.id === m.ladder) ?? ladders.find((l) => l.path.includes(m.environment));
+    const pi = lad ? lad.path.indexOf(m.environment) : -1;
+    const from = m.from || (lad && pi > 0 ? lad.path[pi - 1] : null);
+    const st = TOK_ST[m.state] ?? 'moving';
+    const key = opKey(m.namespace, m.name);
+    const pv: [string, string][] = [['Stage', m.stage], ['Environment', m.environment]];
+    if (from) pv.push(['From', from]);
+    if (m.progress) pv.push(['Verify gates', `${m.progress.done} of ${m.progress.total} passed`]);
+    return {
+      id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: m.reason || (st === 'waiting' ? 'waits for a person at the gate' : st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
+      k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
+      you: mine.has(key), key, href: `#/delivery/decisions/${encodeURIComponent(m.name)}`, pv, ns: m.namespace, name: m.name,
+      ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
+    };
+  });
+}
+
+// The environment a held change moves into: where the environments read places it (an inbox item's to is the artifact
+// digest, never a place), else its namespace.
+const envAt = new Map<string, string>();
+// the namespace of every change the map read, by operation name: a decision page still finds it once it concluded
+const nsOf = new Map<string, string>();
+const envOfHeld = (h: Pick<Held, 'namespace' | 'name'>) => envAt.get(opKey(h.namespace, h.name)) || h.namespace;
+// What waits for this person: the inbox's held decisions they may answer, each with Approve and Hold.
+export function needsOf(held: Held[]): NeedsYou[] {
+  return held.filter((h) => !h.readOnly).map((h) => ({
+    key: opKey(h.namespace, h.name),
+    title: `${h.service}${h.toVersion ? ' ' + h.toVersion : ''} → ${envOfHeld(h)}: ${h.question || 'waits for your decision'}`,
+    ev: h.reason || '', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
+    acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
+  }));
+}
+
+// One per temporary environment: several services can run in the same one (a shared preview), so a name is listed once,
+// with its earliest declared end.
+export function tempOf(env: Env): Temp[] {
+  const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'] })).sort((a, b) => a.expires.localeCompare(b.expires));
+  return all.filter((t, i) => all.findIndex((x) => x.name === t.name) === i);
+}
+
+// The installation ladder's proposal (the mockup's ladder-perf row): one signed confirmation adds the inferred environments.
+// Offered only to a person the apiserver allows to confirm it; the confirmation is signed by whoever runs its command.
+export function ladderNeed(l: DeliveryInbox['ladder'] | undefined): NeedsYou | null {
+  if (!l?.canConfirm || !l.proposal?.length || l.unread) return null;
+  const names = l.proposal.map((r) => r.name).join(', ');
+  return { key: `ladder:${l.proposalDigest}`, title: `${names}: confirm the new environment`, ev: `Proposed from ${l.proposal.map((r) => r.source).join('; ')}. One signed confirmation adds it.`, acts: [[`ladder:${l.proposalDigest}`, `Confirm ${names}`]], href: '#/delivery', held: false };
+}
+let ladderProposal: DeliveryInbox['ladder'] | undefined;
+
+export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null } = {}): DlvModel {
+  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
+  const fl = more.inflight;
+  const { rungs, ladders } = graphOf(env);
+  for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
+  const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));
+  ladderProposal = inbox?.ladder ?? undefined;
+  const lad = ladderNeed(inbox?.ladder);
+  const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : [])];
+  return {
+    asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
+    proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
+    toks: toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), movingTotal: env.movingTotal ?? 0, needs,
+    pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
+    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
+    counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null,
+  };
+}
+
+// The Pacto itself fold's line (the mockup's "Pacto itself, on hub production · 4 services, 5.0.0 applied"): the hub when
+// a member cluster joined this one, the services and the one version they all run, applied once
+// every Stage verified it.
+export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
+  const svcs = new Set(p.stages.map((s) => s.service)).size, vers = [...new Set(p.stages.map((s) => s.version || '?'))];
+  const ver = vers.length > 1 ? plural(vers.length, 'version') : vers[0] === '?' ? 'version unknown' : `${vers[0]} ${p.stages.every((s) => s.verified) ? 'applied' : 'not verified yet'}`;
+  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
+}
+
+// The artifact's pull reference, as the mockup copies it: '' unless the repository and digest are known, the tag only
+// when the version is.
+export const pullRef = (repo: string, ver: string, digest: string): string => (repo && digest ? `oci://${repo}${ver ? `:${ver}` : ''}@${digest}` : '');
+
+// History newest first: every Stage's records, each named by its service, the version it moved to and the environment.
+export function historyOf(h: DeliveryHistory): HEntry[] {
+  const out: HEntry[] = [];
+  for (const sh of h.histories ?? []) for (const e of sh.entries ?? []) {
+    const svc = sh.stage?.service?.name || sh.stage?.name || '';
+    const env = sh.stage?.environment || '';
+    const ver = (e.to && h.versions?.[e.to]) || '';
+    const repo = (e.to && h.repositories?.[e.to]) || '';
+    const outcome: HEntry['outcome'] = e.outcome === 'Failed' || e.outcome === 'Rejected' || e.outcome === 'Errored' ? 'refused' : e.verification === 'Verified' ? 'verified' : e.outcome === 'Succeeded' ? 'unverified' : '';
+    out.push({
+      at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, e.to || ''), digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
+    });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+// The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
+// Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
+// every other page reads every Stage.
+const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
+  const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox(sq).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller()]);
+  return { env, inbox, inflight, autonomy };
+}); };
+export const readModel = async (scoped = false) => {
+  const { env, inbox, inflight, autonomy } = await readRaw(scoped);
+  setHeld(inbox?.held ?? []);
+  last = needsYou(modelOf(env, inbox, { inflight, autonomy }));
+  return { model: last, inbox, env };
+};
+
+// ── the undo window (the mockup's dlvDone): a decision confirmed here shows at once, as the reader will see it once it is
+// signed: its row leaves Needs you, its change moves into the environment (approved) or turns into a hold marker (held),
+// Just now gains the line. Nothing is written until the window ends; Undo inside it puts everything back.
+export type PendingDecision = { key: string; verb: string; text: string; svc: string; env: string; at: string };
+const decided = new Map<string, PendingDecision>();
+// the mockup's dlvDone: what the reader decided on a change inside the window ('approved', 'held', 'withdrawn' or '')
+export const dlvDone = (key: string): string => ({ approve: 'approved', accept: 'approved', hold: 'held', withdraw: 'withdrawn' } as Record<string, string>)[decided.get(key)?.verb ?? ''] ?? '';
+// the change the reader just decided on, once: the map hands it focus after it redraws
+let focusKey: string | null = null;
+export const takeFocus = () => { const k = focusKey; focusKey = null; return k; };
+// the mockup's lmRefresh: the reader's own action redraws at once, wherever they read (never behind the updates bar)
+const lmRefresh = () => { live.tick++; };
+function decide(p: { verb: string; ns: string; name: string }) {
+  const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
+  const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
+  const text = p.verb === 'hold' ? `You held ${what}${to ? ' out of ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
+  if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
+  focusKey = key; signed.delete(key);
+  decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
+  lmRefresh();
+}
+function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; lmRefresh(); }
+// a decision signed here stays in Just now until History reads its operation (the mockup keeps the line once signed)
+// ponytail: kept for the page's life; a decision History never lists (a withdrawn request) stays until a reload
+const signed = new Map<string, PendingDecision>();
+// once written (or refused), the server's answer replaces the window's: forget the cache and read again
+function settled(key: string, ok = false) { const d = decided.get(key); if (ok && d) signed.set(key, d); decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
+// The mockup's needsYou(): what waits for this person, without what they decided inside the undo window, and every change
+// on the map as that decision leaves it.
+export function needsYou(M: DlvModel): DlvModel {
+  if (!decided.size) return M;
+  const toks = M.toks.flatMap((t): Tok[] => {
+    const d = decided.get(t.key); if (!d) return [t];
+    if (d.verb === 'withdraw') return [];
+    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'held by you: signing in 10 s', you: false }];
+    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: signing in 10 s', you: false }];
+  });
+  return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
+}
+// Just now with the decisions of the undo window first
+const nameOf = (key: string) => key.slice(key.indexOf('/') + 1);
+// (History lists a change still moving at the time it was raised, far down: the signed line stays until History says how it ended)
+export const withDecided = (h: HEntry[]): HEntry[] => [...[...[...signed.values()].filter((d) => !h.some((e) => e.op === nameOf(d.key) && e.outcome)), ...decided.values()].reverse().map((d): HEntry => ({ at: d.at, text: d.text, svc: d.svc, env: d.env, outcome: '', by: 'you', auto: false, ref: '', digest: '', cls: '', href: `#/delivery/decisions/${encodeURIComponent(d.key.slice(d.key.indexOf('/') + 1))}` })), ...h];
+// the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
+let last: DlvModel | null = null;
+export const lastModel = () => last;
+// who the apiserver says is signed in: the signer every decision names; null when it cannot be read
+let caller: DeliveryCaller | null = null;
+export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (caller = c), () => (caller = null));
+const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${c.user}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
+// The Audit log section of a Delivery view: the newest events about one object; null when the log cannot be read.
+export const readAudit = (object: string) => cached(`dlv:aud:${object}`, () => api.audit({ object: [object], limit: 5 })).catch(() => null);
+export type { AuditPage };
+// History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
+// number past the end reads the last page (the server's pageOf).
+export const HIST_PER = 25, PUB_PER = 15;
+export const readHistory = (pg = 1) => cached(`dlv:history:${pg}`, () => api.deliveryHistory('', '', { offset: (pg - 1) * HIST_PER, limit: HIST_PER }));
+export const readPublished = (pg = 1) => cached(`dlv:published:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER }));
+// the refused publishes and promotes; null when they cannot be read (unknown, never "none")
+export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
+export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };
+
+// ── a decision's page (the mockup's dlvFacts and viewDecision): the operation, what it rests on, who may decide and what runs now ─────────────────────────────
+export type Station = { name: string; sub: string; state: string };
+export type DecisionM = {
+  ns: string; name: string; title: string; svc: string; ver: string; env: string; stage: string; asOf: string;
+  st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; where: Station[]; plan: string[]; impact: string;
+  facts: [string, string][]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']>;
+  // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between
+  breaks: string;
+};
+const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
+// why a held change offers this person no decision, in words (the code stays in the fact)
+const REFUSAL: Record<string, string> = {
+  AgentsMayNotApprove: 'You are an agent: you may prepare this decision, and a person decides it.', OwnChange: 'You proposed it, so you may not decide it. You can withdraw it.',
+  NotYourTeam: 'Only a person in one of the teams it is asked of may decide it.', FreshLoginRequired: 'Sign in again to decide: the Stage asks for a fresh login.',
+  NoApprovalRights: 'You may not create approvals in this namespace.', PolicyUnknown: 'Pacto could not read the published identity policy, so it offers no decision.',
+  DecisionsNotServed: 'This session may not decide.',
+};
+
+// where to find an operation named by the address: an inbox row, a moving change or a Stage held on it ("ns/name" as is)
+export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns: string; name: string } | null {
+  const k = id.indexOf('/');
+  if (k > 0) return { ns: id.slice(0, k), name: id.slice(k + 1) };
+  const h = inbox?.held?.find((x) => x.name === id) ?? env.moving?.find((x) => x.name === id) ?? env.environments?.find((x) => x.heldOperation === id);
+  return h ? { ns: h.namespace, name: id } : null;
+}
+
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { caller?: DeliveryCaller | null; trust?: DeliveryTrust | null } = {}): DecisionM {
+  const op = A.operation!;
+  const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
+  const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
+  const mv = env.moving?.find((m) => m.namespace === ns && m.name === name);
+  // an environment operation runs on no Stage (its environment names it)
+  const stage = op.spec.stage ?? '';
+  const svc = row?.service || mv?.service || stage, where0 = A.environment || row?.environment || mv?.environment || stage;
+  const ver = plan?.toVersion || mv?.version || '';
+  const what = `${svc}${ver ? ' ' + ver : ''}`;
+  const may = new Set(A.actions ?? []);
+  const waiting = s.phase === 'Held' && !s.outcome;
+  const st: DecisionM['st'] = waiting ? 'waiting' : s.outcome === 'Succeeded' ? 'done' : s.outcome ? 'failed' : 'moving';
+  const accept = may.has('accept-unknown') && !may.has('approve');
+  const title = waiting ? `${accept ? 'Accept the unknown' : 'Approve'}: ${what} to ${where0}` : `${what} to ${where0}`;
+  const status = waiting ? `Waiting for a person. ${s.question || plan?.question || ''}`.trim()
+    : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
+      : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'the promoter is working on it'}.`;
+  const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
+  const path = lad ? lad.path : [where0];
+  const ri = path.indexOf(where0);
+  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? `${what}: ${st === 'waiting' ? 'waits' : (s.phase || '').toLowerCase()}` : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : 'unknown') : 'ok' }));
+  const facts: [string, string][] = [['Consumers', plan?.floor?.consumers?.length ? plan.floor.consumers.join(', ') : 'none listed']];
+  for (const v of A.explanation?.verdicts ?? plan?.verdicts ?? []) facts.push([`${v.gate} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`]);
+  if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plan.floor.owners.length} teams: ${plan.floor.owners.join(', ')}`]);
+  facts.push(['Proposed by', `${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`]);
+  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + blame.change.actor : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
+  const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
+  if (refusal) facts.push(['Your decision', refusal]);
+  if (waiting) facts.push(signerOf(more.caller ?? null));
+  // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
+  if (more.trust) facts.push(['Signer rule', more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown' ? `${more.trust.ruleSource}${more.trust.noRule ? ': ' + more.trust.noRule : ''}` : more.trust.ruleSource]);
+  const whyYou = refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
+    : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
+    : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
+  const key = `${ns}/${name}`;
+  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers: plan?.floor?.consumers, owners: plan?.floor?.owners });
+  const acts: [string, string][] = [];
+  if (waiting && may.has('approve')) acts.push([`approve:${key}`, approveVerb(op.spec.type)]);
+  if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
+  if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Hold']);
+  // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
+  if (st === 'done' && !A.undoneBy) acts.push([`undo:${key}`, 'Undo']);
+  const from = plan?.from && A.versions?.[plan.from];
+  return {
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, st, status, why: A.explanation?.summary || s.message || s.question || mv?.reason || '', where,
+    plan: waiting ? [`${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])] : [], impact: plan?.floor?.consumers?.length ? `${plan.floor.consumers.length} consumers move with it.` : 'No consumer is listed as moving with it.',
+    facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
+    breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
+  };
+}
+
+// the Operation as YAML for the Code view: the server's object, keys as the server names them
+export function toYaml(v: unknown, ind = ''): string {
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return v.length ? v.map((x) => `\n${ind}- ${toYaml(x, ind + '  ').replace(/^\n\s*/, '')}`).join('') : '[]';
+  if (typeof v === 'object') { const e = Object.entries(v as object).filter(([, x]) => x !== undefined && x !== '' && x !== null); return e.length ? e.map(([k, x]) => `\n${ind}${k}: ${toYaml(x, ind + '  ')}`.replace(/: \n/, ':\n')).join('') : '{}'; }
+  return typeof v === 'string' && (/^[\s\-?:,[\]{}#&*!|>'"%@`]|: |\s#|\s$/.test(v) || /^(true|false|null|~|[-+.\d][\d.eE+-]*)$/i.test(v) || !v) ? JSON.stringify(v) : String(v);
+}
+
+// ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
+async function inHistory(id: string): Promise<{ ns: string; name: string } | null> {
+  for (let offset = 0, i = 0; i < 10; i++) {
+    const h = await api.deliveryHistory('', '', { limit: 200, offset }).catch(() => null);
+    const sh = h?.histories?.find((x) => x.entries?.some((e) => e.operation === id));
+    if (sh) return { ns: sh.namespace, name: id };
+    if (!h?.page?.nextOffset) return null;
+    offset = h.page.nextOffset;
+  }
+  return null;
+}
+export async function readDecision(id: string): Promise<DecisionM | null> {
+  const { model, inbox, env } = await readModel();
+  // a concluded change leaves the inbox and the map: the namespace it was last read in, else the History page that lists it
+  const at = locate(id, env, inbox) ?? (nsOf.has(id) ? { ns: nsOf.get(id)!, name: id } : await inHistory(id));
+  if (!at) return null;
+  const A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
+  if (!A?.operation) return null;
+  const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
+  return decisionOf(A, model, env, blame, { caller, trust });
+}
+
+// ── a Stage's page: one service in one environment, where it comes from, where it is placed and its promotions ─────────
+export type StageTarget = { label: string; sub: string; tone: string; ns: string; stage: string };
+export type Promo = { _muted?: boolean; ver: string; outcome: 'verified' | 'refused' | 'rolled back' | 'unverified' | 'in progress'; by: string; date: string; rec: string };
+export type StageM = {
+  svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
+  from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; promote: string; found: boolean;
+  // the Code view: each Stage of the service in the environment as the environments read answers it
+  code: CodeSpec | null;
+  // the values file the applier selects (status.applier.values) and the artifact the Stage runs; empty when not read
+  values: string; pointer: string;
+  // the running artifact's lifecycle on this Stage (delivery-lifecycle): arrived, verified, re-checked, offered; empty when unread
+  life: string;
+  // why the Stage does not move to its newest candidate (delivery-progress); empty when it would or when unread
+  progress: string;
+};
+
+// The running artifact's lifecycle on one Stage in words: when it arrived, whether it verified here, its newest re-check,
+// whether it was offered downstream and whether it is signed. An answer Pacto could not read stays out.
+export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): string {
+  const st = L?.stages?.find((x) => x.namespace === ns && x.stage === stage);
+  if (!L || !st) return '';
+  const arrived = st.events?.find((e) => e.role === 'arrived');
+  const at = (t?: string) => localStamp(t);
+  const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
+  return `${L.version || L.digest.slice(0, 19)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`;
+}
+
+export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null } = {}): StageM {
+  const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
+  const running = [...new Set(rows.map((r) => r.version || '').filter(Boolean))].join(', ');
+  const targets = rows.map((r): StageTarget => {
+    const t = targetOf(r);
+    const tone = t.st === 'current' ? (r.verified ? 'ok' : 'unknown') : t.st === 'held' ? 'warn' : 'unknown';
+    return { label: `${t.name} · ${r.stage}`, sub: t.why || (r.verified ? `${r.version || 'running'} verified` : `${r.version || 'version unknown'} not verified yet`), tone, ns: r.namespace, stage: r.stage };
+  });
+  const bad = targets.find((t) => t.tone === 'warn') ?? targets.find((t) => t.tone === 'unknown');
+  const up = rows.find((r) => r.upstream)?.upstream;
+  const from = !up ? null : up.kind === 'stage' && up.environment ? { label: up.environment, sub: `the Stage ${up.namespace}/${up.stage}`, href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(up.environment)}` } : { label: 'artifact feed', sub: up.repository || 'its source repository' };
+  const hist: Promo[] = [];
+  for (const sh of H?.histories ?? []) for (const e of sh.entries ?? []) {
+    if (e.type && !/promote|rollback|override/.test(e.type)) continue;
+    const outcome: Promo['outcome'] = !e.outcome ? 'in progress' : /rollback/.test(e.type || '') ? 'rolled back' : e.outcome === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : 'refused';
+    hist.push({ ver: (e.to && H?.versions?.[e.to]) || (e.to || '').slice(0, 19), outcome, by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
+  }
+  hist.sort((a, b) => b.date.localeCompare(a.date));
+  const offer = rows.find((r) => r.offers?.some((o) => o.action === 'promote' && o.available));
+  return {
+    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0,
+    life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
+    tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist, promote: offer ? `promote:${offer.namespace}/${offer.stage}` : '',
+    values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
+    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => {
+      const { namespace, stage, service: _s, environment, offers: _o, ...status } = r;
+      return { name: `${stage}.yaml`, kind: 'Stage', text: toYaml({ apiVersion: 'delivery.pacto.trianalab.io/v1', kind: 'Stage', metadata: { name: stage, namespace }, spec: { service: { name: svc }, environment }, status }).trimStart(), nodiff: true };
+    }) } : null,
+    headline: !rows.length ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
+  };
+}
+
+export async function readStage(svc: string, envName: string): Promise<StageM> {
+  const env = await cached(`dlv:env:${svc}`, () => api.deliveryEnvironments({ service: svc }));
+  const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
+  const r0 = rows[0], ver = r0?.version;
+  const [H, life, progress] = r0 ? await Promise.all([
+    api.deliveryHistory(r0.namespace, r0.stage).catch(() => null),
+    ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,
+    api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
+  ]) : [null, null, null];
+  rows.forEach((r) => (offers.set(`${r.namespace}/${r.stage}`, { svc, env: envName, to: r.offers?.find((o) => o.action === 'promote' && o.available)?.to || '' })));
+  return stageOf(svc, envName, env, H, { life, progress });
+}
+
+// Request promotion: plan it (the server's plan), then propose it after the undo window; the floor decides who approves.
+const offers = new Map<string, { svc: string; env: string; to: string }>();
+// Next step up asks the same way: an autonomy operation one level up, planned on the server, proposed after the window.
+const TYPE_AUTONOMY = 'delivery.pacto.trianalab.io/autonomy';
+const parseP = (id: string) => { const m = id.match(/^(promote|raise):([^/]+)\/([^:]+)(?::(.+))?$/); return m ? { verb: m[1], ns: m[2], stage: m[3], level: m[4] || '' } : null; };
+const reqOf = (p: NonNullable<ReturnType<typeof parseP>>) => (p.verb === 'raise' ? { namespace: p.ns, stage: p.stage, type: TYPE_AUTONOMY, to: p.level } : { namespace: p.ns, stage: p.stage, to: offers.get(`${p.ns}/${p.stage}`)?.to || undefined });
+export async function promotePlan(id: string, plan = api.deliveryPlan): Promise<ActionPlan | null> {
+  const p = parseP(id); if (!p) return null;
+  const o = offers.get(`${p.ns}/${p.stage}`); if (p.verb === 'promote' && !o) return null;
+  const pl = await plan(reqOf(p));
+  return { title: p.verb === 'raise' ? `Ask: ${p.stage} goes to ${p.level}` : `Request promotion: ${o!.svc}${pl.toVersion ? ' ' + pl.toVersion : ''} to ${o!.env}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${pl.floor.consumers.length} consumers decide the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: p.verb === 'raise' ? `Asked: ${p.stage} to ${p.level}` : `Requested: ${o!.svc} to ${o!.env}`, facts: (pl.verdicts ?? []).map((v) => [`${v.gate} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]) };
+}
+export function promoteConfirm(id: string, propose = api.deliveryPropose): Done {
+  const p = parseP(id)!;
+  let undone = false, written: ReturnType<typeof propose> | null = null;
+  const t = setTimeout(() => { if (!undone) { written = propose(reqOf(p)); written.catch((e: Error & { code?: string }) => refused(e, id)); } }, WINDOW);
+  // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
+  return { undo: async () => { undone = true; clearTimeout(t); const r = written && ((await written) as { metadata?: { name?: string } }); if (r?.metadata?.name) await api.deliveryCancel(p.ns, r.metadata.name); } };
+}
+
+// ── acting: Approve and Hold on a Needs-you row (the mockup's confirm-then-undo window) ─────────────────────────────
+// The decision is written only after the 10 s undo window: Undo inside it writes nothing; a refusal after it (a person-only
+// decision asked by an agent, an expired sign-in) shows in the toast.
+// A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners'>>;
+let held: Pending[] = [];
+export const setHeld = (h: Pending[]) => { held = h; };
+const remember = (h: Pending) => { held = [...held.filter((x) => x.namespace !== h.namespace || x.name !== h.name), h]; };
+const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
+
+// The gates on the step the change waits at, from the read the map drew: each one's state and rule (the mockup's Impact gate
+// and Readiness gate facts). A change the map did not place has none listed.
+const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
+function gateFacts(key: string): [string, string][] {
+  const t = last?.toks.find((x) => x.key === key); const l = t && last?.ladders.find((x) => x.id === t.lad);
+  if (!t || !l || !t.from) return [];
+  return (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).map((g) => [`${g.type[0].toUpperCase()}${g.type.slice(1)} gate`, `${GATE_ST[g.state] ?? g.state}: ${g.rule}`]);
+}
+export function planOf(id: string): ActionPlan | null {
+  const p = parse(id); if (!p) return null;
+  const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
+  if (!h) return null;
+  const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
+  const to = envOfHeld(h);
+  const facts: [string, string][] = [['Consumers', h.consumers?.length ? h.consumers.join(', ') : 'none listed'], ['Stage', h.stage]];
+  if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
+  facts.push(...gateFacts(opKey(p.ns, p.name)));
+  facts.push(signerOf(caller));
+  const why = h.question || 'It waits for a person.';
+  if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
+  if (p.verb === 'hold') return { title: `Hold: keep ${what} out of ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Held: ${what}`, facts };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${h.consumers.length} consumers move with it.` : '', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
+}
+
+// The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
+// named as the map names them (pacto.readiness is the Readiness gate).
+const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
+  const sp = planOf(id); const p = parse(id);
+  if (!sp || !p || p.verb === 'withdraw' || sp.facts?.some(([k]) => k.endsWith(' gate'))) return sp;
+  const A = await read(p.ns, p.name).catch(() => null);
+  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(v.gate.replace(/^pacto\./, ''))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]);
+  return { ...sp, facts: [...(sp.facts ?? []).slice(0, -1), ...gates, ...(sp.facts ?? []).slice(-1)] };
+}
+
+// A refusal only a person can clear (AgentsMayNotApprove) opens the prompt that prepares the decision for a person.
+export function refused(e: Error & { code?: string }, id: string) {
+  toast(`Not signed: ${e.code ? e.code + ': ' : ''}${e.message}`, 8000);
+  if (e.code !== 'AgentsMayNotApprove') return;
+  const sp = planOf(id);
+  openDialog({ kind: 'prompt', spec: promptOf(decSpec({ title: sp?.title || id, ev: sp?.plan.join('; ') || '', why: 'Only a person may decide this: an agent cannot approve.', act: id, outcome: sp?.title, cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox' })) });
+}
+
+// Undo a change that is done: the server's plan (delivery-undo), a rollback bound to it or a promote back; nothing to undo is said.
+export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<ActionPlan | null> {
+  const p = parse(id); if (!p) return null;
+  const u = await ask(p.ns, p.name);
+  const v = (d?: string) => (d && u.versions?.[d]) || (d || '').slice(0, 19);
+  if (!u.plan) return { title: `Undo ${p.name}`, plan: [], impact: u.note || 'There is nothing to undo: the Stage no longer runs this change.', why: u.note || '', signed: false, done: 'Nothing to undo' };
+  return { title: `Undo ${p.name}: ${u.kind || 'rollback'} to ${v(u.plan.to)}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Undo proposed: ${p.name}`, facts: [['Command', u.command || ''], signerOf(caller)] };
+}
+
+const WINDOW = 10000;
+type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown> };
+// the undo of a written decision: the server plans it (delivery-undo) and the plan is proposed as is; nothing planned is said
+async function undoWrite(ns: string, name: string) {
+  const [u, A] = await Promise.all([api.deliveryUndo(ns, name), api.deliveryOperation(ns, name)]);
+  if (!u.plan) throw new Error(u.note || 'there is nothing to undo');
+  return api.deliveryPropose({ namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, to: u.plan.to, intentDigest: u.plan.intentDigest, undoes: name } as never);
+}
+const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite };
+// The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
+// undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
+export function confirmOf(id: string, w: Writes = WRITES): Done {
+  const p = parse(id)!;
+  let undone = false, written: Promise<unknown> | null = null;
+  const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
+  const key = opKey(p.ns, p.name);
+  if (p.verb !== 'undo') decide(p);
+  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key, true); if (caller?.user) toast(`Signed as ${caller.user}`, 4000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
+  return { undo: async () => {
+    undone = true; clearTimeout(t);
+    if (!written) { undecide(key); return; }
+    const r = (await written) as { metadata?: { name?: string } } | undefined;
+    if (p.verb === 'undo') { if (r?.metadata?.name) await w.cancel(p.ns, r.metadata.name); return; }
+    signed.delete(key);
+    if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
+  } };
+}
+
+// Confirm the installation ladder's proposal: the dashboard signs nothing here, so confirming copies the command that signs
+// exactly this proposal as the person who runs it.
+export function ladderPlan(id: string): ActionPlan | null {
+  const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
+  const names = (l.proposal ?? []).map((r) => r.name).join(', ');
+  return { title: `Confirm ${names}: add it to the installation ladder`, plan: [`Run ${l.command}: it signs one confirmation of exactly this proposal as you`, `${names} becomes an environment Stages can promote to`], impact: 'No service moves until a Stage in it promotes.', why: 'You may confirm the installation ladder; the apiserver checks the record when it is applied.', signed: false, done: 'Copied the command', facts: (l.proposal ?? []).map((r) => [r.name, r.source] as [string, string]) };
+}
+async function ladderConfirm(id: string): Promise<Done> {
+  const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
+  await navigator.clipboard?.writeText(l.command).catch(() => {});
+  return { receipt: `Run ${l.command} to sign the confirmation.` };
+}
+
+// The kit's data-act hook: delivery answers its own ids and passes every other id on.
+// del:withdraw:<ns>/<name> is the Withdraw of the delete-lifecycle dialog on a decision page: the same withdraw.
+const prevPlan = actions.plan, prevConfirm = actions.confirm;
+const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
+actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
+actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };

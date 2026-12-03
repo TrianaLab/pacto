@@ -159,6 +159,7 @@ func revisionSchema(rev *ContractRevision, path string) *SchemaContent {
 	for i, p := range src {
 		props[i] = schemax.Property{
 			Key: capLen(p.Key, maxRuntimeValueLen), Value: capLen(p.Value, maxRuntimeValueLen), Type: capLen(p.Type, maxRuntimeValueLen),
+			Required: p.Required, Description: capLen(p.Description, maxRuntimeValueLen),
 		}
 	}
 	title, desc := doc.Meta()

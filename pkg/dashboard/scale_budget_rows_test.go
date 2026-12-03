@@ -1,0 +1,158 @@
+package dashboard
+
+import (
+	"encoding/json"
+	"net/url"
+	"os"
+	"slices"
+	"testing"
+)
+
+// httpBudget is one dashboard read's row, in the shape of 510-S10's budget
+// table (surface http): the operation, its answer bound in bytes and its
+// median time at 3000 and 10000 generated services, in ms. path builds the
+// request a page sends over the fleet the test generates.
+type httpBudget struct {
+	read            string
+	bytes           int
+	ms3000, ms10000 int
+	path            func(k scaleKeys) string
+}
+
+// scaleKeys are the entities of a generated fleet the page reads name.
+type scaleKeys struct {
+	service, revision, oldRevision, target, owner, offering, deep, dri, group string
+	ns, stage, op, opNS                                                       string
+}
+
+// ponytail: the rows live here until 510-S10's pkg/fleet/budgets.json lands
+// on this branch; then they move there as surface http rows, unchanged.
+var httpBudgets = []httpBudget{
+	{"capabilities", 20_000, 50, 50, func(scaleKeys) string { return "/api/capabilities" }},
+	{"session", 20_000, 50, 50, func(scaleKeys) string { return "/api/session" }},
+	{"me", 50_000, 300, 900, func(scaleKeys) string { return "/api/me" }},
+	{"fleet-overview", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/overview" }},
+	{"fleet-status", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/status" }},
+	{"fleet-entities", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=50" }},
+	// The name lookup (lib/entityResolve.ts NAME_LOOKUP_LIMIT) the delivery pages send.
+	{"fleet-entities", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=500" }},
+	{"fleet-search", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/services?limit=50" }},
+	{"fleet-attention", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/attention?limit=50" }},
+	{"fleet-map", 250_000, 1000, 1000, func(scaleKeys) string { return "/api/fleet/map" }},
+	// My work's map: the fleet map scoped to the person looking.
+	{"fleet-map", 250_000, 1000, 1000, func(scaleKeys) string { return "/api/fleet/map?scope=me" }},
+	{"fleet-map-nodes", 300_000, 200, 200, func(k scaleKeys) string { return "/api/fleet/map/nodes?group=" + url.QueryEscape(k.group) }},
+	{"fleet-map-focus", 60_000, 100, 100, func(k scaleKeys) string { return "/api/fleet/map/focus?hops=2&service=" + url.QueryEscape(k.service) }},
+	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/service?key=" + url.QueryEscape(k.service) }},
+	// The owner page's read: its attention walks every service's owner claims.
+	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/owner?key=" + url.QueryEscape(k.owner) }},
+	{"fleet-service-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/service?key=" + url.QueryEscape(k.service) }},
+	{"fleet-target-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/target?key=" + url.QueryEscape(k.target) }},
+	{"fleet-revision-document", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/revisions/document?path=pacto.yaml&key=" + url.QueryEscape(k.revision)
+	}},
+	{"fleet-neighborhood", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(k.service)
+	}},
+	{"fleet-graph", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/services/" + url.PathEscape(k.service) + "/graph" }},
+	{"fleet-versions", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/versions?offering=" + url.QueryEscape(k.offering) }},
+	{"fleet-providers", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/providers" }},
+	{"fleet-feed", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/feed" }},
+	{"fleet-history", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/history?service=" + url.QueryEscape(k.deep) }},
+	{"fleet-compare", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/compare?a=first&b=latest&service=" + url.QueryEscape(k.deep)
+	}},
+	{"fleet-team", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/team?owner=" + url.QueryEscape(k.owner) }},
+	{"fleet-person", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/people/" + url.PathEscape(k.dri) }},
+	{"get-sources", 250_000, 300, 900, func(scaleKeys) string { return "/api/sources" }},
+	{"get-stats", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats" }},
+	// The Overview's read.
+	{"get-stats", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats?window=90d" }},
+	{"get-audit", 250_000, 300, 900, func(scaleKeys) string { return "/api/audit?limit=100" }},
+	{"get-audit", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/audit?action=approved,promoted&object=" + url.QueryEscape(k.service)
+	}},
+	{"export-audit", 4_000_000, 1000, 3000, func(scaleKeys) string { return "/api/audit/export?action=promoted" }},
+	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
+	// Delivery reads, behind the large fake world of scale_test.go.
+	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},
+	{"delivery-inbox", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inbox" }},
+	{"delivery-inflight", 20_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inflight" }},
+	{"delivery-environments", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/environments" }},
+	{"delivery-autonomy", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/autonomy" }},
+	{"delivery-published", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/published" }},
+	{"delivery-trust", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/trust" }},
+	{"delivery-history", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/history" }},
+	{"delivery-refusals", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/refusals" }},
+	{"delivery-lifecycle", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/delivery/lifecycle?version=1.0.0&service=" + url.QueryEscape(k.stage)
+	}},
+	{"delivery-progress", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/progress?namespace=" + k.ns + "&stage=" + k.stage }},
+	{"delivery-blame", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/blame?namespace=" + k.ns + "&stage=" + k.stage }},
+	{"delivery-undo", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/undo?namespace=" + k.opNS + "&name=" + k.op }},
+	{"delivery-operation", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/operations/" + k.opNS + "/" + k.op }},
+}
+
+// notPageReads are the GET operations no fleet page reads, each with why.
+var notPageReads = map[string]string{
+	"health":              "liveness probe",
+	"fleet-federation":    "what a parent installation reads from this one with its fleet-read token: this installation's own summary by domain, no page read",
+	"fleet-installations": "the child installations a parent reads: sized by installations, never by services",
+	// ponytail: the scale fixture has no OpenCost source, so the cost read answers unknown there; a budget row arrives with a cost fixture.
+	"fleet-cost":                 "the OpenCost read (508-S9 cost): one page of services by cost, unknown on the scale fixture, which has no cost source",
+	"metrics":                    "Prometheus scrape",
+	"fleet-snapshot":             "the whole snapshot as a download, sized by the fleet by design",
+	"get-fleet-clusters-install": "an install manifest for one cluster, no fleet volume",
+	"fleet-impact":               "forwards to the impact provider of the host (internal/cli), which resolves bundles; its budget is the pacto_impact row",
+	"get-fleet-clusters":         "the member clusters of a hub, read from its registry: sized by clusters, never by services",
+	"delivery-record":            "one signed record by id, no fleet volume",
+	"get-diff":                   "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-global-graph":           "legacy doc-export host (pacto doc --format html), served from bundles",
+	"list-services":              "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-service":                "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-service-dependents":     "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-service-refs":           "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-service-sources":        "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-service-versions":       "legacy doc-export host (pacto doc --format html), served from bundles",
+	"get-service-version":        "legacy doc-export host (pacto doc --format html), served from bundles",
+	"block-list":                 "the building blocks of the configured catalogs, sized by the catalog, never by services",
+	"block-get":                  "one building block by reference, no fleet volume",
+	"fleet-related":              "its time and byte budget is TestFleetRelatedBudget, over the same fleet sizes",
+	"agent-prompt":               "one copy-ready prompt for one problem or scope, no fleet volume",
+}
+
+// TestEveryDashboardReadHasABudgetRow: every GET operation of the dashboard
+// API has a budget row or a reason it is no page read, and no row names an
+// operation that is gone.
+func TestEveryDashboardReadHasABudgetRow(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]struct {
+			OperationID string `json:"operationId"`
+		} `json:"paths"`
+	}
+	b, err := os.ReadFile("frontend/src/lib/generated/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var gets []string
+	for _, ops := range doc.Paths {
+		if op, ok := ops["get"]; ok {
+			gets = append(gets, op.OperationID)
+		}
+	}
+	rows := map[string]bool{}
+	for _, r := range httpBudgets {
+		rows[r.read] = true
+		if !slices.Contains(gets, r.read) {
+			t.Errorf("budget row %s names no GET operation", r.read)
+		}
+	}
+	for _, id := range gets {
+		if !rows[id] && notPageReads[id] == "" {
+			t.Errorf("GET %s has no budget row and no reason it is no page read", id)
+		}
+	}
+}

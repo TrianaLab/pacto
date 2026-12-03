@@ -48,7 +48,8 @@ func plan(t *testing.T, b Beat) delivery.Plan {
 // validation and is a 2.1 to 2.4 contract with a publish section.
 // payments and its callers are 2.2 or later: payments promises an idempotent
 // http interface and orders and checkout require it. payments from 2.4.1 is
-// 2.3: it declares environments. payments 3.0.0 is 2.4: it declares a domain.
+// 2.3: it declares environments. payments 3.0.0 is 2.4: it declares a domain, as
+// checkout, orders, fraud and pay-agent do.
 func TestEveryContractValidates(t *testing.T) {
 	n := 0
 	err := fs.WalkDir(Files, "contracts", func(p string, d fs.DirEntry, err error) error {
@@ -591,7 +592,7 @@ func TestPactifyWritesTheFraudContract(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("plain/fraud")); err != nil {
 		t.Fatal(err)
 	}
-	r, err := pactify.Init(context.Background(), pactify.Options{Dir: dir, Owner: "risk", Plan: true}, nil)
+	r, err := pactify.Init(context.Background(), pactify.Options{Dir: dir, Owner: "risk", Domain: "risk", Plan: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

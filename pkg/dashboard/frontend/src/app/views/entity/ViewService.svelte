@@ -1,0 +1,102 @@
+<script lang="ts">
+  // The mockup's viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
+  // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
+  // the figure's answer and the problem rows read the same statusOf answer. Its claims, what Pacto did for it, its
+  // security and its Audit log keep the mockup's frame; what the API does not answer yet (recent runs, the observed
+  // runtime, vulnerability matching, cost) says unknown or when it arrives.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Strip4 from '../../kit/Strip4.svelte';
+  import ProbRows from '../../kit/ProbRows.svelte';
+  import ApAll from '../../kit/ApAll.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus, { type FocusNode } from '../../kit/Focus.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Sec from './Sec.svelte';
+  import Sw from './Sw.svelte';
+  import Fsegs from './Fsegs.svelte';
+  import PagedList from './PagedList.svelte';
+  import Ring from './Ring.svelte';
+  import Copyable from './Copyable.svelte';
+  import Pmk from './Pmk.svelte';
+  import CodeBtn from './CodeBtn.svelte';
+  import AsOf from './AsOf.svelte';
+  import CostSection from './CostSection.svelte';
+  import OpsGroup from './OpsGroup.svelte';
+  import Infra from './Infra.svelte';
+  import Wins from './Wins.svelte';
+  import AudMini from './AudMini.svelte';
+  import SecSection from './SecSection.svelte';
+  import DelMenu, { svcDelItems } from './DelMenu.svelte';
+  import { G, STL, plural, detailHref, q, withQ, asOfText } from '../../kit/kit.ts';
+  import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
+  import { STATE_WORD, type ServiceModel } from '../../data/api/entity.ts';
+  let { m }: { m: ServiceModel } = $props();
+
+  const p = $derived(q());
+  const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
+  const ORDER: Record<string, number> = { NonCompliant: 0, Invalid: 0, Warning: 1, Unknown: 2, Compliant: 3 };
+  const Ts = $derived(m.targets.filter((t) => (!tf || t.comp === tf) && (!tc || t.cluster === tc)).sort((a, b) => (ORDER[a.comp] ?? 2) - (ORDER[b.comp] ?? 2)));
+  const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);
+  const byStage = $derived.by(() => { const g = new Map<string, { n: number; c: Record<string, number> }>(); for (const t of m.targets) { const k = `${t.ns} · ${t.cluster}`; const x = g.get(k) || { n: 0, c: {} }; x.n++; x.c[t.comp] = (x.c[t.comp] || 0) + 1; g.set(k, x); } return [...g]; });
+  const TT = (c: string) => (c === 'Compliant' ? 'ok' : c === 'NonCompliant' || c === 'Invalid' ? 'err' : c === 'Warning' ? 'warn' : 'unknown');
+  const nComp = (c: string) => m.targets.filter((t) => t.comp === c).length;
+  const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
+  // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
+  const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
+  const depNode = (d: ServiceModel['deps'][number]): FocusNode => d.unresolved
+    ? { label: d.name, sub: 'unresolved', tone: 'err', edge: { label: 'unresolved', style: 'dash', tone: 'err' } }
+    : d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, href: detailHref('ext', d.name), edge: { label: d.required ? 'calls out' : 'optional', style: d.required ? 'solid' : 'dash' } }
+    : { label: d.name, sub: STL[d.status ? TT(d.status) : 'unknown'] ?? 'Unknown', tone: d.status ? TT(d.status) : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? (d.recon === 'declared' ? 'dash' : d.recon === 'observed' ? 'dot' : 'solid') : 'dash', tone: d.rangeStatus === 'out-of-range' || d.recon === 'observed' ? 'warn' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : d.recon === 'observed' ? `undecl:${m.name}:${d.name}` : undefined } };
+  const spec = $derived({
+    center: { label: m.name, sub: `contract v${m.version || '?'} · ${STL[m.state] ?? 'Unknown'}`, tone: m.state, ent: 'svc:' + m.name },
+    lt: `Calls ${m.name}`, rt: `${m.name} calls`,
+    left: m.consumers.map((c): FocusNode => ({ label: c.name, sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: 'calls' } })),
+    right: m.deps.map(depNode),
+  });
+  const useHref = $derived(m.claims[0] ? `#/offerings/${encodeURIComponent(m.claims[0].offering)}/create?step=0&svc=${encodeURIComponent(m.name)}` : withQ('#/offerings', { svc: m.name }));
+  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => c.offering)));
+  const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
+</script>
+
+<Crumb parts={[[m.name]]} />
+<div class="ph"><h1><bdi>{m.name}</bdi></h1><span class="asof">owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}<AsOf asOf={m.meta.asOf} /></span>
+  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<Infra claims={m.claims} />
+<Strip4 name={m.name} status={m.status} />
+{#if m.summary}<p class="lede">{m.summary}</p>{/if}
+<Wins W={m.wins} id="svc" max={3} of={m.name} /><section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
+<div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}">created from {m.origin.path} {m.origin.revision}</a>{#if m.origin.digest}<Copyable full={m.origin.digest} shown={m.origin.digest.slice(0, 15) + '…'} />{/if}{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
+<Fig question="What is around {m.name}, and does every version fit?" {answer}><Focus {spec} /></Fig>
+<div class="folds">
+  <Sec id="s-where" title="Where it runs" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown" open>
+    {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}
+    <p class="rowlab">By namespace and cluster</p><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<span class="aggb">Namespace {k.split(' · ')[0]} on cluster {k.split(' · ')[1]} <b>{g.n}</b> {#each ['NonCompliant', 'Warning', 'Unknown'].filter((c) => g.c[c]) as c (c)}<span class="g g-{TT(c)}">{G[TT(c)]}</span>{g.c[c]} {/each}</span>{/each}</div>
+    <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', nComp('NonCompliant')], ['Warning', '▲ warnings', nComp('Warning')], ['Unknown', '? unknown', nComp('Unknown')]]} />
+    <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, m.targets.filter((t) => t.cluster === c).length])} />
+    <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{t.ns} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={STATE_WORD[t.comp] ?? 'unknown'} /></span><span></span><span class="sub"></span></li>{/snippet}</PagedList>
+  </Sec>
+  {#if m.envs}{@const E = m.envs}<Sec id="s-envs" title="Environments" summary="{m.envTotal} · {E.filter((e) => e.expired).length} expired">
+    <div class="agg"><span class="aggb">persistent <b>{E.filter((e) => e.lifetime === 'persistent').length}</b></span><span class="aggb">temporary <b>{E.filter((e) => e.lifetime === 'temporary').length}</b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b>{E.filter((e) => e.expired).length}</b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract?envp=1">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}
+  </Sec>{/if}
+  <SecSection name={m.name} sbom={m.sbom} />
+  <Sec id="s-rt" title="Observed runtime" summary="{m.workload || 'no workload'} declared · {m.observed ? m.observed.tkind || 'workload' : 'nothing'} observed"><dl class="kvg"><dt>workload</dt><dd>{m.workload || 'not declared'} <span class="more">declared</span>{#if m.observed} · {m.observed.tkind || 'unknown kind'} <span class="more">observed</span>{/if}</dd>{#if m.observed}{#each m.observed.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'} <Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} shown={r.value.length > 48 ? r.value.slice(0, 48) + '…' : r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.observed.evidenceAt)}{m.observed.source ? ` by ${m.observed.source}` : ''} on <a href="#/targets/{m.observed.key.split('/').map(encodeURIComponent).join('/')}">{m.observed.name}</a></dd>{:else}<dt>observed</dt><dd><Sw status="unknown" word="unknown" /> no target of {m.name} reports what it runs</dd>{/if}</dl></Sec>
+  <Sec id="s-comp" title="Contract completeness" summary="{declared} of {m.completeness.length} sections declared">
+    <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
+  </Sec>
+  <Sec id="s-runs" title="Recent runs" summary={m.runs ? `${m.runs.length} newest` : 'unknown'}>
+    <p><a href={withQ('#/metrics/runs', { svc: m.name })}>Every run of {m.name}</a></p>{#if m.runs}<ul class="rows">{#each m.runs as r (r.id)}<li><span class="t1">{r.kind} {r.rev}</span><span class="more">{asOfText(r.at)}</span><span class="r"><Sw status={r.verdict === 'clear' ? 'ok' : r.verdict === 'blocked' ? 'err' : 'unknown'} word={r.verdict} /></span><span class="s">{r.outcome || 'no outcome'} · {r.consumers == null ? 'consumers unknown' : `${r.consumers} consumers`} · <a href={withQ('#/metrics/runs', { svc: m.name, run: r.id })}>record</a></span></li>{:else}<li class="more">No CI gate record of {m.name} in the last 30 days.</li>{/each}</ul>{:else}<p class="more"><Sw status="unknown" word="unknown" /> Pacto read no run records, so the recent runs of {m.name} are unknown.</p>{/if}
+  </Sec>
+  <Sec id="s-ev" title="Evidence" summary="{m.sources.length} sources · {m.capabilities.length} capabilities">
+    <h3 class="h4">Sources <span class="more">{m.sources.length}</span></h3><div class="chips">{#each m.sources as s (s.key)}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{s.status === 'available' ? 'ok' : s.status === 'partial' ? 'warn' : 'unknown'}">{s.status === 'available' ? '✓' : s.status === 'partial' ? '▲' : '?'}</span>{s.key}</a>{/each}</div><h3 class="h4">Capabilities <span class="more">{m.capabilities.length}</span></h3><div class="chips">{#each m.capabilities as c (c)}<span class="chipl">{c}</span>{/each}</div>
+  </Sec>
+  <Sec id="s-lim" title="What Pacto cannot see" summary="{m.limitations.length} limitations">
+    <ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{/each}</ul>
+  </Sec>
+</div>
+<AudMini aud={m.aud} ref="service/{m.name}" />
+<Tv n="{m.targets.length + m.consumers.length} rows"><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
+<Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
+<CostSection scope={m.name} asOf={m.meta.asOf} rows={[[`Workloads of ${m.name}`, null, 'pods labelled pacto.trianalab.io/service=' + m.name]]} unknownWhy="Cost arrives with the OpenCost read: until then every figure is Unknown, and Pacto never estimates one." />
+<OpsGroup svc={m.name} consumers={m.consumers.length} />

@@ -5,7 +5,7 @@
   // and the Kubernetes-token recipe, when the dashboard takes Kubernetes tokens (token
   // sign-in). Otherwise the host's own text says where the server lives: issuer-only,
   // its fixed URL and the issuer the client signs in with; not served, where one does.
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import { session } from '../lib/session.svelte.ts';
 
   let { mcp = undefined, origin = location.origin } = $props();
@@ -29,7 +29,7 @@
       {#if tokenPath}<span class="ca-url" title={url}><bdi>{url}</bdi></span>{/if}
     </summary>
     {#if tokenPath}
-      <p class="t-meta ca-copy">MCP URL <CopyableIdentifier value={url} label="MCP URL" /></p>
+      <p class="t-meta ca-copy">MCP URL <Copyable value={url} label="MCP URL" /></p>
       <p class="t-meta">Agents ask Pacto over MCP about context (services, owners and dependencies), the impact of a change and delivery. Mint a read-only token, then add this server to your MCP client (.mcp.json):</p>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (SPEC T2: a scrolling region takes focus so the keyboard can scroll it) -->
       <pre class="ca-code" role="region" aria-label="MCP client setup" tabindex="0"><code>export PACTO_TOKEN=$(kubectl -n {namespace} create token pacto-viewer --audience pacto-dashboard --duration 1h)

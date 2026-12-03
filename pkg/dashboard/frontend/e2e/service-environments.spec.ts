@@ -1,3 +1,4 @@
+import { openFold } from './serviceFolds';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { settle } from './ready';
@@ -26,6 +27,12 @@ test('a service page shows each environment with what is declared, observed and 
   await expect(env('canary').locator('[data-cell="declared"]')).toContainText('Not declared by');
   await expect(env('staging').locator('[data-cell="declared"]')).toContainText('Owner storefront-qa (declared)');
   await expect(env('production').locator('[data-cell="declared"]')).toContainText('(service owner, inferred)');
+  // Each declared environment names its values file and its check result as a glyph and a word.
+  await expect(env('staging').getByTestId('environment-values-file')).toHaveText(/\S/);
+  await expect(env('staging').getByTestId('environment-result-glyph')).toHaveText(/[✓✕?]/);
+  // The environments sit inside Where it runs, after its rows by Stage, state and cluster.
+  await expect(page.getByTestId('service-targets').locator('#sec-environments')).toHaveCount(1);
+  await expect(page.getByTestId('where-by-cluster')).toBeVisible();
 
   await expect(section.getByTestId('environment-differences').getByTestId('difference-row').filter({ hasText: 'pr-482' }).first()).toBeVisible();
   // The section links to its environment changes, which the Changes section lists.
@@ -48,10 +55,8 @@ test('a revision page reads an expired environment as inferred', async ({ page }
   const a = page.locator('main a[href*="/fleet/revisions/"]').filter({ hasText: /\b1\.3\.0\b/ }).first();
   await expect(a).toBeVisible({ timeout: T });
   await page.goto(`/${await a.getAttribute('href')}`);
-  // The section starts closed when every value set passed: open it either way.
-  const envs = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: 'Environments' }) }).first();
-  await expect(envs).toBeAttached({ timeout: 30_000 });
-  await envs.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+  // The fold starts closed when every value set passed: open it either way.
+  await openFold(page, 'fold-environments');
   const preview = page.getByTestId('environment').filter({ hasText: 'preview' });
   await expect(preview.getByTestId('environment-declared')).toContainText('Expired (inferred, as of', { timeout: T });
   await audit(page, 'revision entity with environments');

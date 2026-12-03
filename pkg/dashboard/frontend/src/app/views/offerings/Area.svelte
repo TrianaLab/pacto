@@ -1,0 +1,22 @@
+<script lang="ts">
+  // The catalog's pages (#600, phase M7), as the mockup's router picks them: Offerings and its golden paths tab, an
+  // offering's page (with its ?accept=1 drawer), Use an offering, a golden path's page and Create service from it.
+  import ViewOfferings from './ViewOfferings.svelte';
+  import ViewOffering from './ViewOffering.svelte';
+  import ViewCreateInfra from './ViewCreateInfra.svelte';
+  import ViewGoldenPath from './ViewGoldenPath.svelte';
+  import ViewCreateService from './ViewCreateService.svelte';
+  import type { Route } from '../../router.ts';
+  import type { AuditPage } from '../../../lib/api.ts';
+  import type { Catalog, GoldenPath, GoldenPathPage, Off, OfferingPage } from '../../data/api/offerings.ts';
+
+  type Props = { route: Route; catalog?: Catalog; audit?: AuditPage | null; off?: Off | null; page?: OfferingPage | null; gp?: GoldenPath | GoldenPathPage | null };
+  let { route, catalog, audit = null, off = null, page = null, gp = null }: Props = $props();
+  const [seg0, n = '', sub = ''] = $derived(route.seg);
+</script>
+
+{#if seg0 === 'offerings' && !n && catalog}<ViewOfferings {catalog} {audit} {route} />
+{:else if seg0 === 'offerings' && sub === 'create' && catalog}<ViewCreateInfra {off} offerings={catalog.offerings} name={n} {route} />
+{:else if seg0 === 'offerings'}<ViewOffering {page} name={n} {route} />
+{:else if sub === 'create'}<ViewCreateService {gp} name={n} {route} />
+{:else}<ViewGoldenPath gp={gp as GoldenPathPage | null} name={n} />{/if}

@@ -1,0 +1,29 @@
+<script lang="ts">
+  // The mockup's lineChart(): percent series on one axis with a crosshair and a tip per bucket. A bucket the server has
+  // no figure for is a gap in the line, never a 0.
+  type Series = { name: string; col: string; dash?: boolean; pts: (number | null)[] };
+  let { series, labels, id = 'lc', yfmt = (v: number) => v + '%' }: { series: Series[]; labels: string[]; id?: string; yfmt?: (v: number) => string } = $props();
+  const W = 640, H = 220, L = 40, R = 120, B = 26;
+  const all = $derived(series.flatMap((s) => s.pts.filter((p): p is number => p != null)));
+  const lo = $derived(Math.max(0, Math.floor((Math.min(...all) - 5) / 10) * 10));
+  const hi = $derived(Math.min(100, Math.ceil((Math.max(...all) + 3) / 10) * 10));
+  const x = (i: number) => L + (i * (W - L - R)) / Math.max(1, labels.length - 1);
+  const y = (v: number) => H - B - ((v - lo) / Math.max(1, hi - lo)) * (H - B - 10);
+  const ticks = $derived(Array.from({ length: Math.floor((hi - lo) / 10) + 1 }, (_, k) => lo + k * 10));
+  const lastOf = (s: Series) => { for (let i = s.pts.length - 1; i >= 0; i--) if (s.pts[i] != null) return i; return -1; };
+  const first = (s: Series) => s.pts.find((p) => p != null);
+  const label = $derived(series.filter((se) => lastOf(se) >= 0).map((se) => `${se.name} from ${first(se)}% to ${se.pts[lastOf(se)]}%`).join('; '));
+  let xi = $state(-1);
+  let tip = $state<{ x: number; y: number } | null>(null);
+  let el: SVGSVGElement;
+  function move(e: MouseEvent) {
+    const r = el.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    xi = Math.max(0, Math.min(labels.length - 1, Math.round(((px - L) / (W - L - R)) * (labels.length - 1))));
+    tip = { x: e.clientX + 14, y: e.clientY + 14 };
+  }
+  const val = (p: number | null) => (p == null ? 'Unknown' : p + '%');
+</script>
+
+<svg bind:this={el} class="svgfig lc" {id} viewBox="0 0 {W} {H}" role="img" aria-label={label}>{#each ticks as t (t)}<line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--c-border)" /><text x={L - 6} y={y(t) + 4} text-anchor="end" font-size="11">{yfmt(t)}</text>{/each}{#each labels as l, i (i)}{#if i % 3 === 0 || i === labels.length - 1}<text x={x(i)} y={H - 6} text-anchor="middle" font-size="11">{l}</text>{/if}{/each}{#each series as se (se.name)}{@const k = lastOf(se)}{#if k >= 0}<polyline fill="none" stroke={se.col} stroke-width="2" stroke-dasharray={se.dash ? '6 4' : undefined} stroke-linejoin="round" points={se.pts.map((p, i) => (p == null ? '' : `${x(i)},${y(p)}`)).filter(Boolean).join(' ')} /><circle cx={x(k)} cy={y(se.pts[k]!)} r="4" fill={se.col} stroke="var(--c-surface)" stroke-width="2" /><text x={x(k) + 10} y={y(se.pts[k]!) + 4} font-size="12" style="fill:var(--c-text)">{se.name} {se.pts[k]}%</text>{/if}{/each}<line class="xh" x1={xi < 0 ? 0 : x(xi)} x2={xi < 0 ? 0 : x(xi)} y1="10" y2={H - B} stroke="var(--c-text-3)" stroke-dasharray="3 3" visibility={tip ? 'visible' : 'hidden'} /><!-- svelte-ignore a11y_no_static_element_interactions --><rect x={L} y="0" width={W - L - R} height={H - B} fill="transparent" class="hit" onmousemove={move} onmouseleave={() => (tip = null)} /></svg>
+{#if tip && xi >= 0}<div id="chart-tip" style="left:{tip.x}px;top:{tip.y}px"><b>{labels[xi]}</b>{#each series as se, k (se.name)}{#if k}<br />{/if}{se.name}: {val(se.pts[xi])}{/each}</div>{/if}

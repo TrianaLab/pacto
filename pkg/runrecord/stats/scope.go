@@ -94,7 +94,7 @@ func VisibleNames(view *fleet.Query) []string {
 func FleetPlacement(full, view *fleet.Query) func(string) (Placement, bool) {
 	var named map[string]int
 	return memoize(func(name string) (Placement, bool) {
-		sv, err := full.GetService(name)
+		s, err := full.LookupService(name)
 		if err != nil {
 			return Placement{}, false
 		}
@@ -105,16 +105,15 @@ func FleetPlacement(full, view *fleet.Query) func(string) (Placement, bool) {
 					named[s.Name]++
 				}
 			}
-			if named[sv.Service.Name] > 1 {
+			if named[s.Name] > 1 {
 				return Placement{}, false
 			}
 		}
 		if view != nil {
-			if _, err := view.GetService(string(sv.Service.Key)); err != nil {
+			if _, err := view.LookupService(string(s.Key)); err != nil {
 				return Placement{}, false
 			}
 		}
-		s := sv.Service
 		p := Placement{OwnerKey: s.Owner.KeyString(), Domain: s.BusinessDomain, DomainUnknown: s.BusinessDomainUnknown}
 		if p.OwnerKey != "" {
 			p.OwnerLabel = fleet.OwnerRef(p.OwnerKey).Label
@@ -287,7 +286,7 @@ func groupKey(r runrecord.Record, by string, sc Scope) (key, label string) {
 
 // groups runs the metrics per group, alphabetical, with the groups no value
 // names last.
-func groups(entries, publishes []Entry, by string, sc Scope) []Group {
+func groups(entries []Entry, publishes historyIndex, by string, sc Scope) []Group {
 	if by == "" {
 		return nil
 	}

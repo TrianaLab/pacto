@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { ProductAttentionList } from '../lib/api';
+  import type { MapScope } from '../lib/fleetMap/store.svelte';
   export type RailItem = NonNullable<ProductAttentionList['items']>[number];
   /** The attention filters a deep link may carry. */
   export const RAIL_FILTERS = ['category', 'severity', 'status', 'owner', 'ownerKey', 'source', 'service', 'businessDomain', 'staleOnly'] as const;
@@ -15,17 +16,28 @@
    * with the count.
    */
   import { untrack } from 'svelte';
+  import { stableKeys } from '../lib/stableKeys';
+  // Keyed by what each item is, never its place, so a new one shifts no other row.
+  const railKey = (it: RailItem) => `${it.entity.kind}|${it.entity.key}|${it.code}`;
   import { api } from '../lib/api';
-  import { attentionCategoryLabel, severityLabel } from '../lib/entityLabels';
+  import { attentionCategoryLabel, nextActionWords, severityLabel } from '../lib/entityLabels';
   import { declareTarget } from '../lib/declare';
   import NextActionLink from './NextActionLink.svelte';
-  import { countOf, formatCount, statusLabel } from '../lib/format';
+  // @ts-expect-error — Svelte component has no declaration file
+  import AgentPrompt from './AgentPrompt.svelte';
+  // @ts-expect-error — Svelte components have no declaration files
+  import ProblemGlyph from './ProblemGlyph.svelte';
+  import { drillId } from '../lib/drill';
+  import { hashHref } from '../lib/hashQuery.svelte';
+  import { countOf, formatCount, plainIds, statusLabel } from '../lib/format';
   import { SEVERITY_GLYPH } from '../lib/fleetMap/render';
-  import { hashForHref } from '../lib/router';
+  import { deliveryChangeUrl, deliveryInboxUrl, hashForHref } from '../lib/router';
   import { ownerKeyLabel, ownerKeyKind } from '../lib/owners';
   import { degradedSourceSummary, snapshotKnowledge } from '../lib/knowledgeState';
 
   const STEP = 30;
+  // The glyph of an item's severity: info is a gap Pacto cannot judge, so it reads ?.
+  const GLYPH_STATE: Record<string, string> = { error: 'err', warning: 'warn' };
   const SEVERITIES = ['error', 'warning', 'info'] as const;
   const FILTER_WORDS: Record<string, string> = {
     category: 'Category', severity: 'Severity', status: 'Status', owner: 'Owner search', ownerKey: 'Owner',
@@ -39,6 +51,8 @@
     ontoggle = () => {},
     onfocus = () => {},
     onclear = () => {},
+    delivery = false,
+    scoped = {},
   }: {
     open?: boolean;
     filters?: Record<string, string>;
@@ -46,6 +60,9 @@
     ontoggle?: (open: boolean) => void;
     onfocus?: (service: string, item: RailItem) => void;
     onclear?: () => void;
+    /** The team the page shows (its Showing filter); empty reads everything. */
+    scoped?: MapScope;
+    delivery?: boolean;
   } = $props();
 
   let limit = $state(STEP);
@@ -54,17 +71,32 @@
   let seq = 0;
 
   const active = $derived(RAIL_FILTERS.filter((k) => filters[k]).map((k) => [k, filters[k]] as const));
-  const filterKey = $derived(active.map(([k, v]) => `${k}=${v}`).join('&'));
+  const filterKey = $derived([...active, ...Object.entries(scoped)].map(([k, v]) => `${k}=${v}`).join('&'));
 
   // A new filter starts from the first thirty again.
   $effect(() => { void filterKey; untrack(() => { limit = STEP; }); });
   $effect(() => {
-    const q = { ...Object.fromEntries(active), staleOnly: filters.staleOnly === '1' || undefined, limit };
+    const q = { ...Object.fromEntries(active), ...scoped, staleOnly: filters.staleOnly === '1' || undefined, limit };
     const mine = ++seq, key = filterKey;
     api.fleetAttention(q as never)
       .then((r) => { if (mine === seq) { answer = { key, list: r }; error = null; } })
       .catch((e: unknown) => { if (mine === seq) error = e instanceof Error ? e.message : String(e); });
   });
+
+  // The decisions waiting on the reader's teams, first in the rail where delivery is
+  // served: the three oldest held changes, each opening its decision page. The inbox
+  // is read with the reader's identity; a failed read costs only this group.
+  const DECISIONS = 3;
+  let decisions = $state.raw<{ held: Held[]; total: number } | null>(null);
+  type Held = NonNullable<Awaited<ReturnType<typeof api.deliveryInbox>>['held']>[number];
+  $effect(() => {
+    if (!delivery || !open) return;
+    void scoped;
+    api.deliveryInbox({ limit: DECISIONS })
+      .then((r) => { decisions = { held: (r.held ?? []).slice(0, DECISIONS), total: r.heldPage?.total ?? r.held?.length ?? 0 }; })
+      .catch(() => { decisions = null; });
+  });
+  const firstSentence = (q: string | undefined) => (q ?? '').split(/(?<=[.?])\s/)[0];
 
   // A list answers the filters it was asked with: under new filters the old one is never
   // shown, while Show more keeps it on screen until the longer list arrives.
@@ -114,6 +146,20 @@
       </p>
     {/if}
     <div class="rail-body">
+      {#if decisions?.held.length}
+        <section aria-labelledby="rail-dec-h" data-testid="fleet-map-rail-decisions">
+          <h3 id="rail-dec-h" class="t-label rail-sev">Decisions ({formatCount(decisions.total)})</h3>
+          <ul>
+            {#each decisions.held as d (`${d.namespace}/${d.name}`)}
+              <li><a class="ritem" href={deliveryChangeUrl(d.namespace, d.name)}>
+                <span class="ritem-t"><bdi>{d.service || d.name}</bdi> <span class="ritem-c">{d.namespace}/{d.stage}</span></span>
+                {#if d.question}<span class="ritem-s">{firstSentence(d.question)}</span>{/if}
+              </a></li>
+            {/each}
+          </ul>
+          {#if decisions.total > decisions.held.length}<a class="rail-link" href={deliveryInboxUrl()}>All {formatCount(decisions.total)} decisions</a>{/if}
+        </section>
+      {/if}
       {#if error}
         <p class="rail-msg" role="alert">The attention list could not load: {error}</p>
       {:else if list && !items.length}
@@ -124,21 +170,24 @@
         {/if}
       {/if}
       {#each bySeverity as [sev, its] (sev)}
+        {@const rk = stableKeys(its, railKey)}
         <section aria-label={severityLabel(sev)}>
           <h3 class="t-label rail-sev rail-{sev}"><span aria-hidden="true">{SEVERITY_GLYPH[sev]}</span> {severityLabel(sev)}</h3>
           <ul>
-            {#each its as it, i (`${it.entity.kind}|${it.entity.key}|${it.code}|${i}`)}
-              <li>
+            {#each its as it, i (rk[i])}
+              <li class="rrow">
+                <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity.label || it.entity.key} reason={it.reason || it.summary} href={hashHref({ drill: drillId(it), dp: null })} />
                 <button type="button" class="ritem" data-testid="fleet-map-rail-item" aria-current={same(current, it) ? 'true' : undefined} onclick={() => pick(it)}>
-                  <span class="ritem-t"><bdi>{it.entity.label}</bdi> <span class="ritem-c">{attentionCategoryLabel(it.category)}</span></span>
-                  <span class="ritem-s">{it.summary}{#if it.source}{' '}via {it.source}{/if}</span>
-                  {#if it.nextStep}<span class="ritem-n">Next: {it.nextStep}</span>{/if}
+                  <span class="ritem-t"><bdi>{plainIds(it.entity.label)}</bdi> <span class="ritem-c">{attentionCategoryLabel(it.category)}</span></span>
+                  <span class="ritem-s">{plainIds(it.summary)}{#if it.source}{' '}via {it.source}{/if}</span>
+                  {#if it.nextStep}<span class="ritem-n">Next: {plainIds(it.nextStep)}</span>{/if}
                   <!-- Words inside the button; a declare link cannot nest in it, so it follows. -->
-                  {#if it.nextAction && !declareTarget(it.nextAction, it.caller ?? it.entity)}<NextActionLink action={it.nextAction} cls="ritem-n" />{/if}
+                  {#if it.nextAction && !declareTarget(it.nextAction, it.caller ?? it.entity)}<NextActionLink action={it.nextAction} cls="ritem-n" prompt={false} />{/if}
                 </button>
+                {#if it.nextAction?.verb && !declareTarget(it.nextAction, it.caller ?? it.entity)}<p class="ritem-caller"><AgentPrompt goal={nextActionWords(it.nextAction)} cli={it.nextAction.cli ?? ''} tool={it.nextAction.tool ?? ''} codes={it.code ? [it.code] : []} /></p>{/if}
                 {#if it.nextAction && declareTarget(it.nextAction, it.caller ?? it.entity)}<p class="ritem-caller"><NextActionLink action={it.nextAction} subject={it.caller ?? it.entity} /></p>{/if}
                 <!-- The caller with no contract opens its own (inferred) service page. -->
-                {#if it.caller}<p class="ritem-caller" data-testid="attention-caller">from <a href={hashForHref(it.caller.href)}><bdi>{it.caller.label || it.caller.key}</bdi></a></p>{/if}
+                {#if it.caller}<p class="ritem-caller" data-testid="attention-caller">from <a href={hashForHref(it.caller.href)}><bdi>{plainIds(it.caller.label || it.caller.key)}</bdi></a></p>{/if}
               </li>
             {/each}
           </ul>
@@ -167,6 +216,9 @@
   .rail-error span { color: var(--c-err); }
   .rail-warning span { color: var(--c-warn); }
   .rail-info span { color: var(--c-info); }
+  .rrow { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 2px; }
+  .rrow > .ritem { flex: 1 1 0; min-inline-size: 0; }
+  .rrow > .ritem-caller { flex-basis: 100%; }
   .ritem { display: flex; flex-direction: column; gap: 2px; inline-size: 100%; text-align: start; border: 1px solid transparent; border-radius: var(--radius-xs); background: none; padding: var(--sp-1) var(--sp-2); color: var(--c-text); cursor: pointer; font: inherit; font-size: var(--text-sm); overflow-wrap: anywhere; }
   .ritem:hover { background: var(--c-surface-hover); }
   .ritem[aria-current='true'] { border-color: var(--c-accent); background: var(--c-accent-bg); }

@@ -27,8 +27,10 @@ type ProductRef struct {
 	Href string `json:"href"`
 }
 
-// Ref wraps an entity reference with its canonical dashboard href.
+// Ref wraps an entity reference with its canonical dashboard href and a
+// label with no raw identifier (see [fleet.DisplayLabel]).
 func Ref(e fleet.EntityRef) ProductRef {
+	e.Label = fleet.DisplayLabel(e)
 	return ProductRef{EntityRef: e, Href: Entity(e.Kind, e.Key)}
 }
 
@@ -604,6 +606,7 @@ type ProductRevisionDetail struct {
 	EvidenceSources ProductRefPreview            `json:"evidenceSources"`
 	Previous        *ProductRef                  `json:"previous,omitempty"`
 	Next            *ProductRef                  `json:"next,omitempty"`
+	CurrentRevision *ProductRef                  `json:"currentRevision,omitempty"`
 	Ownership       *ProductOwnership            `json:"ownership,omitempty"`
 }
 
@@ -620,6 +623,7 @@ func toProductRevisionDetail(d *fleet.RevisionDetailData) *ProductRevisionDetail
 		EvidenceSources:    RefPreview(d.EvidenceSources),
 		Previous:           RefPtr(d.Previous),
 		Next:               RefPtr(d.Next),
+		CurrentRevision:    RefPtr(d.CurrentRevision),
 		Ownership:          productOwnership(d.Ownership),
 	}
 }

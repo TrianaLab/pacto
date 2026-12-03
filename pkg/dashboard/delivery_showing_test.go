@@ -1,0 +1,82 @@
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// TestDeliveryShowing: Delivery's Now reads take the Showing filter. A team
+// scope keeps that team's Stages and the changes on them, plus changes on
+// Stages the caller cannot read and Pacto's own Stages; the answer says what it
+// covers, and a scope it cannot resolve answers every Stage with the reason.
+func TestDeliveryShowing(t *testing.T) {
+	f := sampleCluster("acme:team-checkout", "acme:team-ledger")
+	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{}))
+	f.ops = append(f.ops, operation("prod", "elsewhere", "gone", delivery.OperationStatus{Phase: delivery.PhaseVerifying}))
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), Auth: auth, SelfNamespace: "pacto-system"}, true, nil)
+	const ledger = "?scope=teams&teams=team:team-ledger"
+
+	_, envs := call(t, http.MethodGet, base+"/api/delivery/environments"+ledger, nil)
+	var svcs []string
+	for _, r := range envs["environments"].([]any) {
+		svcs = append(svcs, r.(map[string]any)["service"].(string))
+	}
+	expect(t, strings.Join(svcs, ",") == "ledger", "only ledger's Stages: %v", svcs)
+	expect(t, envs["pacto"] != nil, "Pacto's own Stages stay: %v", envs["pacto"])
+	sc, _ := envs["scope"].(map[string]any)
+	expect(t, sc["scope"] == fleet.ScopeTeams && envs["limitations"] == nil, "the answer says it covers the chosen team: %v", envs["scope"])
+
+	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox"+ledger, nil)
+	expect(t, len(inbox["held"].([]any)) == 0 && len(inbox["errored"].([]any)) == 1, "payments' held changes leave, ledger's errored one stays: %v", inbox)
+
+	_, fl := call(t, http.MethodGet, base+"/api/delivery/inflight"+ledger, nil)
+	expect(t, fl["atGate"] == float64(0) && fl["moving"] == float64(1), "payments' gates leave, the change on an unreadable Stage stays: %v", fl)
+
+	_, au := call(t, http.MethodGet, base+"/api/delivery/autonomy"+ledger, nil)
+	for _, r := range au["stages"].([]any) {
+		s := r.(map[string]any)["service"]
+		expect(t, s == "ledger" || s == "pacto-operator", "autonomy keeps ledger's Stages: %v", s)
+	}
+
+	_, whole := call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
+	expect(t, whole["atGate"] == float64(3) && whole["scope"] == nil, "no scope is every Stage: %v", whole)
+
+	// nobody signed in names no team: every Stage, with the reason
+	_, me := call(t, http.MethodGet, base+"/api/delivery/inflight?scope=me", nil)
+	lims, _ := me["limitations"].([]any)
+	expect(t, me["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "unresolved scope: %v", me)
+
+	code, _ := call(t, http.MethodGet, base+"/api/delivery/inbox?scope=teams&teams=nope", nil)
+	expect(t, code == http.StatusBadRequest, "a malformed owner key: %d", code)
+}
+
+// TestPactoSelfHub: the Pacto itself fold names this cluster when a member
+// joined it, and nothing when none did or the members could not be read.
+func TestPactoSelfHub(t *testing.T) {
+	f := sampleCluster()
+	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{}))
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	hubOf := func(joins func(context.Context) (delivery.ClusterJoinList, error)) any {
+		base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), Auth: auth, SelfNamespace: "pacto-system", ClusterJoins: joins}, true, nil)
+		_, b := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
+		return b["pacto"].(map[string]any)["hub"]
+	}
+	list := func(state delivery.JoinState) func(context.Context) (delivery.ClusterJoinList, error) {
+		return func(context.Context) (delivery.ClusterJoinList, error) {
+			return delivery.ClusterJoinList{Hub: delivery.ClusterRef{Name: "production"}, Clusters: []delivery.ClusterJoinState{{Name: "eu-prod", State: state}}}, nil
+		}
+	}
+	expect(t, hubOf(list(delivery.JoinApproved)) == "production", "a joined member makes this cluster a hub")
+	expect(t, hubOf(list(delivery.JoinPending)) == nil, "a pending member does not")
+	expect(t, hubOf(func(context.Context) (delivery.ClusterJoinList, error) {
+		return delivery.ClusterJoinList{}, errors.New("down")
+	}) == nil, "unread members name no hub")
+	expect(t, hubOf(nil) == nil, "no member list, no hub")
+}

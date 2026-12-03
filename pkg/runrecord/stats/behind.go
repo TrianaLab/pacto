@@ -124,7 +124,7 @@ func operationRecords(counts func(runrecord.Record) bool) func(entries, _ []Entr
 // leadTimeRecords is each joined first promotion and its publish record.
 func leadTimeRecords(entries, history []Entry) []Entry {
 	var out []Entry
-	for _, j := range joinPromotes(operations(entries), history) {
+	for _, j := range joinPromotes(operations(entries), indexHistory(history)) {
 		if j.pub != nil {
 			out = append(out, j.op, *j.pub)
 		}

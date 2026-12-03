@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 
 // Every contract relationship the backend can resolve to a canonical Pacto entity is
 // navigable from the UI where that relationship is rendered -- and every one it CANNOT
@@ -27,7 +28,7 @@ const T = 20_000;
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 // Open a service by its canonical key -- never by visible name, which two services share.
@@ -108,6 +109,7 @@ test.describe('contract references are navigable', () => {
     // -- and must record nothing rather than the consumer whose ref merely looks right.
     for (const key of ['platform-app-config', 'partners/platform-app-config']) {
       await openService(page, key);
+      await openFold(page, 'fold-referenced');
       const section = page.locator('section', { has: page.getByRole('heading', { name: 'Referenced by' }) });
       await expect(section).toContainText("No service references this service's configuration or policy.", { timeout: T });
       await expect(section.locator('a.entity-link')).toHaveCount(0);
@@ -117,7 +119,7 @@ test.describe('contract references are navigable', () => {
   test('a declared dependency is navigable from the revision that declares it', async ({ page }) => {
     await boot(page);
     await openLatestRevision(page, 'payments-service');
-    await openSection(page, 'Declared dependencies');
+    await openFold(page, 'fold-dependencies');
 
     const dep = page.locator('a.entity-link[href$="/fleet/services/postgresql"]').first();
     await expect(dep).toBeVisible({ timeout: T });

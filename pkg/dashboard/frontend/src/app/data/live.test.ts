@@ -1,0 +1,136 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const overview = vi.fn();
+vi.mock('../../lib/api.ts', () => ({
+  api: {
+    fleetOverview: () => overview(),
+    sources: async () => ({ discovering: false }),
+    deliveryInbox: async () => ({ heldPage: { total: 2 } }),
+  },
+}));
+
+const { liveTick, setPaused, forceTick, poll, stopLive } = await import('./live.svelte.ts');
+const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
+const { cached, resetCore } = await import('./core.ts');
+const { frame } = await import('./frame.svelte.ts');
+const { promptCtx } = await import('../kit/prompts.ts');
+
+const answer = (snapshotId: string, asOf = '2026-11-30T09:40:00Z') => ({
+  meta: { snapshotId, asOf, completeness: 'partial', sourceCounts: { available: 11, total: 12 } },
+  attention: { actionable: 4, total: 9 },
+});
+
+describe('live data from the real poll', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T10:00:00Z'));
+    resetLive();
+    resetCore();
+    overview.mockReset();
+    document.body.innerHTML = '<main><section data-live="x"><button id="b">b</button></section></main>';
+    poll.paused = false;
+  });
+  afterEach(() => {
+    stopLive();
+    vi.useRealTimers();
+  });
+
+  it('fills the frame and the prompts from the overview', async () => {
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    expect(frame.attention).toBe(4);
+    expect(frame.sources).toEqual({ current: 11, total: 12 });
+    expect(promptCtx.asOf).toBe('2026-11-30T09:40:00Z');
+    expect(promptCtx.completeness).toBe('partial');
+    expect(live.asOf).toBe('2026-11-30T09:40:00Z');
+  });
+
+  it('empties the answer cache on a new snapshot', async () => {
+    const ask = vi.fn(async () => 1);
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    await cached('k', ask);
+    await liveTick();
+    await cached('k', ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+    overview.mockResolvedValue(answer('s2'));
+    await liveTick();
+    await cached('k', ask);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('queues an update while the reader touches a live region, and Apply lands it', async () => {
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    const t0 = live.tick;
+    document.getElementById('b')!.focus();
+    overview.mockResolvedValue(answer('s2'));
+    await liveTick();
+    expect(live.pending).toBe(1);
+    expect(live.tick).toBe(t0);
+    applyUpdates();
+    expect(live.pending).toBe(0);
+    expect(live.tick).toBe(t0 + 1);
+  });
+
+  it('announces at most once every 30 seconds', async () => {
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    overview.mockResolvedValue(answer('s2'));
+    await liveTick();
+    expect(live.announced).toBe('The page shows the latest data.');
+    document.getElementById('b')!.focus();
+    overview.mockResolvedValue(answer('s3'));
+    vi.setSystemTime(new Date('2026-11-30T10:00:10Z'));
+    await liveTick();
+    expect(live.announced).toBe('The page shows the latest data.');
+    overview.mockResolvedValue(answer('s4'));
+    vi.setSystemTime(new Date('2026-11-30T10:00:31Z'));
+    await liveTick();
+    expect(live.announced).toMatch(/2 updates are waiting/);
+  });
+
+  it('polls every 10 s, and not at all while paused', async () => {
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    expect(overview).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(overview).toHaveBeenCalledTimes(2);
+    setPaused(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(overview).toHaveBeenCalledTimes(2);
+    setPaused(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(overview).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops the counts when the poll gets no answer, instead of showing them as current', async () => {
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    overview.mockRejectedValue(new Error('down'));
+    await liveTick();
+    expect(frame.attention).toBeNull();
+    expect(frame.sources).toBeNull();
+    expect(frame.unreachable).toBe(true);
+  });
+
+  it('lands a changed answer for the suite hook, and re-applies the same one', async () => {
+    overview.mockResolvedValue(answer('s1'));
+    await liveTick();
+    const t0 = live.tick;
+    forceTick(false);
+    expect(live.tick).toBe(t0 + 1);
+    forceTick(true);
+    expect(live.tick).toBe(t0 + 2);
+    expect(live.pending).toBe(0);
+  });
+});
+
+describe('the frame version', () => {
+  it('draws one v whether or not the host sends one', async () => {
+    const { versionOf } = await import('./frame.svelte.ts');
+    expect(versionOf('v4.6.1')).toBe('4.6.1');
+    expect(versionOf('4.6.1')).toBe('4.6.1');
+    expect(versionOf(undefined)).toBe('');
+  });
+});

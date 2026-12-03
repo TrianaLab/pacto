@@ -45,82 +45,100 @@ function mountApp() {
   return { target, component };
 }
 
+/** The chrome renders once the session is read. */
+const ready = (t: HTMLElement) => vi.waitFor(() => expect(t.querySelector('[data-testid="navbar-search"]')).not.toBeNull());
+
 const esOpen = (t: HTMLElement) => !!t.querySelector('.es-panel');
 const cpOpen = (t: HTMLElement) => !!t.querySelector('.cp-panel');
 const cmdK = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
 const slash = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
 
-describe('App — primary search affordance (A6)', () => {
+const helpOpen = (t: HTMLElement) => !!(t.querySelector('[data-testid="keyboard-help"]') as HTMLDialogElement | null)?.open;
+const press = (key: string, el: EventTarget = window) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('App — search, palette and keys (A4)', () => {
   beforeEach(() => { caps.value = { fleet: true, impact: true }; location.hash = ''; });
   afterEach(() => { location.hash = ''; });
 
-  it('fleet-capable: the visible Search button and "/" open the fleet EntitySearch; Cmd/Ctrl-K opens the palette', async () => {
-    caps.value = { fleet: true, impact: true };
+  it('the visible Search box, "/" and Cmd/Ctrl-K open the palette; its first row opens the entity search', async () => {
     const { target, component } = mountApp();
-    // Wait for capabilities to resolve so the affordance knows it is fleet search ("/").
-    await vi.waitFor(() => expect((target.querySelector('.search-kbd') as HTMLElement)?.textContent).toBe('/'));
+    await ready(target);
 
     (target.querySelector('[data-testid="navbar-search"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(cpOpen(target)).toBe(true));
+    expect(esOpen(target)).toBe(false);
+    press('Enter', target.querySelector('.cp-panel input')!);
     await vi.waitFor(() => expect(esOpen(target)).toBe(true));
-    expect(cpOpen(target)).toBe(false);
-    (target.querySelector('.es-panel input') as HTMLElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    press('Escape', target.querySelector('.es-panel input')!);
     await vi.waitFor(() => expect(esOpen(target)).toBe(false));
 
     slash();
-    await vi.waitFor(() => expect(esOpen(target)).toBe(true));
-    (target.querySelector('.es-panel input') as HTMLElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await vi.waitFor(() => expect(esOpen(target)).toBe(false));
+    await vi.waitFor(() => expect(cpOpen(target)).toBe(true));
+    press('Escape', target.querySelector('.cp-panel input')!);
+    await vi.waitFor(() => expect(cpOpen(target)).toBe(false));
 
     cmdK();
     await vi.waitFor(() => expect(cpOpen(target)).toBe(true));
-    expect(esOpen(target)).toBe(false);
-
     unmount(component); document.body.removeChild(target);
   });
 
   it('non-fleet host: the visible Search and "/" open the command palette, never a dead fleet search', async () => {
     caps.value = { fleet: false, impact: false };
     const { target, component } = mountApp();
-    await vi.waitFor(() => expect((target.querySelector('.search-kbd') as HTMLElement)?.textContent).toMatch(/K$/));
-
+    await ready(target);
     (target.querySelector('[data-testid="navbar-search"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(cpOpen(target)).toBe(true));
     expect(esOpen(target)).toBe(false);
-    (target.querySelector('.cp-panel input') as HTMLElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    press('Escape', target.querySelector('.cp-panel input')!);
     await vi.waitFor(() => expect(cpOpen(target)).toBe(false));
-
     slash();
     await vi.waitFor(() => expect(cpOpen(target)).toBe(true));
-    expect(esOpen(target)).toBe(false); // never a dead fleet search
-
+    expect(esOpen(target)).toBe(false);
     unmount(component); document.body.removeChild(target);
   });
 
-  // Global shortcuts must not steal from an open overlay or
-  // from a native composite control.
   it('does not open the command palette on Cmd/Ctrl-K while the Search overlay is open', async () => {
-    caps.value = { fleet: true, impact: true };
     const { target, component } = mountApp();
-    await vi.waitFor(() => expect((target.querySelector('.search-kbd') as HTMLElement)?.textContent).toBe('/'));
+    await ready(target);
     slash();
+    await vi.waitFor(() => expect(cpOpen(target)).toBe(true));
+    press('Enter', target.querySelector('.cp-panel input')!);
     await vi.waitFor(() => expect(esOpen(target)).toBe(true));
     cmdK(); // must NOT stack the palette over the open search
-    await new Promise((r) => setTimeout(r, 0));
+    await tick();
     expect(cpOpen(target)).toBe(false);
     expect(esOpen(target)).toBe(true);
     unmount(component); document.body.removeChild(target);
   });
 
-  it('does not hijack "/" typed inside a SELECT (native type-ahead)', async () => {
-    caps.value = { fleet: true, impact: true };
+  it('does not hijack "/" or "?" typed inside a SELECT (native type-ahead)', async () => {
     const { target, component } = mountApp();
-    await vi.waitFor(() => expect((target.querySelector('.search-kbd') as HTMLElement)?.textContent).toBe('/'));
+    await ready(target);
     const sel = document.createElement('select');
     document.body.appendChild(sel);
-    sel.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(esOpen(target)).toBe(false); // '/' inside a select is text, not a shortcut
+    press('/', sel);
+    press('?', sel);
+    await tick();
+    expect(cpOpen(target)).toBe(false);
+    expect(helpOpen(target)).toBe(false);
     document.body.removeChild(sel);
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('"?" opens the keyboard shortcuts; "g" then "o" goes Home showing everything, "g" then "m" Home by role', async () => {
+    const { target, component } = mountApp();
+    await ready(target);
+    press('?');
+    await vi.waitFor(() => expect(helpOpen(target)).toBe(true));
+    (target.querySelector('[data-testid="keyboard-help"] button') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(helpOpen(target)).toBe(false));
+    location.hash = '#/metrics';
+    press('g'); press('o');
+    expect(location.hash).toBe('#/fleet?showing=all');
+    location.hash = '#/metrics';
+    press('g'); press('m');
+    expect(location.hash).toBe('#/fleet');
     unmount(component); document.body.removeChild(target);
   });
 });

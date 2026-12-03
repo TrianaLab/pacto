@@ -46,6 +46,8 @@ type Query struct {
 	attention func() []AttentionItem
 	// contracts memoizes resourceContracts.
 	contracts func() map[ExternalKey][]ManagedResource
+	// declaredDeps memoizes buildDeclaredDeps for the status strips.
+	declaredDeps func() map[RevisionKey][]*Relationship
 	// content memoizes base.ContentID.
 	content func() string
 	// repos memoizes buildRepositoryIndex over snap.
@@ -57,16 +59,26 @@ type Query struct {
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
+	// maps memoizes the whole-fleet Map answers (see Map).
+	maps *sync.Map
+	// overview memoizes buildOverview.
+	overview func() *Overview
+	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
+	// aggregate and owner answer walks it for each service.
+	claimsBySvc func() map[ServiceKey]ownerClaimSet
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
 // systems once, after any restriction, so the fold ranks on what the viewer
 // may see.
 func NewQuery(s *FleetSnapshot) *Query {
-	q := &Query{base: s, members: &sync.Map{}}
+	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}}
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
+	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
+	q.overview = sync.OnceValue(q.buildOverview)
+	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	q.joined = sync.OnceValue(q.joinRuns)
@@ -723,6 +735,15 @@ type ServiceView struct {
 	// ContractCompleteness is the service's contract checklist; nil for a golden
 	// path or an inferred service.
 	ContractCompleteness *ServiceCompleteness `json:"contractCompleteness,omitempty"`
+}
+
+// LookupService resolves name as [GetService] does, a visible replacement
+// included, and returns the service record alone: no revisions, targets, edges
+// or meta are read, so a caller resolving every service of a fleet stays linear.
+// The record is the snapshot's own; the caller must not modify it.
+func (q *Query) LookupService(name string) (*ServiceRecord, error) {
+	s, _, err := q.resolveServiceOrReplaced(name)
+	return s, err
 }
 
 // GetService returns the logical service, its revisions and targets, its declared

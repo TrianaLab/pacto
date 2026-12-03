@@ -1,0 +1,600 @@
+# Pacto release C: the canonical domain model.
+#
+# Status: 2026-11-28. Built from building-block-pattern.md (BB), the binding amendments at the end of the
+# wave-8 plans, 515-S14 and #600, and the 2026-11-27 audits (kind baseline, AX parity, create-flow UX).
+# Where the plans disagree with each other this file picks one answer and lists the disagreement under
+# `decisions:` at the end; the audit (plans/2026-11-28-domain-model-audit.md) carries the amendment text.
+#
+# What this file is for: every audit so far checked PROPERTIES of each kind (schema, codes, parity, layout).
+# This file states each kind's RELATIONS: what it points at, how many, in which direction, in which
+# document the relation is stored, where a person or an agent chooses it, where the options come from,
+# and which choices must never appear for that kind. mockup-suite/domain-model-test.mjs reads `checks:`
+# under each kind and drives the mockup against it.
+#
+# Conventions
+# - id: the kernel kind id (KindSpec.Kind, KB-S7-1). code_kind: the `kind:` line the Code view prints.
+#   word: the only user-facing word (600 vocabulary amendment 2026-11-27: never "building block").
+# - relation fields:
+#     to:          the kind it points at
+#     card:        cardinality seen from this kind: "1", "0..1", "1..N", "0..N"
+#     dir:         "out" (this kind holds the reference) or "in" (the other kind holds it; listed for reading)
+#     stored_in:   the ONE document that holds the relation (one store per relation, no copies)
+#     chosen_in:   every surface where the relation is set; any other surface that sets it is a mismatch
+#     options_from: where the choice's options come from (never a hard-coded list in the UI)
+# - option sources (the only allowed ones):
+#     schema(<x>)            the closed parameter schema of the item itself (KindSpec.Schema)
+#     catalog.offerings      published, accepted offerings (block list kind=offering, consumable)
+#     catalog.starters       the starter catalog (and imported shared catalogs)
+#     catalog.golden_paths   published golden paths
+#     catalog.skeletons      skeletons in the installation registry (starters plus trusted imports)
+#     inventory.members      joined cluster members (cluster-member kind, approved), never "found" clusters
+#     inventory.namespaces   namespaces a member reports (kubernetes source), filtered by environments.allowedNamespaces
+#     inventory.producers    producers installed per member (producer kind)
+#     graph.environments     environments of the platform map (ladder document)
+#     graph.ladders          named ladders of the platform map
+#     graph.segments         (ladder, from, to) edges of the named ladders, never a flat rung order
+#     graph.availability     environments[].offerings of the platform map
+#     blocks.gates           published gate blocks
+#     tools_list             MCP tools/list at the running version
+#     directory.teams        owners from the fleet (teams, roles, people)
+#     settings.<key>         a settings key a person maintains (providers, trusted publishers, catalogs, hosts)
+#     service.ladder         the ladder the service follows (assignment result)
+
+version: 1
+
+personas:
+  platform-engineer: {word: "platform engineer", creates: [offering, golden-path, skeleton, environment, ladder, gate, producer, placement, source, cluster-member, shared-catalog, pacto-installation]}
+  platform-admin: {word: "platform admin", creates: [settings, agent-access, source, cluster-member], note: "sensitive-person keys and widening need a second person"}
+  developer: {word: "developer", creates: [service, claim], note: "from Offerings and golden paths", never from Build: }
+  approver: {word: "approver", creates: [], decides: [gate approvals, production placements, person-floor operations]}
+  agent: {word: "agent", creates: [drafts of every kind], note: "prepares through pacto_block_plan", a person publishes person-only changes: }
+  it-admin: {word: "IT admin", creates: [], reads: [audit]}
+
+levels:
+  observe: reads and checks; every write is shown as code and an agent prompt
+  govern: contracts, gates and approvals; GitOps applies the snippets Pacto writes
+  platform: Pacto also applies and provisions (offerings, environments, producers)
+
+sizing:
+  # Sizes are offered only when the item's OWN schema has a sizing field (600 26l data-driven conformance).
+  field_pattern: '^(size|class|instanceClass|nodeType|skuName|storageGiB|storage|cpu|memory|resources)$'
+  only_for: ["offering"]   # never on environment, gate, golden path, agent access, settings, source
+
+kinds:
+
+  # ───────────────────────────── consumed kinds (contract bundles) ─────────────────────────────
+
+  offering:
+    id: offering
+    code_kind: Offering
+    word: offering
+    identity: "oci://<reg>/platform/offerings/<name>:<semver>@sha256 (service.offering slug unique in the catalog)"
+    created_by: {persona: "platform-engineer", level: "any (publish); platform applies its producer"}
+    starts: ["found", "starter", "own", "wrap", "import"]   # BB 1.1: inferred, wrapped, catalog are starts, not kinds
+    schema_source: producer-crd | chart-values (exact version in use)
+    lifecycle: {retire: "always; existing requests keep running", delete: "refused OfferingInUse while any service claims it"}
+    relations:
+      produced_by:
+        to: producer
+        card: "1..N (one per environment it is available in; several producers behind one claim shape, 27k)"
+        dir: out
+        stored_in: "Offering.spec.producers{<environment>: producer ref}"
+        chosen_in: ["create step 1 (pick what makes it)", "create step 3 per picked environment (Advanced)", "Code", "pacto_block_plan {kind: offering}"]
+        options_from: inventory.producers (installed on the members that host that environment)
+      available_in:
+        to: environment
+        card: "1..N"
+        dir: out
+        stored_in: "Ladder.spec.environments[].offerings"   # A4 (511-S9): the platform map owns availability
+        chosen_in: ["create step 3 (environment chips, plus \"tick a ladder's environments\" shortcut)", "Build map (drop on a station, station zoom \"Available here\")", "Code (Ladder patch)", "pacto_block_plan {kind: ladder, edit environments.<env>.offerings}"]
+        options_from: graph.environments
+      requested_by: {to: "team", card: "all | 1..N", dir: "out", stored_in: "Offering.spec.access.requesters", chosen_in: ["create step 3 Teams"], options_from: "directory.teams"}
+      claimed_by: {to: "claim", card: "0..N", dir: "in"}
+      bundled_by: {to: "golden-path", card: "0..N", dir: "in"}
+      fills_slot_of: {to: "offering", card: "0..N", dir: "out", stored_in: "composite Offering.spec.slots", chosen_in: ["Build composite zoom", "create step 3 \"Expose the UI\""], options_from: "catalog.offerings filtered by slot type"}
+      renders_on: {to: "enum workload | control-plane", card: "1", dir: "out", stored_in: "Offering.spec.rendersOn", chosen_in: ["create step 1 Advanced"], options_from: "schema(enum)"}
+    must_not_offer:
+      - gate        # gates sit on ladder segments; "gate: production" on an offering is a second store
+      - placement   # an offering is not placed; its producer is installed per member and its claims render per rendersOn
+      - cluster     # never pick a cluster for an offering; availability is per environment
+    checks:
+      - {type: cf_offers, goal: offer, step: 3, relation: environment, expect: many}
+      - {type: cf_offers, goal: offer, step: 3, relation: ladder_pick_one, expect: none, why: "a ladder is a shortcut to tick environments, not a stored relation"}
+      - {type: cf_sizes_iff_sizing}
+      - {type: cf_no_placement_for_offering}
+      - {type: yaml_forbids, goal: offer, patch: {pick: {src: starter, id: postgresql}}, patterns: ['^\s*availableIn:'], why: "availability is stored in the Ladder document (A4); the Offering doc must not carry a copy"}
+      - {type: page_code, route: /offerings/postgresql, file: offering.yaml, forbids: ['^\s*gate:'], why: "a gate never hangs off an offering"}
+      - {type: starter_field_source, item: postgresql, field_pattern: '^producer(Dev|Staging|Production)$', expect: absent, why: "producer per environment is a relation keyed by the environments it is available in, not three fixed parameters"}
+
+  golden-path:
+    id: golden-path
+    code_kind: GoldenPath
+    word: golden path
+    identity: "oci://<reg>/golden-paths/<name>:<semver>@sha256"
+    created_by: {persona: "platform-engineer", level: "any"}
+    starts: ["found", "starter", "own (OCI or Backstage import)", "import"]
+    schema_source: template-vars (template/variables.schema.json, KB-S8-1)
+    lifecycle: {retire: "always; services created from it keep running", delete: "refused GoldenPathInUse while any service.origin names it (KB-S8-3)"}
+    relations:
+      assigns_ladder:
+        to: ladder
+        card: "1"
+        dir: out
+        stored_in: "GoldenPath.spec.ladder, materialised for services as an assignment rule {origin: <golden path>} in Ladder.spec.assignment (never a contract edit)"
+        chosen_in: ["create step 3 (one ladder; its environments and gates read-only)", "golden path page", "Build golden-path zoom", "Code", "pacto_block_plan {kind: golden-path}"]
+        options_from: graph.ladders
+      offers_skeletons:
+        to: skeleton
+        card: "1..N"
+        dir: out
+        stored_in: GoldenPath.spec.skeletons[] (refs pinned by digest or commit)
+        chosen_in: ["create step 2 (\"Languages teams can start from\")", "Code", "pacto_block_plan"]
+        options_from: catalog.skeletons
+      bundles:
+        to: offering
+        card: "0..N"
+        dir: out
+        stored_in: GoldenPath.spec.offerings[]
+        chosen_in: ["create step 3", "Build map (drop on golden path)", "golden-path zoom \"Bundles\"", "Code"]
+        options_from: "catalog.offerings ∩ graph.availability over EVERY environment of the assigned ladder"
+        constraint: a bundled offering must be available in every environment of the assigned ladder (else OfferingNotAccepted at path environments.<env>)
+      template_variables: {to: "schema(template-vars)", card: "0..N", dir: "out", stored_in: "template/variables.schema.json", chosen_in: ["create step 2 rows"]}
+      used_by: {to: "team", card: "all | 1..N", dir: "out", stored_in: "GoldenPath.spec.access.users", options_from: "directory.teams"}
+      created: {to: "service", card: "0..N", dir: "in", note: "service.origin {ref, digest}"}
+    must_not_offer:
+      - environment   # services follow the ladder; picking individual environments is the 2026-11-27o mistake
+      - gate          # gates are on the ladder; "gate: production" on a golden path is a second store
+      - language_enum # a fixed language list; languages come from skeletons
+      - database_variable_duplicating_bundles   # an offering choice expressed as a template variable
+    checks:
+      - {type: cf_offers, goal: golden-path, step: 3, relation: ladder_pick_one, expect: one}
+      - {type: cf_offers, goal: golden-path, step: 3, relation: environment, expect: none}
+      - {type: cf_offers, goal: golden-path, step: 2, relation: skeleton, expect: many}
+      - {type: cf_language_from_skeletons}
+      - {type: cf_gp_bundles_available_on_ladder, ladder: data}
+      - {type: page_code, route: /golden-paths/go-http-postgres, file: goldenpath.yaml, requires: ['^\s*ladder:', '^\s*skeletons:'], forbids: ['^\s*gate:']}
+      - {type: page_text, route: '/build?focus=gp:go-http-postgres', selector: '.mt-card', requires: ['ladder'], why: "the golden-path zoom shows the ladder new services follow"}
+      - {type: gp_use_form, route: /golden-paths/go-http-postgres/create}
+
+  skeleton:
+    id: "skeleton"   # a template part referenced by golden paths; imported like any block (KB-S8-2 file safety)
+    code_kind: Skeleton
+    word: "skeleton (UI: \"language\")"
+    identity: "oci://<reg>/skeletons/<name>:<semver>@sha256 | https://<git>/<repo>#<40-char commit>"
+    created_by: {persona: "platform-engineer", level: "any", note: "a person approves an import from a trusted publisher"}
+    schema_source: template-vars (its declared variable schema)
+    lifecycle: {retire: "always", delete: "refused BlockInUse while a golden path offers it"}
+    relations:
+      provides_language_for: {to: "golden-path", card: "0..N", dir: "in"}
+      published_by: {to: "settings.blocks.publishers", card: "1", dir: "out", options_from: "settings.blocks.publishers"}
+    must_not_offer: ["tag reference", "branch reference"]
+
+  claim:
+    id: "claim"   # not a block kind: a contract edit of a service (configurations[] entry), planned with pacto_block_plan {kind: service}
+    code_kind: "Contract edit (pacto.yaml configurations[])"
+    word: request
+    identity: "service@version + configurations[<offering ref@digest>]"
+    created_by: {persona: "developer", level: "any; platform applies, govern shows the snippet"}
+    lifecycle: {delete: "a contract edit; deletionPolicy Orphan by default for stateful offerings"}
+    relations:
+      from_service: {to: "service", card: "1", dir: "out", stored_in: "the service's pacto.yaml", chosen_in: ["Use step \"For service\""], options_from: "services the person may change"}
+      of_offering: {to: "offering", card: "1", dir: "out", stored_in: "configurations[].ref (oci ref @sha256)", chosen_in: ["Offerings page \"Use in a service\"", "pacto_block_plan"], options_from: "catalog.offerings"}
+      in_environments:
+        to: environment
+        card: "1..N"
+        dir: out
+        stored_in: "configurations[].environmentValues{<env>: values}"
+        chosen_in: ["Use step 2 Environment"]
+        options_from: "graph.availability(offering) ∩ service.ladder environments"
+      values: {to: "schema(offering)", card: "1", dir: "out", options_from: "schema(offering) narrowed by tier: tunable only per environment"}
+    must_not_offer: ["cluster", "namespace", "producer", "free-form YAML"]
+    checks:
+      - {type: claim_env_options, offering: postgresql}
+
+  service:
+    id: service
+    code_kind: "pacto.yaml (contract)"
+    word: service
+    identity: "oci://<reg>/<service>:<semver>@sha256"
+    created_by: {persona: "developer", level: "any"}
+    lifecycle: {retire: "retire a version (VersionInUse while consumers accept only it)", delete: "deprecate; history stays"}
+    relations:
+      follows_ladder: {to: "ladder", card: "1", dir: "in", stored_in: "Ladder.spec.assignment (first match wins: origin, domain, team, label, default)", chosen_in: ["ladder zoom \"Who follows it\"", "Ladder Code"], options_from: "graph.ladders"}
+      origin: {to: "golden-path", card: "0..1", dir: "out", stored_in: "service.origin {ref, digest}", chosen_in: ["golden path \"Use in a service\"", "pacto init --from", "upgrade-origin"]}
+      language: {to: "skeleton", card: "1", dir: "out", stored_in: "generated files (recorded in service.origin)", chosen_in: ["golden path \"Use in a service\""], options_from: "golden-path.offers_skeletons"}
+      claims: {to: "claim", card: "0..N", dir: "out"}
+      depends_on: {to: "service", card: "0..N", dir: "out", stored_in: "dependencies[]"}
+      runs_in: {to: "environment", card: "0..N", dir: "out", note: "derived: the environments of its ladder that a promotion reached"}
+    must_not_offer: ["namespace as free text when created from a golden path (the namespace comes from the environment's placement)"]
+
+  # ───────────────────────────── platform map ─────────────────────────────
+
+  environment:
+    id: "ladder"   # environments live inside the platform map document (KB-S7-1); there is no separate environment kind
+    code_kind: Ladder
+    word: environment
+    identity: "name, unique in the platform map (graph.environments)"
+    created_by: {persona: "platform-engineer", level: "any to publish; platform creates namespaces and limits, govern returns code"}
+    schema_source: cluster-openapi (ResourceQuota, LimitRange, NetworkPolicy, ingress class, node selector) | chart-values (vcluster)
+    lifecycle: {retire: "nothing new promotes in; what runs keeps running", delete: "refused EnvironmentInUse while on a ladder, holding offerings or placed services"}
+    relations:
+      placed_by:
+        to: placement
+        card: "1..N (production commonly runs on several members)"
+        dir: in
+        stored_in: Placement documents (one per target)
+        chosen_in: ["create step 1 (the first placement: target type, member, namespace)", "station zoom \"Placements\"", "Code (Placement doc)", "pacto_block_plan {kind: placement}"]
+        options_from: "inventory.members (+ inventory.namespaces) | catalog.offerings with capability pacto.trianalab.io/cluster"
+      upstreams:
+        to: environment
+        card: "0..N"
+        dir: out
+        stored_in: Ladder.spec.environments[].upstreams (derived from ladder paths; never set separately)
+        chosen_in: ["create step 3 via ladder membership and position", "ladder zoom \"Steps", "in order\""]
+        options_from: graph.ladders
+      on_ladders: {to: "ladder", card: "0..N", dir: "in", stored_in: "Ladder.spec.ladders[].path", chosen_in: ["create step 3 (which ladders, where in each)", "ladder zoom"], options_from: "graph.ladders"}
+      offers: {to: "offering", card: "0..N", dir: "out", stored_in: "Ladder.spec.environments[].offerings", chosen_in: ["station zoom \"Available here\"", "Build map drop", "offering create step 3"], options_from: "catalog.offerings"}
+      limits: {to: "schema(cluster-openapi of the placement target)", card: "0..1", dir: "out", stored_in: "Ladder.spec.environments[].limits", chosen_in: ["create step 2"], options_from: "the target member's OpenAPI v3; for a vcluster target the vcluster offering's own schema"}
+      deployers: {to: "team", card: "all | 1..N", dir: "out", stored_in: "Ladder.spec.environments[].deployers", chosen_in: ["create step 3 Teams"], options_from: "directory.teams"}
+      expires: {to: "duration", card: "0..1", dir: "out", stored_in: "Ladder.spec.environments[].expires (capped by maxLifetime)", chosen_in: ["create step 2 Advanced \"Temporary\""]}
+    must_not_offer:
+      - sizes
+      - requesters   # an environment is not requested from a catalog (create-flow F2-c)
+      - free-text cluster (a cluster always comes from inventory.members)
+      - namespace without a cluster
+      - flat "after X" position over the first rungs of one list (ignores ladders)
+      - ResourceQuota fields on a vcluster target (its schema is the vcluster offering's)
+    checks:
+      - {type: cf_offers, goal: environment, step: 1, relation: target_kind, expect: one}
+      - {type: cf_namespace_pairs_cluster}
+      - {type: cf_cluster_from_members}
+      - {type: cf_vcluster_names_offering}
+      - {type: cf_offers, goal: environment, step: 3, patch: {where: namespace, name: perf}, relation: ladder_membership, expect: many}
+      - {type: cf_env_position_from_graph}
+      - {type: yaml_kind, goal: environment, patch: {where: namespace, name: perf}, expect: Ladder}
+      - {type: yaml_forbids, goal: environment, patch: {where: namespace, name: perf}, patterns: ['requesters:']}
+      - {type: member_envs_exist}
+
+  placement:
+    id: placement
+    code_kind: Placement
+    word: "placement (UI: \"Runs on\")"
+    identity: "<definition name>-<target>"
+    created_by: {persona: "platform-engineer", level: "platform applies; govern returns code"}
+    lifecycle: {delete: "refused EnvironmentInUse while services run there; a member cannot leave while placements point at it (KB-S14-5)"}
+    relations:
+      puts_definition:
+        to: environment
+        card: "1"
+        dir: out
+        stored_in: Placement.spec.definition (oci ref @sha256)
+      on_target:
+        to: "cluster-member + namespace | cluster-member | offering(capability cluster, e.g. vcluster)"
+        card: "1"
+        dir: out
+        stored_in: "Placement.spec.target {cluster, namespace?} | {offering: ref}"
+        chosen_in: ["environment create step 1", "station zoom \"Add placement\"", "pacto_block_plan {kind: placement}"]
+        options_from: "inventory.members + inventory.namespaces | catalog.offerings with capability pacto.trianalab.io/cluster"
+    must_not_offer: ["a namespace without its cluster", "a cluster outside inventory.members", "vcluster without naming the environment offering", "placement for offering/gate/golden-path/agent-access"]
+    note: "ClusterJoin advertised environments and PlacementRule are PROPOSALS that become Placements on acceptance, never a second store (decision D1)"
+    checks:
+      - {type: placement_targets, route: '/build?focus=env:production'}
+
+  ladder:
+    id: ladder
+    code_kind: Ladder
+    word: "ladder (one named path); the document holding the graph is the platform map"
+    identity: "named path in the platform map document"
+    created_by: {persona: "platform-engineer", level: "any", note: "sensitive platform config: a person publishes"}
+    lifecycle: {retire: "no new assignments; promotions on it finish", delete: "refused LadderInUse while services follow it or a golden path assigns it"}
+    relations:
+      orders: {to: "environment", card: "1..N (ordered, linear)", dir: "out", stored_in: "Ladder.spec.ladders[].path", chosen_in: ["ladder zoom steps", "environment create step 3"], options_from: "graph.environments"}
+      segment_gates: {to: "gate", card: "0..N per segment", dir: "out", stored_in: "Ladder.spec.ladders[].gates{'<from> -> <to>': [gate block refs]}", chosen_in: ["gate create step 1 (first segment)", "ladder zoom \"+ Add gate\"", "segment zoom", "Build map drag"], options_from: "blocks.gates"}
+      assigned_to: {to: "service", card: "0..N", dir: "out", stored_in: "Ladder.spec.assignment", chosen_in: ["ladder zoom rule", "golden path (origin rule)"], options_from: "directory (domain, team, label), catalog.golden_paths"}
+    must_not_offer: ["free-text gate descriptions in place of gate refs"]
+    checks:
+      - {type: page_code, route: /build/environments, file: ladder.yaml, gate_values_are_refs: true, why: "27b: ladder steps reference gate blocks"}
+
+  gate:
+    id: policy
+    code_kind: Policy
+    word: gate
+    identity: "oci://<reg>/platform/gates/<name>:<semver>@sha256"
+    created_by: {persona: "platform-engineer", level: "any", note: "publishing needs a second person (gates are person-only)"}
+    schema_source: gate-type (closed oneOf per type, KB-S9-1)
+    types:
+      policy: {fields: {bundle: "oci ref @sha256 from the policy bundles in the registry"}}
+      impact: {fields: {unknown: "hold | hold-and-notify (never allow, KB-S9-4)"}}
+      readiness: {fields: {minScore: "0..100"}}
+      approval: {fields: {approvers: directory.teams (team | person | role), count: "1..10", author: never}}
+      runtime: {fields: {}}
+      window: {fields: {timezone: IANA, days: weekdays, hours: range, freezes: date ranges, override: "break-glass, two approvals"}}
+      progressive: {fields: {waves: percent list, budget: percent, budgetSource: "source ref (observability)"}}
+      external: {fields: {provider: "settings.delivery.gates.providers (name only, never a URL)"}}
+      vulnerability: {fields: {severity: "fromSettings (settings.vulnerabilities.severityThreshold; never a second store)", scanMaxAge: "fromSettings (settings.vulnerabilities.scanMaxAge)", covers: "vexNotAffected | approvedException", unknown: "hold (no SBOM or a stale scan waits for a person; never allow)"}, note: "#639: opt-in, sits on a Stage (the regulated ladder's segment audit > production in the seed), never set by team"}
+    lifecycle: {delete: "refused BlockInUse with its places (segments)", retire: "not offered: a gate is removed from segments, then deleted"}
+    relations:
+      sits_on:
+        to: "ladder segment (ladder, from, to)"
+        card: "0..N"
+        dir: in
+        stored_in: "Ladder.spec.ladders[].gates"   # the gate document holds NO target
+        chosen_in: ["create step 1 (the first segment; Code shows a Ladder patch)", "ladder zoom", "segment zoom", "map drag"]
+        options_from: graph.segments
+      rules: {to: "gate type", card: "1..N", dir: "out", stored_in: "Policy.spec.rules[]", chosen_in: ["create step 2 \"Add a rule\""], options_from: "the nine types (vulnerability added by #639)"}
+    rules: ["one gate per type on each promotion step (the segment into a Stage): a second gate or rule of a type already on the step is refused with GateAlreadyOnStep, and the picker disables that type and links the gate already there (maintainer 2026-11-29, binding)"]
+    must_not_offer: ["sizes", "requesters", "environment chips", "a segment that is not an edge of a named ladder", "a URL for an external check", "a gate type already on the step (GateAlreadyOnStep)"]
+    checks:
+      - {type: cf_segments_are_ladder_edges}
+      - {type: cf_offers, goal: gate, step: 2, patch: {name: g1, s1: true, rules: [{t: approval, n: 2, who: ['role:release-manager']}]}, relation: environment, expect: none}
+      - {type: yaml_forbids, goal: gate, patch: {name: g1, s1: true, rules: [{t: approval, n: 2, who: ['role:release-manager']}]}, patterns: ['^\s{2}target:', 'requesters:'], why: "the segment is stored in the Ladder document; a gate has no requesters"}
+      - {type: code_kind_consistent, goal: gate, zoom: '/build?focus=gb:prod-approval', expect: Policy}
+      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: gate.yaml, requires: ['^kind: Policy', 'type: vulnerability', 'severity: fromSettings', 'unknown: hold'], forbids: ['severity: (critical|high|medium)', 'teams:'], why: "#639: the vulnerability gate reads its threshold from Settings (one store) and is placed on a Stage, never by team"}
+      - {type: page_text, route: '/build?focus=env:production/gate:regulated:audit>production', selector: '.mt-card', requires: ['One gate per type on each step', 'already here'], why: "maintainer 2026-11-29: a gate type appears at most once per promotion step; the picker says which types are already there"}
+      - {type: page_code, route: '/build/new?goal=gate&step=1', requires: ['GateAlreadyOnStep'], why: "the gate Code states the one-type-per-step rule"}
+      - {type: page_text, route: '/build?focus=gb:no-critical-vulns', selector: '.mt-card', requires: ['vulnerability check', 'on the way into production in ladder regulated', 'Unknown'], why: "#639: the opt-in gate sits on a Stage (the regulated ladder's segment into production), drawn on the line; Unknown waits for a person"}
+
+  # ───────────────────────────── platform configuration (signed declarations) ─────────────────────────────
+
+  agent-access:
+    id: agent-access
+    code_kind: AgentAccess
+    word: agent access
+    identity: "name in the installation's agent-access declarations"
+    created_by: {persona: "platform-admin", level: "any", note: "any widening needs a person (SettingNeedsPerson, KB-S9-5)"}
+    schema_source: tool-list
+    lifecycle: {delete: "revoke (agents lose tools at the next call)"}
+    relations:
+      tools: {to: "MCP tool", card: "1..N", dir: "out", stored_in: "AgentAccess.spec.tools", chosen_in: ["create step 2 Advanced"], options_from: "tools_list"}
+      namespaces: {to: "namespace", card: "1..N", dir: "out", stored_in: "AgentAccess.spec.namespaces", chosen_in: ["create step 2"], options_from: "inventory.namespaces (a picker when oneNamespace is chosen)"}
+      identities: {to: "agent identity", card: "1..N", dir: "out", stored_in: "AgentAccess.spec.identities", chosen_in: ["create step 3 \"Who may connect\""], options_from: "settings.oidc.issuers subjects"}
+    must_not_offer: ["requesters", "sizes", "a namespace scope with no namespace named", "mcp.scopes in Settings as a second store"]
+    checks:
+      - {type: cf_agent_namespace_picker}
+      - {type: yaml_forbids, goal: agent, patch: {s1: true}, patterns: ['requesters:']}
+
+  settings:
+    id: settings
+    code_kind: "Settings (chart values declaration)"
+    word: settings
+    identity: "<installation>-settings v<n>"
+    created_by: {persona: "platform-admin", level: "any", note: "sensitive-person keys need a second person"}
+    schema_source: settings (values.schema.json)
+    relations:
+      level: {to: "enum observe | govern | platform", card: "1"}
+      scope: {to: "enum cluster | namespace", card: "1"}
+      providers: {to: "external gate provider", card: "0..N", note: "read by gate type external"}
+      publishers: {to: "trusted publisher", card: "0..N", note: "read by import, skeleton, producer"}
+      catalogs: {to: "shared-catalog", card: "0..N"}
+      vulnerability_threshold: {to: "enum critical | high | medium", card: "1", stored_in: "settings vulnerabilities.severityThreshold", note: "#639: read by the service Security section, Home and the vulnerability gate type"}
+      scan_freshness: {to: "duration 1d | 3d | 7d | 14d | 30d", card: "1", stored_in: "settings vulnerabilities.scanMaxAge", note: "#639: an older scan reads Unknown (ScanTooOld)"}
+    must_not_offer:
+      # a settings key that duplicates a kind's relation is a second store
+      - delivery.ladder           # the platform map (ladder kind)
+      - delivery.productionGate   # an impact gate on a production segment (gate kind)
+      - delivery.readinessMinimum # a readiness gate (gate kind)
+      - mcp.scopes                # agent access (agent-access kind)
+    checks:
+      - {type: settings_no_second_store, keys: [delivery.ladder, delivery.productionGate, delivery.readinessMinimum, mcp.scopes, vulnerabilities.gate]}
+      - {type: page_code, route: /settings, file: values.yaml, requires: ['severityThreshold: critical', 'scanMaxAge: 7d'], why: "#639: the settings Code holds identifiers (lowerCamelCase), never labels"}
+      - {type: page_text, route: '/settings?open=security', requires: ['Severity threshold', 'Scan freshness', 'Critical', '7 days', 'ScanTooOld'], why: "#639: severity threshold and scan freshness are settings (lowerCamelCase identifiers, labelled)"}
+
+  # ───────────────────────────── sources, producers, members, installations ─────────────────────────────
+
+  source:
+    id: source
+    code_kind: DataSource
+    word: data source
+    identity: "<type>/<instance name>"
+    created_by: {persona: "platform-admin", level: "any"}
+    schema_source: connector (one closed schema per type, KB-S14-2)
+    types:
+      kubernetes: {binds: "member ref (inventory.members)", note: "never a free-text endpoint: joining a cluster is the cluster-member kind"}
+      flux: {binds: "member + namespace scope (inventory.members, inventory.namespaces)"}
+      argocd: {binds: "url (settings.sources.allowedHosts), project, member scope"}
+      crossplane: {binds: "member (per-cluster tool, reports installed or missing)"}
+      registry: {binds: "oci ref"}
+      ci: {binds: "issuer, identity"}
+      terraform-state: {binds: "bucket url"}
+      cloud-inventory: {binds: "account"}
+      backstage: {binds: "url"}
+      grafana: {binds: "url, datasource"}
+      cost: {binds: "OpenCost endpoint in a member, clusters covered (515-S14 27l)"}
+      pacto-installation: {binds: "child url + federation credential"}
+    lifecycle: {retire: "stops reading, keeps history", delete: "refused BlockInUse for the only applier, the publishing registry, the only CI identity a Stage trusts"}
+    relations:
+      reads: {to: "cluster-member", card: "0..N", dir: "out", options_from: "inventory.members"}
+      applies: {to: "member/namespace scope", card: "0..N (appliers only; ApplierOverlap across instances)", options_from: "inventory.members + inventory.namespaces"}
+    must_not_offer: ["free-text cluster for a kubernetes source", "free-text cluster/namespace scope"]
+    checks:
+      - {type: source_types_complete, labels: [Kubernetes cluster, Registry, CI, Argo CD, Flux, Backstage, Crossplane, Terraform state, Cloud inventory, Grafana, OpenCost, Pacto installation]}
+      - {type: source_k8s_binds_member}
+
+  producer:
+    id: producer
+    code_kind: Producer
+    word: "what makes it (UI); producer (Code, CLI)"
+    identity: "package oci ref @sha256 (provider, function, configuration, chart)"
+    created_by: {persona: "platform-engineer", level: "platform installs; govern returns manifests (detail: install)"}
+    schema_source: producer-crd | chart-values
+    lifecycle: {delete: "refused BlockInUse while an offering renders through it"}
+    relations:
+      installed_on: {to: "cluster-member", card: "1..N", dir: "out", stored_in: "Producer.spec.install[]", chosen_in: ["Data sources producers", "offering create step 1 Advanced \"Install on <member>\""], options_from: "inventory.members"}
+      makes: {to: "offering", card: "0..N", dir: "in"}
+      trusted_publisher: {to: "settings.blocks.publishers (kinds includes producer)", card: "1"}
+
+  cluster-member:
+    id: cluster-member
+    code_kind: ClusterMember
+    word: cluster
+    identity: "installation identity of the member (installkey), name unique in the fleet"
+    created_by: {persona: "platform-admin", level: "any", note: "join approval is person-only"}
+    lifecycle: {delete: "remove from the fleet; refused EnvironmentInUse while placements point at it"}
+    relations:
+      hosts: {to: "placement", card: "0..N", dir: "in"}
+      advertises: {to: "environment", card: "0..N", dir: "out", note: "a proposal only; names must be environments of the platform map"}
+    checks:
+      - {type: member_envs_exist}
+
+  pacto-installation:
+    id: "offering"   # provisioned through the `pacto` starter offering; read through a `source` of type pacto-installation
+    code_kind: "Offering (starter pacto) + DataSource (pacto-installation)"
+    word: Pacto installation
+    created_by: {persona: "platform-engineer", level: "platform"}
+    relations:
+      member_clusters: {to: "cluster-member", card: "0..N", dir: "out", options_from: "inventory.members", note: "a list of members, never a count"}
+      imports_catalogs: {to: "shared-catalog", card: "0..N", dir: "out", options_from: "settings.catalogs"}
+      publishers: {to: "trusted publisher", card: "inherit | narrowed subset", options_from: "settings.blocks.publishers"}
+    checks:
+      - {type: starter_field_source, item: pacto, field: memberClusters, forbid_types: [integer, quantity], why: "member clusters are refs from inventory.members"}
+
+  model:
+    id: "offering"   # the `model` starter offering (515-S8 2026-11-27)
+    code_kind: Offering
+    word: model
+    created_by: {persona: "platform-engineer", level: "platform"}
+    relations:
+      produced_by: {to: "producer", card: "per environment: self-hosted (KServe) | external gateway", options_from: "inventory.producers"}
+      allowed_models: {to: "schema(enum allowlist)", card: "1..N"}
+      allowed_in: {to: "environment", card: "1..N per model", stored_in: "Ladder.spec.environments[].offerings (as any offering)"}
+    must_not_offer: ["sizes (no sizing field)", "provider fields when the producer is self-hosted", "GPU class when the producer is external"]
+
+  shared-catalog:
+    id: catalog
+    code_kind: Catalog
+    word: shared catalog
+    identity: "oci ref (application/vnd.pacto.catalog.v1+json) @sha256"
+    created_by: {persona: "platform-engineer", level: "any"}
+    lifecycle: {delete: "refused CatalogInUse while blocks from it are in use"}
+    relations:
+      lists: {to: "offering | golden-path | skeleton | policy", card: "1..N", dir: "out"}
+      imported_by: {to: "pacto-installation", card: "0..N", dir: "in", stored_in: "settings.catalogs"}
+
+  operation:
+    id: "operation (delivery operation types, not block kinds)"
+    code_kind: Operation
+    word: "the verb (restart, scale override, rotate secret, pause, resume, restore, roll back, break-glass)"
+    created_by: {persona: "developer or platform engineer; agents prepare", level: "observe: prompt only; govern: GitOps where desired state changes; platform: runs all"}
+    types:
+      restart: {target: "service target (service, environment, member)"}
+      scale-override: {target: "service target", fields: "replicas (bound to the workload, narrowed to the contract and quota), expiresAt (required), reason"}
+      rotate-secret: {target: "claim of secrets-store", fields: "key"}
+      pause: {target: "service | environment"}
+      resume: {target: "service | environment"}
+      restore: {target: "claim of a stateful offering", fields: "snapshot | point in time, namespace (same or a new one a person names)"}
+      rollback: {target: "service + environment", fields: "previous digest"}
+      break-glass: {target: "namespace", fields: "role (fixed list), minutes <= breakGlass.windowMinutes, reason"}
+    relations:
+      targets: {to: "service | environment | claim | namespace", card: "1", options_from: "fleet (services, graph.environments, claims, inventory.namespaces)"}
+
+  # ───────────────────────────── supply-chain evidence (#639 "Know who a vulnerability affects") ─────────────────────────────
+  # Evidence, not a new scanner: every SBOM, scan and VEX statement is a signed referrer of an image, read through the registry
+  # index. One read answers the question on every surface: pacto fleet affected, pacto_fleet_affected, #/vulnerabilities.
+
+  vulnerability:
+    id: "advisory (read-only, not a block kind)"
+    code_kind: "affected.yaml (pacto fleet affected answer)"
+    word: vulnerability   # an advisory names one; the page is Vulnerabilities
+    identity: "CVE or GHSA id, from the scanner results (OSV, Trivy, Grype JSON, SARIF)"
+    created_by: {persona: "nobody: advisories come from the scanners' databases", level: "any"}
+    relations:
+      matches: {to: "sbom (package range)", card: "0..N", dir: "out", stored_in: "computed at read time from SBOM packages and scan results; never stored by Pacto"}
+      affects: {to: "service revision", card: "0..N", dir: "out", note: "state affected | notAffected (VEX) | unknown (no SBOM, never safe); where production | staging | notRunning"}
+      owned_by: {to: "team", card: "1 per revision", options_from: "directory.teams (the contract owner)"}
+      blast_radius: {to: "service (consumers)", card: "0..N", note: "the services that call a revision that carries the package and runs somewhere"}
+    must_not_offer: ["Unknown shown as safe or left out", "a severity stored on the advisory page (the threshold lives in settings)", "a list page or a navigation entry of its own (maintainer 2026-11-29: an entity page plus the Security lens on the fleet map)"]
+    reached_from: ["Home attention", "search (CVE id or package name)", "service Security section", "Audit log events", "the Security lens of the fleet map"]
+    checks:
+      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213', requires: ['Runs in production', 'Runs in staging', 'Not running', 'Not affected \(VEX\)', 'Unknown: no SBOM', 'consumers', 'never safe'], why: "#639: revisions grouped by where they run, VEX muted, Unknown never safe, consumers (blast radius)"}
+      - {type: page_text, route: /vulnerabilities, selector: '#modebar', requires: ['Security', 'critical', 'not affected \(VEX\)', 'Unknown: no SBOM', 'CVE-2026-48213'], why: "#639 maintainer: no list page; #/vulnerabilities opens the fleet map with the Security lens (severity colour, VEX muted, Unknown hatched)"}
+      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213', selector: '.aud-mini', requires: ['Audit log', 'VEX recorded', 'Open in Audit log'], why: "600 amendment 2026-11-29: every entity view has an Audit log section filtered to the object"}
+      - {type: page_text, route: /services/invoices, selector: '.aud-mini', requires: ['Audit log', 'Open in Audit log'], why: "600 amendment 2026-11-29: the service page has its Audit log section"}
+      - {type: page_text, route: '/vulnerabilities/CVE-2099-00001', requires: ['AdvisoryNotFound'], why: "one code per mistake: an advisory no SBOM carries"}
+      - {type: page_text, route: /, selector: '#home-adv', requires: ['critical advisory affects 4 services, 2 in production'], why: "#639: Home attention names the advisory and its reach"}
+
+  sbom:
+    id: "sbom (evidence referrer, not a block kind)"
+    code_kind: "SBOM (CycloneDX or SPDX referrer)"
+    word: SBOM
+    identity: "referrer of the image digest: application/vnd.cyclonedx+json or SPDX, signed"
+    created_by: {persona: "CI (pacto ci or the GitHub Action) when the contract declares none; or the developer's own", level: "any"}
+    relations:
+      describes: {to: "image (service revision)", card: "1", dir: "out", stored_in: "OCI referrer of the image digest"}
+      declared_by: {to: "service", card: "0..1", dir: "in", stored_in: "contract publish.sbom (auto | none | oci ref)", chosen_in: ["pacto.yaml publish.sbom"], note: "auto is the default: pacto ci generates it; none opts out"}
+    must_not_offer: ["an SBOM uploaded through the dashboard (it is signed CI evidence)"]
+    checks:
+      - {type: page_text, route: /services/invoices, selector: '#s-sec > summary', requires: ['SBOM', 'packages', 'last scan', 'by (Trivy|Grype|OSV-Scanner)'], why: "#639: the service page shows SBOM, packages and the last scan with its scanner"}
+      - {type: page_code, route: /services/invoices, file: pacto.yaml, requires: ['^  sbom: auto', '^  scan: auto'], why: "#639: the contract's publish.sbom is the one home of the opt-out; auto means pacto ci generates it"}
+      - {type: page_text, route: /services/legacy-billing, requires: ['Unknown: no SBOM'], why: "#639: a service with no SBOM reads Unknown"}
+
+  scan:
+    id: "scan (evidence referrer, not a block kind)"
+    code_kind: "scan result (OSV, Trivy or Grype JSON, SARIF referrer)"
+    word: scan
+    identity: "referrer of the image digest, signed by the CI identity"
+    created_by: {persona: "CI (pacto ci, pacto ci scan)", level: "any"}
+    relations:
+      of: {to: "sbom", card: "1", dir: "out", stored_in: "OCI referrer of the image digest"}
+      freshness: {to: "settings", card: "1", stored_in: "settings vulnerabilities.scanMaxAge", note: "older reads Unknown: ScanTooOld"}
+    must_not_offer: ["a scanner run by Pacto itself"]
+    checks:
+      - {type: page_text, route: '/sources?focus=src:ci', selector: '.mt-card', requires: ['Images with an SBOM', 'Scanned within 7d', 'ScanTooOld', 'SbomMissing', 'publish.sbom: none'], why: "#639: source health (SBOM coverage, scan freshness, Unknown) and the CI opt-out"}
+      - {type: page_text, route: /services/payments-worker, selector: '#s-sec > summary', requires: ['9 days ago'], why: "#639: a stale scan is visible on the service"}
+
+  vex-statement:
+    id: vex-statement
+    code_kind: VexStatement
+    word: VEX statement
+    identity: "oci referrer of the image (OpenVEX), signed by a trusted publisher"
+    created_by: {persona: "developer (the owner) or security", level: "any", note: "an untrusted signer is refused BlockPublisherNotTrusted"}
+    schema_source: "vex-statement (status notAffected | affected | fixed | underInvestigation; justification lowerCamelCase)"
+    relations:
+      subject: {to: "image (service revision)", card: "1", dir: "out", stored_in: "VexStatement.spec.subject (digest)", chosen_in: ["Vulnerabilities \"Record a VEX statement\"", "pacto block plan vex-statement"], options_from: "the revisions the advisory matches"}
+      vulnerability: {to: "vulnerability", card: "1", dir: "out", stored_in: "VexStatement.spec.vulnerability"}
+    must_not_offer: ["a free-text revision", "a VEX statement without a justification when the status is notAffected"]
+    checks:
+      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: vex-statement.yaml, requires: ['^kind: VexStatement', 'status: notAffected', 'justification: vulnerableCodeNotInExecutePath', 'subject: oci://'], why: "#639: the VEX statement is a block whose subject is the image digest; values are identifiers"}
+      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213?do=vex', selector: '.drawer', requires: ['Revision', 'Status', 'Justification', 'referrer of the image'], why: "#639: a VEX statement names the revision, a status and a justification"}
+
+  vulnerability-exception:
+    id: vulnerability-exception
+    code_kind: VulnerabilityException
+    word: exception
+    identity: "oci referrer of the image, approved by a person"
+    created_by: {persona: "developer or agent prepares; approver decides", level: "any", note: "an agent that approves gets ExceptionNeedsPerson"}
+    relations:
+      subject: {to: "image (service revision)", card: "1", dir: "out", stored_in: "VulnerabilityException.spec.subject (digest)", options_from: "the affected revisions"}
+      expires: {to: "date", card: "1", stored_in: "VulnerabilityException.spec.expires", note: "required, at most 30 days"}
+      approved_by: {to: "person", card: "1", options_from: "directory.teams (team | role | person)", note: "never an agent"}
+    must_not_offer: ["an exception with no expiry", "an approve button for an agent"]
+    checks:
+      - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: exception.yaml, requires: ['^kind: VulnerabilityException', 'expires:', 'agents: prepareOnly'], why: "#639: an exception expires and an agent only prepares it"}
+      - {type: page_text, route: '/vulnerabilities/CVE-2026-48213?do=exception', selector: '.drawer', requires: ['person', 'ExceptionNeedsPerson', 'Expires'], why: "#639: an exception needs a person"}
+
+  audit-event:
+    id: "audit event types (not a kind)"
+    code_kind: "audit log row"
+    word: event
+    relations:
+      security_events: {to: "image referrer", card: "0..N", note: "SBOM attached, scan attached, VEX recorded, exception approved"}
+    checks:
+      - {type: page_text, route: '/audit?act=SBOM%20attached,scan%20attached,VEX%20recorded,exception%20approved', requires: ['SBOM attached', 'scan attached', 'VEX recorded', 'exception approved'], why: "#639: the security evidence appears in the audit log as event types"}
+
+global_checks:
+  # one word per concept, and one step vocabulary for every create and edit flow (600 vocabulary 2026-11-27, 26k)
+  - {type: enum-shape, route: '*', pattern: '^[a-z][a-zA-Z0-9.-]*$', allow_upstream: true, why: "maintainer 2026-11-28: YAML values are lowerCamelCase identifiers; human wording goes in a label"}
+  - {type: vocab, route: '*', forbids: ['IDP', 'IDPs', 'IDP mode'], case_sensitive: true, why: "maintainer 2026-11-28: say platform; IdP (identity provider) is allowed"}
+  - {type: vocab, route: /build, forbids: ['gate or policy'], why: "the user-facing word is gate (KB-S9-1)"}
+  - {type: vocab, route: /build/environments, forbids: ['ladder block'], why: "D6: ladder is one path; the document is the platform map"}
+  - {type: vocab, route: /build/environments, selector: 'ol.pipe, .pipe, nav ol', forbids: ['Preview the impact'], why: "the four create steps (What, Choices, Where and who, Review and publish) are the only step vocabulary"}
+  - {type: vocab, route: '/sources/connect?step=1', selector: 'ol.pipe, .pipe, nav ol', forbids: ['Preview the impact'], why: "same step vocabulary for data sources"}
+
+decisions:
+  D1: "Environment targets: Placement documents (N per environment) are the one store. KB-S9-2's ladder-document `target` and the mockup's ClusterJoin/PlacementRule lists become proposals that produce Placements. Recommended; needs the maintainer."
+  D2: "Offering availability: the Ladder document's environments[].offerings is the one store (A4). The Offering document carries no availableIn. 26k acceptance check 1 asks for `availableIn: [staging, production]` in the published declaration: amend it to read the Ladder patch."
+  D3: "Gate placement: the Ladder document's ladders[].gates holds gate refs per segment (27b). The gate document carries no target. 26k acceptance check 2 ('a segment target' in the gate YAML) is amended to read the Ladder patch."
+  D4: "Golden-path ladder reaches services as an assignment rule `origin: <golden path>` placed before domain/team/label rules, so no contract edit is needed and precedence is explicit."
+  D5: "Gate teams scoping (26k redesign) has no field in KB-S9-1. Either add `appliesTo: teams` to the gate schema or drop the control. Recommended: drop it (scope a gate by the ladder it sits on)."
+  D8: "One gate type per promotion step: the Ladder document holds gate refs per segment (D3), and a segment never holds two gates of one type. Duplicates are refused with GateAlreadyOnStep wherever they come from (picker, drag, Code, agent)."
+  D7: "#639 vulnerability gate: the severity threshold and scan freshness are settings (vulnerabilities.severityThreshold, vulnerabilities.scanMaxAge); the gate type reads them (fromSettings) and stores no copy. Where the gate applies is the Ladder document's segment (D3), never a team."
+  D6: "The word 'ladder' names one path. The document that holds environments, ladders, availability and assignment is the platform map (kind id stays `ladder`, A4); UI never says 'the ladder block'."

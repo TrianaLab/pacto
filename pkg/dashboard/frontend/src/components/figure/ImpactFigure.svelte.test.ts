@@ -93,7 +93,7 @@ describe('ImpactFigure', () => {
     expect(target.querySelector('.lane-sub')?.textContent).toContain('5 of them refuse a required guarantee');
     expect(target.querySelector('[data-testid="impact-gate"]')?.textContent).toContain('Release gate, decided by this lane');
     const card = target.querySelector('[data-testid="changes-answer"]')!.textContent!.replace(/\s+/g, ' ');
-    expect(card).toContain('At least 1,284: 412 direct, 872 indirect. Consumers known only to the 2 unavailable sources are not counted.');
+    expect(card).toContain('412 call it directly · 872 within 2 hops. At least 1,284 in total: consumers known only to the 2 unavailable sources are not counted.');
     expect(card).toContain('team-a40 consumers, 9 incompatible 1,200 more consumers of other owners; 44 with no identified owner');
     expect(card).toContain('Gate The release gate blocks it: breaking changes affect active consumers.');
     // The refusal note under Incompatible carries the err glyph on its err node.

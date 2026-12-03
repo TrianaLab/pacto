@@ -1,16 +1,19 @@
 <script>
   import { tick } from 'svelte';
+  import AgentPrompt from './AgentPrompt.svelte';
   import { api } from '../lib/api.ts';
   import { draftLine, draftMark } from '../lib/declare.ts';
   import { boundsText, closestText, createFieldError, createReturn, createSignUrl, ENV_FIELD, fieldKey, moreText, offeringPicks, offeringRefused, params, perEnvField, perEnvTyped, placeRefusals, signatureText } from '../lib/createService.ts';
   import { zip } from '../lib/zip.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import { isCommand } from '../lib/delivery.ts';
   import Fold from './Fold.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
 
   // Create service (515-S6): create a service from the declared golden path pathKey,
   // where the path is already shown. Essentials first (name, owner, namespace and the
@@ -198,8 +201,9 @@
 {#snippet refusalLine(r)}
   <div class="cs-refusal" data-testid="create-refusal" data-code={r.code}>
     <p class="cs-p"><strong>{r.code}</strong>: <bdi>{r.message}</bdi>{#if closestText(r)}<span class="cs-closest" data-testid="create-closest">, {closestText(r)}</span>{/if}</p>
-    {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <CopyableIdentifier value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
-    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_block_plan ${r.mcp}`} label="MCP arguments" /></div>{/if}
+    {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <Copyable value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
+    {#if r.cli}<AgentPrompt goal={`Resolve ${r.code}: ${r.message}`} cli={isCommand(r.cli) ? r.cli : ''} codes={[r.code]} />{/if}
+    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <Copyable value={`pacto_block_plan ${r.mcp}`} label="MCP arguments" /></div>{/if}
   </div>
 {/snippet}
 
@@ -212,10 +216,9 @@
       <label class="cs-plabel" for={inputId(k)}><bdi>{x.path}</bdi> <span class="t-meta cs-bounds">{boundsText(x)}{x.tier === 'tunable' ? ', varies per environment' : ''}</span></label>
     {/if}
     {#if !x.sensitive && (x.enum?.length || x.type === 'boolean')}
-      <select class="input" id={inputId(k)} value={value ?? ''} onchange={(e) => set(o.offering, x.path, e.currentTarget.value)} aria-invalid={at.length ? 'true' : undefined} aria-describedby={at.length ? `${inputId(k)}-r` : undefined}>
-        <option value="">{x.default !== undefined ? `default (${typeof x.default === 'string' ? x.default : JSON.stringify(x.default)})` : 'as the golden path sets it'}</option>
-        {#each x.enum?.length ? x.enum : [true, false] as v, i (i)}{@const s = typeof v === 'string' ? v : JSON.stringify(v)}<option value={s}>{s}</option>{/each}
-      </select>
+      {@const dflt = x.default !== undefined ? `default (${typeof x.default === 'string' ? x.default : JSON.stringify(x.default)})` : 'as the golden path sets it'}
+      <Listbox id={inputId(k)} label={x.path} value={value ?? ''} onchange={(v) => set(o.offering, x.path, v)}
+        options={[{ value: '', label: dflt }, ...(x.enum?.length ? x.enum : [true, false]).map((v) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return { value: s, label: s }; })]} />
     {:else if !x.sensitive}
       <input class="input" id={inputId(k)} value={value ?? ''} oninput={(e) => set(o.offering, x.path, e.currentTarget.value)} inputmode={x.type === 'integer' || x.type === 'number' ? 'decimal' : undefined}
         placeholder={x.default !== undefined ? String(x.default) : ''} autocomplete="off" aria-invalid={at.length ? 'true' : undefined} aria-describedby={at.length ? `${inputId(k)}-r` : undefined} />
@@ -226,7 +229,7 @@
 
 {#snippet fileText(f, note)}
   <Fold title={f.path} level={5} meta={f.truncated ? (f.text ? 'truncated' : 'not text') : ''} testid="create-file">
-    {#if note}<p class="t-meta cs-p">{note}</p>{/if}
+    {#if note}<p class="t-meta cs-p" title={note}>{plainIds(note)}</p>{/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long line scrolls inside the box; focus lets a keyboard reader scroll it) -->
     <pre class="cs-yaml" tabindex="0" aria-label={f.path}><code>{f.text ?? ''}</code></pre>
   </Fold>
@@ -254,8 +257,8 @@
   {:else}
     {#if portalCreateURL && !done}
       <div class="cs-actions" data-testid="create-portal">
-        <a class="btn btn-sm btn-primary" href={portalCreateURL} target="_blank" rel="noopener noreferrer" data-testid="create-open-portal">Open in Backstage</a>
-        {#if !showForm}<button type="button" class="btn btn-sm" onclick={() => (here = true)} data-testid="create-here">Create here</button>{/if}
+        <Button variant="primary" size="sm" href={portalCreateURL} target="_blank" rel="noopener noreferrer" data-testid="create-open-portal">Open in Backstage</Button>
+        {#if !showForm}<Button size="sm" onclick={() => (here = true)} data-testid="create-here">Create here</Button>{/if}
       </div>
     {/if}
     {#if showForm}
@@ -284,7 +287,7 @@
             <label class="cs-field"><span>Revision <span class="t-meta">(defaults to pacto-create, you and the time)</span></span><input class="input" bind:value={revision} maxlength="128" autocomplete="off" data-testid="create-revision" /></label>
           </Fold>
         </div>
-        <button type="submit" class="btn btn-sm" aria-disabled={loading ? 'true' : undefined} data-testid="create-review">{answer ? 'Review again' : 'Review'}</button>
+        <Button size="sm" type="submit" aria-disabled={loading ? 'true' : undefined} data-testid="create-review">{answer ? 'Review again' : 'Review'}</Button>
         <p class="t-meta cs-p cs-wide" id={`${uid}-err`} role={touched && fieldError.message ? 'alert' : undefined}>{touched ? fieldError.message : ''}</p>
       </form>
 
@@ -308,7 +311,7 @@
             <div><dt>Revision</dt><dd><bdi title={p.revision}>{p.revision}</bdi></dd></div>
             {#if p.owner}<div><dt>Owner</dt><dd><bdi title={p.owner}>{p.owner}</bdi></dd></div>{/if}
           </dl>
-          {#each p.notes ?? [] as n, i (i)}<p class="t-meta cs-p">{n}</p>{/each}
+          {#each p.notes ?? [] as n, i (i)}<p class="t-meta cs-p" title={n}>{plainIds(n)}</p>{/each}
           {#if p.policyNote}<p class="t-meta cs-p">{p.policyNote}</p>{/if}
         {/if}
         {#if offerings.length && answer.consumableCompleteness === 'partial'}<p class="t-meta cs-p" data-testid="create-partial">The offerings list is partial{answer.consumableAsOf ? ` as of ${answer.consumableAsOf}` : ''}: an offering not listed may exist.</p>{/if}
@@ -333,11 +336,11 @@
         {#if p && !done}
           <div class="cs-actions">
             {#if backSigned && writes}
-              <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => send('sign')} data-testid="create-publish">Publish {p.version}</button>
+              <Button variant="primary" size="sm" aria-disabled={busy ? 'true' : undefined} onclick={() => send('sign')} data-testid="create-publish">Publish {p.version}</Button>
             {:else if signHref}
-              <a class="btn btn-sm btn-primary" href={signHref} onclick={startSign} data-testid="create-sign"><span class="cs-nowrap">Sign as</span> <bdi>{signing.identity}</bdi></a>
+              <Button variant="primary" size="sm" href={signHref} onclick={startSign} data-testid="create-sign"><span class="cs-nowrap">Sign as</span> <bdi>{signing.identity}</bdi></Button>
             {:else if writes && !draft}
-              <button type="button" class="btn btn-sm" aria-disabled={busy ? 'true' : undefined} onclick={() => send('draft')} data-testid="create-save-draft">Save draft</button>
+              <Button size="sm" aria-disabled={busy ? 'true' : undefined} onclick={() => send('draft')} data-testid="create-save-draft">Save draft</Button>
             {:else if !write.available}
               <p class="t-meta cs-p" data-testid="create-no-write">{write.reason}</p>
             {/if}
@@ -366,7 +369,7 @@
                 <li data-testid="create-draft">
                   {#if d.state !== 'unreadable'}<ProvenanceMark start label={`Who proposed ${d.tag}`} text={draftMark(d)} />{/if}
                   <bdi class="cs-grow">{draftLine(d)}</bdi>
-                  {#if d.state !== 'unreadable' && d.digest && draft?.tag !== d.tag}<button type="button" class="btn btn-sm" onclick={() => acceptDraft(d)} aria-label={`Review ${d.tag}`}>Review</button>{/if}
+                  {#if d.state !== 'unreadable' && d.digest && draft?.tag !== d.tag}<Button size="sm" onclick={() => acceptDraft(d)} aria-label={`Review ${d.tag}`}>Review</Button>{/if}
                 </li>
               {/each}
             </ul>
@@ -380,16 +383,16 @@
             <p class="cs-p">Saved <bdi>{result.tag}</bdi>. A person who may create the service reviews and signs it here.</p>
             {#if result.acceptUrl}<a href={result.acceptUrl}>Review the draft</a>{/if}
           {:else}
-            <p class="cs-p">Published <bdi title={result.published}>{result.published}</bdi>{#if result.signed}{' '}by <bdi>{signing.identity}</bdi>{/if}{#if p?.revision}{' '}(<bdi>{p.revision}</bdi>){/if}.</p>
+            <p class="cs-p">Published <bdi title={result.published}>{plainIds(result.published)}</bdi>{#if result.signed}{' '}by <bdi>{signing.identity}</bdi>{/if}{#if p?.revision}{' '}(<bdi title={p.revision}>{plainIds(p.revision)}</bdi>){/if}.</p>
             <p class="t-meta cs-p">{result.appearsWithin || 'It shows in the fleet once a fleet source reads the organization index'}, declared at {p?.version ?? '0.1.0'} with nothing delivered.</p>
             {#if result.index}<p class="t-meta cs-p">{result.index}</p>{/if}
-            {#if result.initCli}<div class="cs-cmd"><span class="t-meta">Start the folder</span> <CopyableIdentifier value={result.initCli} label="pacto init command" /></div>{/if}
+            {#if result.initCli}<div class="cs-cmd"><span class="t-meta">Start the folder</span> <Copyable value={result.initCli} label="pacto init command" /></div>{/if}
             {#if result.valuesFile}{@render fileText(result.valuesFile, 'Save it beside the folder first: pacto init reads it')}{/if}
-            {#if result.gitCli}<div class="cs-cmd"><span class="t-meta">Optional, with your own Git token</span> <CopyableIdentifier value={result.gitCli} label="gh repo create command" /></div>{/if}
+            {#if result.gitCli}<div class="cs-cmd"><span class="t-meta">Optional, with your own Git token</span> <Copyable value={result.gitCli} label="gh repo create command" /></div>{/if}
             {#if zipped}
-              <button type="button" class="btn btn-sm" onclick={download} data-testid="create-zip">Download zip</button>
+              <Button size="sm" onclick={download} data-testid="create-zip">Download zip</Button>
             {:else if result.pullCli}
-              <div class="cs-cmd" data-testid="create-pull"><span class="t-meta">Pull the files</span> <CopyableIdentifier value={result.pullCli} label="pacto pull command" /></div>
+              <div class="cs-cmd" data-testid="create-pull"><span class="t-meta">Pull the files</span> <Copyable value={result.pullCli} label="pacto pull command" /></div>
             {/if}
           {/if}
         </div>
@@ -397,7 +400,7 @@
     {/if}
     {#if commands}
       <Fold title="Run it yourself" level={4} testid="create-yourself">
-        {#if p?.initCli}<div class="cs-cmd"><span class="t-meta">This plan</span> <CopyableIdentifier value={p.initCli} label="pacto init command" /></div>{/if}
+        {#if p?.initCli}<div class="cs-cmd"><span class="t-meta">This plan</span> <Copyable value={p.initCli} label="pacto init command" /></div>{/if}
         {#if p?.valuesFile}{@render fileText(p.valuesFile, 'Save it beside the folder first: pacto init reads it')}{/if}
         {@render commands()}
       </Fold>
@@ -414,18 +417,18 @@
   .cs-langs { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   .cs-langs legend { padding: 0; color: var(--c-text-2); }
   .cs-langs label { display: inline-flex; align-items: center; gap: var(--sp-1); }
-  .cs-field { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+  .cs-field { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
   .cs-field .input, .cs-param .input { inline-size: 100%; }
   .cs-facts { margin: 0; display: flex; flex-direction: column; }
-  .cs-facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px var(--sp-3); padding: var(--sp-1) 0; min-inline-size: 0; }
+  .cs-facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; min-inline-size: 0; }
   @container (min-width: 28rem) {
     .cs-facts > div { grid-template-columns: minmax(12ch, 1fr) minmax(16ch, 3fr); }
   }
   .cs-facts dt { color: var(--c-text-2); }
   .cs-facts dd { margin: 0; overflow-wrap: anywhere; min-inline-size: 0; }
   .cs-offering { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-sm); min-inline-size: 0; }
-  .cs-oname { font-weight: 500; }
-  .cs-param { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-inline-size: 0; }
+  .cs-oname { font-weight: var(--weight-medium); }
+  .cs-param { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-inline-size: 0; }
   @container (min-width: 36rem) {
     .cs-param { grid-template-columns: minmax(16ch, 1fr) minmax(14ch, 1fr); align-items: center; }
     .cs-at { grid-column: 1 / -1; }

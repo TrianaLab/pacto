@@ -278,6 +278,10 @@ the note says where that answer lives instead.
 | How healthy is the organization and how much do we know? | `pacto fleet overview` | `pacto_fleet_overview` | `GET /api/fleet/overview` | |
 | What did Pacto detect in my cluster, and what does it use each for? | `pacto fleet providers` | `pacto_fleet_status` (`providers`) | `GET /api/fleet/providers` | No separate tool; the status answer carries the rows |
 | What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
+| How has this contract changed over its versions? | `pacto fleet entity revision` | `pacto_fleet_entity` | `GET /api/fleet/history` | The dashboard reads a long history in windows; the CLI and MCP read one revision at a time |
+| What changed between these two revisions, and which version made each change? | `pacto diff` | - | `GET /api/fleet/compare` | The CLI compares two contracts; only the dashboard names the version behind each change |
+| Who is on this team, and how do I reach them? | `pacto delivery trust`, `pacto delivery history` | `pacto_delivery_trust`, `pacto_delivery_history` | `GET /api/fleet/team` | The dashboard joins the contracts, the owner policy and the signed records you may read into one team |
+| Which teams is this person on, and what did they decide? | `pacto delivery history` | `pacto_delivery_history` | `GET /api/fleet/people/{id}` | The dashboard joins the same sources for one person, newest decision first |
 | What is this service's dependency tree? | `pacto fleet graph` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
 | Why does Pacto say this, and what is related to it? | `pacto fleet explain` | `pacto_fleet_explain` | `GET /api/fleet/related` | The route answers the related entities with their drills; the dashboard explains the reasons on its entity pages |
 | What changed since I last read? | - | `pacto://changes/fleet`, `pacto://changes/attention`, `pacto://changes/delivery`, `pacto://changes/clusters`; `pacto://changes/{topic}{?since}` | - | MCP resources on a server with a live source: subscribe to be notified, read with `since` after a reconnect. The dashboard refreshes its views on its own interval; the CLI reads the fleet again |
@@ -304,6 +308,9 @@ the note says where that answer lives instead.
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
 | What did Pacto install and govern, as a chart I can reinstall? | `pacto export helm` | `pacto_export` with `format: helm` | - | The tool returns the chart's files and writes nothing; `--push` (CLI only) pushes and signs it. The dashboard hands off the command |
+| What did Pacto store in the registries, and who signed it? | `pacto fleet audit` | `pacto_fleet_audit` | `GET /api/audit` | The Audit log; an unreachable registry is unknown, never empty |
+| Which events do these filters select, as a file? | `pacto fleet audit --format` | - | `GET /api/audit/export` | NDJSON or CSV, every row with its digest and signature verdict |
+| Does this export still hold? | `pacto fleet audit verify` | - | `POST /api/audit/verify` | The dashboard verifies one event again; the CLI re-reads a whole file |
 | Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_fleet_clusters` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |

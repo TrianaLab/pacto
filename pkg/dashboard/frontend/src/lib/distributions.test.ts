@@ -244,9 +244,9 @@ describe('ownershipSegments', () => {
   // Unreadable is never ownerless: Owner unknown is its own hatched bucket, and it
   // links to the ownership=unknown list it counts.
   it('draws owner unknown as the unknown hatch with its own link', () => {
-    const segs = ownershipSegments({ unowned: 1, unknown: 2 }, ownershipHrefs((o) => `#/fleet/services?ownership=${o}`));
+    const segs = ownershipSegments({ unowned: 1, unknown: 2 }, ownershipHrefs((o) => `#/fleet?groupBy=domain&showing=all&fold=services&ownership=${o}`));
     const unknown = segs.find((x) => x.label === 'Owner unknown');
-    expect(unknown).toMatchObject({ value: 2, tone: 'neutral', hatch: true, href: '#/fleet/services?ownership=unknown' });
+    expect(unknown).toMatchObject({ value: 2, tone: 'neutral', hatch: true, href: '#/fleet?groupBy=domain&showing=all&fold=services&ownership=unknown' });
     expect(segs.find((x) => x.label === 'No declared owner')?.value).toBe(1);
   });
 });
@@ -285,11 +285,11 @@ describe('healthSegments', () => {
 
 describe('knowledgeSegments', () => {
   it('partitions the services into unknown (hatched), fully described and with gaps', () => {
-    const s = knowledgeSegments({ services: 10, described: 3, withGaps: 6, unknown: 1 }, { unknown: '#/fleet/services?gap=unknown' });
+    const s = knowledgeSegments({ services: 10, described: 3, withGaps: 6, unknown: 1 }, { unknown: '#/fleet?groupBy=domain&showing=all&fold=services&gap=unknown' });
     expect(s.map((x) => [x.label, x.value, x.tone, !!x.hatch])).toEqual([
       ['Unknown', 1, 'neutral', true], ['Fully described', 3, 'ok', false], ['With gaps', 6, 'info', false],
     ]);
-    expect(s[0].href).toBe('#/fleet/services?gap=unknown');
+    expect(s[0].href).toBe('#/fleet?groupBy=domain&showing=all&fold=services&gap=unknown');
   });
 
   it('lists every gap kind once, with its filter value', () => {

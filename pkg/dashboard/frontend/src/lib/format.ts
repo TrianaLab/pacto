@@ -269,7 +269,17 @@ export function shortDigest(digest: string | null | undefined, n: number = 8): s
  */
 export function abbreviateDigests(text: string | null | undefined, n: number = 12): string {
   if (!text) return '';
-  return text.replace(/[a-z0-9]+:([0-9a-f]{32,})/g, (_m, hex: string) => `${hex.slice(0, n)}…`);
+  return plainIds(text.replace(/[a-z0-9]+:([0-9a-f]{32,})/g, (_m, hex: string) => `${hex.slice(0, n)}…`));
+}
+
+/**
+ * plainIds is text as a label shows it (#600 Decision 5, fleet.DisplayLabel's twin): every
+ * cluster uid cut to its first 8 characters and every long sha256 digest to its first 7.
+ * The full value stays in the tooltip or a copy control.
+ */
+export function plainIds(text: string | null | undefined): string {
+  return (text ?? '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]*|sha256:[0-9a-f]{12,}/gi, (id) =>
+    id.startsWith('sha256:') ? id.slice(0, 14) : id.slice(0, 8));
 }
 
 /** Badge class for drift status (locked, drift, unlocked, unknown). */
@@ -505,4 +515,20 @@ export function formatCount(n: number): string {
  */
 export function countOf(n: number, one: string, many: string = `${one}s`): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
+}
+
+/**
+ * formatCost is a cost amount in the currency its source reported (an ISO 4217 code),
+ * written in the viewer's locale with the code, never a symbol Pacto picks (#600 amendment
+ * 2026-11-29, cost currency is configurable). Pacto never converts between currencies. An
+ * amount or code Intl cannot read is shown as reported.
+ */
+export function formatCost(amount: string, currency: string, locale?: string): string {
+  const n = Number(amount);
+  if (!amount || !Number.isFinite(n)) return `${amount} ${currency}`.trim();
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code' }).format(n);
+  } catch {
+    return `${amount} ${currency}`.trim();
+  }
 }

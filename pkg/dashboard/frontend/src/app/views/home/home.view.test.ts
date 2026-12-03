@@ -1,0 +1,182 @@
+// Home on the server's answers (#600, phase M4): the tiles, the answer sentence and the rail read the fleet map and the
+// attention list; a figure the server cannot answer says unknown, never zero or all clear.
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ViewHome from './ViewHome.svelte';
+import { FleetMapStore } from '../../data/api/map.ts';
+import { mapAnswer } from '../../../lib/fleetMap/testkit.ts';
+import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
+import { route } from '../../router.ts';
+import { scope } from '../../kit/scope.ts';
+import type { HomeExtra } from '../../data/api/home.ts';
+
+const none: HomeExtra = { inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null };
+const full: HomeExtra = {
+  inflight: { moving: 3, atGate: 2, held: 1, needYou: 1, complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true }] },
+  now: [{ text: 'orders 1.2.0 published', href: '#/services/orders', at: '2026-11-22T09:31:00Z' }],
+  wins: [{ t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
+  externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
+  teams: ['payments'], clusters: null,
+};
+
+const meta = (completeness: string) => ({ schemaVersion: 'v1', snapshotId: 's1', asOf: '2026-11-22T09:40:00Z', completeness }) as never;
+const attention = (over: Partial<ProductAttentionList> = {}): ProductAttentionList => ({ meta: meta('complete'), items: [], count: 0, total: 0, limit: 500, offset: 0, truncated: false, categories: [], severities: { errors: 0, warnings: 0, infos: 0, unknown: 0 }, ...over }) as ProductAttentionList;
+const store = () => new FleetMapStore({ map: async () => mapAnswer(), nodes: async () => ({ nodes: [], edges: [], total: 0 }) as never });
+
+describe('Home', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const show = (map: FleetMapAnswer, att: ProductAttentionList, hash = '#/', extra = none) => {
+    location.hash = hash;
+    const r = route(hash);
+    app = mount(ViewHome, { target: document.body, props: { store: store(), map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    flushSync();
+  };
+
+  it('fills the tiles, the answer and the rail from the server', () => {
+    const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
+    expect(document.querySelector('#kpi-v')?.textContent).toBe('87%of what Pacto can observe');
+    expect(document.querySelector('#svc-v')?.textContent).toBe('15');
+    expect(document.querySelector('#tiles > :nth-child(2)')?.id).toBe('cmp-tile');
+    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toBe('40%of judged services fully described');
+    expect(document.querySelector('#cmp-tile .tile-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
+    expect(document.querySelector('#svc-sub')?.textContent).toBe('10 declared, 2 inferred, 3 external');
+    expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings need someone/);
+    expect(document.querySelector('#rail-n')?.textContent).toBe('1 errors and warnings');
+    expect(document.querySelector('.ritem .t bdi')?.textContent).toBe('orders');
+  });
+
+  it('says unknown when nothing is observable and never all clear on a partial view', () => {
+    show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
+    expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
+    expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
+  });
+
+  it('draws the full-screen map on #/graph with its title and exit button', () => {
+    show(mapAnswer(), attention(), '#/graph');
+    expect(document.querySelector('#title')?.textContent).toBe('Fleet map');
+    expect(document.querySelector('#map-fs')?.textContent).toBe('← Exit full screen');
+    expect(document.body.classList.contains('fs')).toBe(true);
+  });
+
+  it('leads with Now, Waiting for you, the decisions and the wins when it shows the whole fleet', () => {
+    show(mapAnswer(), attention(), '#/', full);
+    const h2 = [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
+    expect(h2.slice(0, 6)).toEqual(['Now live', 'Waiting for you 1', 'Installations', 'Your platform blocks built', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
+    expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
+    expect(document.querySelector('#wfy a')?.getAttribute('href')).toBe('#/delivery/decisions/payments-promote-2');
+    expect(document.querySelector('.ovd-i [data-act]')?.getAttribute('data-act')).toBe('approve:payments-promote-2');
+    expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
+    expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
+  });
+
+  it('says unknown when delivery, the feed and the run records do not answer', () => {
+    show(mapAnswer(), attention(), '#/', none);
+    expect(document.querySelector('#home-now')?.textContent).toMatch(/what is moving is unknown/);
+    expect(document.querySelector('#wfy')?.textContent).toMatch(/what waits for you is unknown/);
+    expect(document.querySelector('.wins')?.textContent).toMatch(/what it did is unknown/);
+  });
+
+  it('counts the repositories that publish contracts and lists each with its CI and last plan, or says unknown', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const { resetCore } = await import('../../data/core.ts');
+    resetCore();
+    const tally = { attested: 1, inferred: 1, gaps: 1, servicesWithoutRepository: 0, byCaller: { old: 1, workflow: 0, none: 1, unknown: 0 }, byPlan: { blocked: 1, clear: 0, none: 1, unknown: 0, unverified: 0 } };
+    const row = (label: string, caller: string, state: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller, plan: { state }, servicesTotal: 2, owners: ['team:payments'], services: [], provenance: 'attested', callerReason: '' } });
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [row('github.com/o/a', 'old', 'blocked'), row('github.com/o/b', 'none', 'none')], aggregate: { repositories: tally }, meta: meta('complete') } as never);
+    show(mapAnswer(), attention(), '#/?fold=repos', full);
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    const f = document.querySelector('#ov-repos')!;
+    expect(f.querySelector('summary')?.textContent).toBe('Repositories2 publish contracts; CI status');
+    expect(f.textContent).toMatch(/2 repositories: 0 run Pacto in CI from their own workflow, 1 use the retired pacto-actions, 1 have a pacto.yaml but no CI run/);
+    expect([...f.querySelectorAll('.plist a')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/o/a', '#/repositories/github.com/o/b']);
+    expect(f.querySelector('.plist li:nth-child(2)')?.textContent).toMatch(/No CI run.*2 services · payments/);
+    unmount(app!); app = undefined; document.body.innerHTML = ''; resetCore();
+    vi.spyOn(api, 'fleetEntities').mockRejectedValue(new Error('down'));
+    show(mapAnswer(), attention(), '#/?fold=repos', full);
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    expect(document.querySelector('#ov-repos')?.textContent).toMatch(/Pacto could not read the repositories/);
+    vi.restoreAllMocks();
+  });
+
+  it('ranks the groups under the map by attention', () => {
+    show(mapAnswer(), attention(), '#/', full);
+    expect(document.querySelector('#ml-h')?.textContent).toMatch(/^Domains by attention/);
+  });
+
+  it('opens the drill on ?drill= with the finding as its cause', () => {
+    const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders show ✕ on Runtime conforms?');
+    expect(document.querySelector('.drill .trace')?.textContent).toMatch(/PORT_NOT_DECLARED: port 8080 is not declared/);
+  });
+
+  it('says it cannot read a drill key it does not know', () => {
+    show(mapAnswer(), attention(), '#/?drill=nonsense', full);
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Pacto cannot read this drill');
+  });
+
+  it('makes the page behind an open drill inert and frees it when the drill closes', async () => {
+    const { ui } = await import('../../ui.svelte.ts');
+    show(mapAnswer(), attention(), '#/?drill=nonsense', full);
+    expect(ui.drill).toBe(true);
+    expect(document.querySelector('#drill-root')?.parentElement).toBe(document.body);
+    unmount(app!); app = undefined;
+    expect(ui.drill).toBe(false);
+  });
+
+  it('suggests two teams that share a label without a duplicate-key error, and says when nothing matches', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [{ key: 'owner:team:partner', kind: 'owner', label: 'partner', href: '' }, { key: 'owner:partner', kind: 'owner', label: 'partner', href: '' }] } as never);
+    show(mapAnswer(), attention(), '#/', full);
+    const q = document.querySelector('#q') as HTMLInputElement;
+    q.value = 'pa'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250)); flushSync();
+    expect(document.querySelectorAll('#q-list [role=option]').length).toBe(2);
+    spy.mockResolvedValue({ total: 0, entities: [] } as never);
+    q.value = 'zzzq'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250)); flushSync();
+    expect(document.querySelector('#q-list')?.textContent).toMatch(/^No match/);
+    vi.restoreAllMocks();
+  });
+
+  it('suggests services, teams and domains from the server as you type in Find', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { vi } = await import('vitest');
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [{ key: 'domain:commerce', kind: 'domain', label: 'commerce', href: '', services: 4 }, { key: 'service:orders', kind: 'service', label: 'orders', href: '', domain: 'commerce' }] } as never);
+    show(mapAnswer(), attention(), '#/', full);
+    const q = document.querySelector('#q') as HTMLInputElement;
+    q.value = 'o'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250)); flushSync();
+    expect([...document.querySelectorAll('#q-list [role=option] .nm')].map((x) => x.textContent)).toEqual(['commerce', 'orders']);
+    q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(location.hash).toBe('#/?group=domain&domain=commerce');
+    vi.restoreAllMocks();
+  });
+  it('ends the whole fleet on the pillars with their links and More details, and leaves Both unpressed', () => {
+    const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
+    const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
+    expect(links['Compare revisions']).toBe('#/services/orders/changes');
+    expect(links['What if it changes?']).toBe('#/externals/stripe/changes');
+    expect(links['Open Inbox']).toBe('#/delivery');
+    expect(links['Review']).toBe('#/offerings?tab=offerings');
+    expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
+    expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
+    expect(document.querySelector('#seg-lens [data-v="both"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
+  });
+
+  it('folds what the signed-in person did today under the queue', () => {
+    scope.teams = ['payments'];
+    try {
+      show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
+      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today 1');
+    } finally { scope.teams = []; }
+  });
+});

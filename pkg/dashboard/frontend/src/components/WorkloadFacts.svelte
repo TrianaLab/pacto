@@ -1,5 +1,6 @@
 <script>
   import ProvenanceMark from './ProvenanceMark.svelte';
+  import { plainIds } from '../lib/format.ts';
   import { fleetServicesUrl } from '../lib/router.ts';
 
   // What Pacto read from one workload: its group, repository, image, ports and probes,
@@ -42,13 +43,13 @@
     <dt>Repository</dt>
     <dd data-testid="inferred-repository"><span class="ie-list">
       {#each repos as r (r.from)}
-        <span>{#if r.url.startsWith('https://')}<a href={r.url} rel="noopener noreferrer" target="_blank"><bdi class="ie-value" title={r.url}>{r.url}</bdi></a>{:else}<bdi class="ie-value" title={r.url}>{r.url}</bdi>{/if}{#if r.path} <span class="t-meta">path</span> <bdi class="ie-value" title={r.path}>{r.path}</bdi>{/if}</span>
+        <span>{#if r.url.startsWith('https://')}<a href={r.url} rel="noopener noreferrer" target="_blank"><bdi class="ie-value" title={r.url}>{r.url}</bdi></a>{:else}<bdi class="ie-value" title={r.url}>{r.url}</bdi>{/if}{#if r.path} <span class="t-meta ie-word">path</span> <bdi class="ie-value" title={r.path}>{r.path}</bdi>{/if}</span>
       {/each}
       {#if w.repositoryUnknown || !repos.length}<span class="t-meta ie-text">Repository unknown{w.repositoryUnknown ? `: ${w.repositoryUnknown}` : ''}</span>{/if}
     </span>{#if repos.length} <ProvenanceMark label="Where Pacto read the repository" text={`Read from ${repos.map((r) => r.from).join(', ')}`} />{/if}</dd>
   {/if}
   <dt>Image</dt>
-  <dd>{#if w.image}<bdi class="ie-value" title={w.image.value} data-testid="inferred-image">{w.image.value}</bdi> <ProvenanceMark {...mark(w.image.from)} />{:else}<span class="t-meta">{droppedAny('image') ? 'The image was read but not shown (invalid value)' : 'No image was read'}</span>{/if}</dd>
+  <dd>{#if w.image}<bdi class="ie-value" title={w.image.value} data-testid="inferred-image">{plainIds(w.image.value)}</bdi> <ProvenanceMark {...mark(w.image.from)} />{:else}<span class="t-meta">{droppedAny('image') ? 'The image was read but not shown (invalid value)' : 'No image was read'}</span>{/if}</dd>
   <dt>Ports</dt>
   <dd>{#if ports.length}<span class="ie-list">{#each ports as p (p.from)}<span><bdi class="ie-value">{portWords(p)}</bdi></span>{/each}</span> <ProvenanceMark {...mark(ports.map((p) => p.from).join(', '))} />{:else}<span class="t-meta">{droppedAny('ports') ? 'Ports were read but not shown (invalid value)' : 'No ports read'}</span>{/if}</dd>
   <dt>Probes</dt>
@@ -59,6 +60,8 @@
   .ie-facts dd { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
   .ie-list { display: flex; flex-direction: column; min-width: 0; }
   .ie-text { overflow-wrap: anywhere; min-width: 0; }
+  /* A label word between two long values stays whole. */
+  .ie-word { white-space: nowrap; overflow-wrap: normal; }
   /* Digest references and object paths carry no break point. */
   .ie-value { font-family: var(--font-mono); font-size: 0.95em; overflow-wrap: anywhere; min-width: 0; }
 </style>

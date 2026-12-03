@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -43,7 +44,7 @@ func mountDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos [
 	if !v.GetBool("dashboard.mcp") {
 		return "", nil
 	}
-	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, dashboardRuns(opts.Stats), d)
+	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, dashboardRuns(opts.Stats), d, opts.Audit)
 	if err != nil {
 		return "", err
 	}
@@ -74,7 +75,7 @@ func dashboardMCPSourceFor(v *viper.Viper, id *dashboardIdentity) string {
 // request carries a bearer the handlers verify themselves, so they mount
 // outside the session guard (dashboard.Options.Outside).
 func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []string, id *dashboardIdentity, src pactomcp.FleetQuerySource,
-	prov *app.ProvenanceChecker, runs pactomcp.RunsReader, d deps) (map[string]http.Handler, error) {
+	prov *app.ProvenanceChecker, runs pactomcp.RunsReader, d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
 	issuer, resource, exchange := v.GetString("dashboard.oidc-issuer-url"), v.GetString("dashboard.mcp-url"), v.GetString("dashboard.mcp-exchange-audience")
 	if err := checkDashboardMCP(id, issuer, resource, exchange); err != nil {
 		return nil, err
@@ -91,7 +92,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// pushing a report with the dashboard's credential would lend every
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
-		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Runs: runs}}}
+		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit, Runs: runs}}}
 	rm.modes.Blocks = remoteBlocks(d.blockKernel(svc), rm.modes.Fleet)
 	rm.authoring = remoteAuthoring(svc)
 	// Delivery follows the dashboard: served with a cluster, with its trust

@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -45,13 +46,18 @@ const (
 	MapGroupByDomain      = "domain"
 	MapGroupByTeam        = "team"
 	MapGroupByEnvironment = "environment"
+	MapGroupByCluster     = "cluster"
 )
+
+// mapGroupings are the groupings a map is built and kept for.
+var mapGroupings = []string{MapGroupByDomain, MapGroupByTeam, MapGroupByEnvironment, MapGroupByCluster}
 
 // The kinds of a map group.
 const (
 	MapKindDomain      = "domain"
 	MapKindTeam        = "team"
 	MapKindEnvironment = "environment"
+	MapKindCluster     = "cluster"
 	MapKindPreviews    = "previews"
 	MapKindExternal    = "external"
 	MapKindUnowned     = "unowned"
@@ -67,6 +73,7 @@ const (
 	mapKeyUnowned  = "(unowned)"
 	mapKeyPreviews = "(previews)"
 	mapKeyOther    = "(other)"
+	mapKeySeveral  = "(several)"
 )
 
 // MapQuery asks for the whole fleet as groups. EnvironmentOrder ranks the
@@ -76,6 +83,9 @@ type MapQuery struct {
 	GroupBy          string
 	EnvironmentOrder map[string]int
 	OrderWhy         string
+	// Audience draws only the services of a person or of some owners, their
+	// targets and the external systems they consume (see [Audience]).
+	Audience *Audience
 }
 
 // FleetMap is the whole fleet at the Groups level: every group laid out once,
@@ -83,7 +93,7 @@ type MapQuery struct {
 // depends only on the visible services and the grouping.
 type FleetMap struct {
 	Meta             ProductMeta        `json:"meta"`
-	GroupBy          string             `json:"groupBy" enum:"domain,team,environment"`
+	GroupBy          string             `json:"groupBy" enum:"domain,team,environment,cluster"`
 	Nested           bool               `json:"nested,omitempty" doc:"Teams are sub-clusters of their domain: there are more than 40"`
 	Groups           []MapGroup         `json:"groups"`
 	Ribbons          []MapRibbon        `json:"ribbons"`
@@ -102,7 +112,7 @@ type FleetMap struct {
 type MapGroup struct {
 	Key             string         `json:"key"`
 	Label           string         `json:"label"`
-	Kind            string         `json:"kind" enum:"domain,team,environment,previews,external,unowned,none,unknown,other"`
+	Kind            string         `json:"kind" enum:"domain,team,environment,cluster,previews,external,unowned,none,unknown,other"`
 	Services        int            `json:"services" doc:"Nodes in the group: services, or targets in the environment grouping, inferred ones included"`
 	Inferred        int            `json:"inferred" doc:"Of those, the inferred ones"`
 	Externals       int            `json:"externals,omitempty" doc:"External systems, in the external group"`
@@ -205,6 +215,7 @@ type mapGroupAcc struct {
 type mapBuild struct {
 	q        *Query
 	mq       MapQuery
+	audience serviceSet
 	services []*ServiceRecord
 	edges    []*mapEdge
 	degree   map[ServiceKey]int
@@ -232,9 +243,45 @@ type mapBuild struct {
 }
 
 // Map returns the whole fleet as groups laid out once, by domain (the
-// default), owner team or environment. Every count reads the view: a hidden
-// service is in no group, count, ribbon or tally.
+// default), owner team, environment or cluster. Every count reads the view: a hidden
+// service is in no group, count, ribbon or tally. The answer of each grouping,
+// environment order and audience is built once per query (a restricted view
+// is a query of its own), so the map's first paint reads a precomputed answer.
+// Callers share it: each gets its own top level and Meta, and must change
+// nothing below them.
+// ponytail: one kept answer per audience asked of this snapshot; bound it if
+// audiences ever outnumber the people who look.
 func (q *Query) Map(mq MapQuery) (*FleetMap, error) {
+	mq.GroupBy = cmp.Or(mq.GroupBy, MapGroupByDomain)
+	// Only the known groupings are kept: groupBy comes from the request.
+	if q.maps == nil || !slices.Contains(mapGroupings, mq.GroupBy) {
+		return q.buildMap(mq)
+	}
+	v, _ := q.maps.LoadOrStore(mapKey(mq), sync.OnceValue(func() *FleetMap { fm, _ := q.buildMap(mq); return fm }))
+	fm := *v.(func() *FleetMap)()
+	fm.Meta.Limitations = slices.Clip(fm.Meta.Limitations) // an append reallocates, never writes the shared array
+	return &fm, nil
+}
+
+// mapKey is the grouping, the environment order and the audience a map was
+// built with.
+func mapKey(mq MapQuery) string {
+	order := slices.Sorted(maps.Keys(mq.EnvironmentOrder))
+	for i, e := range order {
+		order[i] = e + "=" + strconv.Itoa(mq.EnvironmentOrder[e])
+	}
+	key := mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",")
+	if a := mq.Audience; a != nil {
+		key += "|owners=" + strings.Join(slices.Sorted(slices.Values(a.OwnerKeys)), ",")
+		if a.Person != nil {
+			key += "|person=" + a.Person.Login + "\x00" + a.Person.Email
+		}
+	}
+	return key
+}
+
+// buildMap builds one map answer.
+func (q *Query) buildMap(mq MapQuery) (*FleetMap, error) {
 	b, err := q.mapMembers(mq)
 	if err != nil {
 		return nil, err
@@ -263,8 +310,8 @@ func (q *Query) Map(mq MapQuery) (*FleetMap, error) {
 // O(fleet). Map itself tallies into its build, so it never shares one.
 func (q *Query) pageMembers(groupBy string) (*mapBuild, error) {
 	mq := MapQuery{GroupBy: cmp.Or(groupBy, MapGroupByDomain)}
-	// Only the three groupings are kept: groupBy comes from the request.
-	if q.members == nil || mq.GroupBy != MapGroupByDomain && mq.GroupBy != MapGroupByTeam && mq.GroupBy != MapGroupByEnvironment {
+	// Only the known groupings are kept: groupBy comes from the request.
+	if q.members == nil || !slices.Contains(mapGroupings, mq.GroupBy) {
 		return q.mapMembers(mq)
 	}
 	v, _ := q.members.LoadOrStore(mq.GroupBy, sync.OnceValues(func() (*mapBuild, error) { return q.mapMembers(mq) }))
@@ -276,8 +323,8 @@ func (q *Query) pageMembers(groupBy string) (*mapBuild, error) {
 // read. It packs no group.
 func (q *Query) mapMembers(mq MapQuery) (*mapBuild, error) {
 	mq.GroupBy = cmp.Or(mq.GroupBy, MapGroupByDomain)
-	if mq.GroupBy != MapGroupByDomain && mq.GroupBy != MapGroupByTeam && mq.GroupBy != MapGroupByEnvironment {
-		return nil, &InvalidQueryError{Field: "groupBy", Value: mq.GroupBy, Reason: "must be domain, team or environment"}
+	if !slices.Contains(mapGroupings, mq.GroupBy) {
+		return nil, &InvalidQueryError{Field: "groupBy", Value: mq.GroupBy, Reason: "must be domain, team, environment or cluster"}
 	}
 	b := q.newMapBuild(mq)
 	switch mq.GroupBy {
@@ -285,6 +332,8 @@ func (q *Query) mapMembers(mq MapQuery) (*mapBuild, error) {
 		b.envOrder = b.environmentGroups()
 	case MapGroupByTeam:
 		b.nested = b.teamGroups()
+	case MapGroupByCluster:
+		b.clusterGroups()
 	default:
 		b.domainGroups()
 	}
@@ -300,13 +349,17 @@ func (q *Query) newMapBuild(mq MapQuery) *mapBuild {
 	b := &mapBuild{q: q, mq: mq, degree: map[ServiceKey]int{}, complete: map[ServiceKey]*ServiceCompleteness{},
 		groups: map[string]*mapGroupAcc{}, rename: map[string]string{}, svcGroup: map[ServiceKey]string{}, targetGroup: map[TargetKey]string{},
 		specialOf: map[ServiceKey]string{}, previewSubs: map[string]bool{}}
+	b.audience = q.audienceServices(mq.Audience)
 	for _, s := range q.snap.Services {
-		if !s.Template {
+		if !s.Template && b.audience.has(s.Key) {
 			b.services = append(b.services, s)
 		}
 	}
 	slices.SortFunc(b.services, func(a, c *ServiceRecord) int { return cmp.Compare(a.Key, c.Key) })
-	b.edges = q.dependencyEdges(func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template })
+	b.edges = q.dependencyEdges(func(k ServiceKey) bool {
+		s := q.snap.Services[k]
+		return s != nil && !s.Template && b.audience.has(k)
+	})
 	for _, me := range b.edges {
 		b.degree[me.from]++
 		b.degree[me.to]++
@@ -320,7 +373,7 @@ func (b *mapBuild) group(key, label, kind string) *mapGroupAcc {
 	if g == nil {
 		g = &mapGroupAcc{g: MapGroup{Key: key, Label: label, Kind: kind}, services: map[ServiceKey]bool{}, subLabel: map[string]string{},
 			sev: map[string]string{}, cats: map[string]int{}}
-		g.special = kind != MapKindDomain && kind != MapKindTeam && kind != MapKindEnvironment
+		g.special = kind != MapKindDomain && kind != MapKindTeam && kind != MapKindEnvironment && kind != MapKindCluster
 		b.groups[key] = g
 		b.order = append(b.order, key)
 	}
@@ -394,24 +447,79 @@ func (b *mapBuild) teamGroups() bool {
 	return nested
 }
 
+// clusterGroup is the group of s by the clusters its visible targets run in:
+// one cluster, several, none, or a cluster no source named. An inferred
+// service is read from a workload, so where it runs is unknown, never none.
+func (b *mapBuild) clusterGroup(s *ServiceRecord) *mapGroupAcc {
+	var key, label string
+	several, unnamed := false, s.Inferred()
+	for _, tk := range s.Targets {
+		t := b.q.snap.Targets[tk]
+		if t.Cluster == "" {
+			unnamed = true
+			continue
+		}
+		several = several || key != "" && key != t.Cluster
+		key, label = t.Cluster, cmp.Or(t.ClusterName, "Unnamed cluster")
+	}
+	switch {
+	case several:
+		return b.group(mapKeySeveral, "Several clusters", MapKindOther)
+	case key != "":
+		return b.group(key, label, MapKindCluster)
+	case unnamed:
+		return b.group(UnknownBusinessDomain, "Cluster unknown", MapKindUnknown)
+	}
+	return b.group(NoBusinessDomain, "No visible target", MapKindNone)
+}
+
+// clusterGroups groups the services by the cluster they run in.
+func (b *mapBuild) clusterGroups() {
+	for _, s := range b.services {
+		g := b.clusterGroup(s)
+		b.svcGroup[s.Key] = g.g.Key
+		b.addService(g, s, string(s.Key), "")
+	}
+}
+
 // externalGroup adds the external systems as one group at the rim.
 func (b *mapBuild) externalGroup() {
-	if len(b.q.snap.Externals) == 0 {
-		return
-	}
-	g := b.group(mapKeyExternal, "External systems", MapKindExternal)
+	var g *mapGroupAcc
 	for k, e := range b.q.snap.Externals {
+		if !b.consumedInAudience(e) {
+			continue
+		}
+		if g == nil {
+			g = b.group(mapKeyExternal, "External systems", MapKindExternal)
+		}
 		g.nodes = append(g.nodes, layoutNode{key: string(k), degree: len(e.Consumers)})
 		g.g.OutsideContract += b.q.outsideContract(e)
 	}
-	g.g.Externals = len(g.nodes)
+	if g != nil {
+		g.g.Externals = len(g.nodes)
+	}
+}
+
+// consumedInAudience reports whether a service of the map's audience
+// consumes e; with no audience every external system is drawn.
+func (b *mapBuild) consumedInAudience(e *ExternalRecord) bool {
+	return b.audience == nil || slices.ContainsFunc(e.Consumers, b.audience.has)
 }
 
 // totals counts what the map draws before folding.
 func (b *mapBuild) totals() MapTotals {
 	t := MapTotals{Services: len(b.services), Externals: len(b.q.snap.Externals), Targets: len(b.q.snap.Targets), Groups: len(b.groups)}
+	if b.audience != nil {
+		t.Externals, t.Targets = 0, 0
+		if g := b.groups[mapKeyExternal]; g != nil {
+			t.Externals = len(g.nodes)
+		}
+	}
 	for _, s := range b.services {
 		t.Inferred += b2i(s.Inferred())
+		if b.audience != nil {
+			t.Targets += len(s.Targets)
+		}
 	}
 	return t
 }
@@ -840,7 +948,7 @@ func (b *mapBuild) environmentGroups() string {
 	previews := q.previewEnvironments()
 	envs := map[string]bool{}
 	for _, t := range q.snap.Targets {
-		if t.Environment != "" && !previews[t.Environment] {
+		if t.Environment != "" && !previews[t.Environment] && b.audience.has(t.ServiceKey) {
 			envs[t.Environment] = true
 		}
 	}
@@ -879,7 +987,7 @@ func (b *mapBuild) environmentGroups() string {
 // its service's domain; a golden path's target draws none.
 func (b *mapBuild) addTarget(t *TargetRecord, previews map[string]bool) {
 	s := b.q.snap.Services[t.ServiceKey]
-	if s == nil || s.Template {
+	if s == nil || s.Template || !b.audience.has(s.Key) {
 		return
 	}
 	g, sub := b.environmentGroup(t, previews)

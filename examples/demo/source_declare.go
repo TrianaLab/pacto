@@ -32,9 +32,17 @@ type demoProposal struct{ dependency, proposed, observed string }
 
 // demoProposals are the ranges the cluster read proposes per inferred
 // workload name: legacy-billing was seen calling payments-service, which
-// runs 2.1.0 in production.
+// runs 2.1.0 in production, and the four services below at the versions
+// production runs (source_fleet.go's observed edges). It was also seen
+// calling loyalty-service, which runs nowhere Pacto reads: no version is
+// reported, so the read proposes no range and the range stays unknown.
 var demoProposals = map[string][]demoProposal{
-	"legacy-billing": {{dependency: "payments-service", proposed: "^2.1.0", observed: "2.1.0"}},
+	"legacy-billing": {{dependency: "payments-service", proposed: "^2.1.0", observed: "2.1.0"},
+		{dependency: "orders-service", proposed: "^1.2.0", observed: "1.2.0"},
+		{dependency: "fraud-service", proposed: "^1.0.0", observed: "1.0.0"},
+		{dependency: "auth-service", proposed: "^1.0.0", observed: "1.0.0"},
+		{dependency: "postgresql", proposed: "^16.1.0", observed: "16.1.0"},
+		{dependency: "loyalty-service"}},
 }
 
 // demoDeclarer is the demo's dashboard.Declarer, held in the tab: it plans
@@ -60,6 +68,18 @@ type demoDraft struct {
 
 func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
 	return &demoDeclarer{who: who, drafts: map[string][]demoDraft{}, claims: map[fleet.ExternalKey]demoClaim{}}
+}
+
+// seedDrafts gives legacy-billing the drafts the story left waiting for its
+// owner: one from CI, one an agent proposed and one from bob that requests
+// the payments-service range, so the Drafts panel opens on real work.
+func (d *demoDeclarer) seedDrafts() {
+	key := string(fleet.NewServiceKey(fleet.K8sCaller(prodClusterID, "shop", "Deployment", "legacy-billing")))
+	for i, dr := range []demoDraft{{onBehalfOf: "ci-bot"}, {onBehalfOf: "pacto-agent"}, {onBehalfOf: "bob@acme.io", accept: []string{"payments-service"}}} {
+		dr.tag = fmt.Sprintf("draft-%d", i+1)
+		dr.digest = digestOf(key + "\n" + dr.tag)
+		d.drafts[key] = append(d.drafts[key], dr)
+	}
 }
 
 // CanWrite implements dashboard.Declarer: the demo saves drafts in the tab.
@@ -93,7 +113,7 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 			return ans, nil
 		}
 	}
-	if bad := notProposed(w.Name, accept); bad != "" {
+	if bad := notProposed(w, accept); bad != "" {
 		ans.Refusal = dashboard.Refused(refusal.New(refusal.RangeNotProposed, dashboard.RequestPath, "the cluster read proposes no range for "+bad).WithCLI(demoCommand(w, nil, "")))
 		return ans, nil
 	}
@@ -162,6 +182,18 @@ func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAc
 	return &dashboard.DeclareAcceptAnswer{Published: repo + "@" + dr.digest, Tag: dr.tag, Draft: true, Command: cmd + " --from-draft " + dr.tag}
 }
 
+// demoAcceptPlan is the demo's plan for "Accept all proposed ranges": the
+// cluster read proposes ranges only for inferred workloads, which have no
+// published version to attach an acceptance to, so a declared service
+// answers that nothing is proposed, with the command a person runs against
+// a real registry. It never signs and never writes.
+func demoAcceptPlan(_ context.Context, _ fleet.ServiceKey, rev *fleet.ContractRevision, _ string) (dashboard.AcceptPlanAnswer, error) {
+	name := rev.Contract.Service.Name
+	r := refusal.New(refusal.AcceptNothingProposed, "service", name+" proposes no range to accept: the demo publishes no inferred record").
+		WithCLI("pacto block plan service/" + contract.OCIScheme + demoDeclareRegistry + "/" + name + " --proposed")
+	return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(r)}, nil
+}
+
 // AcceptOffer implements dashboard.Declarer: the demo plans no
 // acceptances, and nobody signs.
 func (*demoDeclarer) AcceptOffer(*http.Request, string) dashboard.AcceptExecuteOffer {
@@ -201,13 +233,32 @@ var unsignedAsker = contract.InferredSigner{Issuer: "none", Class: contract.Sign
 
 // notProposed is the first of accept the cluster read proposes no range
 // for, "" when it proposes one for each.
-func notProposed(name string, accept []string) string {
+func notProposed(w dashboard.DeclareWorkload, accept []string) string {
+	fields := demoFields(w, nil)
 	for _, a := range accept {
-		if !slices.ContainsFunc(demoProposals[name], func(p demoProposal) bool { return p.dependency == a }) {
+		if !slices.ContainsFunc(demoProposals[w.Name], func(p demoProposal) bool { return p.dependency == a && p.proposed != "" }) &&
+			!slices.ContainsFunc(fields, func(f dashboard.DeclareField) bool { return f.Field == a }) {
 			return a
 		}
 	}
 	return ""
+}
+
+// demoFields are the owner and domain the demo's Backstage catalog reports
+// for w, as the service fields its plan proposes, each accepted when accept
+// names it.
+func demoFields(w dashboard.DeclareWorkload, accept []string) []dashboard.DeclareField {
+	var out []dashboard.DeclareField
+	for _, f := range []struct {
+		field string
+		fact  *fleet.InferredFact
+	}{{"service.owner", w.Owner}, {"service.domain", w.Domain}} {
+		if f.fact != nil {
+			out = append(out, dashboard.DeclareField{Field: f.field, Value: f.fact.Value, Source: strings.TrimSpace(f.fact.Source + " " + f.fact.Where),
+				Accepted: slices.Contains(accept, f.field)})
+		}
+	}
+	return out
 }
 
 // requested are the accepted ranges as "<dependency> <range>".
@@ -267,7 +318,18 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 	}
 	props := demoProposals[w.Name]
 	var b strings.Builder
-	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 0.1.0\n", w.Name)
+	fmt.Fprintf(&b, "pactoVersion: %q\nservice:\n  name: %s\n  version: 0.1.0\n", contract.Current(), w.Name)
+	fields := demoFields(w, accept)
+	for _, f := range fields {
+		switch {
+		case !f.Accepted:
+		case f.Field == "service.domain":
+			fmt.Fprintf(&b, "  domain: %s\n", f.Value)
+		default:
+			kind, name, _ := strings.Cut(f.Value, ":")
+			fmt.Fprintf(&b, "  owner:\n    %s: %s\n", kind, name)
+		}
+	}
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: "4.6.0", Discovery: "1",
 			Cluster: &contract.InferredClusterInput{AsOf: demoNow().Format(time.RFC3339), Object: w.Namespace + "/" + w.Kind + "/" + w.Name, CallWindow: "24h"}},
@@ -280,7 +342,7 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 			Folder: path.Clean(w.Repositories[0].Path), FolderRung: contract.RepositoryRungGitOps}
 	}
 	plan := &dashboard.DeclarePlan{Service: w.Name, Version: "0.1.0", BundleRepo: demoDeclareRegistry + "/" + w.Name, State: contract.DeclarationDraft,
-		InferredFrom: rec.Declaration.InferredFrom, Cluster: w.Cluster, Deploy: "none", Repository: rec.Declaration.Repository,
+		InferredFrom: rec.Declaration.InferredFrom, Cluster: w.Cluster, Deploy: "none", Repository: rec.Declaration.Repository, Fields: fields,
 		Signer: dashboard.DeclareSigner{Class: contract.SignerClassAgent, Source: "none", Why: demoNoSignIn}}
 	if len(props) > 0 {
 		b.WriteString("dependencies:\n")
@@ -293,8 +355,12 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 			rec.Declaration.Requested = append(rec.Declaration.Requested, contract.InferredAcceptance{Field: field, Range: p.proposed})
 		}
 		fmt.Fprintf(&b, "- name: %s\n  ref: %s%s\n  required: true\n  compatibility: %s\n", p.dependency, demoRegistry, p.dependency, rng)
+		source := "cluster:fleet reported versions " + p.observed
+		if p.observed == "" {
+			source = "cluster:runtime calls from " + rec.Inputs.Cluster.Object // a call, and no version to propose from
+		}
 		rec.Fields = append(rec.Fields, contract.Inferred{Field: field, Value: "compatibility unknown", Proposed: p.proposed,
-			Source: "cluster:fleet reported versions " + p.observed, Confidence: contract.ConfidenceLikely,
+			Source: source, Confidence: contract.ConfidenceLikely,
 			AsOf: rec.Inputs.Cluster.AsOf, Completeness: contract.CoveragePartial})
 		plan.Ranges = append(plan.Ranges, dashboard.DeclareRange{Dependency: p.dependency, Compatibility: rng, Proposed: p.proposed, Observed: p.observed, Accepted: ok})
 	}

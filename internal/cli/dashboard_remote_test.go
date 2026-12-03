@@ -358,7 +358,8 @@ func twoClusterDeps(t *testing.T) deps {
 func TestMCPInboxFansOut(t *testing.T) {
 	session := mcpReadServer(t, twoClusterDeps(t), nil)
 	for _, route := range []string{"inbox", "environments"} {
-		text, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{})
+		// detail full: the environments answer carries its ladders and moving changes too, over the default cap.
+		text, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{"detail": "full"})
 		expect(t, !isErr && strings.Contains(text, `"id":"uid-eu"`) && strings.Contains(text, `"cluster":"uid-eu"`),
 			"%s reads eu-prod as the kubeconfig user: %s", route, text)
 	}
@@ -440,9 +441,13 @@ func TestRemoteHeartbeatNeedsReview(t *testing.T) {
 	// staging is eu-prod's payments-staging row, which reports running, on a
 	// fresh dashboard (reviews are cached) whose person may get the Lease
 	// when leaseOK, renewed at renew; asked are the reviews eu-prod answered.
+	var leaseErr error // a review of the Lease that fails
 	staging := func(leaseOK bool, renew time.Time) (row map[string]any, asked []string) {
 		t.Helper()
 		rr := &remoteReviews{allow: func(_ authn.Person, _ string, res authn.ResourceAttributes) (bool, error) {
+			if res.Resource == "leases" && leaseErr != nil {
+				return false, leaseErr
+			}
 			return res.Resource != "leases" || leaseOK, nil
 		}}
 		id := remoteIdentity(t, rr)
@@ -488,4 +493,7 @@ func TestRemoteHeartbeatNeedsReview(t *testing.T) {
 	row, _ = staging(true, time.Now().Add(-6*time.Minute))
 	p, _ = row["paused"].(map[string]any)
 	expect(t, p["reason"] == delivery.PausedPromoterUnknown && strings.HasPrefix(p["message"].(string), "not heard from eu-prod since "), "stale: %v", row)
+	leaseErr = errors.New("review down")
+	row, _ = staging(true, time.Now())
+	expect(t, row["paused"] != nil, "a failed review never reads running: %v", row)
 }

@@ -1,6 +1,7 @@
 package impact
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,7 +75,12 @@ type ProductConsumer struct {
 	// never said that the consumer runs there.
 	Targets      []fleet.EntityRef `json:"targets,omitempty" doc:"The targets the consumer was reported on, at most 20; staleTargets names those whose evidence is not current"`
 	TargetsTotal int               `json:"targetsTotal,omitempty" doc:"How many targets the consumer was reported on, including those beyond the bound"`
-	StaleTargets []string          `json:"staleTargets,omitempty" doc:"The keys of the listed targets whose evidence is older than 24h before asOf, has no time, is marked stale by its source or is missing from the snapshot"`
+	StaleTargets []string          `json:"staleTargets,omitempty" doc:"The keys of the listed targets whose evidence is older than 24h before asOf, has no time, is marked stale by its source, is missing from the snapshot or sits on a cluster Pacto cannot see right now"`
+	// Unseen is true when the consumer runs on a cluster Pacto cannot see right
+	// now: its outcome is unknown where its range alone would read compatible.
+	Unseen bool `json:"unseen,omitempty" doc:"The consumer runs on a cluster Pacto cannot see right now (its sources are stale or unavailable), so a range that accepts the change counts as unknown"`
+	// placements are the named clusters the consumer runs on, over every target.
+	placements []placement
 	// Clusters are the ids of the clusters the consumer's targets run in,
 	// as [AffectedConsumer.Clusters]; names are in the meta's clusters.
 	Clusters []string `json:"clusters,omitempty" doc:"The ids of the clusters this consumer's targets run in; names and status are in meta.clusters. Absent with one cluster"`
@@ -93,6 +99,24 @@ type ProductConsumer struct {
 	// [AffectedConsumer] carries them.
 	Sources []string              `json:"sources,omitempty" enum:"declared,observed,inferred,pod-spec,repository" doc:"For an external answer: where each use of the external system was seen; inferred is a call seen from an inferred service"`
 	Client  *fleet.ExternalClient `json:"client,omitempty" doc:"For an external answer: the client library and major the consumer's inferred record names; absent when none names a major"`
+}
+
+// placement is one named cluster a consumer runs on and whether Pacto can see it.
+type placement struct {
+	cluster string
+	unseen  bool
+}
+
+// MaxClusterTallies bounds [ConsumersPage.ByCluster].
+const MaxClusterTallies = 8
+
+// ClusterTally is one cluster's share of the affected consumers: every consumer
+// that runs there once, by its outcome on that cluster.
+type ClusterTally struct {
+	Cluster   string        `json:"cluster" doc:"The cluster's display name; never an identity"`
+	Unseen    bool          `json:"unseen,omitempty" doc:"Pacto cannot see this cluster right now: a consumer there whose range accepts the change counts as unknown"`
+	Consumers int           `json:"consumers" doc:"The consumers that run on this cluster"`
+	ByOutcome []TallyBucket `json:"byOutcome" doc:"Those consumers by their outcome on this cluster, only the outcomes some consumer has"`
 }
 
 // TallyBucket is one bucket of a COMPLETE consumer distribution: a canonical
@@ -137,6 +161,15 @@ type ConsumersPage struct {
 	// Hidden counts the direct consumers this viewer may not see. They are in
 	// neither Items nor Total, and are never named.
 	Hidden int `json:"hidden,omitempty"`
+	// Unseen counts the consumers whose range accepts the change but that run on
+	// a cluster Pacto cannot see right now: byOutcome counts them unknown.
+	Unseen int `json:"unseen,omitempty" doc:"The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now"`
+	// MaxDepth is the most hops from the changed service to a consumer.
+	MaxDepth int `json:"maxDepth,omitempty" doc:"The most hops from the changed service to any consumer; 1 when every consumer calls it directly"`
+	// ByCluster counts EVERY consumer once per named cluster it runs on, worst
+	// first, bounded to MaxClusterTallies; ClustersBeyond counts the rest.
+	ByCluster      []ClusterTally `json:"byCluster,omitempty" doc:"The consumers by the named cluster they run on and their outcome there, worst first, at most 8"`
+	ClustersBeyond int            `json:"clustersBeyond,omitempty" doc:"The named clusters past byCluster's bound"`
 	// ConsumerTallies (byOutcome, byOwner and the owners outside the ranking) cover
 	// EVERY consumer, like ByVerdict.
 	ConsumerTallies
@@ -296,8 +329,9 @@ func BuildProduct(meta fleet.ProductMeta, snap *fleet.FleetSnapshot, svcKey flee
 // the same whichever filter the table below it shows.
 func BuildProductOutcome(meta fleet.ProductMeta, snap *fleet.FleetSnapshot, svcKey fleet.ServiceKey, fromRev, toRev *fleet.ContractRevision, res *Result, limit, offset int, outcome string) *Product {
 	consumers := make([]ProductConsumer, 0, len(res.Consumers))
+	clusters := clusterViews(snap)
 	for _, c := range res.Consumers {
-		consumers = append(consumers, productConsumer(snap, res, c))
+		consumers = append(consumers, productConsumer(snap, res, c, clusters))
 	}
 	// Deterministic order so paging is stable across identical requests.
 	sort.Slice(consumers, func(i, j int) bool { return consumers[i].Service.Key < consumers[j].Service.Key })
@@ -368,9 +402,54 @@ func (p *Product) setSubject(snap *fleet.FleetSnapshot, svcKey fleet.ServiceKey,
 	}
 }
 
+// clusterView is what an answer knows of one cluster: its name and whether
+// Pacto can see it right now.
+type clusterView struct {
+	name   string
+	unseen bool
+}
+
+// clusterViews indexes by id the clusters the snapshot's sources describe. A
+// cluster with a stale or unavailable source is unseen: what runs there now is
+// unknown. Source health is the same for every reader, so no restricted view
+// changes it.
+func clusterViews(snap *fleet.FleetSnapshot) map[string]clusterView {
+	out := map[string]clusterView{}
+	for _, st := range snap.Sources {
+		if st.Cluster == nil || st.Cluster.ID == "" {
+			continue
+		}
+		v := out[st.Cluster.ID]
+		v.name = cmp.Or(v.name, st.Cluster.Name)
+		v.unseen = v.unseen || st.Status == fleet.SourceStale || st.Status == fleet.SourceUnavailable
+		out[st.Cluster.ID] = v
+	}
+	return out
+}
+
+// placementsOf are the named clusters the consumer's targets sit on, once each,
+// in target order, and whether any of them is unseen.
+func placementsOf(snap *fleet.FleetSnapshot, keys []string, clusters map[string]clusterView) ([]placement, bool) {
+	var out []placement
+	seen, unseen := map[string]bool{}, false
+	for _, tk := range keys {
+		t := snap.Targets[fleet.TargetKey(tk)]
+		if t == nil || t.Cluster == "" || seen[t.Cluster] {
+			continue
+		}
+		seen[t.Cluster] = true
+		v := clusters[t.Cluster]
+		unseen = unseen || v.unseen
+		if name := cmp.Or(t.ClusterName, v.name); name != "" {
+			out = append(out, placement{cluster: name, unseen: v.unseen})
+		}
+	}
+	return out, unseen
+}
+
 // productConsumer is one affected consumer with route-neutral references and
 // a bounded path and target list.
-func productConsumer(snap *fleet.FleetSnapshot, res *Result, c AffectedConsumer) ProductConsumer {
+func productConsumer(snap *fleet.FleetSnapshot, res *Result, c AffectedConsumer, clusters map[string]clusterView) ProductConsumer {
 	path := pathRefs(snap, c.Path)
 	pathTotal := len(path)
 	if pathTotal > MaxProductPath {
@@ -380,11 +459,14 @@ func productConsumer(snap *fleet.FleetSnapshot, res *Result, c AffectedConsumer)
 	var stale []string
 	for _, tk := range c.Targets[:min(len(c.Targets), MaxProductConsumerTargets)] {
 		targets = append(targets, targetRef(snap, tk))
-		if t := snap.Targets[fleet.TargetKey(tk)]; t == nil || t.Stale || staleAt(snap, t.EvidenceAt) {
+		if t := snap.Targets[fleet.TargetKey(tk)]; t == nil || t.Stale || staleAt(snap, t.EvidenceAt) || clusters[t.Cluster].unseen {
 			stale = append(stale, tk)
 		}
 	}
+	placements, unseen := placementsOf(snap, c.Targets, clusters)
 	return ProductConsumer{
+		Unseen:               unseen,
+		placements:           placements,
 		Service:              serviceRef(snap, fleet.NewServiceKeyDomain(c.Domain, c.Service)),
 		Path:                 path,
 		PathTotal:            pathTotal,
@@ -440,12 +522,16 @@ func pageConsumersOutcome(all []ProductConsumer, limit, offset, hidden int, outc
 	// The two tallies cover EVERY consumer, not this page. A consumer chart drawn from
 	// a page reads exactly like a chart of the whole blast radius, so the complete
 	// distributions are computed here and the page carries them.
-	refused := 0
+	refused, unseen, maxDepth := 0, 0, 0
 	direct := make([]ProductConsumer, 0, len(all))
 	for i := range all {
 		if len(all[i].Unmet) > 0 {
 			refused++
 		}
+		if consumerOutcome(all[i]) != rawOutcome(all[i]) {
+			unseen++
+		}
+		maxDepth = max(maxDepth, all[i].Depth)
 		if all[i].Direct {
 			direct = append(direct, all[i])
 		}
@@ -455,8 +541,10 @@ func pageConsumersOutcome(all []ProductConsumer, limit, offset, hidden int, outc
 	highlights := direct[:min(len(direct), MaxHighlights)]
 	listed := orderByOutcome(all, highlights, outcome, orderFor(event))
 	pg := fleet.Paginate(listed, limit, offset, DefaultProductConsumers, MaxProductConsumers)
+	byCluster := tallyClusters(all, orderFor(event))
 	return ConsumersPage{
-		Refused: refused, Direct: len(direct), Hidden: hidden,
+		Refused: refused, Direct: len(direct), Hidden: hidden, Unseen: unseen, MaxDepth: maxDepth,
+		ByCluster: byCluster[:min(len(byCluster), MaxClusterTallies)], ClustersBeyond: max(0, len(byCluster)-MaxClusterTallies),
 		Highlights: highlights,
 		Total:      len(all), Outcome: outcome, Matching: len(listed),
 		Count: len(pg.Items), Limit: pg.Limit, Offset: pg.Offset,
@@ -499,8 +587,65 @@ func orderByOutcome(all, highlights []ProductConsumer, outcome string, order []s
 	return out
 }
 
+// consumerOutcome is the outcome a consumer is counted and listed under: a
+// compatible one on a cluster Pacto cannot see is unknown, never compatible.
 func consumerOutcome(c ProductConsumer) string {
+	return seenOutcome(rawOutcome(c), c.Unseen)
+}
+
+// rawOutcome is what the consumer's verdict, refusals and effect say alone.
+func rawOutcome(c ProductConsumer) string {
 	return outcomeOf(c.CompatibilityVerdict, len(c.Unmet) > 0, c.Effect)
+}
+
+// seenOutcome reads a compatible outcome Pacto cannot confirm as unknown. Any
+// other outcome stays: a range that refuses the change refuses it wherever the
+// consumer runs.
+func seenOutcome(o string, unseen bool) string {
+	if unseen && o == OutcomeCompatible {
+		return OutcomeUnknown
+	}
+	return o
+}
+
+// tallyClusters counts every consumer once per named cluster it runs on, by its
+// outcome there, worst first: the most of order's first outcome, then the most
+// unknown, then the most consumers, then by name.
+func tallyClusters(all []ProductConsumer, order []string) []ClusterTally {
+	type acc struct {
+		t  ClusterTally
+		by map[string]int
+	}
+	m := map[string]*acc{}
+	for _, c := range all {
+		o := rawOutcome(c)
+		for _, p := range c.placements {
+			a := m[p.cluster]
+			if a == nil {
+				a = &acc{t: ClusterTally{Cluster: p.cluster, Unseen: p.unseen}, by: map[string]int{}}
+				m[p.cluster] = a
+			}
+			a.t.Consumers++
+			a.by[seenOutcome(o, p.unseen)]++
+		}
+	}
+	out := make([]ClusterTally, 0, len(m))
+	worst := map[string][2]int{}
+	for name, a := range m {
+		for _, k := range order {
+			if a.by[k] > 0 {
+				a.t.ByOutcome = append(a.t.ByOutcome, TallyBucket{Key: k, Count: a.by[k]})
+			}
+		}
+		worst[name] = [2]int{a.by[order[0]], a.by[OutcomeUnknown]}
+		out = append(out, a.t)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		wi, wj := worst[out[i].Cluster], worst[out[j].Cluster]
+		return cmp.Or(cmp.Compare(wj[0], wi[0]), cmp.Compare(wj[1], wi[1]),
+			cmp.Compare(out[j].Consumers, out[i].Consumers), cmp.Compare(out[i].Cluster, out[j].Cluster)) < 0
+	})
+	return out
 }
 
 // highlightRank orders consumers worth drawing: blocking, other broken
@@ -516,7 +661,7 @@ func highlightRank(c ProductConsumer) int {
 		return 0
 	case len(c.Unmet) > 0 || c.CompatibilityVerdict == CompatibilityIncompatible:
 		return 1
-	case c.CompatibilityVerdict == CompatibilityCompatible:
+	case c.CompatibilityVerdict == CompatibilityCompatible && !c.Unseen:
 		return 3
 	default:
 		return 2

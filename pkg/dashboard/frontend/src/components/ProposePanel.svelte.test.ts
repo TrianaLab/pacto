@@ -27,7 +27,7 @@ const request = { namespace: 'prod', stage: 'pay', type: 'delivery.pacto.trianal
 function render(props: Record<string, unknown> = {}) {
   const target = document.createElement('div');
   document.body.appendChild(target);
-  const c = mount(ProposePanel, { target, props: { request, toVersion: '2.0.0', ...props } });
+  const c = mount(ProposePanel, { target, props: { request, toVersion: '2.0.0', holdMs: 0, ...props } });
   return { target, destroy: () => { unmount(c); target.remove(); } };
 }
 
@@ -213,5 +213,29 @@ describe('ProposePanel', () => {
     expect(propose).toHaveBeenCalledTimes(1);
     expect(v.target.textContent).toContain('NoPrincipal: an agent must name the person it acts for');
     v.destroy();
+  });
+
+  it('holds the proposal ten seconds with Undo, and nothing leaves before the window ends', async () => {
+    propose.mockResolvedValue(created);
+    const v = await opened({ holdMs: 10_000 });
+    vi.useFakeTimers();
+    try {
+      v.target.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      flushSync();
+      expect(v.target.querySelector('[data-testid="propose-hold"]')!.textContent).toContain('Sending in 10 s');
+      vi.advanceTimersByTime(9_000);
+      expect(propose).not.toHaveBeenCalled();
+      (v.target.querySelector('[data-testid="propose-undo"]') as HTMLButtonElement).click();
+      flushSync();
+      vi.advanceTimersByTime(5_000);
+      expect(propose).not.toHaveBeenCalled();
+      expect(v.target.querySelector('[data-testid="propose-go"]')).not.toBeNull();
+      v.target.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      vi.advanceTimersByTime(10_000);
+      expect(propose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      v.destroy();
+    }
   });
 });

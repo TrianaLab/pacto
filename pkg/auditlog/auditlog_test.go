@@ -1,0 +1,351 @@
+package auditlog
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+)
+
+// fakeRegistry holds tagged manifests per path; every manifest is listed by
+// tag, so a referrer is a tagged manifest naming a subject (the tag schema).
+type fakeRegistry struct {
+	tags map[string]map[string]ociindex.Descriptor
+	fail map[string]bool
+}
+
+func (f *fakeRegistry) Tags(_ context.Context, path string, fn func([]string) error) error {
+	if f.fail[path] {
+		return errors.New("unreachable")
+	}
+	var names []string
+	for t := range f.tags[path] {
+		names = append(names, t)
+	}
+	slices.Sort(names)
+	return fn(names)
+}
+
+func (f *fakeRegistry) Manifest(_ context.Context, path, ref string) (ociindex.Descriptor, error) {
+	if d, ok := f.tags[path][ref]; ok {
+		return d, nil
+	}
+	for _, d := range f.tags[path] {
+		if d.Digest == ref {
+			return d, nil
+		}
+	}
+	return ociindex.Descriptor{}, errors.New("not found")
+}
+
+func (f *fakeRegistry) Referrers(context.Context, string, string, func([]ociindex.Descriptor) error) error {
+	return ociindex.ErrReferrersUnsupported
+}
+
+var now = time.Date(2026, 11, 22, 9, 40, 0, 0, time.UTC)
+
+func dig(s string) string { return "sha256:" + strings.Repeat("0", 64-len(s)) + s }
+
+func desc(name, kind, action, actor, object, subject string, at time.Time) ociindex.Descriptor {
+	return ociindex.Descriptor{Digest: dig(name), MediaType: "application/vnd.oci.image.manifest.v1+json", ArtifactType: kind, Subject: subject,
+		Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: actor, ociindex.AnnObject: object, ociindex.AnnCreated: at.Format(time.RFC3339)}}
+}
+
+// fixture: two registries (one unreachable repository in the second), a
+// contract with three revisions and their referrers, a dangling referrer and
+// an unsigned one.
+func fixture(t *testing.T) Reader {
+	t.Helper()
+	day := func(d int) time.Time { return now.AddDate(0, 0, -d) }
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{
+		"ghcr.io/acme/payments": {
+			"1.0.0": desc("a1", "contract", "published", "ci", "payments", "", day(3)),
+			"1.1.0": desc("a2", "contract", "published", "ci", "payments", "", day(2)),
+			"r1":    desc("r1", "decision", "approved", "alice", "payments", dig("a1"), day(2).Add(time.Hour)),
+			"r2":    desc("r2", "decision", "promoted", "agent:claude on behalf of ana", "payments", dig("a2"), day(1)),
+			"lost":  desc("lost", "decision", "approved", "bob", "payments", dig("gone"), day(1).Add(time.Hour)),
+		},
+		"ghcr.io/acme/secret": {"1.0.0": desc("s1", "contract", "published", "ci", "secret", "", day(1))},
+		"eu.acme.io/platform/offerings": {
+			"0.1.0": desc("o1", "offering", "published", "ci", "postgresql", "", day(4)),
+		},
+		"eu.acme.io/platform/down": {},
+	}, fail: map[string]bool{"eu.acme.io/platform/down": true}}
+	verdicts := map[string]string{dig("o1"): VerdictUnsigned}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
+		if v, ok := verdicts[d.Digest]; ok {
+			return v
+		}
+		return VerdictVerified
+	}})
+	paths := []string{"ghcr.io/acme/payments", "ghcr.io/acme/secret", "eu.acme.io/platform/offerings", "eu.acme.io/platform/down"}
+	_ = ix.SyncAll(t.Context(), paths) // the unreachable repository fails; the others stay indexed
+	return Reader{Index: ix, Paths: paths}
+}
+
+func objects(es []Event) []string {
+	out := make([]string, len(es))
+	for i, e := range es {
+		out[i] = strings.TrimLeft(strings.TrimPrefix(e.Digest, "sha256:"), "0")
+	}
+	return out
+}
+
+func count(cs []Count, v string) int {
+	for _, c := range cs {
+		if c.Value == v {
+			return c.Count
+		}
+	}
+	return -1
+}
+
+func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
+	rd := fixture(t)
+	p, err := rd.Read(Filter{Limit: 3}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := objects(p.Events); !slices.Equal(got, []string{"lost", "r2", "s1"}) || p.Next == "" || p.Total != 7 {
+		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
+	}
+	checkRegistries(t, p)
+	if !p.Events[0].Dangling || p.Events[1].Dangling {
+		t.Fatalf("dangling = %+v", p.Events[:2])
+	}
+	if len(p.Buckets) != 4 || p.Buckets[3].Count != 3 {
+		t.Fatalf("buckets = %+v", p.Buckets)
+	}
+	// Each day splits its count by action, so the strip can stack them.
+	for _, b := range p.Buckets {
+		n := 0
+		for _, a := range b.Actions {
+			n += a.Count
+		}
+		if n != b.Count {
+			t.Fatalf("bucket %v actions %+v do not sum to %d", b.Day, b.Actions, b.Count)
+		}
+	}
+}
+
+func checkRegistries(t *testing.T, p Page) {
+	t.Helper()
+	if p.Completeness != Partial || len(p.Registries) != 2 || p.Registries[0].Registry != "eu.acme.io" || p.Registries[0].State != RegistryUnknown ||
+		len(p.Registries[0].Reasons) != 1 || p.Registries[1].State != RegistryRead || p.Registries[1].Events != 6 || !p.AsOf.Equal(now) {
+		t.Fatalf("registries = %+v asOf %v", p.Registries, p.AsOf)
+	}
+}
+
+func TestReadPagesWithTheCursor(t *testing.T) {
+	rd := fixture(t)
+	p, _ := rd.Read(Filter{Limit: 3}, nil)
+	next, err := rd.Read(Filter{Limit: 3, Cursor: p.Next}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, _ := rd.Read(Filter{Limit: 3, Cursor: next.Next}, nil)
+	if got := append(objects(next.Events), objects(last.Events)...); !slices.Equal(got, []string{"r1", "a2", "a1", "o1"}) || last.Next != "" {
+		t.Fatalf("rest = %v", got)
+	}
+}
+
+func TestReadFacetsCountEveryOtherFilter(t *testing.T) {
+	rd := fixture(t)
+	p, err := rd.Read(Filter{Actions: []string{"approved", "promoted"}, Kinds: []string{"decision"}, Verdicts: []string{"refused-value"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Total != 0 || len(p.Events) != 0 || p.Events == nil {
+		t.Fatalf("no verdict matches: %+v", p)
+	}
+	if count(p.Facets.Verdicts, VerdictVerified) != 3 || count(p.Facets.Verdicts, FilterDangling) != 1 || count(p.Facets.Verdicts, "refused-value") != 0 {
+		t.Fatalf("verdict facet = %+v", p.Facets.Verdicts)
+	}
+	if count(p.Facets.Actions, "approved") != 0 {
+		t.Fatalf("an action facet under a verdict nothing passes counts nothing: %+v", p.Facets.Actions)
+	}
+}
+
+func TestReadFilterSets(t *testing.T) {
+	rd := fixture(t)
+	p, _ := rd.Read(Filter{Actions: []string{"approved", "promoted"}}, nil)
+	if p.Total != 3 || count(p.Facets.Actions, "published") != 4 || count(p.Facets.Kinds, "decision") != 3 || count(p.Facets.Kinds, "contract") != -1 {
+		t.Fatalf("facets = %+v total %d", p.Facets, p.Total)
+	}
+	p, _ = rd.Read(Filter{Verdicts: []string{FilterDangling}}, nil)
+	if got := objects(p.Events); !slices.Equal(got, []string{"lost"}) {
+		t.Fatalf("dangling = %v", got)
+	}
+	p, _ = rd.Read(Filter{Since: now.AddDate(0, 0, -2), Until: now.AddDate(0, 0, -1)}, nil)
+	if got := objects(p.Events); !slices.Equal(got, []string{"r1", "a2"}) || len(p.Buckets) != 4 {
+		t.Fatalf("time = %v buckets %+v", got, p.Buckets)
+	}
+}
+
+func TestReadRegistryAndRepositoryFilters(t *testing.T) {
+	rd := fixture(t)
+	p, _ := rd.Read(Filter{Registries: []string{"eu.acme.io"}, Objects: []string{"postgresql"}, Actors: []string{"ci"}, Repositories: []string{"platform/offerings"}}, nil)
+	if got := objects(p.Events); !slices.Equal(got, []string{"o1"}) || p.Events[0].Verdict != VerdictUnsigned || count(p.Facets.Registries, "ghcr.io") != -1 {
+		t.Fatalf("narrow = %v facets %+v", got, p.Facets.Registries)
+	}
+	p, _ = rd.Read(Filter{Repositories: []string{"acme/secret"}}, nil)
+	if count(p.Facets.Registries, "ghcr.io") != 1 {
+		t.Fatalf("repository is no facet: %+v", p.Facets.Registries)
+	}
+}
+
+func TestReadMatchesDigestOrObjectAtTag(t *testing.T) {
+	rd := fixture(t)
+	for match, want := range map[string]string{"PAYMENTS@1.1": "a2", "sha256:" + strings.Repeat("0", 62) + "o1": "o1", "  ": ""} {
+		p, _ := rd.Read(Filter{Match: match}, nil)
+		if want == "" {
+			if p.Total != 7 {
+				t.Fatalf("blank match total %d", p.Total)
+			}
+			continue
+		}
+		if got := objects(p.Events); !slices.Equal(got, []string{want}) {
+			t.Fatalf("match %q = %v", match, got)
+		}
+	}
+}
+
+func TestReadHidesWhatTheReaderMayNotSee(t *testing.T) {
+	rd := fixture(t)
+	p, err := rd.Read(Filter{}, func(o string) bool { return o != "secret" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Hidden != 1 || p.Total != 6 || count(p.Facets.Objects, "secret") != -1 || slices.Contains(objects(p.Events), "s1") {
+		t.Fatalf("hidden %d total %d objects %+v", p.Hidden, p.Total, p.Facets.Objects)
+	}
+	p, _ = rd.Read(Filter{Kinds: []string{"offering"}}, func(o string) bool { return o != "secret" })
+	if p.Hidden != 0 {
+		t.Fatalf("a hidden event another filter refuses is not counted: %d", p.Hidden)
+	}
+}
+
+func TestReadRefusesAForeignCursor(t *testing.T) {
+	rd := fixture(t)
+	for _, c := range []string{"!!", "e30"} {
+		if _, err := rd.Read(Filter{Cursor: c}, nil); !errors.Is(err, ErrBadCursor) {
+			t.Fatalf("cursor %q: %v", c, err)
+		}
+	}
+}
+
+func TestFacetKeepsSelectedValuesPastTheCap(t *testing.T) {
+	m := map[string]int{}
+	for i := range MaxFacetValues + 5 {
+		m[fmt.Sprintf("v%03d", i)] = i + 1
+	}
+	got := facet(m, []string{"v000", "missing"})
+	if len(got) != MaxFacetValues+2 || got[0].Value != fmt.Sprintf("v%03d", MaxFacetValues+4) || got[len(got)-1] != (Count{Value: "missing"}) {
+		t.Fatalf("facet = %d values, first %+v last %+v", len(got), got[0], got[len(got)-1])
+	}
+}
+
+func TestExportRoundTripsInBothFormats(t *testing.T) {
+	rd := fixture(t)
+	events, first, err := rd.Collect(Filter{}, nil)
+	if err != nil || len(events) != 7 || first.Total != 7 {
+		t.Fatalf("collect = %d events, %v", len(events), err)
+	}
+	events = append(events, Event{Digest: dig("x"), Verdict: VerdictUnknown})
+	for _, format := range []string{FormatNDJSON, FormatCSV} {
+		var b bytes.Buffer
+		if err := Write(&b, format, events); err != nil {
+			t.Fatal(err)
+		}
+		back, err := ReadExport(&b)
+		if err != nil {
+			t.Fatal(format, err)
+		}
+		if len(back) != len(events) || back[0].Digest != events[0].Digest || !back[0].Dangling || !back[0].Time.Equal(events[0].Time) ||
+			!slices.Equal(back[3].Tags, events[3].Tags) || !back[7].Time.IsZero() {
+			t.Fatalf("%s round trip = %+v", format, back)
+		}
+	}
+	if err := Write(&bytes.Buffer{}, "xml", events); err == nil {
+		t.Fatal("an unknown format is refused")
+	}
+}
+
+func TestCollectRefusesAnExportPastTheCap(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"r.io/x": {}}}
+	for i := range MaxExport + 1 {
+		f.tags["r.io/x"][fmt.Sprint(i)] = desc(fmt.Sprint(i), "k", "a", "b", "c", "", now)
+	}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	if err := ix.Sync(t.Context(), "r.io/x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := (Reader{Index: ix, Paths: []string{"r.io/x"}}).Collect(Filter{}, nil); !errors.Is(err, ErrExportTooLarge) {
+		t.Fatalf("collect = %v", err)
+	}
+}
+
+func TestCollectReadsEveryPage(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"r.io/x": {}}}
+	for i := range MaxLimit + 1 {
+		f.tags["r.io/x"][fmt.Sprint(i)] = desc(fmt.Sprint(i), "k", "a", "b", "c", "", now.Add(-time.Duration(i)*time.Second))
+	}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	if err := ix.Sync(t.Context(), "r.io/x"); err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := (Reader{Index: ix, Paths: []string{"r.io/x"}}).Collect(Filter{Cursor: "ignored"}, func(string) bool { return true })
+	if err != nil || len(events) != MaxLimit+1 {
+		t.Fatalf("collect = %d, %v", len(events), err)
+	}
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestWriteSurfacesWriterErrors(t *testing.T) {
+	for _, format := range []string{FormatNDJSON, FormatCSV} {
+		if err := Write(failWriter{}, format, []Event{{Digest: "a"}}); err == nil {
+			t.Fatalf("%s: a failed write is reported", format)
+		}
+	}
+}
+
+func TestReadExportRefusesWhatItCannotRead(t *testing.T) {
+	for in, want := range map[string]string{
+		"":               "empty",
+		"{\"time\":1}\n": "row 1",
+		"a,b\n":          "no \"time\" column",
+		"\"x\n":          "quote",
+		strings.Join(csvHeader, ",") + "\nnope,,,,,,,,,,,\n": "row 1",
+	} {
+		if _, err := ReadExport(strings.NewReader(in)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("ReadExport(%q) = %v, want %q", in, err, want)
+		}
+	}
+}
+
+func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
+	events := []Event{{Digest: "a", Verdict: VerdictVerified}, {Digest: "b", Verdict: VerdictVerified, Registry: "r", Repository: "x"}, {Digest: "c", Verdict: VerdictVerified}, {Digest: "d", Verdict: VerdictUnsigned}}
+	got := Verify(t.Context(), events, func(_ context.Context, e Event) (bool, string, error) {
+		switch e.Digest {
+		case "b":
+			return false, "", nil
+		case "c":
+			return true, "", errors.New("timeout")
+		case "d":
+			return true, VerdictVerified, nil
+		}
+		return true, VerdictVerified, nil
+	})
+	if len(got) != 3 || got[0].Row != 2 || !strings.Contains(got[0].Why, "r/x") || !strings.HasPrefix(got[1].Why, "unknown") || !strings.Contains(got[2].Why, "verified now") {
+		t.Fatalf("findings = %+v", got)
+	}
+}

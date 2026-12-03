@@ -1,0 +1,51 @@
+# Parity waivers for the real build (#600). parity-mock.mjs reads them only with REAL=1. A waived landmark or action is a
+# part of the approved mockup the real build cannot draw yet: the phase or story that owns it brings the content and
+# deletes the row. A landmark with `real:` is drawn under that heading on the real build (the same place, honest words);
+# one without is not drawn. A row past its expiry fails the gate, so a waiver never outlives its plan.
+#   route     the parity-map.yaml route id
+#   owner     the owning story: its plan id, then the capability in product words
+#   added     when the row was written; expires: when it fails
+#   landmarks landmark ids of that route, or {id, real, anyFold}: real is the heading the real build draws there, anyFold
+#             skips the fold check where the block above it is shorter than the mockup's content
+#   relations and actions as written in the map
+waivers:
+  # Removing an imported catalog plans the catalog kind, which the kernel does not plan yet. The demo registry holds three
+  # kinds of artifact where the mockup draws five repositories, so the figure is shorter and the Contracts card rises
+  # above the fold; the rich demo publishing golden paths and ladders as their own artifacts restores it.
+  - route: build-registry
+    owner: 515-S14 catalogs and sharing remove an imported catalog; 600-M11b the demo publishes golden paths and ladders
+    added: 2026-12-01
+    expires: 2026-12-31
+    landmarks: [{ id: contracts-ghcr-io, anyFold: true }]
+    actions: [Remove imported catalog]
+  # Settings and a repository page read what 511-S9 (feat/aw8-511-s9: settings, agent access and ladders as kernel kinds)
+  # and 508-S9 (feat/aw8-508-s9: the repository entity kind and badges) serve. Neither branch is merged into
+  # feat/452-adoption-w8 yet (git merge-base, 2026-12-02), so no read backs these parts here; they close when wave 8
+  # carries them and #600 merges wave 8 again.
+  - route: settings
+    owner: 511-S9 the declarative platform update
+    added: 2026-11-30
+    expires: 2026-12-31
+    landmarks: [pacto-dashboard, { id: installation-helm-release, real: 'h2:Installation as Pacto reads it', anyFold: true }, agents-agent-access, audit-log]
+    actions: [Reset overrides to default, '{ } Code', Form, Adopt live, Add to oidc issuers, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
+  - route: vulnerability
+    owner: 515-S15 the security lens
+    added: 2026-11-30
+    expires: 2026-12-31
+    landmarks: [affect-where-run, what-to-do, at-gate-into, audit-log]
+    actions: ['{ } Code', Plan the upgrade, Record a VEX statement, Add an exception, Previous page, Next page]
+  - route: repository
+    owner: 508-S9 the repository catalog
+    added: 2026-11-30
+    expires: 2026-12-31
+    landmarks: [publish-whom]
+    actions: [Previous page, Next page, Turn badges off]
+  # An inferred offering runs nowhere until a person accepts it: the real figure draws the one record Pacto read it from,
+  # where the mockup draws three resource places for kafka-topic, and the demo's xbucket has one tunable to the mockup's
+  # two. The header, figure and folds above match the mockup's markup, so the Audit log sits higher by that data alone.
+  - route: offering-accept
+    owner: 600-M7 an inferred offering shows its source, never resources it does not have
+    added: 2026-11-30
+    expires: 2026-12-31
+    landmarks:
+      - {id: audit-log, anyFold: true}

@@ -7,7 +7,7 @@
  * no network is hit and only /api/fleet/overview is consumed (never the snapshot).
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { mount, unmount, tick } from 'svelte';
 
 const { overviewFn, entitiesFn, statsFn, mapFn } = vi.hoisted(() => ({ overviewFn: vi.fn(), entitiesFn: vi.fn(), statsFn: vi.fn(), mapFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -19,6 +19,8 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
     fleetOverview: (...a: unknown[]) => overviewFn(...a), fleetEntities: (...a: unknown[]) => entitiesFn(...a) ?? never(),
     stats: (...a: unknown[]) => statsFn(...a) ?? never(), fleetMap: (...a: unknown[]) => mapFn(...a) ?? never(),
     fleetMapNodes: never, fleetMapFocus: never, fleetAttention: never,
+    deliveryInbox: () => Promise.resolve({ held: [] }),
+    deliveryEnvironments: () => Promise.resolve({ environmentNames: [] }), deliveryInflight: never,
   } };
 });
 import { recordingContext } from '../lib/fleetMap/testkit';
@@ -73,7 +75,8 @@ function baseOverview(partial = false): any {
   };
 }
 
-function mountView(params: Record<string, string> = {}) {
+// More details opened by default: most tests read the bands it holds.
+function mountView(params: Record<string, string> = { more: '1' }) {
   const target = document.createElement('div');
   document.body.appendChild(target);
   const component = mount(FleetOverview, { target, props: { refreshTick: 0, params } });
@@ -92,7 +95,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy(), { timeout: 5000 });
     const line = target.querySelector('[data-testid="overview-services-line"]') as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('7: 3 declared, 4 external (2 hidden)');
-    expect(line.querySelector('[data-testid="overview-externals"]')?.getAttribute('href')).toBe('#/fleet/externals');
+    expect(line.querySelector('[data-testid="overview-externals"]')?.getAttribute('href')).toBe('#/fleet?showing=all&fold=externals');
     expect(line.querySelector('[title]')?.getAttribute('title')).toBe('External systems only services you cannot see declare');
     unmount(component); document.body.removeChild(target);
   });
@@ -106,7 +109,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-services-line"]')).toBeTruthy());
     const line = target.querySelector('[data-testid="overview-services-line"]') as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe('12: 3 declared, 5 inferred, 4 external');
-    expect(line.querySelector('[data-testid="overview-inferred"]')?.getAttribute('href')).toBe('#/fleet/services?declaration=inferred');
+    expect(line.querySelector('[data-testid="overview-inferred"]')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -147,8 +150,8 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     // No contract is checked, so the answer gives no verdict and no compliance bar
     // speaks about zero services.
     const answer = target.querySelector('[data-testid="overview-answer"]') as HTMLElement;
-    expect(answer.textContent?.replace(/\s+/g, ' ').trim()).toBe('No contracts yet. Pacto sees 7 workloads as inferred services; a contract lets it check them.');
-    expect(answer.querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?declaration=inferred');
+    expect(answer.textContent?.replace(/\s+/g, ' ').trim()).toBe('Is anything wrong? No contracts yet. Pacto sees 7 workloads as inferred services; a contract lets it check them.');
+    expect(answer.querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred');
     expect(target.textContent).not.toContain('Nothing is broken');
     expect(target.textContent).not.toContain('No declared services yet.');
     unmount(component); document.body.removeChild(target);
@@ -171,7 +174,7 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     const aside = target.querySelector('[data-testid="trust-figure"] .fig-aside') as HTMLElement;
     expect(aside.querySelector('.dist-title')?.textContent).toBe('What the snapshot says about 3 services');
     const hrefs = Array.from(aside.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['#/fleet/services?status=NonCompliant', '#/fleet/services', '#/fleet/revisions', '#/fleet/targets']));
+    expect(hrefs).toEqual(expect.arrayContaining(['#/fleet?groupBy=domain&showing=all&fold=services&status=NonCompliant', '#/fleet?groupBy=domain&showing=all&fold=services', '#/fleet/revisions', '#/fleet/targets']));
     // Where the numbers came from: the provenance strip, partial in words.
     expect(target.querySelector('[data-testid="trust-figure"] [data-testid="provenance"]')?.textContent)
       .toContain('Partial: 1 of 7 sources unavailable, 1 partial');
@@ -218,9 +221,10 @@ describe('FleetOverview — operational landing (scenarios 1-5)', () => {
     const tile = target.querySelector('[data-testid="overview-golden-paths"]') as HTMLAnchorElement;
     // An invalid golden path is listed first, least healthy first.
     expect(tile.getAttribute('href')).toBe('#/fleet/golden-paths?sort=health');
-    expect(tile.textContent).toContain('2');
-    expect(tile.textContent).toContain('Golden paths');
-    expect(tile.textContent).toContain('1 with an invalid contract');
+    const pillar = target.querySelector('[data-testid="pillar-delivery"]') as HTMLElement;
+    expect(pillar.querySelector('.ov-big a')?.textContent).toBe('2');
+    expect(pillar.querySelector('.ov-big a')?.getAttribute('href')).toBe('#/fleet/golden-paths');
+    expect(tile.parentElement?.textContent).toContain('Golden paths, counted apart from services; 1 with an invalid contract');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -308,7 +312,7 @@ describe('FleetOverview — A1: an empty fleet is never "All clear"', () => {
     await vi.waitFor(() => expect(target.querySelector('.op-summary')).toBeTruthy());
     expect(target.querySelector('.empty-fleet')).toBeFalsy();
     expect(target.textContent || '').not.toMatch(/no services tracked/i);
-    expect(target.querySelector('.ov-gp-count')?.textContent).toBe('3');
+    expect(target.querySelector('[data-testid="pillar-delivery"] .ov-big a')?.textContent).toBe('3');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -461,9 +465,9 @@ describe('FleetOverview — every band draws a complete population', () => {
     // Two teams claiming one service is its own state, never folded into "no owner".
     expect(org).toContain('Owners disagree');
     expect(linkIn(target, 'ov-org', 'Owners disagree')?.getAttribute('href'))
-      .toBe('#/fleet/services?ownership=conflicting');
+      .toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownership=conflicting');
     expect(linkIn(target, 'ov-org', 'No declared owner')?.getAttribute('href'))
-      .toBe('#/fleet/services?ownership=unowned');
+      .toBe('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -473,7 +477,7 @@ describe('FleetOverview — every band draws a complete population', () => {
     overviewFn.mockResolvedValue(baseOverview(false));
     const { target, component } = mountView();
     await vi.waitFor(() => expect(target.querySelector('section[aria-labelledby="ov-org"]')).toBeTruthy());
-    expect(linkIn(target, 'ov-org', 'Browse owners')?.getAttribute('href')).toBe('#/fleet/owners');
+    expect(linkIn(target, 'ov-org', 'Browse teams')?.getAttribute('href')).toBe('#/fleet?groupBy=team');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -526,10 +530,8 @@ describe('FleetOverview — data sources are a findable section, not a caption',
     await vi.waitFor(() => expect(target.querySelector('#sec-sources')).toBeTruthy());
     const band = target.querySelector('#sec-sources') as HTMLElement;
     // A real section: semantic heading, and the heading names the section.
-    expect(band.querySelector('h2')?.textContent?.trim()).toBe('Data sources');
-    expect(band.getAttribute('aria-labelledby')).toBe(band.querySelector('h2')?.id);
-    // Discoverable by the page contents, which builds itself from [data-toc][id].
-    expect(band.getAttribute('data-toc')).toBe('Data sources');
+    expect(band.querySelector('h3')?.textContent?.trim()).toBe('Data sources');
+    expect(band.getAttribute('aria-labelledby')).toBe(band.querySelector('h3')?.id);
     // One obvious action that opens the complete inventory.
     const all = band.querySelector('a.ov-viewall') as HTMLAnchorElement;
     expect(all.getAttribute('href')).toBe('#/fleet/sources');
@@ -590,7 +592,7 @@ describe('FleetOverview — the answer line', () => {
     overviewFn.mockResolvedValue(ov);
     const { target, component } = mountView();
     await vi.waitFor(() => expect(answer(target)).not.toBe(''));
-    expect(answer(target)).toBe('Yes. 229 running targets break their contract and 1 revision is invalid.');
+    expect(answer(target)).toBe('Is anything wrong? Yes. 229 running targets break their contract and 1 revision is invalid.');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -607,7 +609,13 @@ describe('FleetOverview — the answer line', () => {
     overviewFn.mockResolvedValue(ov);
     const { target, component } = mountView();
     await vi.waitFor(() => expect(answer(target)).not.toBe(''));
-    expect(answer(target)).toBe('Yes. 51 running targets break their contract. 48 of the targets that break their contract run in prod.');
+    expect(answer(target)).toBe('Is anything wrong? Yes. 51 running targets break their contract. 48 of the targets that break their contract run in prod.');
+    // The scope table is the fine search behind the table view, collapsed by default.
+    expect(target.querySelector('[data-testid="overview-by-scope"]')).toBeNull();
+    const toggle = target.querySelector('[data-testid="overview-table"] button') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    await tick();
     const rows = [...target.querySelectorAll('[data-testid="overview-by-scope"] tbody tr')].map((r) => [...r.children].map((c) => (c.textContent || '').trim()).join(' '));
     expect(rows).toEqual(['prod 120 48 2 1', 'staging 40 3 0 0']);
     const banner = target.querySelector('.knowledge') as HTMLElement;
@@ -620,7 +628,7 @@ describe('FleetOverview — the answer line', () => {
     overviewFn.mockResolvedValue(baseOverview(true));
     const { target, component } = mountView();
     await vi.waitFor(() => expect(answer(target)).not.toBe(''));
-    expect(answer(target)).toBe('Nothing broken found.');
+    expect(answer(target)).toBe('Is anything wrong? Nothing broken found.');
     unmount(component); document.body.removeChild(target);
   });
 });
@@ -642,7 +650,6 @@ describe('FleetOverview — operational health and knowledge', () => {
     const { target, component } = mountView();
     await vi.waitFor(() => expect(target.querySelector('#sec-health')).toBeTruthy());
     const band = target.querySelector('#sec-health') as HTMLElement;
-    expect(band.getAttribute('data-toc')).toBe('Operational health');
     expect(band.textContent).toContain('All 5 operational targets');
     expect(Array.from(band.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toContain('#/fleet/attention?category=health');
     expect(band.querySelector('[data-testid="health-caption"]')?.textContent)
@@ -658,11 +665,11 @@ describe('FleetOverview — operational health and knowledge', () => {
     const rows = Array.from(band.querySelectorAll('[data-testid="knowledge-gaps"] a'));
     // Kinds no service has are not listed.
     expect(rows.map((a) => [a.querySelector('.ov-gap-label')?.textContent, a.querySelector('.ov-gap-count')?.textContent, a.getAttribute('href')])).toEqual([
-      ['No summary', '1', '#/fleet/services?gap=no-summary'],
-      ['No readiness assessment', '1', '#/fleet/services?gap=no-readiness'],
-      ['Runs nowhere', '1', '#/fleet/services?gap=not-deployed'],
+      ['No summary', '1', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-summary'],
+      ['No readiness assessment', '1', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-readiness'],
+      ['Runs nowhere', '1', '#/fleet?groupBy=domain&showing=all&fold=services&gap=not-deployed'],
     ]);
-    expect(Array.from(band.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toContain('#/fleet/services?gap=unknown');
+    expect(Array.from(band.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toContain('#/fleet?groupBy=domain&showing=all&fold=services&gap=unknown');
     expect(band.querySelector('[data-testid="knowledge-caption"]')?.textContent)
       .toBe('1 service leaves something out of the contract, Pacto cannot tell for 1 service and 1 service is fully described.');
     const cov = band.querySelector('[data-testid="coverage-sentence"]') as HTMLElement;
@@ -678,7 +685,7 @@ describe('FleetOverview — operational health and knowledge', () => {
     overviewFn.mockResolvedValue(o);
     const { target, component } = mountView();
     await vi.waitFor(() => expect(target.querySelector('#sec-org')).toBeTruthy());
-    expect(Array.from(target.querySelectorAll('#sec-org a')).map((a) => a.getAttribute('href'))).toContain('#/fleet/services?ownership=unknown');
+    expect(Array.from(target.querySelectorAll('#sec-org a')).map((a) => a.getAttribute('href'))).toContain('#/fleet?groupBy=domain&showing=all&fold=services&ownership=unknown');
     expect(target.querySelector('#sec-org')?.textContent).toContain('Owner unknown');
     unmount(component); document.body.removeChild(target);
   });
@@ -687,7 +694,7 @@ describe('FleetOverview — operational health and knowledge', () => {
     overviewFn.mockResolvedValue(withHealth({ available: 4, unknown: 1 }));
     let m = mountView();
     await vi.waitFor(() => expect(say(m.target)).not.toBe(''));
-    expect(say(m.target)).toBe('Nothing broken found. Pacto cannot tell the health of 1 operational target.');
+    expect(say(m.target)).toBe('Is anything wrong? Nothing broken found. Pacto cannot tell the health of 1 operational target.');
     unmount(m.component); document.body.removeChild(m.target);
 
     const failing = withHealth({ available: 4, unavailable: 1 });
@@ -696,7 +703,7 @@ describe('FleetOverview — operational health and knowledge', () => {
     overviewFn.mockResolvedValue(failing);
     m = mountView();
     await vi.waitFor(() => expect(say(m.target)).not.toBe(''));
-    expect(say(m.target)).toBe('Yes. 1 running target fails its health check.');
+    expect(say(m.target)).toBe('Is anything wrong? Yes. 1 running target fails its health check.');
     unmount(m.component); document.body.removeChild(m.target);
 
     overviewFn.mockResolvedValue(withHealth());
@@ -811,17 +818,119 @@ describe('FleetOverview — the fleet map and its two figures (509-S12)', () => 
     const { target, component } = mountView();
     await vi.waitFor(() => expect(target.querySelector('#sec-knowledge')).toBeTruthy());
     const band = target.querySelector('#sec-knowledge') as HTMLElement;
-    expect(band.getAttribute('data-toc')).toBe('Contract completeness');
-    expect(text(band.querySelector('h2'))).toBe('Contract completeness');
+    expect(text(band.querySelector('h3'))).toBe('Contract completeness');
     expect(band.textContent).toContain('Fully described');
     const rows = Array.from(band.querySelectorAll('[data-testid="completeness-most-missing"] a'));
     expect(rows.map((a) => [text(a.querySelector('.ov-gap-label') as HTMLElement), a.getAttribute('href')])).toEqual([
       ['configuration schema', '#/fleet?missing=configuration'],
-      ['readiness', '#/fleet/services?gap=no-readiness'],
-      ['interface documents', '#/fleet/services?gap=no-interface-docs'],
+      ['readiness', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-readiness'],
+      ['interface documents', '#/fleet?groupBy=domain&showing=all&fold=services&gap=no-interface-docs'],
     ]);
     // The knowledge gaps it grew from are all still there.
     expect(band.querySelector('[data-testid="knowledge-gaps"]')).toBeTruthy();
     unmount(component); document.body.removeChild(target);
+  });
+});
+
+describe('FleetOverview — Home over the fleet (#600 P14)', () => {
+  beforeEach(() => { overviewFn.mockReset(); entitiesFn.mockReset(); location.hash = '#/fleet'; });
+
+  it('titles the page Home, asks the question in the answer and offers Check a change and the full-screen map', async () => {
+    overviewFn.mockResolvedValue(baseOverview(false));
+    const { target, component } = mountView({ groupBy: 'team', more: '1' });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-answer"]')).toBeTruthy());
+    expect(target.querySelector('h1')?.textContent).toBe('Home');
+    expect(target.querySelector('[data-testid="overview-answer"] .ov-q')?.textContent).toBe('Is anything wrong?');
+    const actions = [...target.querySelectorAll('.page-hd-action')].map((a) => [a.textContent, a.getAttribute('href')]);
+    // Full screen keeps the map's state and leaves the page's own fold out.
+    // Check a change is a button, as the mockup draws it, that opens Change analysis.
+    expect(actions).toEqual([['Check a change', null], ['Fleet map, full screen', '#/fleet/graph?groupBy=team']]);
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('names the sources that are not current, each linking to its page', async () => {
+    const o = baseOverview(true);
+    o.meta.sources.push({ id: 'mesh', kind: 'prometheus', status: 'partial' });
+    overviewFn.mockResolvedValue(o);
+    const { target, component } = mountView();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="figure-sources"]')).toBeTruthy());
+    const tile = target.querySelector('[data-testid="figure-sources"]') as HTMLElement;
+    expect(tile.querySelector('[data-testid="figure-sources-value"]')?.textContent).toBe('5 of 7 current');
+    expect([...tile.querySelectorAll('.ov-tile-sub a')].map((a) => a.getAttribute('href'))).toEqual(['#/fleet/sources/k8s', '#/fleet/sources/mesh']);
+    expect(tile.querySelector('h2 a')?.getAttribute('href')).toBe('#/fleet/sources');
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('says every source answered when none is missing', async () => {
+    overviewFn.mockResolvedValue(baseOverview(false));
+    const { target, component } = mountView();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="figure-sources"]')).toBeTruthy());
+    expect(target.querySelector('[data-testid="figure-sources"]')?.textContent).toContain('4 of 4 current');
+    expect(target.querySelector('[data-testid="figure-sources"]')?.textContent).toContain('Every source answered.');
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('draws three pillars of real items, each count a link to what it counts', async () => {
+    const o = baseOverview(false);
+    Object.assign(o.summary, { inferredServices: 4, externals: 2, goldenPaths: 1, readiness: { passing: 4, belowThreshold: 1, expired: 2, notDeclared: 1 } });
+    o.entryPoints.push({ label: 'Dependencies outside their accepted range', count: 3, severity: 'warning', view: 'attention', category: 'out-of-range', href: '/fleet/attention?category=out-of-range' });
+    overviewFn.mockResolvedValue(o);
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const component = mount(FleetOverview, { target, props: { refreshTick: 0, params: {}, delivery: true } });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="pillar-context"]')).toBeTruthy());
+    const links = (id: string) => [...target.querySelectorAll(`[data-testid="${id}"] a`)].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
+    expect(links('pillar-context')).toEqual([
+      ['3', '#/fleet?groupBy=domain&showing=all&fold=services&declaration=declared'], ['Declare them', '#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred'],
+      ['Claim them', '#/fleet?groupBy=domain&showing=all&fold=services&ownership=unowned'], ['See them', '#/fleet?showing=all&fold=externals'],
+    ]);
+    expect(links('pillar-impact')).toEqual([['3', '#/fleet/attention?category=out-of-range'], ['Check a change', '#/fleet/changes']]);
+    expect(target.querySelector('[data-testid="pillar-impact"] .ov-big')?.textContent).toBe('3 dependency problems.');
+    expect(links('pillar-delivery')).toEqual([
+      ['1', '#/fleet/golden-paths'], ['3', '#/fleet/attention?category=readiness'],
+      ['See them', '#/fleet/golden-paths'], ['Show them', '#/fleet/attention?category=readiness'], ['Open Delivery', '#/delivery/inbox'],
+    ]);
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('leads with impact and collapses the catalog context into a link when a portal is set', async () => {
+    overviewFn.mockResolvedValue(baseOverview(false));
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const component = mount(FleetOverview, { target, props: { refreshTick: 0, params: {}, portal: { name: 'Catalog', entityURL: 'https://catalog.example/{name}' } } });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="pillar-context-portal"]')).toBeTruthy());
+    expect([...target.querySelectorAll('.ov-pillars > article')].map((a) => a.getAttribute('data-testid'))).toEqual(['pillar-impact', 'pillar-delivery', 'pillar-context-portal']);
+    expect(target.querySelector('[data-testid="pillar-context"]')).toBeNull();
+    expect(target.querySelector('[data-testid="pillar-context-portal"]')?.textContent).toContain('live in Catalog');
+    expect(target.querySelector('[data-testid="pillar-context-portal"] a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&declaration=declared');
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('never says no dependency problem past a partial snapshot', async () => {
+    overviewFn.mockResolvedValue(baseOverview(true));
+    const { target, component } = mountView();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="pillar-impact"]')).toBeTruthy());
+    expect(target.querySelector('[data-testid="pillar-impact"] .ov-big')?.textContent).toBe('No dependency problem found; the snapshot is partial.');
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('keeps the details folded and the tables behind the table view, and More details keeps its state in the URL', async () => {
+    overviewFn.mockResolvedValue(baseOverview(false));
+    const { target, component } = mountView({});
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="overview-more"]')).toBeTruthy());
+    expect(target.querySelector('table')).toBeNull();
+    // Folded, the details are not drawn at all.
+    expect(target.querySelector('#sec-posture')).toBeNull();
+    const fold = target.querySelector('[data-testid="overview-more"]') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    fold.open = true;
+    fold.dispatchEvent(new Event('toggle'));
+    await vi.waitFor(() => expect(location.hash).toBe('#/fleet?more=1'));
+    await vi.waitFor(() => expect(target.querySelector('#sec-posture')).toBeTruthy());
+    unmount(component); document.body.removeChild(target);
+    const again = mountView({ more: '1' });
+    await vi.waitFor(() => expect(again.target.querySelector('[data-testid="overview-more"]')).toBeTruthy());
+    expect((again.target.querySelector('[data-testid="overview-more"]') as HTMLDetailsElement).open).toBe(true);
+    unmount(again.component); document.body.removeChild(again.target);
   });
 });

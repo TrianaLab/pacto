@@ -18,7 +18,7 @@
   import DeliveryUnavailable from './DeliveryUnavailable.svelte';
   import PromotionFigure from './figure/PromotionFigure.svelte';
   import AnswerCard from './figure/AnswerCard.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
 
   // A service's Stages on its page: its own promotion path as a figure (SPEC 21),
   // then each Stage with the same badges as the Delivery board.
@@ -182,7 +182,7 @@
                     <dd><ul class="sd-reasons">
                       {#each p.reasons as x, i (i)}
                         <li><span>{sentence(x.message)}</span>
-                          {#if isCommand(x.fix)}<span data-testid="why-command"><CopyableIdentifier value={x.fix} label="command" /></span>
+                          {#if isCommand(x.fix)}<span data-testid="why-command"><Copyable value={x.fix} label="command" /></span>
                           {:else if x.fix}<span class="t-meta">{sentence(x.fix)}</span>{/if}</li>
                       {/each}
                     </ul></dd>

@@ -1,11 +1,17 @@
 <script>
+  import { keepEqual } from '../lib/keepEqual.ts';
   import { onMount, onDestroy, untrack, tick } from 'svelte';
   import { api, ApiError } from '../lib/api.ts';
   import { boundedMatches, NAME_LOOKUP_LIMIT } from '../lib/entityResolve.ts';
   import { shortDigest, formatCount, countOf } from '../lib/format.ts';
   import { RANGE_NOT_DECLARED } from '../lib/entityLabels.ts';
   import SearchPick from '../components/SearchPick.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import EntityCombobox from '../components/EntityCombobox.svelte';
+  import TableToggle from '../components/TableToggle.svelte';
   import { fleetChangesUrl, fleetOverviewUrl, fleetServicesUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetEntityUrl, hashForHref, replaceHash, parseHash } from '../lib/router.ts';
+  import { readRecent, rememberRecent, landedOf } from '../lib/changeCheck.ts';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import EntityLink from '../components/EntityLink.svelte';
@@ -26,7 +32,7 @@
   import { OUTCOMES, EFFECTS, EFFECT_META, effectOf } from '../lib/impactFigure.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
   import { advisoryText, breakText, rangesLine, unknownRanges } from '../lib/acceptance.ts';
 
   // The Change analysis workspace: ONE screen for the two halves of a single question --
@@ -50,7 +56,8 @@
   // revision pair; its state (mode=event, event, rev) lives in the URL like the pair does.
   // `deliveryState` is whether this dashboard serves delivery: only 'enabled' asks which
   // operations the answer's Stages offer the caller.
-  let { params = {}, deliveryState = 'unknown' } = $props();
+  // `refreshTick` moves with the live queue: the Just landed strip re-reads on it.
+  let { params = {}, deliveryState = 'unknown', refreshTick = 0 } = $props();
   const serviceKey = $derived(params.svc || '');
   // An offering event (#464) asks about every provider of a platform offering at once:
   // there is no service, no revision pair and no regression, only the event.
@@ -150,9 +157,10 @@
   // A restored link to one outcome opens the table on it once the answer is in.
   let showTable = untrack(() => !!outcome);
 
-  // Service picker (only when the route carries no service key): search-first, so a
-  // service beyond the first page of results is still discoverable.
-  let serviceQuery = $state('');
+  // Check a change (no subject in the route): an autocomplete over services, recent
+  // ones first, never preselected. A migrated legacy name lists its matches here.
+  let pickQuery = $state('');
+  const recent = untrack(() => readRecent());
   let serviceResults = $state([]);
   let serviceTotal = $state(0);
   let serviceSearching = $state(false);
@@ -171,7 +179,7 @@
   // pageRecentRevisions pages the service's revisions through the bounded product
   // entities API (scoped by canonical ServiceKey -- never the FleetSnapshot), stopping
   // at MAX_SELECTOR_REVISIONS so the browser never materializes an arbitrarily large
-  // universe just to populate two <select>s. It reports `complete` truthfully: true
+  // universe just to populate two pickers. It reports `complete` truthfully: true
   // only when the API's own paging reached the end, false when the selector bound (or
   // the hard page bound) was hit while more remained.
   async function pageRecentRevisions(key) {
@@ -245,25 +253,6 @@
     }
   }
 
-  async function runServiceSearch() {
-    const q = serviceQuery.trim();
-    const my = ++serviceSearchSeq;
-    if (!q) { serviceResults = []; serviceTotal = 0; serviceSearching = false; serviceSearchError = null; return; }
-    serviceSearching = true;
-    serviceSearchError = null;
-    try {
-      const l = await api.fleetEntities({ kinds: ['service'], text: q, limit: 20 });
-      if (my !== serviceSearchSeq) return; // a newer query supersedes this response
-      serviceResults = l.entities ?? [];
-      serviceTotal = l.total ?? serviceResults.length;
-    } catch (e) {
-      if (my !== serviceSearchSeq) return;
-      serviceResults = []; serviceTotal = 0; serviceSearchError = e; // never rendered as "no matches"
-    } finally {
-      if (my === serviceSearchSeq) serviceSearching = false;
-    }
-  }
-
   // resolveLegacyName canonicalizes a migrated compare bookmark's display NAME to a
   // canonical ServiceKey through the Product Entities API, matching on the exact label or
   // key -- never a fuzzy substring. Exactly one match canonicalizes the URL (a replace, so
@@ -272,7 +261,7 @@
   // that did not carry every match, where a single visible "payments" may not be the only
   // one and an invisible one is not a missing one (see lib/entityResolve.ts).
   async function resolveLegacyName(name) {
-    serviceQuery = name;
+    pickQuery = name;
     const my = ++serviceSearchSeq;
     serviceSearching = true;
     const askedAt = location.hash;
@@ -305,8 +294,10 @@
     else if (legacyName) resolveLegacyName(legacyName);
   });
   onDestroy(() => { serviceSearchSeq++; });
-  // An offering event link is the whole question, so it answers on load like a service one.
-  onMount(() => { if (noRevisions && params.event && !unknownEvent) analyze(0); });
+  // An offering event link is the whole question, so it answers on load like a service one;
+  // an external system has one natural question (what if it changes?), so it answers on
+  // arrival too, as the mockup does.
+  onMount(() => { if (noRevisions && (params.event || externalKey) && !unknownEvent) analyze(0); });
 
   onMount(async () => {
     // The include-observed control is a placebo unless an observation source exists;
@@ -401,12 +392,13 @@
   // "N more" in a lane of the figure opens the table: open the fold, focus its summary
   // without the browser's own jump, then scroll it under the sticky navbar (.ca-fold
   // carries the scroll margin).
-  function openConsumers() {
-    const d = /** @type {HTMLDetailsElement | null} */ (document.getElementById('sec-affected-consumers'));
+  async function openConsumers() {
+    consumersOpen = true;
+    await tick();
+    const d = document.getElementById('sec-affected-consumers');
     if (!d) return;
-    d.open = true;
-    d.querySelector('summary')?.focus({ preventScroll: true });
-    d.scrollIntoView({ block: 'start' });
+    d.querySelector('button')?.focus({ preventScroll: true });
+    d.scrollIntoView?.({ block: 'start' });
   }
 
   async function refetchAndAnalyze() {
@@ -415,7 +407,40 @@
     analyze(0);
   }
 
-  function pickServiceOption(key) { if (key) location.hash = fleetChangesUrl(key, { correlationID: params.correlationID }); }
+  function pickService(/** @type {{ key: string, label?: string }} */ r) {
+    if (!r?.key) return;
+    rememberRecent(r.key, r.label || r.key);
+    location.hash = fleetChangesUrl(r.key, { correlationID: params.correlationID });
+  }
+
+  // Just landed: the newest publishes of the last 24 hours, re-read when the live queue
+  // applies an update. A read that fails says so, never "nothing landed".
+  let landed = $state(/** @type {{ items: any[], error: boolean } | null} */ (null));
+  $effect(() => {
+    void refreshTick;
+    let live = true;
+    api.fleetFeed({ window: '24h', type: 'publish', pageSize: 3 })
+      .then((f) => { if (live) landed = keepEqual(landed, { items: landedOf(f), error: false }); }, () => { if (live) landed = { items: [], error: true }; });
+    return () => { live = false; };
+  });
+
+  // The From and To anchors (P21): the revision running now, the last breaking one, the
+  // first and the latest, each set on its side only when this service lists it.
+  let historyAnchors = $state(/** @type {any} */ (null));
+  $effect(() => {
+    const key = serviceKey;
+    historyAnchors = null;
+    if (!key) return;
+    api.fleetHistory({ service: key }).then((w) => { if (key === serviceKey) historyAnchors = w; }, () => {});
+  });
+  const anchorOf = (/** @type {any} */ ref) => (ref?.key && revisions.some((r) => r.key === ref.key) ? ref.key : '');
+  const fromAnchors = $derived([
+    { id: 'running', label: 'Running now', key: anchorOf(historyAnchors?.running?.find((r) => /prod/i.test(r.environment ?? '')) ?? historyAnchors?.running?.[0]) },
+    { id: 'last-breaking', label: 'Last breaking', key: anchorOf(historyAnchors?.anchors?.lastBreaking) },
+    { id: 'first', label: 'First version', key: anchorOf(historyAnchors?.anchors?.first) },
+  ]);
+  const toAnchors = $derived([{ id: 'latest', label: 'Latest', key: anchorOf(historyAnchors?.anchors?.latest) || revisions[0]?.key || '' }]);
+  let consumersOpen = $state(false);
 
   const consumers = $derived(result?.consumers ?? { items: [], total: 0, count: 0, offset: 0 });
   const owners = $derived(result?.owners ?? { items: [], total: 0, count: 0 });
@@ -434,17 +459,19 @@
 
   // Breadcrumbs place the workspace inside the product shell, and root at Overview like
   // every other product page. The service crumb uses the canonical backend href.
+  // The service's own Changes view (amendment 2026-11-25f): Home, the subject, Changes.
+  // With no subject it is Check a change, the picker every "Check a change" opens.
+  const subjectLabel = $derived(offeringKey || (externalKey ? externalRef.label || externalKey : serviceDetail?.entity?.label || serviceKey));
   const trail = $derived.by(() => {
-    const root = [{ label: 'Overview', href: fleetOverviewUrl() }];
-    if (offeringKey) return [...root, { label: 'Offerings', href: fleetOfferingsUrl() }, { label: offeringKey, href: fleetEntityUrl('offering', offeringKey) }, { label: 'Change analysis' }];
-    if (externalKey) return [...root, { label: 'Externals', href: fleetExternalsUrl() }, { label: externalRef.label || externalKey, href: fleetEntityUrl('external', externalKey) }, { label: 'Change analysis' }];
-    if (!serviceKey) return [...root, { label: 'Change analysis' }];
+    const root = [{ label: 'Home', href: fleetOverviewUrl() }];
+    if (offeringKey) return [...root, { label: 'Offerings', href: fleetOfferingsUrl() }, { label: offeringKey, href: fleetEntityUrl('offering', offeringKey) }, { label: 'Changes' }];
+    if (externalKey) return [...root, { label: 'External systems', href: fleetExternalsUrl() }, { label: externalRef.label || externalKey, href: fleetEntityUrl('external', externalKey) }, { label: 'Changes' }];
+    if (!serviceKey) return [...root, { label: 'Check a change' }];
     const svc = serviceDetail?.entity;
     return [
       ...root,
-      { label: 'Services', href: fleetServicesUrl() },
       svc?.href ? { label: svc.label || svc.key, href: hashForHref(svc.href) } : { label: svc?.label || serviceKey },
-      { label: 'Change analysis' },
+      { label: 'Changes' },
     ];
   });
   // Version-range verdicts are per consumer (the range each one declared), never per
@@ -483,11 +510,15 @@
   const SOURCE_WORDS = { declared: 'declared', observed: 'observed', 'pod-spec': 'pod spec', repository: 'repository' };
   const inferredOnlySources = (c) => !!c.sources?.length && !c.sources.some((x) => x === 'declared' || x === 'observed');
   // A regression names a version or an artifact digest: the service's revisions are
-  // offered, and any digest may be typed.
-  const revisionChoices = $derived(revisions.flatMap((r) => [
-    ...(r.secondary ? [{ value: r.secondary, label: `${r.version || r.label} artifact` }] : []),
-    ...(r.version ? [{ value: r.version, label: 'version' }] : []),
-  ]));
+  // offered, and a digest a link named stays a choice.
+  const revisionChoices = $derived.by(() => {
+    const list = revisions.flatMap((r) => [
+      ...(r.secondary ? [{ value: r.secondary, label: `${r.version || r.label} artifact` }] : []),
+      ...(r.version ? [{ value: r.version, label: `${r.version} version` }] : []),
+    ]);
+    const asked = eventRev.trim();
+    return asked && !list.some((c) => c.value === asked) ? [{ value: asked, label: asked }, ...list] : list;
+  });
   // The operation the answer leads to, when a Stage offers it to the caller: the promote
   // of the new revision's artifact (matched by its contract digest, never a version
   // label), or the undo on a Stage that runs the regressed artifact digest. Asked once
@@ -529,50 +560,34 @@
 <Breadcrumbs {trail} />
 
 <PageHeader
-  title="Change analysis"
-  subtitle={offeringKey ? 'Who a platform offering reaches if every provider becomes unavailable or is removed.' : externalKey ? 'Who an external system reaches if it changes or becomes unavailable.' : isEvent ? 'Who a service reaches if it becomes unavailable, is removed or regresses.' : 'What changed between two revisions and who it reaches.'}
+  title={subjectless ? 'Check a change' : `${subjectLabel} · Changes`}
+  subtitle={subjectless ? 'Pick a service, then two of its revisions: see who a change would break.' : offeringKey ? 'Who a platform offering reaches if every provider becomes unavailable or is removed.' : externalKey ? 'Who an external system reaches if it changes or becomes unavailable.' : isEvent ? 'Who a service reaches if it becomes unavailable, is removed or regresses.' : 'Who a change would break, before it ships.'}
 />
 
 {#if subjectless}
-  <!-- No service in the route: search for one (product entities API, search-first so
-       any service is discoverable), then navigate to /fleet/changes/:serviceKey. It
-       wears the SHARED .disco-* discovery language (styles/components.css), the same
-       one the Operational graph tab lands on: both are search-first entry screens for
-       the same shape of question, and rendering one as a taught discovery page and the
-       other as a small bare box in the corner of an empty page is precisely how one
-       product starts reading as two. -->
-  <section class="discovery" data-testid="impact-service-picker">
-    <form class="disco-search" role="search" onsubmit={(e) => { e.preventDefault(); runServiceSearch(); }}>
-      <input id="impact-pick" type="search" bind:value={serviceQuery} oninput={runServiceSearch}
-        placeholder="Search services by name…" aria-label="Search for a service to analyze" />
-      <button type="submit" class="btn btn-primary">Search</button>
-    </form>
+  <!-- Check a change: one autocomplete over services, recent ones first, nothing
+       preselected. Choosing one opens that service's Changes view. -->
+  <section class="ca-pick" data-testid="impact-service-picker" aria-label="Check a change">
+    <EntityCombobox id="impact-pick" bind:value={pickQuery} kinds={['service']} label="Service" testid="impact-pick"
+      placeholder="Type a service name" onselect={pickService} />
     {#if migrateNote}<p class="migrate-note" role="status" data-testid="changes-migrate-note">{migrateNote}</p>{/if}
     {#if serviceSearching}
-      <p class="disco-hint" role="status">Searching…</p>
+      <p class="t-meta" role="status">Searching…</p>
     {:else if serviceSearchError}
       <div class="partial-banner" role="alert" data-testid="impact-picker-error">Search failed: {serviceSearchError instanceof ApiError ? serviceSearchError.message : 'service search is unavailable'}</div>
     {:else if serviceResults.length}
-      <ul class="disco-results" data-testid="impact-picker-results">
-        {#each serviceResults as s (s.key)}
-          <li><button type="button" onclick={() => pickServiceOption(s.key)}>{s.label}{s.domain ? ` (${s.domain})` : ''}</button></li>
-        {/each}
+      <ul class="ca-pick-list" data-testid="impact-picker-results">
+        {#each serviceResults as r (r.key)}<li><a href={fleetChangesUrl(r.key, { correlationID: params.correlationID })} onclick={() => rememberRecent(r.key, r.label || r.key)}>{r.label}{r.domain ? ` (${r.domain})` : ''}</a></li>{/each}
       </ul>
-      {#if serviceTotal > serviceResults.length}<p class="disco-hint" data-testid="impact-picker-truncated">Showing {formatCount(serviceResults.length)} of {formatCount(serviceTotal)}. Refine your search to narrow it.</p>{/if}
-    {:else if serviceQuery.trim()}
-      <p class="disco-hint" data-testid="impact-picker-empty">No services match "{serviceQuery}".</p>
+      {#if serviceTotal > serviceResults.length}<p class="t-meta" data-testid="impact-picker-truncated">Showing {formatCount(serviceResults.length)} of {formatCount(serviceTotal)}. Type more of the name to narrow it.</p>{/if}
+    {:else if recent.length}
+      <p class="t-meta">Recent</p>
+      <ul class="ca-pick-list" data-testid="changes-recent">
+        {#each recent as r (r.key)}<li><a href={fleetChangesUrl(r.key)}>{r.label}</a></li>{/each}
+      </ul>
     {:else}
-      <div class="disco-placeholder" data-testid="changes-discovery-placeholder" aria-hidden="true">
-        <svg viewBox="0 0 120 64" class="disco-ph-glyph" role="presentation" focusable="false">
-          <rect x="10" y="16" width="34" height="32" rx="6" /><rect x="76" y="16" width="34" height="32" rx="6" />
-          <line x1="48" y1="32" x2="72" y2="32" /><line x1="64" y1="26" x2="72" y2="32" /><line x1="64" y1="38" x2="72" y2="32" />
-        </svg>
-        <p class="disco-ph-title t-section-title">Pick a service</p>
-        <p class="disco-ph-sub">Then two of its revisions to compare.</p>
-      </div>
+      <p class="t-meta" data-testid="changes-discovery-placeholder">Type a service name. ↑ ↓ to move, Enter to open.</p>
     {/if}
-
-    <p class="disco-more" data-testid="changes-discovery-more">Or <a href={fleetServicesUrl()}>browse services</a> and use Compare revisions on one.</p>
   </section>
 {:else if loadingRevs && !noRevisions}
   <EmptyState loading message="Loading service revisions…" />
@@ -582,52 +597,68 @@
   <!-- No page navigator: the answer sits under the pickers and every part behind it is a
        fold, so the page is one screen and going back to change a revision is no scroll. -->
   <form class="workspace-controls" id="sec-revisions" onsubmit={(e) => { e.preventDefault(); analyze(0, false, true); }}>
+    <div class="ca-top">
     {#if !noRevisions}
     <fieldset class="ca-mode" data-testid="changes-mode">
       <legend class="visually-hidden">Question</legend>
       <label class="ca-mode-opt"><input type="radio" name="ca-mode" value="compare" checked={!isEvent} onchange={() => setMode('compare')} /> Compare two revisions</label>
       <label class="ca-mode-opt"><input type="radio" name="ca-mode" value="event" checked={isEvent} onchange={() => setMode('event')} /> What if this service…</label>
     </fieldset>
-    {/if}
+    {:else}
     <div class="svc-line">
-      <!-- No "Service" caption here: EntityLink already carries the kind chip, and the
-           breadcrumb above already says which service. Three labels for one fact is how
-           a screen starts reading like a form instead of a sentence. -->
-      {#if offeringKey}<EntityLink ref={offeringRef} showStatus={false} />{:else if externalKey}<EntityLink ref={externalRef} showStatus={false} />{:else if serviceDetail?.entity}<EntityLink ref={serviceDetail.entity} showStatus={false} />{:else}<code>{serviceKey}</code>{/if}
+      {#if offeringKey}<EntityLink ref={offeringRef} showStatus={false} />{:else}<EntityLink ref={externalRef} showStatus={false} />{/if}
+    </div>
+    {/if}
+    <!-- Just landed: the newest publishes, through the live queue (held while you point at it). -->
+    <p class="ca-landed t-meta" data-live data-testid="changes-landed">
+      {#if !landed}<span>Reading what landed…</span>
+      {:else if landed.error}<span>What landed in the last 24 hours could not be read.</span>
+      {:else if landed.items.length}<b>Just landed</b>{#each landed.items as l (l.key)}<span class="ca-landed-item">{#if l.href}<a href={hashForHref(l.href)}><bdi>{l.label}</bdi></a>{:else}<bdi>{l.label}</bdi>{/if} · {formatRelative(l.at)}</span>{/each}
+      {:else}<span>Nothing published in the last 24 hours.</span>{/if}
+    </p>
     </div>
     {#if isEvent}
     <div class="selectors">
       <div class="field">
         <label for="impact-event">What if this {subjectNoun}</label>
-        <select id="impact-event" value={eventKind} onchange={(e) => { eventKind = e.currentTarget.value; if (outcome && !outcomeKeys.includes(outcome)) outcome = ''; }}>
-          {#each eventKinds as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
-        </select>
+        <Listbox id="impact-event" label={`What if this ${subjectNoun}`} value={eventKind} options={eventKinds}
+          onchange={(v) => { eventKind = v; if (outcome && !outcomeKeys.includes(outcome)) outcome = ''; }} />
       </div>
       {#if eventKind === 'regressed'}
         <div class="field">
           <label for="impact-event-rev">Revision or artifact digest</label>
-          <input id="impact-event-rev" type="text" inputmode="text" autocomplete="off" spellcheck="false" list="impact-event-revs"
-            placeholder="sha256:… or a version" value={eventRev} oninput={(e) => { eventRev = e.currentTarget.value; }} />
-          <datalist id="impact-event-revs">
-            {#each revisionChoices as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-          </datalist>
+          <SearchPick id="impact-event-rev" value={eventRev} options={revisionChoices} placeholder="Pick a revision" label="Revision or artifact digest"
+            testid="impact-event-rev" onpick={(v) => (eventRev = v)} />
           <span class="t-meta">An artifact digest lets the answer cite what delivery recorded about it.</span>
         </div>
       {/if}
     </div>
     {:else}
+    <!-- From and To: what the change starts from (usually what runs now) and the
+         revision it would publish, each with the anchors of the history (P21). -->
     <div class="selectors">
       <div class="field">
-        <label for="impact-old-rev">Earlier revision</label>
-        <SearchPick id="impact-old-rev" value={fromRevKey} options={revisionOptions} placeholder="Select…" label="Earlier revision"
+        <div class="field-head">
+          <label for="impact-old-rev">From</label>
+          <div class="ca-anchors" role="group" aria-label="From anchors" data-testid="changes-from-anchors">
+            {#each fromAnchors as a (a.id)}<Button size="sm" variant="ghost" disabled={!a.key} aria-pressed={!!a.key && fromRevKey === a.key} onclick={() => (fromRevKey = a.key)}>{a.label}</Button>{/each}
+          </div>
+        </div>
+        <SearchPick id="impact-old-rev" value={fromRevKey} options={revisionOptions} placeholder="Select…" label="From"
           disabled={revisions.length === 0} testid="impact-old-rev" onpick={(v) => (fromRevKey = v)} />
       </div>
       <div class="field">
-        <label for="impact-new-rev">Later revision</label>
-        <SearchPick id="impact-new-rev" value={toRevKey} options={revisionOptions} placeholder="Select…" label="Later revision"
+        <div class="field-head">
+          <label for="impact-new-rev">To</label>
+          <div class="ca-anchors" role="group" aria-label="To anchors" data-testid="changes-to-anchors">
+            {#each toAnchors as a (a.id)}<Button size="sm" variant="ghost" disabled={!a.key} aria-pressed={!!a.key && toRevKey === a.key} onclick={() => (toRevKey = a.key)}>{a.label}</Button>{/each}
+          </div>
+        </div>
+        <SearchPick id="impact-new-rev" value={toRevKey} options={revisionOptions} placeholder="Select…" label="To"
           disabled={revisions.length === 0} testid="impact-new-rev" onpick={(v) => (toRevKey = v)} />
       </div>
     </div>
+    <p class="t-meta ca-help">From is what the change starts from, usually what runs now; To is the revision you would publish.</p>
     {#if revisions.length < 2}
       <p class="text-dim">Fewer than two revisions, so nothing to compare yet.</p>
     {/if}
@@ -647,9 +678,12 @@
         <HelpTip label="runtime callers" text="Also count callers seen at runtime that never declared this dependency." />
       </span>
       {:else}<span class="t-meta">Callers seen at runtime are always counted.</span>{/if}
-      <button type="submit" class="btn btn-primary" disabled={!canAnalyze}>
+      <span class="ca-go">
+      <Button variant="ghost" href={fleetChangesUrl()}>Check another</Button>
+      <Button type="submit" variant="primary" disabled={!canAnalyze}>
         {#if isEvent}{analyzing ? 'Asking…' : 'Ask'}{:else}{analyzing ? 'Comparing…' : 'Compare revisions'}{/if}
-      </button>
+      </Button>
+      </span>
     </div>
   </form>
 
@@ -657,7 +691,7 @@
     <div class="partial-banner" role="status">
       <strong>The published snapshot changed.</strong>
       <span>This result would be stale.</span>
-      <button type="button" class="btn" onclick={refetchAndAnalyze}>Refresh and retry</button>
+      <Button onclick={refetchAndAnalyze}>Refresh and retry</Button>
     </div>
   {/if}
 
@@ -666,10 +700,15 @@
   {:else if analyzing}
     <EmptyState loading message={isEvent ? `Walking what depends on this ${subjectNoun}…` : 'Comparing the two revisions…'} />
   {:else if result}
-    <!-- The answer, drawn and stated: the figure reads only the backend tallies and the
-         ranked highlights, so paging the table below never changes it. Its card says what
-         changed, who it reaches and what the gate decides; the table stays the full answer. -->
-    <ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} />
+    <!-- The answer, drawn and stated: a flow from the change to its verdict lanes, each
+         lane naming its consumers with the cluster they run on. The figure reads only
+         the backend tallies, so paging the table below never changes it. -->
+    {#if externalKey}
+      <!-- The mockup's "Who does a change to <system> reach?" is this figure (#600 P37c). -->
+      <div data-landmark="change-reach"><ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} /></div>
+    {:else}
+      <ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} />
+    {/if}
     {#if extChange || result.pin}
       <!-- An external answer: what changed in its inferred contract in one line, and the
            range pin a consumer that declares none can paste, collapsed. -->
@@ -684,7 +723,7 @@
         {#if result.pin}
           <details class="disclosure ca-pin" data-testid="changes-pin">
             <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Pin a range</summary>
-            <div class="ca-pin-head"><span>For a consumer that declares no range, in its pacto.yaml:</span> <CopyableIdentifier value={result.pin} label="range pin" iconOnly /></div>
+            <div class="ca-pin-head"><span>For a consumer that declares no range, in its pacto.yaml:</span> <Copyable value={result.pin} label="range pin" iconOnly /></div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long snippet scrolls sideways; focus lets a keyboard reader scroll it) -->
             <pre class="ca-pin-snippet" tabindex="0"><code>{result.pin}</code></pre>
           </details>
@@ -753,10 +792,12 @@
           segments={changeSegments(changes)}
           total={changes.total}
         />
-        {#if changes.truncated}
-          <p class="text-dim" data-testid="changes-truncated">First {formatCount(changes.count)} of {formatCount(changes.total)}, breaking first.</p>
-        {/if}
-        <DiffChangesTable changes={changeRows} />
+        <TableToggle count={changes.count} testid="changes-diff-table">
+          {#if changes.truncated}
+            <p class="text-dim" data-testid="changes-truncated">First {formatCount(changes.count)} of {formatCount(changes.total)}, breaking first.</p>
+          {/if}
+          <DiffChangesTable changes={changeRows} />
+        </TableToggle>
       {/if}
       </div>
     </details>
@@ -766,34 +807,13 @@
          from the diff because "the contract changed" and "something running is affected"
          are different claims with different evidence. -->
     <div class="ca-folds" id="sec-what-it-affects" data-testid="changes-what-it-affects">
-      <details class="ca-fold disclosure" id="sec-affected-consumers" data-testid="changes-consumers">
-        <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><h2>Affected consumers</h2>
-          <span class="ca-fold-meta">{consumerMeta}</span>
-        </summary>
-        <div class="ca-fold-body">
+      <!-- Every consumer, the fine search behind the figure: one table, collapsed until asked. -->
+      <div class="ca-fold" id="sec-affected-consumers" data-testid="changes-consumers">
         {#if !consumers.total}
           <EmptyState title="No affected consumers" message={result.event ? `Nothing in the operational graph depends on this ${subjectNoun}.` : 'Nothing in the operational graph uses this change.'} level={3} />
         {:else}
-          <!-- Both rankings come from the backend tallies over EVERY consumer, so they do
-               not change as the table pages. -->
-          <div class="impact-viz" data-testid="impact-consumer-viz">
-            {#if !result.event}
-            <DistributionBar
-              title="By version range"
-              level={3}
-              description="Does each consumer's declared range accept the new revision?"
-              segments={verdictSegments(consumers.byVerdict)}
-              total={consumers.total}
-            />
-            {/if}
-            <DistributionBar
-              title="By evidence"
-              level={3}
-              description="How each consumer is known."
-              segments={confidenceSegments(consumers.byConfidence)}
-              total={consumers.total}
-            />
-          </div>
+        <TableToggle count={cMatching} label="Affected consumers: search / table view" bind:open={consumersOpen} testid="changes-consumers-table">
+          <p class="t-meta">{consumerMeta}</p>
           <div class="consumer-tools">
             <Select label={isEvent ? 'Effect' : 'Outcome'} value={outcome} options={outcomeOptions} onchange={(e) => setOutcome(e.currentTarget.value)} />
             <span class="text-3">Highlighted consumers, ranked over all {formatCount(consumers.total)}, come first in each {isEvent ? 'effect' : 'outcome'}.</span>
@@ -899,25 +919,39 @@
           <nav class="consumer-pager" aria-label="Consumer pages" data-view-total={cMatching}>
             <span class="text-3">Showing {formatCount(cShownFrom)}–{formatCount(cShownTo)} of {formatCount(cMatching)}{consumers.outcome ? ` ${outcomeLabel(consumers.outcome).toLowerCase()}` : ''}{pagingConsumers ? ' · loading…' : ''}</span>
             <div class="pager-btns">
-              <button type="button" class="pg" disabled={!cHasPrev || pagingConsumers} onclick={() => analyze(Math.max(0, (consumers.offset ?? 0) - CONSUMER_PAGE), true)}>Previous</button>
-              <button type="button" class="pg" disabled={!cHasNext || pagingConsumers} onclick={() => analyze(consumers.nextOffset, true)}>Next</button>
+              <Button size="sm" disabled={!cHasPrev || pagingConsumers} onclick={() => analyze(Math.max(0, (consumers.offset ?? 0) - CONSUMER_PAGE), true)}>Previous</Button>
+              <Button size="sm" disabled={!cHasNext || pagingConsumers} onclick={() => analyze(consumers.nextOffset, true)}>Next</Button>
             </div>
           </nav>
+        </TableToggle>
         {/if}
-        </div>
-      </details>
+      </div>
 
-      <details class="ca-fold disclosure" data-testid="changes-owners-targets">
-        <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><h2>Owners and targets</h2>
+      <!-- More details: the two complete distributions, the owners and the targets. -->
+      <details class="ca-fold disclosure" data-testid="changes-more">
+        <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><h2>More details</h2>
           <span class="ca-fold-meta">{countOf(owners.total, 'owner')} · {countOf(activeTargets.total, 'target')}</span>
         </summary>
-        <div class="ca-fold-body meta-lists">
+        <div class="ca-fold-body">
+        {#if consumers.total}
+          <!-- Both rankings come from the backend tallies over EVERY consumer, so they do
+               not change as the table pages. -->
+          <div class="impact-viz" data-testid="impact-consumer-viz">
+            {#if !result.event}
+            <DistributionBar title="By version range" level={3} description="Does each consumer's declared range accept the new revision?"
+              segments={verdictSegments(consumers.byVerdict)} total={consumers.total} />
+            {/if}
+            <DistributionBar title="By evidence" level={3} description="How each consumer is known." segments={confidenceSegments(consumers.byConfidence)} total={consumers.total} />
+          </div>
+        {/if}
+        <div class="meta-lists" data-testid="changes-owners-targets">
           <PreviewSection title="Owners" level={3} role="subsection" total={owners.total} count={owners.count} truncated={owners.truncated} empty="No owners identified.">
             <EntityRefList items={owners.items} showStatus={false} />
           </PreviewSection>
           <PreviewSection title="Operational targets running this" level={3} role="subsection" total={activeTargets.total} count={activeTargets.count} truncated={activeTargets.truncated} empty="No target runs an affected revision.">
             <EntityRefList items={activeTargets.items} />
           </PreviewSection>
+        </div>
         </div>
       </details>
 
@@ -930,7 +964,7 @@
             <!-- Eighty gaps opened at once is a wall; the first eight, then the rest on ask. -->
             <LimitationsList items={limitations.items.slice(0, limShown)} />
             {#if limitations.items.length > limShown}
-              <button type="button" class="btn btn-sm ca-show-all" onclick={() => { limShown = Infinity; }}>Show all {formatCount(limitations.items.length)}</button>
+              <Button size="sm" onclick={() => { limShown = Infinity; }}>Show all {formatCount(limitations.items.length)}</Button>
             {/if}
             {#if limitations.truncated}<p class="text-dim">Showing {formatCount(limitations.count)} of {formatCount(limitations.total)}.</p>{/if}
           </div>
@@ -961,7 +995,7 @@
     {:else if fromRevKey && toRevKey}
       <EmptyState identity title="Ready to compare" message="Press Compare revisions." />
     {:else}
-      <EmptyState identity title="Pick two revisions" message="An earlier and a later one." />
+      <EmptyState identity title="Pick two revisions" message="A From and a To." />
     {/if}
   {/if}
 {/if}
@@ -970,8 +1004,6 @@
 <style>
   .impact-viz { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--sp-4); }
 
-  /* The discovery state is entirely the shared .disco-* language in
-     styles/components.css -- nothing about it is specific to this view. */
   .migrate-note { color: var(--c-text-2); font-size: var(--text-sm); margin: 0; }
 
   /* The two halves of one question ("the contract changed" vs "something running is
@@ -979,9 +1011,17 @@
 
   .svc-line { display: flex; align-items: center; gap: var(--sp-2); }
   .selectors { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
-  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  .field-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+  .ca-anchors { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+  .ca-help { margin: 0; }
+  .ca-pick { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 40rem; }
+  .ca-pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .ca-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); min-width: 0; }
+  .ca-landed { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: 0; min-width: 0; }
+  .ca-go { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+  .ca-landed-item { min-width: 0; overflow-wrap: anywhere; }
   .field label { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
-  .field :global(select) { padding: var(--sp-2) var(--sp-3); min-height: var(--touch-min); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-bg); color: var(--c-text); font: inherit; font-size: var(--text-sm); max-width: 100%; }
   /* Names ellipsize on one line (the whole name is in the link's title) instead of
      breaking mid-word down a narrow column. */
   .consumer-cell :global(.ei-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; min-width: 0; max-width: 100%; }
@@ -1010,9 +1050,8 @@
   .ca-plan { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; margin-block: var(--sp-3); }
   .ca-fold { border-bottom: 1px solid var(--c-border); padding: var(--sp-2) 0; scroll-margin-top: calc(var(--navbar-h) + var(--sp-4)); }
   .ca-fold > summary h2 { margin: 0; }
-  .ca-fold-meta { margin-left: auto; color: var(--c-text-3); font-size: var(--text-sm); }
+  .ca-fold-meta { flex: 1; text-align: end; color: var(--c-text-3); font-size: var(--text-sm); }
   .ca-fold-body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) 0 var(--sp-3); }
-  .ca-show-all { align-self: flex-start; }
   .check-row { display: inline-flex; align-items: center; gap: var(--sp-2); }
   .disco-more { margin: var(--sp-3) 0 0; font-size: var(--text-sm); color: var(--c-text-3); }
 
@@ -1022,7 +1061,6 @@
   /* The question switch: two radio choices that wrap, each a full touch target. */
   .ca-mode { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); border: 0; margin: 0; padding: 0; min-width: 0; }
   .ca-mode-opt { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--touch-min); font-size: var(--text-sm); color: var(--c-text-2); }
-  .field input[type=text] { padding: var(--sp-2) var(--sp-3); min-height: var(--touch-min); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-bg); color: var(--c-text); font: inherit; font-size: var(--text-sm); max-width: 100%; min-width: 0; }
 
   .ca-evidence { display: flex; flex-direction: column; gap: var(--sp-2); }
   .ca-evidence h2 { margin: 0; }
@@ -1049,7 +1087,7 @@
     .ca-table td { border: none; padding: var(--sp-1) var(--sp-3); }
     .ca-table td[data-label]::before { content: attr(data-label); display: block; color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); }
   }
-  .why-evidence, .why-resources, .runs-list { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); min-width: 0; }
+  .why-evidence, .why-resources, .runs-list { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-xs); min-width: 0; }
   .why-msg { overflow-wrap: anywhere; }
   .runs-list { margin: 0; }
   .runs-list :global(.ei-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; min-width: 0; max-width: 100%; }
@@ -1060,10 +1098,8 @@
   .consumer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0; }
   .consumer-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
   .pager-btns { display: flex; gap: var(--sp-2); }
-  .pg { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: var(--text-sm); cursor: pointer; min-height: var(--touch-min); }
-  .pg:disabled { color: var(--c-text-3); opacity: 0.5; cursor: not-allowed; }
 
-  .ca-fold-body.meta-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-4); }
+  .meta-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-4); }
 
   .text-dim { color: var(--c-text-3); }
   .text-2 { color: var(--c-text-2); }

@@ -93,7 +93,8 @@
   }, {
     title: "What is running?",
     text: "This list is every service Pacto found in its contracts, with its owner: type payments in the search box and press Enter.",
-    hash: "#/fleet/services",
+    // Home holds the list as its Every service fold (#600 P24).
+    hash: "#/fleet?groupBy=domain&showing=all&fold=services",
     target: '[data-testid="svc-search"]',
     wait: "Waiting for a search that narrows the list to payments-service.",
     gate: function () { return /[?&]text=[^&]/.test(window.location.hash) && !!paymentsLink(); },
@@ -109,7 +110,8 @@
   }, {
     title: "What state is it in?",
     text: "To see one service in full, open payments-service from the list: what it declares, every revision it has published and what was observed about the targets running it.",
-    hash: "#/fleet/services",
+    // The path alone: the reader's own search stays in the query.
+    hash: "#/fleet",
     // The link, then -- once it has been followed and the link no longer exists -- the
     // summary it opened. Without the second entry the light goes out at the moment the
     // step asks the reader to look at something.
@@ -129,10 +131,10 @@
     wait: "Waiting for the oldest revision to be chosen as the earlier one.",
     gate: function () { return oldestChosen(); },
     skip: function () {
-      var s = q("#impact-old-rev");
       // The oldest revision is the last option, and against the newest (already the
-      // default on the right-hand selector) it is the pair that actually breaks.
-      if (s && s.options && s.options.length > 1) { setValue(s, s.options[s.options.length - 1].value); }
+      // default on the right-hand selector) it is the pair that actually breaks. The
+      // picker is the themed listbox: open it and pick its last option.
+      pickLast(q("#impact-old-rev"));
     }
   }, {
     title: "Will this change break anyone?",
@@ -247,7 +249,7 @@
     title: "What does a provider promise?",
     text: "Each service that uses inventory-service shows whether it gets the guarantees it requires (met, refused or not verified), and its stock-feed interface is marked past its sunset.",
     hash: "#/fleet/services/inventory-service",
-    target: "#sec-observed-traffic-and-differences"
+    target: '[data-testid="service-relationships"]'
   }, {
     // Only something to read: the demo cluster is a hub, and its Clusters block lists
     // the members that joined through the registry, the one waiting for a person and
@@ -303,7 +305,7 @@
     // links it, and its page is where a person declares it.
     title: "Which workloads have no contract?",
     text: "Pacto lists the workloads it found running with no contract as inferred services, so open legacy-billing from the list.",
-    hash: "#/fleet/services?declaration=inferred",
+    hash: "#/fleet?groupBy=domain&showing=all&fold=services&declaration=inferred",
     target: ['main a[href*="legacy-billing"]', '[data-testid="inferred-workload"]'],
     wait: "Waiting for the legacy-billing page to open.",
     gate: function () { return hashPath() === BILLING; },
@@ -450,6 +452,8 @@
   var SWITCH_BTN = '#navbar-identity:popover-open [data-testid="sign-out"]';
   var NOTE = '[data-testid="decision-panel"] textarea';
   var APPROVE = '[data-testid="decide-approve"]';
+  // Each decision confirms its plan in a dialog first, then waits ten seconds you can undo.
+  var CONFIRM = '[data-testid="confirm-go"]';
   var RAISE_FRAUD = '[aria-label="Propose Advise for fraud in test"]';
   // INCIDENT is the 2.4.0 incident's ticket. Acting from an investigation: the target
   // page of payments in prod, opened under the ticket of the 3.0.0 investigation while
@@ -500,10 +504,21 @@
   // Anchored on the end of the href so a same-named service in another domain (this
   // fixture publishes one) cannot satisfy a gate meant for the default-domain service.
   function paymentsLink() { return q('[data-testid="service-list"] a[href$="/fleet/services/payments-service"]'); }
-  // The earlier revision is the oldest one (the last option, newest first).
+  // The earlier revision is the oldest one, 1.0.0 (the last option, newest first). The
+  // picker is the themed listbox: its trigger shows the choice.
   function oldestChosen() {
     var s = q("#impact-old-rev");
-    return !!s && !!s.options && s.options.length > 1 && s.value === s.options[s.options.length - 1].value;
+    return !!s && /^1\.0\.0 /.test((s.textContent || "").trim());
+  }
+  // Opens a listbox by its trigger and picks its last option.
+  function pickLast(trigger) {
+    if (!trigger) return;
+    if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+    setTimeout(function () {
+      var box = trigger.closest("[data-listbox]");
+      var opts = box ? box.querySelectorAll('[role="option"]') : [];
+      if (opts.length > 1) opts[opts.length - 1].click();
+    }, 0);
   }
 
   // Svelte 5 binds on the EVENT, not on the property: assigning .value alone leaves the
@@ -646,9 +661,9 @@
     skip: function () { var t = q(NOTE); if (t) { setValue(t, NOTE_APPROVE); } }
   }, {
     title: "Decide as team orders",
-    text: "Press Approve shipping 3.0.0, then watch 3.0.0 ship.",
+    text: "Press Approve shipping 3.0.0 and confirm it in the dialog; after ten seconds you could undo, 3.0.0 ships.",
     hash: changeHash,
-    target: APPROVE,
+    target: [APPROVE, CONFIRM],
     wait: "Waiting for 3.0.0 to ship.",
     gate: function () { return shipped("3.0.0"); },
     skip: function () { decide("approve", NOTE_APPROVE); }
@@ -673,9 +688,9 @@
     skip: function () { var t = q(NOTE); if (t) { setValue(t, NOTE_ACCEPT); } }
   }, {
     title: "When Pacto cannot tell",
-    text: "Press Accept the unknown and keep 3.0.0: the record says a person accepted it, and the check stays Unknown.",
+    text: "Press Accept the unknown and keep 3.0.0, and confirm it in the dialog: the record says a person accepted it, and the check stays Unknown.",
     hash: changeHash,
-    target: APPROVE,
+    target: [APPROVE, CONFIRM],
     wait: "Waiting for Carol to accept the unknown.",
     gate: function () { var f = fact(); return !f.held && f.accepted; },
     skip: function accept() {
@@ -770,7 +785,7 @@
     target: '[data-testid="provision-changes"]'
   }, {
     title: "What Pacto did this month",
-    text: "This month Pacto caught 2 breaking changes and blocked 2 changes at a gate, counted from unsigned statistics this demo generated from the story; each number links to the records it counts.",
+    text: "This month Pacto caught 34 breaking changes and blocked 34 changes at a gate, counted from unsigned statistics this demo generated from the story and the teams around it; each number links to the records it counts.",
     hash: "#/metrics",
     target: '[data-testid="metrics-tiles"] .mx-tile:first-child'
   }, {

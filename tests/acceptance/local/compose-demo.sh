@@ -1077,8 +1077,9 @@ pass "the stack is up and healthy"
 # The seed's `pacto push` of each version writes one entry to the demo's
 # organization index, registry:5000/demo/pacto-index, with no seed change.
 # TestDemoIndexTagsMatchPlan (tests/acceptance/scenario/indextags_test.go) keeps
-# this count equal to the distinct service versions the plan pushes.
-EXPECTED_INDEX_TAGS=5
+# this count equal to the distinct service versions the plan pushes plus the
+# organization's revisions (the browser demo's teams, ComposeOrgFile).
+EXPECTED_INDEX_TAGS=174
 index_tags="$(curl -fsS http://127.0.0.1:15051/v2/demo/pacto-index/tags/list | jq -r '.tags[]')" ||
 	fail "the demo's registry has no organization index at demo/pacto-index"
 bad_tags="$(grep -cvE '^[0-9a-f]{16}-' <<<"$index_tags" || true)"
@@ -1352,11 +1353,23 @@ browser_journeys() { # BASE FIXTURE
 		PW_BASE_URL="$1/" PW_FIXTURE="$(cat "$2")" \
 			npx playwright test --config playwright.live.config.ts )
 }
+# CI runs this leg: ci.yml job ci-e2e-compose (in the required aggregate) runs
+# `make ci-e2e-compose`, whose test-browser-compose step is `compose-demo.sh
+# browser`, the mode that sets RUN_BROWSER.
 if [ -n "${RUN_BROWSER:-}" ]; then
 	echo "== live Product journeys against the published demo (Playwright/Chromium) =="
 	browser_journeys "$V1_BASE" "$WORK/fixture.json" ||
 		fail "the live product journeys failed against the Compose demo"
 	pass "the documented browser journeys work on the published demo"
+	# One demo fleet, three runtimes: the organization the browser demo shows.
+	# What Compose cannot produce is named, never quietly absent: it runs no
+	# delivery engine, so nothing moves and nothing waits for a decision. The
+	# organization service publishes after the dashboard's first look, so the
+	# feed pages through its revisions arriving.
+	( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$V1_BASE/" PW_RICH_SKIP=moving,decisions \
+		npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) ||
+		fail "the Compose demo does not show the organization's fleet"
+	pass "the Compose demo shows the organization's services and domains, its feed, its audit events and work to fix"
 fi
 
 echo "== 10. restart persistence =="

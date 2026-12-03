@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 import { appReady } from './ready';
 import { acceptPlanRoute, installScaleFixture } from './layoutGate';
 
@@ -59,15 +60,13 @@ test.describe('accept proposed ranges and announced breaks', () => {
     await page.evaluate(() => { (window as unknown as { __pactoAccept?: string }).__pactoAccept = 'breaks'; });
     await page.goto('/#/fleet/changes/payments-service');
     for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
-      const value = () => page.locator(`${sel} option`).evaluateAll((os, ver) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${ver} `))?.value ?? '', v);
-      await expect.poll(value, { timeout: 20_000 }).not.toBe('');
-      await page.locator(sel).selectOption(await value());
+      await pickByLabelStart(page.locator(sel), v);
     }
     await page.getByRole('button', { name: /Compare revisions/ }).click();
     const line = page.getByTestId('changes-ranges');
     await expect(line).toContainText('Ranges: 41 declared and 6 accepted of 58 dependency edges (81%)', { timeout: T });
     await expect(line.getByTestId('changes-note')).toContainText('POLICY_WARNING');
-    await page.locator('#sec-affected-consumers > summary').click();
+    await page.locator('#sec-affected-consumers .tt-btn').click();
     const marks = page.getByTestId('consumer-break');
     await expect(marks.first()).toBeVisible({ timeout: T });
     // One mark per state: accepted, announced and expired, each saying what it means.

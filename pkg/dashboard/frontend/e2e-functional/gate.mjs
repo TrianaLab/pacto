@@ -1,0 +1,104 @@
+// The M12b coverage gate (#600). Fails when:
+//   - a source item (parity route or action, inventory section, UI OpenAPI operation, CLI command, MCP tool, #452 story,
+//     docs job) maps to no use case in use-cases.yaml;
+//   - a use case names an item its source does not have (a stale or misspelled reference);
+//   - a use case has no "[<id>] happy" or no "[<id>] edge" journey test (playwright test --list), or a test names an
+//     unknown use case;
+//   - a parity route is missing from the crawler's route list (crawl.mjs crawls every parity route, both widths).
+//   - a known() check or a known-defects.yaml entry names an id with no DEFECTS.md row, or a row is checked by nothing;
+//   - when a crawl has run (.out/crawl-real-*.json), asym.mjs finds a mockup/real asymmetry no spec and no row covers.
+// Usage (from pkg/dashboard/frontend): node e2e-functional/gate.mjs   (PLANS=<dir> re-derives the pinned story list)
+import fs from 'fs';
+import path from 'path';
+import { execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
+import yaml from 'js-yaml';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FE = path.join(HERE, '..');
+const ROOT = path.join(FE, '..', '..', '..');
+const rd = (p) => fs.readFileSync(p, 'utf8');
+const CAT = yaml.load(rd(path.join(HERE, 'use-cases.yaml')));
+const UCS = CAT.usecases;
+const bad = [];
+
+// ---- the sources ----
+const MAP = yaml.load(rd(path.join(FE, 'e2e-mockup', 'parity-map.yaml')));
+const routes = MAP.routes.map((r) => r.id);
+const actions = [...new Set(MAP.routes.flatMap((r) => [...(r.actions || []), ...(r.dashboardActions || [])]))];
+const INV = JSON.parse(rd(path.join(FE, 'src', 'app', 'inventory.json')));
+const sections = [...new Set(INV.filter((x) => x.kind === 'builder' && !/retired|dead|unused/.test(x.status)).map((x) => x.section))];
+const OAS = JSON.parse(rd(path.join(FE, 'src', 'lib', 'generated', 'openapi.json')));
+const srcText = fs.readdirSync(path.join(FE, 'src'), { recursive: true }).filter((f) => /\.(ts|js|svelte)$/.test(f) && !/\.test\.|generated|testkit|fixture/.test(f)).map((f) => rd(path.join(FE, 'src', f))).join('\n');
+const ops = Object.entries(OAS.paths).flatMap(([p, o]) => Object.values(o).map((v) => ({ id: v.operationId, p }))).filter((o) => srcText.includes(`'${o.p}'`) || srcText.includes(`"${o.p}"`)).map((o) => o.id);
+const cliDoc = rd(path.join(ROOT, 'docs', 'cli-reference.md'));
+const cli = [...new Set([...cliDoc.matchAll(/^#+ `(pacto [a-z -]+)`/gm)].map((m) => m[1].trim()))];
+// a tool the removed-tools table of mcp-reference.md marks Removed is no source item: no server lists it
+const mcpRemoved = new Set([...rd(path.join(ROOT, 'docs', 'mcp-reference.md')).matchAll(/^\| `(pacto_[a-z_]*[a-z])` \|.*\| Removed\b/gm)].map((m) => m[1]));
+const mcp = [...new Set(['mcp-reference.md', 'mcp-delivery-tools.md', 'fleet-tools.md'].flatMap((f) => [...rd(path.join(ROOT, 'docs', f)).matchAll(/`(pacto_[a-z_]*[a-z])`/g)].map((m) => m[1])))].filter((t) => !mcpRemoved.has(t));
+const stories = CAT.sources.stories.map(String);
+const docs = CAT.sources.docs;
+// the plans folder is gitignored: when present, the pinned story list must still be the folder's
+const PLANS = process.env.PLANS || path.join(ROOT, '..', 'pacto', 'docs', 'superpowers', 'plans');
+if (fs.existsSync(PLANS)) {
+  const found = new Set();
+  for (const f of fs.readdirSync(PLANS)) { const a = f.match(/adoption-(?:w\d+-)?(5[01]\d-S\d+[a-z]?)-/); if (a) found.add(a[1]); const i = f.match(/-(4[5-7]\d)(?:-assessment)?\.md$/); if (i && +i[1] >= 457 && +i[1] <= 473) found.add(i[1]); const m = f.match(/-(493-s\d)\.md$/); if (m) found.add(m[1]); if (/-597\.md$/.test(f)) found.add('597'); }
+  for (const s of found) if (!stories.includes(s)) bad.push(`story ${s} is in ${path.relative(ROOT, PLANS)} but not in use-cases.yaml sources.stories`);
+}
+
+// ---- each source item maps to a use case, and each reference resolves ----
+const pre = (a) => a.replace(/…$/, '').trim();
+const has = { routes, ops, cli, mcp, stories, docs };
+const total = {}; const covered = {};
+const check = (name, items, covers) => { total[name] = items.length; covered[name] = 0; for (const it of items) { if (UCS.some((u) => covers(u, it))) covered[name]++; else bad.push(`${name}: "${it}" maps to no use case`); } };
+check('routes', routes, (u, it) => (u.routes || []).includes(it));
+check('actions', actions, (u, it) => (u.actions || []).some((a) => pre(it).startsWith(pre(a))));
+check('sections', sections, (u, it) => (u.sections || []).some((s) => it.startsWith(s)));
+check('ops', ops, (u, it) => (u.ops || []).includes(it));
+check('cli', cli, (u, it) => (u.cli || []).includes(it));
+check('mcp', mcp, (u, it) => (u.mcp || []).includes(it));
+check('stories', stories, (u, it) => (u.stories || []).map(String).includes(it));
+check('docs', docs, (u, it) => (u.docs || []).includes(it));
+const ids = new Set();
+for (const u of UCS) {
+  if (ids.has(u.id)) bad.push(`use case ${u.id} is declared twice`); ids.add(u.id);
+  if (!/^(write|read|parity)$/.test(u.kind)) bad.push(`${u.id}: kind must be write, read or parity`);
+  for (const [k, list] of Object.entries(has)) for (const it of u[k] || []) if (!list.includes(String(it))) bad.push(`${u.id}: ${k} "${it}" is not in its source`);
+  for (const s of u.sections || []) if (!sections.some((x) => x.startsWith(s))) bad.push(`${u.id}: section "${s}" matches no inventory section`);
+  for (const a of u.actions || []) if (!actions.some((x) => pre(x).startsWith(pre(a)))) bad.push(`${u.id}: action "${a}" matches no parity action`);
+}
+
+// ---- every use case has a happy and an edge journey ----
+let list = '';
+try { list = execFileSync('npx', ['playwright', 'test', '--list', '-c', 'playwright.functional.config.ts'], { cwd: FE, encoding: 'utf8', env: { ...process.env, PW_FUNCTIONAL_LIST: '1' }, maxBuffer: 64 << 20 }); } catch (e) { bad.push(`playwright --list failed: ${(e.stderr || e.message).toString().slice(0, 300)}`); }
+const tests = [...list.matchAll(/\[(UC-[A-Z0-9-]+)\] (happy|edge)\b/g)];
+const spec = {}; for (const [, id, t] of tests) { (spec[id] ||= new Set()).add(t); if (!ids.has(id)) bad.push(`a journey names unknown use case ${id}`); }
+let full = 0;
+for (const u of UCS) { const s = spec[u.id] || new Set(); if (s.has('happy') && s.has('edge')) full++; else bad.push(`${u.id}: missing ${['happy', 'edge'].filter((t) => !s.has(t)).join(' and ')} journey`); }
+
+// ---- the crawler covers every parity route ----
+const crawlSrc = rd(path.join(HERE, 'crawl.mjs'));
+if (!/MAP\.routes\.filter\(\(r\) => !ONLY/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls every parity-map.yaml route');
+
+// ---- every expected failure points at one DEFECTS.md row, and every row is still checked ----
+const DEFROWS = new Set([...rd(path.join(HERE, 'DEFECTS.md')).matchAll(/^\| (D-[\d.]+) \|/gm)].map((m) => m[1]));
+const jdir = path.join(HERE, 'journeys');
+const knownIds = fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).flatMap((f) => [...rd(path.join(jdir, f)).matchAll(/(?:known\(|'text:[^']*': )'(D-[\d.]+)'/g)].map((m) => m[1]));
+const KD = yaml.load(rd(path.join(HERE, 'known-defects.yaml'))) || {};
+const kdIds = [...(KD.crawler || []), ...(KD.asymmetry || [])].map((k) => k.defect).filter(Boolean);
+for (const id of new Set([...knownIds, ...kdIds])) if (!DEFROWS.has(id)) bad.push(`expected failure ${id} has no DEFECTS.md row`);
+for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.spec && !ids.has(k.spec)) bad.push(`known-defects.yaml names ${k.spec}, which is not a use case`); else if (!k.spec && !k.defect) bad.push(`known-defects.yaml entry ${k.match} names neither a defect nor a spec`);
+const notes = fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).map((f) => rd(path.join(jdir, f))).join('\n') + rd(path.join(HERE, 'known-defects.yaml'));
+for (const id of DEFROWS) if (!notes.includes(`'${id}'`) && !notes.includes(`'${id}: `) && !notes.includes(`defect: ${id},`) && !notes.includes(`defect: ${id} `)) bad.push(`DEFECTS.md row ${id} is checked by no known() and no known-defects.yaml entry`);
+// the asymmetry report, when a crawl has run here (crawl.sh runs it after every crawl slice)
+if (fs.existsSync(path.join(HERE, '.out')) && fs.readdirSync(path.join(HERE, '.out')).some((f) => /^crawl-real-/.test(f))) {
+  try { execFileSync('node', [path.join(HERE, 'asym.mjs')], { encoding: 'utf8' }); } catch (e) { bad.push(`asym.mjs: ${(e.stdout || '').split('\n').filter((l) => /^FAIL|^asym:/.test(l)).slice(-6).join(' | ')}`); }
+}
+
+for (const b of bad) console.log('FAIL ' + b);
+console.log(`expected failures: ${knownIds.length} known() checks over ${new Set(knownIds).size} DEFECTS.md rows; known-defects.yaml crawler ${(KD.crawler || []).length}, asymmetry ${(KD.asymmetry || []).length}`);
+const pct = (a, b) => (b ? Math.round((100 * a) / b) : 100);
+console.log(Object.keys(total).map((k) => `${k} ${covered[k]}/${total[k]}`).join(', '));
+console.log(`use cases ${UCS.length} (write ${UCS.filter((u) => u.kind === 'write').length}, parity ${UCS.filter((u) => u.kind === 'parity').length}, read ${UCS.filter((u) => u.kind === 'read').length}); with happy+edge journeys ${full}/${UCS.length} (${pct(full, UCS.length)}%); journey tests ${tests.length}`);
+console.log(`gate: ${bad.length ? 'FAILS ' + bad.length : 'ALL PASS'}`);
+process.exit(bad.length ? 1 : 0);

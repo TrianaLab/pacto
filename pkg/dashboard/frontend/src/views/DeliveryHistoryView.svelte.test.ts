@@ -30,6 +30,12 @@ async function settle() {
   flushSync();
 }
 
+/** openTables opens every "Search / table view" on the page: a table sits only behind its toggle (#600 D1). */
+async function openTables(target: HTMLElement) {
+  for (const b of target.querySelectorAll<HTMLButtonElement>('[data-table-toggle] > button[aria-expanded="false"]')) b.click();
+  await settle();
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- component handle
 function render(props: Record<string, unknown> = {}) {
   loadSession();
@@ -58,6 +64,7 @@ describe('delivery history revisions and recorded impact', () => {
     fns.history.mockResolvedValue(stageHistory(true, [promote({ from: D3, to: D2 })]));
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const cell = target.querySelector('[data-label="Version"]') as HTMLElement;
     const links = [...cell.querySelectorAll('a')];
     expect(links.map((a) => a.getAttribute('href'))).toEqual([`#/fleet/revisions/${encodeURIComponent(`${SVC}@${D2}`)}`]);
@@ -70,6 +77,7 @@ describe('delivery history revisions and recorded impact', () => {
     fns.history.mockResolvedValue(stageHistory(true, [promote()]));
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const rec = target.querySelector('[data-testid="history-impact"]') as HTMLElement;
     expect(rec.textContent?.trim()).toBe('Impact recorded 2026-11-10 14:02 UTC: Pass no consumer breaks');
     expect(rec.textContent).not.toContain("against today's graph");
@@ -86,6 +94,7 @@ describe('delivery history revisions and recorded impact', () => {
     fns.history.mockResolvedValue(stageHistory(true, [promote({ from: D2, to: D1, seq: 3, operation: 'op3', type: 'delivery.pacto.trianalab.io/rollback' }), promote()]));
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const labels = [...target.querySelectorAll('[data-testid="history-analyse"]')].map((a) => a.getAttribute('aria-label'));
     expect(labels).toHaveLength(2);
     expect(new Set(labels).size).toBe(2);
@@ -96,6 +105,7 @@ describe('delivery history revisions and recorded impact', () => {
     fns.history.mockResolvedValue(stageHistory(false, [promote({ from: D3 })]));
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect(target.querySelector('[data-testid="history-impact"]')?.textContent?.trim()).toBe('Impact recorded, signature not checked: Pass no consumer breaks');
     expect(target.querySelector('[data-testid="history-analyse"]')).toBeNull();
     destroy();
@@ -105,6 +115,7 @@ describe('delivery history revisions and recorded impact', () => {
     fns.history.mockResolvedValue(stageHistory(true, [promote({ record: undefined, impact: undefined, applied: '2026-11-10T14:00:00Z' })]));
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect(target.querySelector('[data-testid="history-impact"]')).toBeNull();
     expect(target.querySelector('[data-testid="history-analyse"]')).toBeNull();
     expect(target.textContent).not.toContain('Impact');
@@ -193,6 +204,7 @@ describe('delivery history as of a time', () => {
     fns.history.mockResolvedValue({ ...h, histories: [{ ...h.histories[0], timeline }], at: { ...at().at, at: end } });
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay', at: end });
     await settle();
+    await openTables(target);
     const fig = target.querySelector('[data-testid="history-figure"]') as HTMLElement;
     expect(fig.textContent).toContain('What happened in the 24 hours before 2026-01-01 00:00 UTC on this Stage');
     expect(fig.textContent).not.toContain('now,');
@@ -216,8 +228,33 @@ describe('delivery history as of a time', () => {
       record: REC_A, signer: { kind: 'person' } }] })]));
     const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const cell = target.querySelector('[data-testid="history-decided"]') as HTMLElement;
     expect(cell.querySelector('button[aria-label="How this approval was signed"]')).not.toBeNull();
+    destroy();
+  });
+});
+
+describe('delivery history as a dated timeline (#600 P30)', () => {
+  it('shows one Stage newest first, a heading with the full date per day, every time with its date, and the table only behind its toggle', async () => {
+    fns.history.mockResolvedValue(stageHistory(true, [
+      promote({ seq: 3, operation: 'op3', finished: '2026-11-10T14:02:00Z' }),
+      promote({ seq: 2, operation: 'op2', finished: '2026-11-10T09:30:00Z' }),
+      promote({ seq: 1, operation: 'op1', finished: '2026-11-09T23:10:00Z' }),
+    ]));
+    const { target, destroy } = render({ namespace: 'prod', stage: 'pay' });
+    await settle();
+    expect(target.querySelector('table')).toBeNull();
+    const days = [...target.querySelectorAll('[data-testid="stage-timeline"] h3 time')];
+    expect(days.map((d) => [d.getAttribute('datetime'), d.textContent])).toEqual([['2026-11-10', 'Nov 10, 2026'], ['2026-11-09', 'Nov 9, 2026']]);
+    const entries = [...target.querySelectorAll('[data-testid="stage-entry"]')];
+    expect(entries.map((e) => e.querySelector('a')?.getAttribute('href'))).toEqual(['#/delivery/changes/prod/op3', '#/delivery/changes/prod/op2', '#/delivery/changes/prod/op1']);
+    expect([...target.querySelectorAll('[data-testid="stage-timeline"] time[datetime*="T"]')].map((t) => t.textContent)).toEqual(['2026-11-10 14:02 UTC', '2026-11-10 09:30 UTC', '2026-11-09 23:10 UTC']);
+    const toggle = target.querySelector('[data-testid="stage-table-toggle"] button') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('3 rows');
+    await openTables(target);
+    expect(target.querySelector('[data-testid="stage-table-toggle"] table')).not.toBeNull();
     destroy();
   });
 });

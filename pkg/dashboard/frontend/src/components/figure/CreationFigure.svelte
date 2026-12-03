@@ -11,9 +11,15 @@
   /** @type {{ steps: import('../../lib/goldenFigures.ts').CreationStep[] }} */
   let { steps } = $props();
   const m = $derived(creationRailModel(steps));
+  const KEY = [
+    { glyph: '✓', label: 'Done: Pacto holds evidence for the step', tone: 'ok' },
+    { glyph: '✕', label: 'Failed', tone: 'err' },
+    { label: 'Planned, skipped or not applicable' },
+    { glyph: '?', label: 'Unknown: grey hatch, no evidence, never done', tone: 'neutral' },
+  ];
 </script>
 
-<Figure id="creation" testid="creation-figure" question="Which creation steps does Pacto see evidence for?" alt={m.alt} wires={m.wires} rowMin={m.stations.length * 150}>
+<Figure id="creation" testid="creation-figure" question="Which creation steps does Pacto see evidence for?" alt={m.alt} wires={m.wires} rowMin={m.stations.length * 150} key={KEY}>
   {#snippet stage()}<Rail stations={m.stations} />{/snippet}
   {#snippet caption()}{m.alt} Derived from what Pacto observes now; Unknown means no evidence, never done.{/snippet}
 </Figure>

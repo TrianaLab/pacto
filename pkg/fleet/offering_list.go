@@ -57,7 +57,7 @@ func (q *Query) offeringFactsByName() map[string]*offeringFacts {
 			by[s.Offering] = f
 		}
 		f.providers = append(f.providers, s)
-		f.owners.merge(q.ownerClaimsOf(s))
+		f.owners.merge(q.ownerClaimsOf(s).c)
 		f.targetsUnknown = f.targetsUnknown || !placementKnown || q.snap.targetsHidden[s.Key]
 		maps.Copy(f.hidden, q.snap.hiddenConsumers[s.Key])
 	}

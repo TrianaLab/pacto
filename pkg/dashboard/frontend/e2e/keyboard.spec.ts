@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { appReady } from './ready';
 import { installServeInterceptor } from './graphServe';
 import { revisionGraphUrl } from './graphFocus';
+import { installMyWorkFixture } from './myWorkFixture';
+import { loaded } from './layoutGate';
 
 // Keyboard-only acceptance against the built WASM demo: global
 // shortcuts behave (open/close overlays, never hijack typing), and the Operational Graph
@@ -9,18 +11,18 @@ import { revisionGraphUrl } from './graphFocus';
 // node/edge, open inspection, Escape closes and restores focus, full-detail link works).
 
 test.describe('keyboard operability', () => {
-  test('"/" opens entity search outside an input; Escape closes it', async ({ page }) => {
+  test('"/" opens the command palette outside an input (A4); Escape closes it', async ({ page }) => {
     await appReady(page);
     await page.keyboard.press('/');
-    await expect(page.locator('.es-panel')).toBeVisible();
+    await expect(page.locator('.cp-panel')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.es-panel')).toHaveCount(0);
+    await expect(page.locator('.cp-panel')).toHaveCount(0);
   });
 
   test('"/" typed inside an input stays literal text (no shortcut hijack)', async ({ page }) => {
     await appReady(page);
-    await page.keyboard.press('/'); // open search so there is a focused input
-    const input = page.locator('.es-panel input');
+    await page.keyboard.press('/'); // open the palette so there is a focused input
+    const input = page.locator('.cp-panel input');
     await expect(input).toBeFocused();
     await input.press('/');
     await expect(input).toHaveValue('/'); // the slash is text, not a re-trigger
@@ -112,5 +114,76 @@ test.describe('keyboard operability', () => {
     await expect(page.getByTestId('graph-notice')).toContainText('One hop deep');
     await page.getByTestId('graph-notice').locator('summary').click();
     await expect(page.getByTestId('graph-effective-depth')).toBeVisible();
+  });
+});
+
+// #600 P35: every figure mark is reachable and operable from the keyboard, j and k move
+// through a problem list, and a live update never drops focus to the page body.
+test.describe('keyboard parity on the redesigned pages', () => {
+  // The figure pages: a mark is a link or a button inside a figure, never a mouse-only shape.
+  // The fleet map is a canvas with its own keyboard model (fleet-map.spec.ts); Delivery's metro map draws its marks as links.
+  for (const [name, hash] of [['service page', '#/fleet/services/payments-service'], ['Delivery', '#/delivery/inbox'], ['Offerings', '#/fleet/offerings']] as const) {
+    test(`every mark of the ${name} figures is in the tab order and opens with Enter`, async ({ page }) => {
+      await appReady(page);
+      await page.goto(`/${hash}`);
+      await loaded(page);
+      const marks = page.locator('main :is([data-fig], [data-testid="metro-map"]) :is(a[href], button):visible');
+      await expect(marks.first()).toBeVisible({ timeout: 20_000 });
+      const unreachable = await marks.evaluateAll((L) => L.filter((x) => (x as HTMLElement).tabIndex < 0 || x.closest('[aria-hidden="true"], [inert]'))
+        .map((x) => (x.getAttribute('aria-label') || x.textContent || '').trim().slice(0, 40)));
+      expect(unreachable, `${name}: figure marks out of the tab order`).toEqual([]);
+      // Operable: the first link mark answers Enter like a click.
+      const link = page.locator('main :is([data-fig], [data-testid="metro-map"]) a[href^="#/"]:visible').first();
+      if (await link.count()) {
+        const href = (await link.getAttribute('href'))!;
+        await link.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => page.evaluate(() => location.hash), { timeout: 10_000 }).toBe(href);
+      }
+    });
+  }
+
+  test('a figure button answers Space as well as Enter', async ({ page }) => {
+    await appReady(page);
+    await page.goto('/#/fleet/services/payments-service');
+    await loaded(page);
+    const btn = page.locator('main [data-fig] button[aria-expanded], main [data-fig] button[aria-pressed]').first();
+    if (!(await btn.count())) test.skip(true, 'no toggle in the service figures');
+    const attr = (await btn.getAttribute('aria-expanded')) !== null ? 'aria-expanded' : 'aria-pressed';
+    const before = await btn.getAttribute(attr);
+    await btn.focus();
+    await page.keyboard.press('Space');
+    await expect(btn).not.toHaveAttribute(attr, before!);
+    await page.keyboard.press('Enter');
+    await expect(btn).toHaveAttribute(attr, before!);
+  });
+
+  test('j and k move through the problem list on Home showing a team', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => { Object.assign(window, { __mwTeam: 'payments-team', __mwHeld: true, __mwComplete: false }); });
+    await page.addInitScript(installMyWorkFixture);
+    await appReady(page, `/#/fleet?showing=${encodeURIComponent('team:payments-team')}`);
+    const items = page.getByTestId('mywork-queue').locator('.mq-main');
+    await expect(items.nth(1)).toBeVisible({ timeout: 30_000 });
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    await page.keyboard.press('j');
+    await expect(items.nth(0)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.press('k');
+    await expect(items.nth(0)).toBeFocused();
+    await expect(page.getByTestId('mywork-pos')).toContainText(/^1 of /);
+  });
+
+  test('a live update keeps focus where it was, never on the page body', async ({ page }) => {
+    await appReady(page);
+    await page.goto('/#/fleet/services/payments-service');
+    await loaded(page);
+    const link = page.locator('main a[href^="#/"]:visible').first();
+    await link.focus();
+    await page.evaluate(() => { (document.activeElement as HTMLElement).dataset.kbHeld = '1'; window.dispatchEvent(new Event('pacto:refresh')); });
+    await page.waitForTimeout(1_500);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+    await expect(page.locator('[data-kb-held="1"]')).toBeFocused();
   });
 });

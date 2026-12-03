@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
 import { installScaleFixture } from './layoutGate';
@@ -20,10 +21,7 @@ const FIGURE = '[data-testid="impact-figure"]';
 // The revision pickers read "1.0.0 · <short digest>": pick the one of a version once the
 // revisions have loaded (the same helper as demo.spec.ts).
 async function chooseRevision(page: Page, sel: string, version: string) {
-  const read = () => page.locator(`${sel} option`).evaluateAll(
-    (os, v) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${v} `))?.value ?? '', version);
-  await expect.poll(read, { message: `no ${version} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-  await page.locator(sel).selectOption(await read());
+  await pickByLabelStart(page.locator(sel), version);
 }
 
 async function pick(page: Page) {
@@ -77,12 +75,12 @@ for (const theme of ['dark', 'light'] as const) {
     test('a lane\'s "more" opens the consumers table below the sticky navbar', async ({ page }) => {
       await analyse(page);
       await page.locator(`${FIGURE} .lane-more:visible`).first().click();
-      const fold = page.locator('#sec-affected-consumers');
-      await expect(fold).toHaveAttribute('open', '');
-      await expect(fold.locator('> summary')).toBeFocused();
-      // WCAG 2.2 2.4.11: the focused summary is not hidden under the sticky navbar.
+      const toggle = page.locator('#sec-affected-consumers .tt-btn');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(toggle).toBeFocused();
+      // WCAG 2.2 2.4.11: the focused toggle is not hidden under the sticky navbar.
       await expect.poll(() => page.evaluate(() => {
-        const s = document.querySelector('#sec-affected-consumers > summary')!.getBoundingClientRect();
+        const s = document.querySelector('#sec-affected-consumers .tt-btn')!.getBoundingClientRect();
         const nav = document.querySelector('.navbar')!.getBoundingClientRect();
         return s.top >= nav.bottom && s.bottom <= window.innerHeight;
       })).toBe(true);

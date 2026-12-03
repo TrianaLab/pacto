@@ -15,7 +15,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   // Keep the real facade behaviors (narrowEntityDetail, error classes); override only
   // the network call so the component exercises the real contract shapes.
-  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => new Promise(() => {}) } };
+  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => new Promise(() => {}), fleetTeam: () => new Promise(() => {}) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -304,19 +304,17 @@ describe('FleetEntityView — rich service page (D)', () => {
     };
   }
 
-  it('gives operational targets the full width and clips their names, but lets revision names wrap', async () => {
+  it('gives where it runs the full width, but lets revision names wrap', async () => {
     detailFn.mockResolvedValue(serviceDetail());
     const { target, component } = await mountView('service', 'domain-a/payments');
-    await vi.waitFor(() => expect(target.textContent).toContain('Operational targets'));
+    await vi.waitFor(() => expect(target.textContent).toContain('Where it runs'));
     const listUnder = (title: string) => Array.from(target.querySelectorAll('h2, h3')).find((h) => h.textContent?.trim().startsWith(title))!
       .closest('[data-testid="preview-section"]')!.querySelector('.ref-list')!;
-    const targets = listUnder('Operational targets');
-    // Full width: outside the card grids, so a long target name is not cut into four lines.
-    expect(targets.closest('.se-grid')).toBeNull();
-    // Targets lay out in columns (name, then environment); the columns ellipsize a long name.
-    expect(targets.classList.contains('pl-list--cols')).toBe(true);
-    // The whole name stays in the title of the clipped label.
-    expect(targets.querySelector('.ei-label')?.getAttribute('title')).toBeTruthy();
+    const where = target.querySelector('[data-testid="service-targets"]')!;
+    // Full width: outside the card grids, so a long place name is not cut into four lines.
+    expect(where.closest('.se-grid')).toBeNull();
+    // Each place keeps its whole wording in its title.
+    expect(where.querySelector('[data-testid="where-row"] a')?.getAttribute('title')).toBeTruthy();
     // A revision's version is at the end of its name, so revision lists never clip.
     const revisions = listUnder('All revisions');
     expect(revisions.classList.contains('ref-clip')).toBe(false);
@@ -440,8 +438,8 @@ describe('FleetEntityView — rich service page (D)', () => {
     await vi.waitFor(() => expect(target.querySelector('.page-hd-action')).toBeTruthy());
     const links = Array.from(target.querySelectorAll('a.page-hd-action'));
     const labels = links.map((a) => a.textContent?.trim());
-    expect(labels).toEqual(['Open in graph', 'Compare revisions', 'What if it becomes unavailable?']);
-    expect(links.find((a) => a.textContent?.includes('Compare'))?.getAttribute('href'))
+    expect(labels).toEqual(['Open in graph', 'Check a change', 'What if it becomes unavailable?']);
+    expect(links.find((a) => a.textContent?.includes('Check a change'))?.getAttribute('href'))
       .toBe('#/fleet/changes/domain-a%2Fpayments');
     expect(links.find((a) => a.textContent?.includes('What if'))?.getAttribute('href'))
       .toBe('#/fleet/changes/domain-a%2Fpayments?event=unavailable');
@@ -545,7 +543,8 @@ describe('FleetEntityView — rich revision page (E)', () => {
     expect(text).toContain('Readiness');
     // No interfaces in this fixture: one line says so instead of an empty card.
     expect(text).toContain('Declares no interfaces');
-    expect(text).toContain('Running here (exact match)');
+    expect(text).toContain('Running here');
+    expect(target.querySelector('[data-testid="revision-running"]')!.textContent).toContain('Exact match');
     // Readiness must be legible as DECLARED preparedness, never read as a runtime result.
     expect(text).toMatch(/read from its contract/i);
     // parent service is a link
@@ -688,15 +687,15 @@ describe('FleetEntityView — owner and source pages (G)', () => {
       },
     });
     const { target, component } = await mountView('owner', 'platform-team');
-    await vi.waitFor(() => expect(target.textContent).toContain('Services'));
+    await vi.waitFor(() => expect(target.textContent).toContain('Every service it owns'));
     const text = target.textContent || '';
-    expect(text).toContain('2 of 4');       // services preview honest count
+    expect(text).toContain('Where it runs'); // the targets preview, under More details
     expect(text).toContain('Needs attention');
     expect(text).toContain('evidence stale');
     // The category reads as its label, the same as on the domain page.
-    expect(target.querySelector('.oe-cat')?.textContent).toBe('Stale evidence');
-    // breadcrumb: Fleet > Owners > platform-team
-    expect(Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim())).toEqual(expect.arrayContaining(['Owners']));
+    expect(target.querySelector('[data-testid="service-attention-item"] .sa-meta')?.textContent).toContain('Stale evidence');
+    // breadcrumb: Overview > Teams > platform-team (Teams is Home grouped by team)
+    expect(Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim())).toEqual(expect.arrayContaining(['Teams']));
     unmount(component); document.body.removeChild(target);
   });
 
@@ -710,12 +709,12 @@ describe('FleetEntityView — owner and source pages (G)', () => {
         services: { total: 0, count: 0, truncated: false, items: [] },
         revisions: { total: 0, count: 0, truncated: false, items: [] },
         deployments: { total: 0, count: 0, truncated: false, items: [] },
-        attention: { total: 1, count: 1, truncated: true, items: [{ severity: 'warning', category: 'stale', entity: ref('target', 'prod/k8s/a'), summary: 'stale' }] },
+        attention: { total: 3, count: 1, truncated: true, items: [{ severity: 'warning', category: 'stale', entity: ref('target', 'prod/k8s/a'), summary: 'stale' }] },
       },
     });
     const { target, component } = await mountView('owner', 'team:platform');
     await vi.waitFor(() => expect(target.textContent).toContain('Needs attention'));
-    const viewAll = Array.from(target.querySelectorAll('a')).find((a) => a.textContent?.includes('View all for this owner')) as HTMLAnchorElement;
+    const viewAll = Array.from(target.querySelectorAll('a')).find((a) => a.textContent?.includes('All 3 items')) as HTMLAnchorElement;
     expect(viewAll.getAttribute('href')).toBe(`#/fleet/attention?ownerKey=${encodeURIComponent('team:platform')}`);
     expect(viewAll.getAttribute('href')).not.toContain('Platform'); // never the display label
     unmount(component); document.body.removeChild(target);
@@ -913,7 +912,7 @@ describe('FleetEntityView — owner and source pages (G)', () => {
       },
     });
     const { target, component } = await mountView('revision', 'domain-a/app@sha256:1');
-    await vi.waitFor(() => expect(target.textContent).toContain('Readiness checks'));
+    await vi.waitFor(() => expect(target.textContent).toContain('has-health'));
     openAll(target);
     const text = (target.textContent || '').replace(/\s+/g, ' ');
     // Ownership rendered (not just a count).
@@ -1066,6 +1065,12 @@ describe('FleetEntityView — external system page', () => {
     }));
     const { target, component } = await mountView('external', 'stripe');
     expect(detailFn).toHaveBeenCalledWith('external', 'stripe');
+    // The consumers are a figure first; their table waits behind Search / table view.
+    expect(target.querySelector('[data-testid="external-consumers"]')).toBeNull();
+    expect(target.querySelector('#sec-consumers figure')?.textContent).toContain('Who depends on Stripe, and how does Pacto see it?');
+    expect(target.querySelector('#sec-consumers figure a[href="#/fleet/services/checkout"]')).toBeTruthy();
+    (target.querySelector('[data-testid="external-consumers-table"] button') as HTMLButtonElement).click();
+    flushSync();
     const rows = Array.from(target.querySelectorAll('[data-testid="external-consumers"] tbody tr'));
     expect(rows.map((r) => Array.from(r.children).map((c) => c.textContent?.trim()))).toEqual([['checkout', 'required', '2024-06'], ['billing', 'optional', 'none named']]);
     expect(target.querySelector('[data-testid="external-hidden-consumers"]')?.textContent).toBe('1 more service you cannot see declares, calls or uses it.');
@@ -1079,7 +1084,7 @@ describe('FleetEntityView — external system page', () => {
     ]);
     expect(target.querySelector('[data-testid="external-name-only"]')).toBeNull();
     const crumbs = Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim());
-    expect(crumbs).toEqual(expect.arrayContaining(['Overview', 'Services', 'External systems', 'Stripe']));
+    expect(crumbs).toEqual(expect.arrayContaining(['Overview', 'External systems', 'Stripe']));
     expect(target.querySelector('.xe-caption')?.textContent).toContain('2 services declare, call or use this vendor API.');
     expect(target.querySelector('[data-testid="external-folded-into"]')).toBeNull();
     unmount(component); document.body.removeChild(target);
@@ -1281,5 +1286,80 @@ describe('FleetEntityView — inferred offering (515-S4)', () => {
     const { target, done } = await mountWith(offering(['open-graph', 'accept-offering']), { canDeclare: true, declareQuery: { open: true, signed: '' } });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="offering-fields"]')).not.toBeNull());
     done();
+  });
+});
+
+describe('FleetEntityView — portal deep link', () => {
+  beforeEach(() => detailFn.mockReset());
+
+  async function mountWith(portal: unknown, detail: Record<string, any>) {
+    detailFn.mockResolvedValue(detail);
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const component = mount(FleetEntityView, { target, props: { kind: 'target', entityKey: 'prod/k8s/app', refreshTick: 0, portal } });
+    await vi.waitFor(() => expect(target.querySelector('.ev-body')).toBeTruthy());
+    return { target, component };
+  }
+
+  it('portalLinkRendersOnlyWhenSet', async () => {
+    let { target, component } = await mountWith(null, targetDetail());
+    expect(target.querySelector('[data-testid="portal-link"]')).toBeNull();
+    unmount(component); target.remove();
+
+    ({ target, component } = await mountWith({ name: 'Catalog', entityURL: 'https://catalog.example/{namespace}/{kind}/{name}' }, targetDetail()));
+    const link = target.querySelector('[data-testid="portal-link"]') as HTMLAnchorElement;
+    expect(link.textContent).toBe('Open in Catalog');
+    expect(link.getAttribute('href')).toBe('https://catalog.example/prod/target/app');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    unmount(component); target.remove();
+
+    // An owner the entity does not carry is unknown: no link to a guessed page.
+    ({ target, component } = await mountWith({ name: 'Catalog', entityURL: 'https://catalog.example/{owner}/{name}' }, targetDetail()));
+    expect(target.querySelector('[data-testid="portal-link"]')).toBeNull();
+    unmount(component); target.remove();
+  });
+});
+
+// #600 P37c: every entity kind shares one anatomy. One header action row ends with the
+// Agent prompt, More (the canonical key) and { } Code; no contents rail; the Audit log is
+// a parity landmark except on a target and an external system, which the mockup draws without.
+describe('FleetEntityView — one entity anatomy (#600 P37c)', () => {
+  beforeEach(() => detailFn.mockReset());
+  const row = (t: HTMLElement) => t.querySelector('[data-testid="page-actions"]') as HTMLElement;
+
+  it('ends the header action row with Agent prompt, More and Code, and draws no contents rail', async () => {
+    detailFn.mockResolvedValue(targetDetail());
+    const { target, component } = await mountView('target', 'prod/k8s/app');
+    const names = [...row(target).querySelectorAll(':scope > .ap > button, :scope > details > summary, :scope > button')].map((b) => b.getAttribute('aria-label') || b.textContent?.trim());
+    expect(names.slice(-3)).toEqual(['Agent prompt: Read operational target app and fix what needs attention, most impactful first', 'More', '{ } Code']);
+    // The canonical key sits in the row's overflow, never as a fold of the body.
+    expect(row(target).querySelector('[data-testid="entity-identifier"] .copyable-value')?.textContent).toBe('prod/k8s/app');
+    expect(target.querySelector('.ev-body [data-testid="entity-identifier"]')).toBeNull();
+    expect(target.querySelector('[data-testid="page-toc"]')).toBeNull();
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('draws a service page as the mockup: claims lead, then what Pacto did, attention, the neighbourhood, the Audit log and cost', async () => {
+    detailFn.mockResolvedValue({
+      meta, status: 'Compliant', actions: ['open-graph'],
+      entity: { kind: 'service', key: 'payments', label: 'payments', href: '/fleet/services/payments' },
+      service: {
+        ownership: { owner: 'team-a', declared: true, ref: { kind: 'owner', key: 'team:a', label: 'team-a' }, conflicts: { total: 0, count: 0, truncated: false, items: [] } },
+        currentRevision: { kind: 'revision', key: 'payments@sha256:1', label: 'payments 1.2.0', version: '1.2.0' },
+        consumedOfferings: { total: 0, count: 0, truncated: false, items: [] },
+      },
+    });
+    const { target, component } = await mountView('service', 'payments');
+    const marks = [...target.querySelectorAll('[data-landmark]')].map((e) => (e as HTMLElement).dataset.landmark);
+    expect(marks.filter((m) => m !== 'audit-log')).toEqual(['title', 'infrastructure-claims', 'pacto-did', 'needs-attention', 'around-every-version', 'cost']);
+    expect(target.querySelector('[data-testid="fold-resources"] .fold-title')?.textContent).toBe('Infrastructure claims');
+    // No cost source is connected: the figure is unknown, never zero.
+    expect(target.querySelector('[data-testid="service-cost"]')?.textContent).toContain('Unknown: no cost data source is connected');
+    // The contract is the primary action; Use an offering opens the catalog.
+    const primary = row(target).querySelector('.page-hd-primary') as HTMLAnchorElement;
+    expect(primary.textContent).toBe('Open contract 1.2.0');
+    expect(primary.getAttribute('href')).toBe('#/fleet/revisions/payments%40sha256%3A1');
+    expect([...row(target).querySelectorAll('button')].some((b) => b.textContent === 'Use an offering')).toBe(true);
+    unmount(component); document.body.removeChild(target);
   });
 });

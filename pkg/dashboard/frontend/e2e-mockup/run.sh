@@ -1,0 +1,97 @@
+#!/bin/bash
+# The mockup detector suite as the dashboard's browser gate (#600). A port of the mockup workspace's runall-par.sh: the
+# same jobs, sharding, summary table and exit code, with every path relative to this directory.
+# Usage: BASE=http://127.0.0.1:4611/next.html?live=0 SERVE=<dir> bash e2e-mockup/run.sh   full suite (P=2 jobs at a time)
+#        FAST=1 ...                     same jobs, vqa matrix at 390 and 1440 only (iteration tier)
+#        ONLY="prod-vqa src-test" ...   just those jobs (a name also selects its shards: ONLY=open-states)
+#        SUMMARY_DIR=<ART>/ra.XXXX ...  re-print the summary of a finished (or interrupted) run without running anything
+# Environment (read by env.mjs in every job):
+#   BASE   the page under test with its query; its host and port must be SERVE's server (PW_MOCK_PORT, default 4611)
+#   SERVE  a directory: served by ../e2e/serve.py on PW_MOCK_PORT for the run, and answered from memory for .html (serve-mem.mjs)
+#   SRC    the page source for the source-class jobs (default SERVE + BASE's path; a directory is read as one text)
+#   ORG    passed through to every job that does not set its own (the org= fixture profile)
+#   REAL   1 when BASE is the real build: data-bound jobs open demo-named routes (names.mjs)
+#   ART    screenshots, findings, per-job output and job timings (default e2e-mockup/.out, gitignored)
+# A job FAILS when it exits non-zero or prints a FAIL line. The run ends with a table: job, seconds, PASS/FAIL, first finding.
+# Exit code: 0 only when every job passes. jobs.yaml classifies each job (generic, data-bound, source, mock-only).
+# Dropped from runall-par.sh: the linkcheck job. It runs .linkcheck.mjs, a Svelte-dashboard link probe that is not part of
+# the mockup suite (it is untracked scratch in the main worktree); the real build's links are covered by sweep and dead-button.
+# the whole script is one function, parsed before it runs, so editing this file during a run cannot corrupt that run
+main() {
+# SERVE is relative to where run.sh was started (the Makefile and the plan pass ../../../examples/demo/dist from frontend/)
+[ -n "$SERVE" ] && { SERVE=$(cd "$SERVE" && pwd) || exit 2; }
+HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 2
+export ART=${ART:-$HERE/.out}; mkdir -p "$ART"
+export PW_MOCK_PORT=${PW_MOCK_PORT:-4611}
+export BASE=${BASE:-http://127.0.0.1:$PW_MOCK_PORT/next.html?live=0}
+export SERVE
+if [ -z "$SRC" ] && [ -n "$SERVE" ]; then p=${BASE#*://}; p=${p#*/}; p=${p%%\?*}; p=${p%%#*}; SRC=$SERVE/$p; fi
+export SRC ORG REAL
+KEEP=; SRV=
+if [ -n "$SUMMARY_DIR" ]; then D=$SUMMARY_DIR; T0=$(stat -f %B "$D" 2>/dev/null || stat -c %W "$D"); KEEP=1; else
+P=${P:-2}; D=$(mktemp -d "$ART/ra.XXXX"); T0=$(date +%s)
+# the server for the run (a thread per request with a deep backlog, see ../e2e/serve.py); stopped when the run ends
+if [ -n "$SERVE" ]; then
+  python3 ../e2e/serve.py "$PW_MOCK_PORT" "$SERVE" > "$D/serve.log" 2>&1 & SRV=$!
+  trap 'kill $SRV 2>/dev/null' EXIT
+  for _ in $(seq 50); do curl -sf -o /dev/null "http://127.0.0.1:$PW_MOCK_PORT/" && break; sleep 0.2; done
+fi
+[ -z "$ONLY" ] && c=$(node code-btn.mjs | tail -1); [ -z "$ONLY" ] && { echo "code: $c"; case "$c" in *"ALL PASS"*) ;; *) echo "FAIL FAST: code-btn"; echo ALLDONE; exit 1;; esac; }
+J=()
+# t NAME CMD...: run a test, keep its full output for the summary, print its last line, pass its exit code through
+for o in large flat; do for r in delivery environments ladder; do J+=("vqa-$o-$r|ORG=$o R=$r OUT=\$ART/vqa-$o-$r.json t 'vqa $o $r' node vqa.mjs"); done; done
+# the full matrix in two jobs by route halves: one browser, one context per width x theme, VQA_P contexts at a time (default 8)
+VW="320,375,390,768,1024,1280,1440,1920"; [ -n "$FAST" ] && VW="390,1440" # FAST=1: the vqa matrix at 390 and 1440 only, no collapsed-sidebar pass (iteration tier; the full run is the gate)
+for k in 0 1; do J+=("vqa-full-$k|SHARD=$k/2 P=${VQA_P:-8} W=$VW OUT=\$ART/vqa-full-$k.json t 'vqa default full $k/2 W=$VW' node vqa.mjs"); done
+[ -z "$FAST" ] && J+=("vqa-navc|NAVC=c W=1024,1280,1440 LONG=0 OUT=\$ART/vqa-navc.json t 'vqa collapsed sidebar' node vqa.mjs")
+for o in "" large flat; do J+=("dlv-axe$o|ORG=$o t 'axe org=$o' node dlv-axe.mjs"); J+=("dlv-act$o|ORG=$o t 'act org=$o' node dlv-act.mjs"); J+=("sweep-dlv$o|echo 'sweep-dlv org=$o:'; ORG=$o node sweep-dlv.mjs 60 2>&1 | grep -A3 '^clicks'"); done
+J+=("parity-mock|t parity-mock node parity-mock.mjs") # every parity-map.yaml entry describes the page (REAL=1: on its dashboard: hash)
+J+=("domain-model-test|t domain-model-test node domain-model-test.mjs")
+for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-test nav-test code-test claim-test src-test pe-test prod-vqa wizard-walk deadclick-test labels-test gpfed-test show-test r8-test audit-test gates-test gate-on-line topbar-layer-test ops-test schema-test prod-test dialog-keys create-flow-test cost-test schema-mirror audit-src-test aud-section-test; do J+=("$t|t $t node $t.mjs"); done
+for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
+for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
+J+=("no-remount-on-live-tick|t no-remount-on-live-tick node no-remount-on-live-tick.mjs") # a live tick never remounts an open zoom, panel or popover
+J+=("gate-overlap|t gate-overlap node gate-overlap.mjs") # no two Delivery gate chips intersect; each sits on its own line
+J+=("gate-dup|t gate-dup node gate-dup.mjs") # one gate type per promotion step; picker and create flow enforce it
+J+=("offcard-layout|t offcard-layout node offcard-layout.mjs") # an offering card keeps its text inside, with ellipses and squares
+for k in 0 1; do J+=("dead-button-$k|SHARD=$k/2 t 'dead-button $k/2' node dead-button.mjs"); done
+for k in 0 1 2 3; do J+=("open-states-$k|SHARD=$k/4 t 'open-states $k/4' node open-states.mjs"); done
+for c in dark1440 light390 light1440; do J+=("route-rules-$c|COMBO=$c t 'route-rules $c' node route-rules.mjs"); done
+for t in dd-test set-test v6 disc verify; do J+=("$t-scan|echo '== $t'; o=\$(node $t.mjs 2>&1); rc=\$?; printf '%s\\n' \"\$o\" > \"\$FULL\"; printf '%s\\n' \"\$o\" | grep -iE 'FAIL|false|BAD|HSCROLL|axe=\[[^]]|native selects visible: [1-9]|dropdowns checked' | grep -v 'FAILS: none' | head -5 || true; exit \$rc"); done
+J+=("sweep|echo 'main sweep:'; node sweep.mjs 2>&1 | grep -A3 '^clicks'")
+J+=("sweep-navc|echo 'main sweep, collapsed sidebar:'; NAVC=c node sweep.mjs 40 2>&1 | grep -A3 '^clicks'")
+J+=("ax-names|t ax-names python3 axscan.py")
+J+=("ax-codes|t ax-codes python3 ax-codes.py")
+J+=("cohesion|t cohesion python3 cohesion-test.py")
+J+=("ovm|echo '== ovm'; node ovm-test.mjs")
+J+=("taint|t taint node taint.mjs") # API strings never become markup (real build only: the approved HTML reads no API)
+J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
+J+=("bench|t bench node bench.mjs") # the fleet map draws within the approved mockup's p95 (window.__mock.bench)
+i=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
+  if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi
+  printf -v k '%03d' $i
+  cat > "$D/$k.$n.sh" <<EOF
+cd "$HERE"; unset P; export FULL=$D/$k.$n.full; s=\$(date +%s) # P is the runner's job count; a job's own page parallelism keeps its default
+t() { local name=\$1; shift; local o; o=\$("\$@" 2>&1); local rc=\$?; printf '%s\n' "\$o" > "\$FULL"; echo "\$name: \$(printf '%s\n' "\$o" | grep -v '^[[:space:]]*\$' | tail -1)"; return \$rc; }
+set -o pipefail; ( $cmd ) > $D/$k.$n.out 2>&1; rc=\$?
+[ \$rc -ne 0 ] && echo "FAIL job $n exited non-zero" >> $D/$k.$n.out
+echo "  [$n \$(( \$(date +%s)-s ))s]" >> $D/$k.$n.out; echo "$n \$(( \$(date +%s)-s )) \$rc" > $D/$k.$n.meta
+EOF
+  i=$((i+1)); done
+# longest first (seconds from the last full run, kept in ART/run-times), so the slowest job never starts last
+for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 bash
+fi
+[ -z "$ONLY$KEEP" ] && cat "$D"/*.meta | cut -d' ' -f1,2 > "$ART/run-times.new" && mv "$ART/run-times.new" "$ART/run-times"
+cat "$D"/*.out
+echo; printf '%-24s %6s  %-4s  %s\n' JOB SECS RES 'FIRST FINDING'; nf=0
+for m in "$D"/*.meta; do read -r n s rc < "$m"; b=${m%.meta}; f=$b.full; [ -s "$f" ] || f=$b.out
+  if [ "$rc" -ne 0 ] || grep -E 'FAIL' "$b.out" | grep -vqE 'FAILS: none|exited non-zero$' ; then res=FAIL; nf=$((nf+1))
+    first=$(grep -v '^[[:space:]]*$' "$f" | grep -vE '^(ok |  \[|done [0-9]|node:internal|Node\.js v|[[:space:]]+(\^|at |triggerUncaught))|ALL PASS|^(main sweep|== )' | head -1 | cut -c1-110)
+  else res=PASS; first=; fi
+  printf '%-24s %6s  %-4s  %s\n' "$n" "$s" "$res" "$first"; done
+echo "total $(( $(date +%s)-T0 ))s, $nf failing job(s)$([ -n "$KEEP" ] && echo ' (re-printed; total is time since the run started)')"
+# keep every job's full output (ART/last) for the findings report
+[ -z "$ONLY" ] && { rm -rf "$ART/last"; mkdir -p "$ART/last"; for f in "$D"/*.full "$D"/*.out; do [ -e "$f" ] || continue; b=$(basename "$f"); cp "$f" "$ART/last/${b#*.}"; done; }
+[ -z "$KEEP" ] && rm -rf "$D"; echo ALLDONE; [ $nf -eq 0 ]
+}
+main "$@"; exit $?

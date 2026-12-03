@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { installScaleFixture } from './layoutGate';
 
 // Browser acceptance for SCALE and HOSTILE IDENTITY.
 //
@@ -366,5 +367,58 @@ test.describe('Hostile identities render as text and keep their key', () => {
     // 508-S9: a repository key is one whole escaped segment too, decoded exactly once.
     await page.goto(`/#/fleet/repositories/${encodeURIComponent('github.com/acme/a%2Fb')}`);
     await expect(page.locator('h1')).toHaveText('Repository: github.com/acme/a%2Fb');
+  });
+});
+
+// The contract page's configuration, values per environment and readiness at real size
+// (#600 P19), on the scale fixture: 100 keys, 120 environments by 100 keys, 120 claims.
+test.describe('Contract page values and readiness at real size', () => {
+  test.beforeEach(async ({ page }) => { await page.addInitScript(installScaleFixture); });
+
+  const openContract = async (page: Page, query = '') => {
+    await page.goto('/#/fleet/revisions?service=payments-service');
+    const a = page.locator('main a[href*="/fleet/revisions/"]').first();
+    await expect(a).toBeVisible({ timeout: 30000 });
+    await page.goto(`/${await a.getAttribute('href')}${query}`);
+  };
+  const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+  test('120 environments by 100 keys scroll with sticky headers and no page-level horizontal scroll at 390px', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openContract(page, '?section=environments');
+    const grid = page.getByTestId('environment-matrix-grid');
+    await expect(grid).toBeVisible({ timeout: 30000 });
+    expect(await noSideScroll(page)).toBeLessThanOrEqual(1);
+    await expect(grid.locator('.mx-k')).toHaveCount(50);
+    const box = grid.locator('xpath=..');
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const head = grid.locator('.mx-h').first();
+    const before = await head.boundingBox();
+    await box.evaluate((el) => { el.scrollTop = 400; });
+    await expect.poll(async () => (await head.boundingBox())?.y).toBeCloseTo(before!.y, 0);
+    await expect(page.getByTestId('environment-temporary')).toContainText('100 temporary environments, 4 expired');
+    await expect(page.getByText('scale-secret-value')).toHaveCount(0);
+    // Its controls change the route: the next key page and the temporary aggregate.
+    await page.getByTestId('matrix-key-pager-next').click();
+    await expect(page).toHaveURL(/mkp=50/);
+    await page.getByTestId('environment-temporary').getByRole('link').click();
+    await expect(page).toHaveURL(/envf=temporary/);
+    await expect(page.getByTestId('environment')).toHaveCount(20);
+  });
+
+  test('100 keys page at fifty and 120 claims group and page, each control moving the route', async ({ page }) => {
+    await openContract(page, '?section=config');
+    await expect(page.getByTestId('config-key')).toHaveCount(50, { timeout: 30000 });
+    await expect(page.locator('[data-testid="config-key"][data-secret]').first()).toContainText('never shown');
+    await page.getByTestId('config-key-filter').getByRole('link', { name: /Secret/ }).click();
+    await expect(page).toHaveURL(/cff=secret/);
+    await expect(page.locator('[data-testid="config-key"]:not([data-secret])')).toHaveCount(0);
+    // Readiness below its minimum and expired starts open.
+    await expect(page.getByTestId('fold-readiness')).toHaveJSProperty('open', true);
+    await expect(page.getByTestId('readiness-claim')).toHaveCount(50);
+    await page.getByTestId('readiness-category').getByRole('link', { name: /^security/ }).click();
+    await expect(page).toHaveURL(/rcf=security/);
+    await expect(page.getByTestId('readiness-claim')).toHaveCount(30);
+    await expect(page.getByText(/healthz/)).toHaveCount(0);
   });
 });

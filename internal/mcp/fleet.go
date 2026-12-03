@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -45,7 +46,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"contract's capabilities, which are assertions a service makes about itself. " +
 	"pacto_fleet_versions lists an offering's provider versions and which satisfy a range. " +
 	"pacto_fleet_affected lists the revisions a vulnerability or a package range affects, where each runs, its owner and its consumers; an unknown revision is never safe. " +
-	"pacto_fleet_revision_document reads one document a revision lists in docs; its contract, configuration and " +
+	"pacto_fleet_revision_document reads one document a revision lists in docs, or its pacto.yaml; its contract, configuration and " +
 	"policy content are on pacto_fleet_entity kind=revision. " +
 	"An offering use's provisioning status is observed evidence from a provider adapter; Unknown " +
 	"means no current report, never a failure or success. " +
@@ -113,6 +114,8 @@ type FleetOptions struct {
 	Reached ReachedReader
 	// Stats registers pacto_stats; nil omits it.
 	Stats StatsProvider
+	// Audit registers pacto_fleet_audit over the Audit log; nil omits it.
+	Audit *auditlog.Reader
 	// Clusters registers pacto_fleet_clusters and counts the pending member
 	// clusters in pacto_capabilities; nil omits both.
 	Clusters ClustersProvider
@@ -265,6 +268,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	}
 	if opts.Stats != nil {
 		addTool(server, statsTool(), statsHandler(src, opts.View, opts.Stats))
+	}
+	if opts.Audit != nil {
+		addTool(server, fleetAuditTool(), fleetAuditHandler(src, opts.View, opts.Audit))
 	}
 	if opts.Clusters != nil {
 		tool, h := clusterListTool(), clusterListHandler(opts.Clusters)
@@ -892,6 +898,8 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds; a field closed against an installation list carries allowedList, allowed with the values each installation allows and allowedUnknown when a list is not read), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
+			"needs_someone":     {Type: "boolean", Description: "Declared services that need a person: non-compliant, an invalid contract, no owner or disputed owners (lists kind service when kind is empty)"},
+			"linked":            {Type: "boolean", Description: "Services with a workload the operator linked to their published contract with no Pacto (lists kind service when kind is empty)"},
 			"repository":        {Type: "string", Description: "A repository URL or key: that repository and the services and revisions it publishes or that name it"},
 			"caller":            {Type: "string", Description: "Repositories whose CI caller is this; none is a checked absence, unknown when Pacto cannot tell (lists kind repository when kind is empty)", Enum: fleet.RepositoryCallers()},
 			"plan":              {Type: "string", Description: "Repositories whose last CI plan is in this state; unknown when no run records were read for it, never clear (lists kind repository when kind is empty)", Enum: fleet.RepositoryPlans()},
@@ -935,6 +943,8 @@ type fleetEntitiesArgs struct {
 	Consumable      bool   `json:"consumable"`
 	Class           string `json:"class"`
 	OutsideContract bool   `json:"outside_contract"`
+	NeedsSomeone    bool   `json:"needs_someone"`
+	Linked          bool   `json:"linked"`
 	Repository      string `json:"repository"`
 	Caller          string `json:"caller"`
 	Plan            string `json:"plan"`
@@ -965,7 +975,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			Template: a.Template, Declaration: a.Declaration, Group: a.Group, CreatedFrom: a.CreatedFrom,
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
-			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, Consumable: a.Consumable,
+			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, NeedsSomeone: a.NeedsSomeone, Linked: a.Linked, Consumable: a.Consumable,
 			Repository: a.Repository, Caller: a.Caller, Plan: a.Plan, NoCI: a.NoCI,
 		}
 		if a.Consumable {
@@ -1096,12 +1106,12 @@ func fleetEntityHandler(q *fleet.Query, link bool, reached ReachedReader, served
 func fleetRevisionDocumentTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_revision_document",
-		Description: "Read one document a revision lists in its docs, exactly as published in that revision's bundle: its path, " +
-			"title, size and text. Only a path the revision's own docs list is served; a revision you cannot see is not found. " +
+		Description: "Read one document a revision lists in its docs, or its pacto.yaml, exactly as published in that revision's bundle: its path, " +
+			"title, size and text. Only pacto.yaml or a path the revision's own docs list is served; a revision you cannot see is not found. " +
 			"A revision's contract, configuration and policy content are on pacto_fleet_entity kind=revision. Read-only.",
 		InputSchema: inputSchema(map[string]property{
 			"key":  {Type: "string", Description: "Canonical revision key the document belongs to"},
-			"path": {Type: "string", Description: "In-bundle document path, exactly as published in the revision's docs list"},
+			"path": {Type: "string", Description: "pacto.yaml, or an in-bundle document path exactly as published in the revision's docs list"},
 		}, []string{"key", "path"}),
 	}
 }
@@ -1265,7 +1275,7 @@ func fleetNeighborhoodHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerFor[f
 func fleetMapTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_map",
-		Description: "Show the whole fleet as groups by business domain, owner team or environment: each group's services, " +
+		Description: "Show the whole fleet as groups by business domain, owner team, environment or cluster: each group's services, " +
 			"its declared and observed match (match.percent over what Pacto can observe, match.coverage apart; absent when " +
 			"Pacto observes nothing, never 100), its mean contract completeness and its attention, plus the fleet's match and " +
 			"knowledge.contractCompleteness. With group, one page of that group's services; with focus, one service's callers " +
@@ -1274,7 +1284,7 @@ func fleetMapTool() *mcpsdk.Tool {
 			"orders them by Stages. With group, the services are in the group's layout order; page with cursor and page_size " +
 			"(default 50): pass nextCursor, with the same arguments, for the next page. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"group_by":    {Type: "string", Description: "Grouping (default domain)", Enum: []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment}},
+			"group_by":    {Type: "string", Description: "Grouping (default domain)", Enum: []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment, fleet.MapGroupByCluster}},
 			"environment": {Type: "string", Description: "Environment the services are read in: with group, each says whether it runs there and its version"},
 			"group":       {Type: "string", Description: "List this group's services, by the key the map names"},
 			"offset":      {Type: "integer", Description: deprecatedPaging + "With group, the first service of the page"},

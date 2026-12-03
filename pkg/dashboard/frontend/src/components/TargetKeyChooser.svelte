@@ -1,4 +1,5 @@
 <script>
+  import { plainIds } from '../lib/format.ts';
   // A target key that does not name one target for certain (a 3-part key that names
   // targets in more than one cluster, one match while a source is incomplete, or a
   // stored key whose target has no known cluster) never resolves to a guess: the
@@ -18,7 +19,7 @@
   <p class="t-body">{sentence}</p>
   <ul>
     {#each candidates as c (c.key)}
-      <li><a href={hrefFor(c.key)} title={c.label}><span class="ev-choose-label">{c.label}</span> <bdi class="ev-choose-key">{c.key}</bdi></a></li>
+      <li><a href={hrefFor(c.key)} title={c.label}><span class="ev-choose-label">{c.label}</span> <bdi class="ev-choose-key" title={c.key}>{plainIds(c.key)}</bdi></a></li>
     {/each}
   </ul>
 </section>

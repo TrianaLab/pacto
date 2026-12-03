@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LENSES, edgeVisible, groupCount, mapNote, nodeVisibility, ribbonCount, summary, type MapEdge, type MapGroup, type MapNode } from './lens';
+import { LENSES, attentionWords, edgeVisible, groupCount, levelSummary, mapNote, nodeVisibility, rankGroups, ribbonCount, summary, type MapEdge, type MapGroup, type MapNode } from './lens';
 import { placeNodes } from './render';
 import { mapAnswer, nodesPage } from './testkit';
 
@@ -82,5 +82,25 @@ describe('fleet map lens', () => {
     expect(mapNote(a, at)).toBe('As of 2 min ago; partial: 1 data source is unavailable; some services are hidden from you; '
       + 'environments read by name, as no Stage you may read orders them; the 3 smallest groups are folded into Other; '
       + 'the 2,499 smallest links between groups are left out.');
+  });
+});
+
+describe('the map in words (A5)', () => {
+  it('names the level, the groups and the worst one with its errors and warnings', () => {
+    expect(levelSummary(mapAnswer(), 0, 'Groups')).toBe('Level 0, Groups: 2 domains; worst: Payments ✕2 ▲3.');
+  });
+
+  it('never calls a map with no error or warning fine', () => {
+    const a = mapAnswer();
+    for (const g of a.groups!) g.attention = { errors: 0, warnings: 0, info: 0, worst: [] };
+    expect(levelSummary(a, 1, 'Services')).toBe('Level 1, Services: 2 domains; no group has an error or a warning.');
+  });
+
+  it('ranks the groups worst first and leaves the special ones out of the count', () => {
+    const a = mapAnswer('s', { groupBy: 'team' });
+    a.groups!.push({ ...a.groups![1], key: 'unowned', label: 'No identified owner', kind: 'unowned', attention: { errors: 9, warnings: 0, info: 0, worst: [] } });
+    expect(rankGroups(a).map((g) => g.key)).toEqual(['unowned', 'payments', 'checkout']);
+    expect(levelSummary(a, 0, 'Groups')).toBe('Level 0, Groups: 2 teams; worst: No identified owner ✕9.');
+    expect(attentionWords(a.groups![1])).toBe('');
   });
 });

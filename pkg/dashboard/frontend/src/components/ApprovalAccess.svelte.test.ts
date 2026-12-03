@@ -29,13 +29,14 @@ function tipOf(t: HTMLElement) {
 describe('ApprovalAccess', () => {
   it('says a person signed keyless, with the record id', () => {
     const t = render({ by: 'alice@acme.com', decision: 'approve', record: REC, signer: { kind: 'person' } });
-    expect(tipOf(t)).toBe(`Signed by alice@acme.com with a keyless certificate. Record ${REC}.`);
+    expect(tipOf(t)).toBe(`Signed by alice@acme.com with a keyless certificate. Record ${REC.slice(0, 14)}.`);
+    expect(t.querySelector('.prov-mark')?.getAttribute('title')).toContain(REC);
   });
 
   it('says the recorder signed for the person admission checked', () => {
     const t = render({ by: 'alice@acme.com', decision: 'approve', record: REC,
       signer: { kind: 'recorder', onBehalfOf: { user: 'alice@acme.com', verified: 'admission' } } });
-    expect(tipOf(t)).toBe(`Signed by the recorder for alice@acme.com, whom the cluster's admission checked. Record ${REC}.`);
+    expect(tipOf(t)).toBe(`Signed by the recorder for alice@acme.com, whom the cluster's admission checked. Record ${REC.slice(0, 14)}.`);
   });
 
   it('shows no mark for an approval with no signed record', () => {

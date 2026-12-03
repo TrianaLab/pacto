@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { pickOption } from './listbox';
 import { appReady, settle } from './ready';
 import { ROUTES, figureLinks, installScaleFixture, layoutProblems, loaded, openMetricsAt, toggleSidebar } from './layoutGate';
 
@@ -50,7 +51,14 @@ test('the palette opens Metrics', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.locator('.cp-panel')).toBeVisible();
   await page.locator('.cp-panel input').fill('metrics');
-  await expect(page.locator('.cp-item.selected .cp-item-label')).toHaveText('Metrics');
+  // On a Fleet host the Search group comes first, so the entity search is selected first;
+  // the arrow keys walk down to the Metrics view under Views.
+  const selected = page.locator('.cp-item.selected .cp-item-label');
+  await expect(selected).toHaveText('Search entities for "metrics"');
+  await expect(async () => {
+    await page.keyboard.press('ArrowDown');
+    await expect(selected).toHaveText('Metrics', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/metrics$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Metrics' })).toBeVisible();
@@ -103,10 +111,10 @@ test('environments follow the Stage order, not their names', async ({ page }) =>
   const health = page.getByTestId('metrics-health');
   // The groups are promotion depths, never names; the cycle and the unordered one have none.
   await expect(health.locator('tr.rung button bdi')).toHaveText(['entry', 'hop 2', 'hop 3', 'hop 4', 'Depth unknown']);
-  await health.getByRole('button', { name: 'Show as table' }).click();
+  await health.getByRole('button', { name: /Search \/ table view/ }).click();
   await health.getByRole('button', { name: /^Show all 60 rows$/ }).click();
   const want = (await answer(page)).environments.map((e) => e.environment);
-  const shown = await health.locator('table tbody th').evaluateAll((ths) => ths.map((th) => th.getAttribute('title')));
+  const shown = await health.locator('.cc-table tbody th').evaluateAll((ths) => ths.map((th) => th.getAttribute('title')));
   expect(shown).toEqual(want);
   expect([...want].sort((a, b) => a.localeCompare(b))).not.toEqual(want);
 });
@@ -115,12 +123,52 @@ test('the window picker changes the URL and the bucket count', async ({ page }) 
   await openMetrics(page);
   const bars = page.getByTestId('metrics-stopped').locator('.mx-multiples > div').first().locator('.cc-hit');
   await expect(bars).toHaveCount(5); // 30 days: four weeks and a short 2-day bucket
-  await page.getByLabel('Window').selectOption('7d');
+  await pickOption(page.getByLabel('Window', { exact: true }), '7d');
   await expect(page).toHaveURL(/#\/metrics\?(.*&)?window=7d/);
   await expect(bars).toHaveCount(7);
-  await page.getByLabel('Window').selectOption('90d');
+  await pickOption(page.getByLabel('Window', { exact: true }), '90d');
   await expect(page).toHaveURL(/window=90d/);
   await expect(bars).toHaveCount(13);
+});
+
+test('the range selector brushes the window into the URL and the stats read', async ({ page }) => {
+  await openMetrics(page);
+  const start = page.getByRole('slider', { name: 'Range of the window start' });
+  await start.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL((u) => u.hash.startsWith('#/metrics?') && !!new URLSearchParams(u.hash.split('?')[1]).get('since'));
+  await page.getByTestId('metrics-range-reset').click();
+  await expect(page).toHaveURL((u) => !new URLSearchParams(u.hash.split('?')[1] ?? '').get('since'));
+});
+
+test('clicking a week\'s Blocked bar lists exactly that week\'s blocked records', async ({ page }) => {
+  await openMetrics(page);
+  const gates = page.getByTestId('metrics-gates');
+  // The newest week's Blocked count, as its table row states it.
+  const toggle = gates.getByRole('button', { name: /Search \/ table view/ });
+  await toggle.click();
+  const n = Number(await gates.locator('.cc-table tbody tr').last().locator('td[data-label="Blocked"] a').getAttribute('data-lists'));
+  expect(n).toBeGreaterThan(0);
+  await toggle.click();
+  await page.mouse.move(1, 1);
+  const seg = gates.locator('.cc-col[data-series="blocked"]').last();
+  await seg.scrollIntoViewIfNeeded();
+  const box = (await seg.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page).toHaveURL((u) => u.hash.startsWith('#/metrics/runs?') && new URLSearchParams(u.hash.split('?')[1]).get('metric') === 'blocked'
+    && ['since', 'until'].every((k) => new URLSearchParams(u.hash.split('?')[1]).get(k)));
+  await expect(page.getByRole('heading', { level: 2, name: 'Which runs make up this figure?' })).toBeVisible();
+  await expect(page.getByTestId('run-card')).toHaveCount(n);
+  await expect(page.getByTestId('run-card').first()).toContainText('gate blocked');
+});
+
+test('a click on a column opens the records of the segment under the pointer', async ({ page }) => {
+  await openMetrics(page);
+  const seg = page.getByTestId('metrics-gates').locator('.cc-col[data-series="clear"]').last();
+  await seg.scrollIntoViewIfNeeded();
+  const box = (await seg.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page).toHaveURL((u) => u.hash.startsWith('#/metrics/runs?') && new URLSearchParams(u.hash.split('?')[1]).get('metric') === 'clear');
 });
 
 test('a blocked gate opens its records, each with its change analysis', async ({ page }) => {
@@ -128,9 +176,9 @@ test('a blocked gate opens its records, each with its change analysis', async ({
   const tile = page.getByTestId('metrics-tiles').locator('.mx-tile').filter({ hasText: 'Release gates' }).getByRole('link');
   const lists = Number(await tile.getAttribute('data-lists'));
   await tile.click();
-  await expect(page).toHaveURL(/metric=blocked/);
-  const panel = page.getByTestId('metrics-records');
-  await expect(panel.getByTestId('metrics-record')).toHaveCount(Math.min(25, lists));
+  await expect(page).toHaveURL(/#\/metrics\/runs\?.*metric=blocked/);
+  const panel = page.getByTestId('runs');
+  await expect(panel.getByTestId('run-card')).toHaveCount(Math.min(25, lists));
   const changes = panel.getByRole('link', { name: 'Change analysis' });
   await expect(changes).toHaveCount(2);
   const href = (await changes.first().getAttribute('href')) ?? '';
@@ -141,19 +189,20 @@ test('a blocked gate opens its records, each with its change analysis', async ({
   await expect(page).toHaveURL((u) => u.hash.startsWith('#/fleet/changes/payments-service?')
     && new URLSearchParams(u.hash.split('?')[1]).get('old') === q.get('old')
     && new URLSearchParams(u.hash.split('?')[1]).get('new') === q.get('new'));
-  await expect(page.getByRole('heading', { level: 1, name: /Change analysis/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible();
 });
 
 test('a failed promotion count opens exactly its records, each linked to its Stage history', async ({ page }) => {
   await openMetrics(page);
   const health = page.getByTestId('metrics-health');
-  await health.getByRole('button', { name: 'Show as table' }).click();
-  const cell = health.locator('table tbody tr').first().locator('td[data-label="Failed"] a');
+  await health.getByRole('button', { name: /Search \/ table view/ }).click();
+  const cell = health.locator('.cc-table tbody tr').first().locator('td[data-label="Failed"] a');
   await expect(cell).toHaveAttribute('data-lists', '2');
   await cell.click();
-  const rows = page.getByTestId('metrics-records').getByTestId('metrics-record');
+  await expect(page).toHaveURL(/#\/metrics\/runs\?/);
+  const rows = page.getByTestId('run-card');
   await expect(rows).toHaveCount(2);
-  const stage = rows.first().locator('td[data-label="Stage"] a').first();
+  const stage = rows.first().locator('a[href*="delivery/history"]').first();
   const href = (await stage.getAttribute('href')) ?? '';
   const name = new URLSearchParams(href.split('?')[1]).get('stage');
   expect(name).toBeTruthy();
@@ -164,6 +213,7 @@ test('a failed promotion count opens exactly its records, each linked to its Sta
 
 test('a service link lands on a service page that renders', async ({ page }) => {
   await openMetrics(page);
+  await page.getByTestId('metrics-services').getByRole('button', { name: /Search \/ table view/ }).click();
   const link = page.getByTestId('metrics-service-row').first().locator('th a');
   await expect(link).toHaveText('payments-service');
   await link.click();
@@ -289,10 +339,14 @@ async function lineTips(page: Page, hit: Locator, n: number): Promise<Tip[]> {
 
 /** The rows of one of a card's table views, each cell's text, then back to the chart. */
 async function tableOf(card: Locator, which = 0): Promise<string[][]> {
-  await card.getByRole('button', { name: 'Show as table' }).click();
+  const toggle = card.getByRole('button', { name: /Search \/ table view/ });
+  await toggle.click();
   const rows = await card.locator('.cc-table').nth(which).locator('tbody tr')
     .evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => (c.textContent ?? '').trim())));
-  await card.getByRole('button', { name: 'Show as chart' }).click();
+  await toggle.click();
+  // The chart stays on screen beside its table: take the pointer off it, so no hover
+  // picks the week a keyboard focus then starts from.
+  await card.page().mouse.move(1, 1);
   return rows;
 }
 
@@ -479,11 +533,11 @@ test('delivery health groups by owner and by domain', async ({ page }) => {
   await openMetrics(page, '', '#/metrics', '200');
   const health = page.getByTestId('metrics-health');
   const labels = health.locator('tr.rung button bdi');
-  await page.getByLabel('Group by').selectOption('owner');
+  await pickOption(page.getByLabel('Group by', { exact: true }), 'owner');
   await expect(labels.first()).toBeVisible();
   expect(await labels.allTextContents()).toContain('payments');
   await expect(health.getByText(/^owner inferred from the fleet snapshot of .+, partial$/)).toBeVisible();
-  await page.getByLabel('Group by').selectOption('domain');
+  await pickOption(page.getByLabel('Group by', { exact: true }), 'domain');
   await expect(labels.filter({ hasText: /^eu-central-1$/ })).toHaveCount(1);
   await expect(health.getByText(/^domain inferred from the fleet snapshot of /)).toBeVisible();
   // An environment is still counted once however it is grouped.

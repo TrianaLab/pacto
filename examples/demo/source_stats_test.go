@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -19,6 +20,15 @@ func TestDemoStatsServesTheStory(t *testing.T) {
 	want, err := story.RunRecords(story.Now, story.StatsServices())
 	if err != nil {
 		t.Fatal(err)
+	}
+	org, err := orgStats(story.Now) // the organization's runs follow the story's
+	want = append(want, org...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = withCIRuns(want)
+	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish }); i < 0 || want[i].CIRunURL == "" {
+		t.Fatal("no publish record names the CI run that wrote it")
 	}
 	for _, tc := range []struct {
 		name     string
@@ -104,6 +114,9 @@ func TestStatsTopologyMatchesDemoStages(t *testing.T) {
 	}
 	var got, want []string
 	for _, s := range stages {
+		if s.Metadata.Namespace == selfNamespace { // Pacto's own Stages keep no records in the story, and the map folds them apart
+			continue
+		}
 		got = append(got, s.Metadata.Namespace+"/"+s.Metadata.Name+" "+upstreamKind(s.Spec.Candidates))
 	}
 	for _, svc := range story.StatsServices() {

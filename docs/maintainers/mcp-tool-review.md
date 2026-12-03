@@ -85,6 +85,7 @@ with the same handler and annotations, and its description reads
 | `pacto_check` | keep | Validates a contract file as CI does. |
 | `pacto_cluster_list` | rename to `pacto_fleet_clusters` | It lists fleet clusters: the fleet area plus a plural object, as `pacto_fleet_entities` reads. |
 | `pacto_fleet_clusters` | keep | The new name of `pacto_cluster_list`. |
+| `pacto_fleet_audit` | keep | Reads the Audit log across the connected registries, one cursor page at a time. |
 | `pacto_delivery_autonomy` | keep | Reports how much delivery runs without a person. |
 | `pacto_delivery_blame` | keep | Says who put a version in place on a Stage. |
 | `pacto_delivery_caller` | keep | Says who the API server says the caller is. |

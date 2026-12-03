@@ -95,7 +95,7 @@ describe('ServiceEntity: a golden path', () => {
     expect(gp).toBeTruthy();
     expect(gp.textContent).toContain('Golden path');
     expect(gp.textContent).toContain('An HTTP API on the platform runtime');
-    const plugins = Array.from(gp.querySelectorAll('[data-testid="golden-path-plugins"] tbody tr')).map((r) => r.textContent);
+    const plugins = Array.from(gp.querySelectorAll('[data-testid="golden-path-plugins"] li')).map((r) => r.textContent);
     expect(plugins).toHaveLength(2);
     expect(plugins[0]).toContain('dockerfile');
     expect(plugins[1]).toContain('go-version');
@@ -116,7 +116,7 @@ describe('ServiceEntity: a golden path', () => {
     expect(created.textContent).toContain('2 services you may not see');
     expect(target.querySelector('[data-testid="golden-path-by-revision"]')).toBeNull();
     expect(Array.from(created.querySelectorAll('a')).map((a) => a.getAttribute('href')))
-      .toContain('#/fleet/services?createdFrom=ghcr.io%2Facme%2Fhttp-service');
+      .toContain('#/fleet?groupBy=domain&showing=all&fold=services&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     done();
   });
 

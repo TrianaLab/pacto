@@ -53,6 +53,9 @@ type BundleSignature struct {
 	// Bundles is how many Sigstore bundle referrers are attached to the digest.
 	Bundles int    `json:"bundles"`
 	Reason  string `json:"reason,omitempty"`
+	// Invalid says a signature is attached and none verifies: the status reads
+	// unknown, and the Audit log tells it apart as invalid. Not served.
+	Invalid bool `json:"-"`
 }
 
 // OCIReferrer is one artifact the registry lists as a referrer of the digest.
@@ -95,6 +98,53 @@ type BundleProvenance struct {
 	// the bundle is a building block this installation imported from
 	// another one. Nil when none is attached or it could not be read.
 	Import *BlockImport `json:"import,omitempty" doc:"The newest accepted import record attached to the digest; absent when the bundle was not imported or the record could not be read"`
+	// Acceptances are the signed acceptance records attached to the digest,
+	// as the registry source read and judged them; nil when no source read
+	// them, so nil is unknown, never none.
+	Acceptances *RevisionAcceptances `json:"acceptances,omitempty" doc:"The signed acceptance records attached to this revision's bundle, judged; absent when no source read them"`
+}
+
+// RevisionAcceptances are the acceptance records attached to one bundle:
+// the ranges and the breaks its service's owner accepted. Unavailable says
+// why they could not all be read, so the lists may be short.
+type RevisionAcceptances struct {
+	Ranges      []RevisionAcceptance `json:"ranges" doc:"Records accepting proposed dependency fields"`
+	Breaks      []RevisionAcceptance `json:"breaks" doc:"Records accepting a break a provider announced"`
+	Unavailable string               `json:"unavailable,omitempty" doc:"Why the records could not all be read; the lists may be incomplete"`
+	// HiddenBreaks counts the breaks of providers hidden from this view.
+	HiddenBreaks int `json:"hiddenBreaks,omitempty" doc:"Accepted breaks of providers hidden by your permissions"`
+}
+
+// RevisionAcceptance is one judged acceptance record. State is how it was
+// judged: only counted accepts.
+type RevisionAcceptance struct {
+	Record   string     `json:"record" doc:"Where the record is: <repository>@sha256:<hex>"`
+	State    string     `json:"state" enum:"counted,routed,proposal,expired,ignored" doc:"How the record was judged; only counted accepts"`
+	Reason   string     `json:"reason,omitempty" doc:"Why the record does not count, or the route to the owner who may accept"`
+	Signer   string     `json:"signer,omitempty" doc:"Who signed the record: the certificate's subject"`
+	SignedAt *time.Time `json:"signedAt,omitempty" doc:"When a timestamp authority or the transparency log saw the record signed"`
+	// Fields are the accepted dependency fields of a ranges record.
+	Fields []string `json:"fields,omitempty" doc:"The dependency fields a ranges record accepts"`
+	// Provider and Version name the break of a break record.
+	Provider ServiceKey `json:"provider,omitempty" doc:"The provider whose break a break record accepts"`
+	Version  string     `json:"version,omitempty" doc:"The provider version the accepted break ships in"`
+}
+
+func cloneAcceptances(a *RevisionAcceptances) *RevisionAcceptances {
+	if a == nil {
+		return nil
+	}
+	c := *a
+	c.Ranges, c.Breaks = cloneAcceptanceList(a.Ranges), cloneAcceptanceList(a.Breaks)
+	return &c
+}
+
+func cloneAcceptanceList(in []RevisionAcceptance) []RevisionAcceptance {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].SignedAt, out[i].Fields = copyTime(out[i].SignedAt), slices.Clone(out[i].Fields)
+	}
+	return out
 }
 
 // BlockImport is where an imported building block came from and the two
@@ -212,6 +262,7 @@ func cloneProvenance(p *BundleProvenance) *BundleProvenance {
 	}
 	c := *p
 	c.Signers = slices.Clone(p.Signers)
+	c.Acceptances = cloneAcceptances(p.Acceptances)
 	if p.OwnerRight != nil {
 		o := *p.OwnerRight
 		c.OwnerRight = &o

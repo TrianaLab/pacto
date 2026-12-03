@@ -50,7 +50,7 @@ describe('ClusterApprove', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const t = render();
     (t.querySelector('button.ca-btn') as HTMLButtonElement).click(); flushSync();
-    (t.querySelector('button[aria-label="Copy command"]') as HTMLButtonElement).click();
+    (t.querySelector('button[aria-label^="Copy command: "]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`pacto cluster approve 9f1c4e2a --key sha256:${KEY} --registry ghcr.io/acme/pacto-targets`));
   });
 });

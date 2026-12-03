@@ -20,7 +20,7 @@ function watchConsole(page: Page): string[] {
 test.describe('declare an inferred service', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test('the attention row links to the panel, a checked range changes the command and Save draft lists draft-1', async ({ page }) => {
+  test('the attention row links to the panel, a checked range changes the command and Save draft lists draft-4', async ({ page }) => {
     const errors = watchConsole(page);
     await appReady(page);
     await page.goto('/#/fleet/attention?category=undeclared');
@@ -43,19 +43,20 @@ test.describe('declare an inferred service', () => {
     await expect(command).toContainText('--accept payments-service --intent sha256:', { timeout: T });
     await expect(ranges).toContainText('^2.1.0');
 
+    // legacy-billing opens with three drafts waiting (ci-bot, an agent, bob): this save is draft-4, the newest
     await panel.getByTestId('declare-save-draft').click();
-    await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: T });
-    await expect(panel.getByTestId('declare-accept-command')).toContainText('pacto block plan service --start workload:legacy-billing --registry demo.pacto.local --from-draft draft-1');
+    await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-4', { timeout: T });
+    await expect(panel.getByTestId('declare-accept-command')).toContainText('pacto block plan service --start workload:legacy-billing --registry demo.pacto.local --from-draft draft-4');
     const drafts = panel.getByTestId('declare-drafts');
     await drafts.locator('> summary').click();
-    await expect(drafts.getByTestId('declare-draft')).toHaveCount(1);
-    await expect(drafts.getByTestId('declare-draft').first()).toContainText('draft-1 by an agent for');
+    await expect(drafts.getByTestId('declare-draft')).toHaveCount(4);
+    await expect(drafts.getByTestId('declare-draft').first()).toContainText('draft-4 by an agent for');
     await expect(drafts.getByTestId('declare-draft').first()).toContainText('requests payments-service ^2.1.0');
 
     // Accepting it loads its own plan; nobody signs in the demo, so nothing publishes.
-    await drafts.getByRole('button', { name: 'Accept draft-1' }).click();
-    await expect(panel.getByTestId('declare-draft-plan')).toContainText('Accepting draft-1', { timeout: T });
-    await expect(command).toContainText('--from-draft draft-1');
+    await drafts.getByRole('button', { name: 'Accept draft-4' }).click();
+    await expect(panel.getByTestId('declare-draft-plan')).toContainText('Accepting draft-4', { timeout: T });
+    await expect(command).toContainText('--from-draft draft-4');
     await expect(panel.getByRole('button', { name: /^Publish/ })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -97,6 +98,9 @@ test.describe('declare an inferred service', () => {
       await expect(panel.getByTestId('declare-signed-return')).toContainText('Signed in again as');
       await expect(panel.getByTestId('declare-ranges')).toBeVisible();
       await panel.getByRole('button', { name: 'Publish 0.1.0' }).click();
+      await panel.getByTestId('confirm-go').click();
+      await expect(panel.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: 30_000 });
+      await panel.getByTestId('confirm-action').getByRole('button', { name: 'Close' }).click();
       await expect(panel.getByTestId('declare-result')).toContainText('Published 0.1.0, signed by you as', { timeout: T });
       // A published version leaves nothing to sign or save.
       await expect(panel.getByTestId('declare-sign')).toHaveCount(0);
@@ -129,6 +133,7 @@ test.describe('declare an inferred service', () => {
 
     // 508-S7's "Accept all proposed ranges", carried out from the service page.
     test('accept execution: a saved draft, a signed record and a refused draft', async ({ page }) => {
+      test.setTimeout(90_000); // two ten-second undo windows
       await acceptPlanRoute('execute')(page);
       const block = page.getByTestId('service-inferred');
       await expect(block.getByTestId('accept-result')).toContainText('Saved ');
@@ -138,6 +143,10 @@ test.describe('declare an inferred service', () => {
       await page.reload();
       await expect(block.getByTestId('accept-signed-return')).toContainText('Signed in again as', { timeout: T });
       await block.getByRole('button', { name: 'Attach the acceptance' }).click();
+      // It confirms the plan, then holds the request for the ten-second undo window.
+      await block.getByTestId('confirm-go').click();
+      await expect(block.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: 30_000 });
+      await block.getByTestId('confirm-action').getByRole('button', { name: 'Close' }).click();
       await expect(block.getByTestId('accept-result')).toContainText('signed by you: counted', { timeout: T });
       await expect(block.getByTestId('accept-sign')).toHaveCount(0);
       await expect(block.getByTestId('accept-save-draft')).toHaveCount(0);
@@ -154,7 +163,8 @@ test.describe('declare an inferred service', () => {
       await page.reload();
       await expect(block.getByTestId('accept-draft-plan')).toBeVisible({ timeout: T });
       await block.getByRole('button', { name: 'Attach the acceptance' }).click();
-      await expect(block.getByTestId('refusal')).toContainText('needs update on Deployment', { timeout: T });
+      await block.getByTestId('confirm-go').click();
+      await expect(block.getByTestId('refusal')).toContainText('needs update on Deployment', { timeout: 30_000 });
     });
   });
 });

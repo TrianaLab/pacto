@@ -16,6 +16,10 @@
   // "#/fleet/graph", "#/fleet/services/<key>", "#/readiness") is preserved untouched.
   // This lives in the DEMO bootstrap ONLY (boot.js ships solely with the demo), so a
   // generic non-Fleet dashboard is never forced to assume Fleet exists.
+  // The ported dashboard (next.html, #600) until it replaces index.html: the engine and its fetch shim only; the status
+  // strip and the tours drive the current dashboard's markup.
+  var PORT = /\/next(\.html)?$/.test(window.location.pathname);
+
   (function canonicalizeDemoEntry() {
     var h = window.location.hash;
     // Canonicalize with history.replaceState (not a hash assignment): a REPLACE leaves no
@@ -23,6 +27,16 @@
     // re-canonicalizes, and it does not reload the document. The app's ES module runs
     // AFTER this and reads the already-canonical location.hash.
     function canon(hash) { window.history.replaceState(null, "", hash); }
+    // The ported dashboard (next.html, #600) keeps the approved mockup's addresses: Home is #/, and its own router lands
+    // the old #/fleet addresses on the new ones.
+    // The demo opens Home on the whole fleet (Showing: Everything); the product's own default stays the reader's team, and
+    // the picker still moves to it. A Home address that already says what it shows is kept, and so is the mockup
+    // detector suite's (?live=0, make test-browser-mockup), which checks the approved mockup's own default.
+    if (PORT) {
+      var fleet = !/(^|[?&])live=0(&|$)/.test(window.location.search.slice(1));
+      if (h === "" || h === "#" || h === "#/") { canon(fleet ? "#/?show=all" : "#/"); }
+      return;
+    }
     if (h === "" || h === "#" || h === "#/") {
       canon("#/fleet");
       return;
@@ -60,7 +74,7 @@
   // offered a way back to the documentation this demo is linked from. One strip
   // answers all three, and it lives HERE rather than in the dashboard app because
   // none of it is true of a real deployment.
-  (function demoStatusStrip() {
+  if (!PORT) (function demoStatusStrip() {
     var T = window.__pactoTour;
     var tours = window.__pactoTours;
 
@@ -361,6 +375,8 @@
   // The page's ?cluster=observe opens the second demo cluster, which runs profile observe.
   var cluster = new URLSearchParams(window.location.search).get("cluster");
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
+  var org = new URLSearchParams(window.location.search).get("org"); // large or flat: Delivery's organization profile
+  if (org) { engineURL.searchParams.set("org", org); }
   var worker = new Worker(engineURL);
   var calls = {};
   var nextCall = 0;
@@ -390,7 +406,13 @@
       // __pactoServe(method, path, body?, headers?) resolves to { status, body,
       // contentType }. A test may wrap it; the fetch shim reads it at call time.
       window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
-      resolveReady();
+      // The ported dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
+      // chip is never the demo default (?as=pay-agent or carol picks another persona).
+      if (PORT && m.persona) {
+        call("persona", [new URLSearchParams(window.location.search).get("as") || "alice", false]).then(resolveReady, resolveReady);
+      } else {
+        resolveReady();
+      }
     } else if (m.type === "failed") {
       failed();
     }

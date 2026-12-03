@@ -1,8 +1,8 @@
 <script>
   import ProvenanceMark from './ProvenanceMark.svelte';
+  import ProvenanceLetter from './ProvenanceLetter.svelte';
   import { formatCount } from '../lib/format.ts';
-  import { formatWhen } from '../lib/dateFormat.ts';
-  import { ownerProvenanceText } from '../lib/entityLabels.ts';
+  import { inferredNote as note } from '../lib/contractFacts.ts';
 
   // Values Pacto inferred and keeps apart from the contract. Each row is muted and
   // carries one discreet mark; where the value came from and how sure Pacto is sit in
@@ -14,31 +14,18 @@
   // The mark opens the row: its note grows from the mark's left edge, so at the start
   // of the row it always fits the viewport. Each row is at least one touch target tall,
   // so neighbouring marks' targets never overlap.
-  let { items = [], total = 0, limit = 5, unreadable = false } = $props();
+  // letters adds each row's provenance letter (the contract page's Field provenance).
+  let { items = [], total = 0, limit = 5, unreadable = false, letters = false } = $props();
 
   const shown = $derived(items.slice(0, limit));
   const rest = $derived(items.slice(limit));
   const all = $derived(Math.max(total, items.length));
-  // A `repository:` source is a file read from the repository root, outside the folder
-  // and the bundle (only CODEOWNERS). An ownerFile row is an owner read from CODEOWNERS
-  // or catalog-info.yaml: a source marker, never a trust word, unless the revision's
-  // signature attests it (`attested`), and then it says so as the owner mark does.
-  const where = (s) => (s.startsWith('repository:') ? `${s.slice('repository:'.length)} (repository file, not in the bundle)` : s);
-  const note = (f) => `Inferred, not declared. Source: ${where(f.source)}.`
-    + (f.confidence ? ` Confidence: ${f.confidence}.` : '')
-    + (f.class === 'ownerFile' && f.attested ? ` Attested: ${ownerProvenanceText('attested')}.` : '')
-    + (f.class === 'ownerFile' && !f.attested ? ` Read from ${where(f.source)}; not verified; never clears a gate.` : '')
-    + (f.outranks?.length ? ` Outranks ${f.outranks.map(where).join(', ')}${more(f)}.` : '')
-    + (formatWhen(f.asOf) ? ` Read from the cluster ${formatWhen(f.asOf)}.` : '')
-    + (f.completeness === 'partial' ? ' Partial: some nodes, pods or supporting sources were not observed.' : '')
-    + (f.proposed ? ` Proposed ${f.proposed}, not declared.` : '');
-  // The server lists the first outranked sources and counts them all.
-  const more = (f) => (f.outranksTotal > f.outranks.length ? ` and ${formatCount(f.outranksTotal - f.outranks.length)} more` : '');
 </script>
 
 {#snippet row(f)}
   <li class="ifl-row" data-testid="inferred-field">
     <ProvenanceMark start label={`About inferred ${f.field}`} text={note(f)} />
+    {#if letters}<ProvenanceLetter provenance={f.attested ? 'attested' : 'inferred'} />{/if}
     <span class="ifl-text">
       <code><bdi>{f.field}</bdi></code>
       <span class="ifl-value"><bdi>{f.value}</bdi></span>

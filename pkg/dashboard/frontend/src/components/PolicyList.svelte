@@ -8,35 +8,31 @@
   let { items = [] } = $props();
 </script>
 
-<!-- The shared table rules: fixed columns so a long reference can no longer squeeze
-     Name to one word per line or push Target off the card. In a narrow column
-     (SPEC 24.2) every policy becomes a card instead. -->
-<div class="cq-cards">
-<table class="data-table">
-  <colgroup><col style="width:26%" /><col style="width:11ch" /><col /><col style="width:22%" /></colgroup>
-  <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Definition</th><th scope="col">Target</th></tr></thead>
-  <tbody>
-    {#each items as p, pi (`${p.name}:${pi}`)}
-      <tr>
-        <td data-label="Name" class="pl-wrap">{p.name}</td>
-        <td data-label="Kind">{p.ref ? 'Remote' : 'Local'}</td>
-        <td data-label="Definition"><div class="pl-def">
-          {#if p.ref}
-            <span class="pl-note">Defined by the referenced contract</span>
-            <ContractReference value={p.ref} resolution={p.resolution} />
-          {:else}
-            <span class="pl-path">{p.schema || '—'}</span>
-          {/if}
-          <SchemaContent content={p.content} />
-        </div></td>
-        <td data-label="Target" class="pl-wrap">{p.target || '—'}</td>
-      </tr>
-    {/each}
-  </tbody>
-</table>
-</div>
+<!-- One card per policy: its name and target first, then its definition. -->
+<ul class="pl">
+  {#each items as p, pi (`${p.name}:${pi}`)}
+    <li class="inset-card pl-card">
+      <div class="pl-head"><span class="pl-name">{p.name}</span> <span class="pl-note">{p.ref ? 'Remote' : 'Local'}</span></div>
+      {#if p.target}<div class="pl-wrap"><span class="pl-k">Target</span> {p.target}</div>{/if}
+      <div class="pl-def">
+        {#if p.ref}
+          <span class="pl-note">Defined by the referenced contract</span>
+          <ContractReference value={p.ref} resolution={p.resolution} />
+        {:else}
+          <span class="pl-path">{p.schema || 'No schema'}</span>
+        {/if}
+        <SchemaContent content={p.content} />
+      </div>
+    </li>
+  {/each}
+</ul>
 
 <style>
+  .pl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+  .pl-card { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
+  .pl-head { display: flex; gap: var(--sp-2); align-items: baseline; flex-wrap: wrap; }
+  .pl-name { font-weight: 600; color: var(--c-text); overflow-wrap: anywhere; }
+  .pl-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .pl-wrap { overflow-wrap: anywhere; }
   .pl-def { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .pl-path { font-family: var(--font-mono, monospace); color: var(--c-text); overflow-wrap: anywhere; }

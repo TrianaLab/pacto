@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -219,6 +220,23 @@ func TestJudgeOwnerSigners(t *testing.T) {
 	}
 	if r := JudgeOwnerSigners("invoices", nil, "registry down", current, proposed, &pol, "", ownerNow); !strings.HasSuffix(r.Message, "registry down") {
 		t.Errorf("why: %+v", r)
+	}
+}
+
+// TestOwnerPolicyTeamsOf: the teams whose signer rules match, sorted; a nil
+// policy names none.
+func TestOwnerPolicyTeamsOf(t *testing.T) {
+	carol := PublisherIdentity{Issuer: "https://idp", Subject: "carol@x.io"}
+	p := &OwnerPolicy{Teams: map[string][]SignerRule{
+		"payments": {{Issuer: "https://idp", Subject: `^carol@x\.io$`}},
+		"growth":   {{Issuer: "https://other", Subject: `^carol@x\.io$`}, {Issuer: "https://idp", Subject: `^.*@x\.io$`}},
+		"search":   {{Issuer: "https://idp", Subject: `^dave@x\.io$`}},
+	}}
+	if got := p.TeamsOf(carol); !slices.Equal(got, []string{"growth", "payments"}) {
+		t.Errorf("TeamsOf = %v", got)
+	}
+	if got := (*OwnerPolicy)(nil).TeamsOf(carol); len(got) != 0 {
+		t.Errorf("nil policy TeamsOf = %v", got)
 	}
 }
 

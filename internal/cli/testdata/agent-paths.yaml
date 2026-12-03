@@ -25,6 +25,7 @@ delivery-decide: {person-only: AgentsMayNotApprove}
 delivery-environments: {tool: pacto_delivery_environments}
 delivery-history: {tool: pacto_delivery_history}
 delivery-inbox: {tool: pacto_delivery_inbox}
+delivery-inflight: {tool: pacto_delivery_environments} # Home's Now strip counts what the environments and inbox list in full
 delivery-lifecycle: {tool: pacto_delivery_lifecycle}
 delivery-operation: {tool: pacto_delivery_get}
 delivery-plan: {tool: pacto_delivery_operation_plan}
@@ -35,17 +36,21 @@ delivery-record: {tool: pacto_delivery_record_get}
 delivery-refusals: {tool: pacto_delivery_refusals}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
+export-audit: {tool: pacto_fleet_audit}
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
 fleet-affected: {tool: pacto_fleet_affected}
 fleet-attention: {tool: pacto_fleet_attention}
+fleet-compare: {tool: pacto_impact} # the semantic diff of two revisions
 fleet-create-service: {tool: pacto_block_plan}
 fleet-create-service-accept: {tool: pacto_block_publish}
 fleet-declare: {tool: pacto_block_plan}
 fleet-declare-accept: {tool: pacto_block_publish}
 fleet-entities: {tool: pacto_fleet_entities}
 fleet-entity-detail: {tool: pacto_fleet_entity}
+fleet-feed: {tool: pacto_delivery_history}
 fleet-graph: {tool: pacto_fleet_graph}
+fleet-history: {tool: pacto_fleet_entity} # one revision at a time
 fleet-impact: {tool: pacto_impact}
 fleet-impact-post: {tool: pacto_impact}
 fleet-map: {tool: pacto_fleet_map}
@@ -53,6 +58,7 @@ fleet-map-focus: {tool: pacto_fleet_map}
 fleet-map-nodes: {tool: pacto_fleet_map}
 fleet-neighborhood: {tool: pacto_fleet_neighborhood}
 fleet-overview: {tool: pacto_fleet_overview}
+fleet-person: {tool: pacto_delivery_history}
 fleet-providers: {tool: pacto_fleet_status}
 fleet-related: {tool: pacto_fleet_explain}
 fleet-revision-document: {tool: pacto_fleet_revision_document}
@@ -61,7 +67,9 @@ fleet-service-detail: {tool: pacto_fleet_get}
 fleet-snapshot: {not-a-capability: "the whole snapshot, uncapped: agents page it through pacto_fleet_search and pacto_fleet_get"}
 fleet-status: {tool: pacto_fleet_status}
 fleet-target-detail: {tool: pacto_fleet_get}
+fleet-team: {tool: pacto_delivery_trust}
 fleet-versions: {tool: pacto_fleet_versions}
+get-audit: {tool: pacto_fleet_audit}
 fleet-cost: {tool: pacto_fleet_cost}
 fleet-federation: {tool: pacto_fleet_status}
 fleet-installations: {tool: pacto_fleet_status}
@@ -80,6 +88,8 @@ get-stats: {tool: pacto_stats}
 get-stats-records: {tool: pacto_stats} # metric and environment list the records behind one number, paged by cursor and page_size
 health: {not-a-capability: "a liveness probe"}
 list-services: {tool: pacto_fleet_search}
+me: {tool: pacto_delivery_caller}
 metrics: {not-a-capability: "the server's Prometheus metrics"}
 refresh: {not-a-capability: "rebuilds the server's snapshot: a fleet answer always carries its asOf"}
 session: {not-a-capability: "the browser's own sign-in session"}
+verify-audit-event: {tool: pacto_fleet_audit} # each event carries its verdict

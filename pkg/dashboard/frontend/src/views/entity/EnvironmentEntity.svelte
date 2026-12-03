@@ -1,4 +1,5 @@
 <script>
+  import TableToggle from '../../components/TableToggle.svelte';
   import { formatCount, countOf, shortDigest } from '../../lib/format.ts';
   import { formatDateTime } from '../../lib/dateFormat.ts';
   import { provenanceLabel } from '../../lib/entityLabels.ts';
@@ -152,8 +153,7 @@
     </ul>
   </PreviewSection>
 
-  <details class="disclosure ee-table" data-testid="environment-table">
-    <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Search / table view</summary>
+  <TableToggle count={shown.length} testid="environment-table">
     <label class="ee-search"><span class="visually-hidden">Search services</span><input type="search" placeholder="Search services" bind:value={text} /></label>
     <div class="table-scroll">
       <table class="table">
@@ -163,7 +163,7 @@
         </tbody>
       </table>
     </div>
-  </details>
+  </TableToggle>
   {#if asOf}<p class="ee-note">As of {formatDateTime(asOf)}; evidence {detail.meta?.completeness ?? 'unknown'}.</p>{/if}
 </div>
 
@@ -194,5 +194,5 @@
   .ee-decl { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .ee-row2 { display: flex; align-items: center; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; min-width: 0; }
   .ee-expired { color: var(--c-warn); }
-  .ee-table .table-scroll { overflow-x: auto; max-width: 100%; }
+  .table-scroll { overflow-x: auto; max-width: 100%; }
 </style>

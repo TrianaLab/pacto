@@ -1,0 +1,167 @@
+// The page post-processors and acting safely, as the mockup behaves: a themed popup for every select, problem marks that
+// are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
+import { describe, it, expect, afterEach } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions, installPost } from './post.ts';
+import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
+import { ui, prompts, closeDialog } from '../ui.svelte.ts';
+import Frame from '../Frame.svelte';
+
+const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '#/'); });
+
+describe('enhanceSelects', () => {
+  it('puts a themed combobox beside the native select, which keeps the value and fires change', () => {
+    document.body.innerHTML = '<label for="s">Environment <small>hint</small><select id="s"><option value="a">Alpha</option><option value="b">B&lt;eta</option></select></label>';
+    const sel = $<HTMLSelectElement>('#s'); let changed = 0; sel.addEventListener('change', () => changed++);
+    enhanceSelects(); enhanceSelects(); // twice: once per select
+    expect(document.querySelectorAll('.dd').length).toBe(1);
+    const cb = $('.dd-for-s .dd-btn');
+    expect(cb.getAttribute('aria-label')).toBe('Environment');
+    expect(sel.getAttribute('aria-hidden')).toBe('true');
+    expect(cb.textContent).toBe('Alpha');
+    cb.click();
+    const lb = $(`#${cb.getAttribute('aria-controls')}`);
+    expect(lb.hidden).toBe(false);
+    expect(lb.parentElement).toBe(document.body);
+    expect([...lb.querySelectorAll('.dd-o')].map((o) => o.textContent)).toEqual(['Alpha', 'B<eta']);
+    key(cb, 'ArrowDown'); key(cb, 'Enter');
+    expect(sel.value).toBe('b'); expect(changed).toBe(1); expect(lb.hidden).toBe(true); expect(cb.textContent).toBe('B<eta');
+    sel.value = 'a'; expect(cb.textContent).toBe('Alpha');
+  });
+
+  it('gives a text field with suggestions the same popup, filtering as you type', () => {
+    document.body.innerHTML = '<input id="i" list="l" aria-label="Team"><datalist id="l"><option value="pay">Payments</option><option value="bill"></option></datalist>';
+    enhanceDatalists();
+    const inp = $<HTMLInputElement>('#i');
+    expect(inp.getAttribute('role')).toBe('combobox'); expect(inp.hasAttribute('list')).toBe(false);
+    inp.dispatchEvent(new FocusEvent('focus'));
+    const lb = $(`#${inp.getAttribute('aria-controls')}`);
+    expect([...lb.querySelectorAll('.dd-o')].map((o) => o.textContent)).toEqual(['pay Payments', 'bill']);
+    key(inp, 'ArrowDown'); key(inp, 'Enter');
+    expect(inp.value).toBe('pay');
+  });
+});
+
+describe('problem marks', () => {
+  it('makes a mark focusable and labelled, and leaves a mark inside a link alone', () => {
+    document.body.innerHTML = '<span class="g g-err" data-drill="checks:a:runtime" data-reason="runtime: 2 fail" aria-hidden="true">✕</span><a href="#"><span class="g g-warn" data-drill="x">▲</span></a><div data-ent="svc:b"><span class="g g-warn">▲</span></div>';
+    markProblems();
+    const m = $('[data-drill="checks:a:runtime"]');
+    expect([m.getAttribute('role'), m.getAttribute('tabindex'), m.getAttribute('aria-label'), m.hasAttribute('aria-hidden')]).toEqual(['button', '0', '✕ runtime: 2 fail: explain cause', false]);
+    expect($('a .g').classList.contains('pmark-in')).toBe(true);
+    expect($('[data-ent] .g').getAttribute('aria-label')).toBe('▲ b: explain cause');
+  });
+  it('opens its drill on click or Enter, on top of the link it sits in, and leaves a mark with no cause alone', async () => {
+    history.replaceState(null, '', '#/services/a/contract');
+    document.body.innerHTML = '<span class="g g-err" id="m" data-drill="checks:a:runtime">✕</span><a id="l" href="#/x"><span class="g g-warn" id="n" data-drill="gap:a">▲</span></a><div data-ent="team:b"><span class="g g-warn" id="o">▲</span></div>';
+    markProblems(); const off = installPost();
+    $('#m').click(); expect(location.hash).toBe('#/services/a/contract?drill=checks%3Aa%3Aruntime');
+    history.replaceState(null, '', '#/services/a/contract'); key($('#m'), 'Enter'); expect(location.hash).toContain('drill=checks');
+    history.replaceState(null, '', '#/services/a/contract'); $('#n').click(); expect(location.hash).toBe('#/services/a/contract?drill=gap%3Aa');
+    history.replaceState(null, '', '#/services/a/contract'); $('#o').click(); expect(location.hash).toBe('#/services/a/contract');
+    off(); await new Promise((r) => setTimeout(r, 0)); // the hashchange events land here, not in a later test
+  });
+  it('opens the drill the data layer answers for the entity, and none when it does not know', () => {
+    document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div><div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div>';
+    expect(problemFor($('#m'))).toBe('checks:b'); // a service's mark opens its findings
+    expect(problemFor($('#t'))).toBeNull();
+    const of = problems.of;
+    problems.of = (e) => (e === 'svc:b' ? 'range:b:c' : null);
+    expect(problemFor($('#m'))).toBe('range:b:c');
+    problems.of = of;
+  });
+  it('opens the drill for its cause when a mark is clicked, over the page it is on', async () => {
+    history.replaceState(null, '', '#/owners/t?tq=a');
+    document.body.innerHTML = '<span class="g g-err" data-drill="checks:a:runtime">✕</span>';
+    const off = installPost();
+    $('.g').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    off();
+    expect(location.hash).toBe('#/owners/t?tq=a&drill=checks%3Aa%3Aruntime');
+    await new Promise((r) => setTimeout(r, 0)); // let its hashchange pass before the next test
+  });
+  it('keeps a mark that zooms to its own cause (a drill finding) a labelled control', () => {
+    document.body.innerHTML = '<div class="drill"><svg><g class="fn-g fn-gp" id="z" data-zoom="" role="button"><text>✕</text></g></svg></div>';
+    markProblems();
+    expect([$('#z').getAttribute('role'), $('#z').getAttribute('aria-label')]).toEqual(['button', '✕ explain cause']);
+  });
+  it('leaves a glyph with no cause to open as a plain glyph, never a dead control', () => {
+    document.body.innerHTML = '<div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div><span class="fn-gp" id="f">?</span>';
+    markProblems();
+    expect($('#t').getAttribute('role')).toBeNull();
+    expect($('#f').classList.contains('pmark')).toBe(false);
+  });
+});
+
+describe('decorateAP', () => {
+  it('puts one Agent prompt after an unwired primary action inside the page, and none after a skipped one', () => {
+    document.body.innerHTML = '<div id="app"><section><h3>x</h3><p class="actions"><button class="btn primary" id="p">Publish</button><button class="btn primary">Open it</button></p></section><div class="empty">Pick a service to compare</div></div><button class="btn primary">Outside</button>';
+    history.replaceState(null, '', '#/offerings/postgresql');
+    decorateAP(); decorateAP(); flushSync();
+    const ap = $('#p').nextElementSibling!;
+    expect(ap.matches('.ap.ap-text')).toBe(true);
+    expect(ap.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Get postgresql ready to publish 0.1.0');
+    expect(document.querySelectorAll('.ap').length).toBe(2);
+    expect($('.empty > .ap-row .apb')).toBeTruthy();
+    const id = $<HTMLElement>('.empty .apb').dataset.apPrev!;
+    expect(prompts.get(id)!.text).toContain('pacto impact <service>@<from>..<to>');
+  });
+  it('puts no Agent prompt after an action no prompt template covers', () => {
+    document.body.innerHTML = '<div id="app"><p class="actions"><button class="btn primary" id="f">Frobnicate</button><button class="btn primary" id="d">Delete</button></p></div>';
+    history.replaceState(null, '', '#/offerings/postgresql');
+    decorateAP(); flushSync();
+    expect($('#f').nextElementSibling?.matches('.ap')).toBeFalsy();
+    expect($('#d').nextElementSibling!.matches('.ap')).toBe(true);
+  });
+  it('asks the data layer for a data-act button\'s prompt', () => {
+    document.body.innerHTML = '<div id="app"><p><button class="btn" data-act="claim:x">Claim x</button></p></div>';
+    decorate.act = (id) => ({ kind: 'external system', name: id, goal: 'From the plan', cmd: 'c' });
+    decorateAP(); flushSync();
+    expect($('.apb').getAttribute('aria-label')).toBe('Agent prompt: From the plan');
+    decorate.act = () => null;
+  });
+});
+
+describe('acting safely', () => {
+  it('confirms with the server plan, writes, then offers Undo that calls the data layer', async () => {
+    const app = mount(Frame, { target: document.body });
+    const off = installActing();
+    const done: string[] = [];
+    actions.plan = async (id) => ({ title: `Approve: ${id}`, plan: ['Step <one>'], impact: 'None', why: 'You may', signed: true, done: 'Approved' });
+    actions.confirm = async (id) => { done.push(id); return { undo: async () => { done.push('undo:' + id); }, receipt: 'Signed · record op-1' }; };
+    document.body.insertAdjacentHTML('beforeend', '<button data-act="approve:x" id="b">Approve</button>');
+    $('#b').click();
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    expect($('#dlg-root h2').textContent).toBe('Approve: approve:x');
+    expect($('#dlg-root .rows').textContent).toBe('Step <one>');
+    $<HTMLButtonElement>('[data-confirm="approve:x"]').click();
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    expect(done).toEqual(['approve:x']);
+    expect($('#toast').hidden).toBe(false);
+    expect($('#toast').textContent).toContain('Approved. Signing in 10 s.');
+    $<HTMLButtonElement>('[data-undo="approve:x"]').click();
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    expect(done).toEqual(['approve:x', 'undo:approve:x']);
+    expect($('#toast').textContent).toBe('Undone: nothing was signed');
+    off(); unmount(app);
+  });
+  it('says so when a write fails, and does nothing client-side when there is no plan', async () => {
+    actions.plan = async () => null;
+    actions.confirm = async () => { throw new Error('refused: GATE_HELD'); };
+    await openAct('apply:x');
+    expect(ui.dialog).toMatchObject({ kind: 'act', plan: { title: 'apply:x', plan: [], signed: false } });
+    closeDialog();
+    toastAct('Done', 'a'); expect(ui.act).toEqual({ msg: 'Done', id: 'a' });
+    await undoAct(); expect(ui.act).toBeNull();
+  });
+});
+
+describe('side-by-side cards', () => {
+  it('gives the action rows of one card row the tallest one\'s height, so they line up', () => {
+    document.body.innerHTML = '<div id="app"><div class="cards offcards"><article class="dcard"><div class="actions" data-h="40"></div></article><article class="dcard"><div class="actions" data-h="80"></div></article></div></div>';
+    for (const a of document.querySelectorAll<HTMLElement>('.actions')) Object.defineProperty(a, 'offsetHeight', { value: +a.dataset.h! });
+    eqActions();
+    expect([...document.querySelectorAll<HTMLElement>('.actions')].map((a) => a.style.minBlockSize)).toEqual(['80px', '80px']);
+  });
+});

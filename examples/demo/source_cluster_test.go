@@ -189,7 +189,7 @@ func checkDemoJoinRow(t *testing.T, c delivery.ClusterJoinState, clusters map[st
 
 // checkDemoMembersInFleet: each member source is signed by its member key,
 // hub targets carry the hub and member targets sit in namespaces the hub
-// never uses.
+// never uses (each member prefixes its own: eu- and us-).
 func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 	t.Helper()
 	for _, st := range snap.Sources {
@@ -201,7 +201,7 @@ func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 		if tg.Cluster == demoClusterID && (tg.ClusterName != "production" || tg.ClusterNameSource != fleet.ClusterNameFromContext) {
 			t.Errorf("%s: name %q source %q, want the hub", tg.Key, tg.ClusterName, tg.ClusterNameSource)
 		}
-		if tg.Cluster != demoClusterID && tg.Scope != "eu-payments" && tg.Scope != "us-ledger" && !strings.HasPrefix(tg.Scope, demoPreviewEnv+"-") {
+		if tg.Cluster != demoClusterID && !strings.HasPrefix(tg.Scope, "eu-") && !strings.HasPrefix(tg.Scope, "us-") && !strings.HasPrefix(tg.Scope, demoPreviewEnv+"-") {
 			t.Errorf("%s: a member target in a namespace the hub uses", tg.Key)
 		}
 	}
@@ -297,9 +297,9 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 	if snap.UnreadClusters != 1 {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
-	// 18 plus pr-482's produced member (source_environments.go), two cost
+	// 18, the organization (source_org.go), pr-482's produced member (source_environments.go), two cost
 	// sources and one child installation.
-	if len(snap.Sources) != 22 {
-		t.Errorf("sources %d, want 22: the carrier is never listed", len(snap.Sources))
+	if len(snap.Sources) != 23 {
+		t.Errorf("sources %d, want 23: the carrier is never listed", len(snap.Sources))
 	}
 }

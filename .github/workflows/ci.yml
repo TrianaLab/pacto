@@ -163,6 +163,8 @@ jobs:
               # projects — the kind fixture AND the distributed Compose artifact —
               # plus the shared harness. A change there changes what they prove.
               - 'tests/acceptance/**'
+              # The browser checks the Compose leg runs against its live demo.
+              - 'pkg/dashboard/frontend/e2e-live/**'
               # The starter catalog: idp-starter-vcluster applies its vcluster
               # package to a real cluster, and the idp-starter scenarios copy the
               # pack the builder packs into a registry as a catalog start.
@@ -314,6 +316,10 @@ jobs:
               # server.go wires the approval guard the journeys run against.
               - 'pkg/dashboard/server.go'
               - 'examples/story/**'
+              # delivery-demo.sh publishes the organization export-fleet writes.
+              - 'examples/demo/main_host.go'
+              - 'examples/demo/source_org.go'
+              - 'examples/demo/orgfleet/**'
               # delivery-demo.sh sources lib.sh, delivery-identity.sh and
               # delivery-lib.sh, and delivery-demo.yml runs it through kind-run.sh.
               - 'tests/acceptance/kind/lib.sh'
@@ -374,7 +380,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Above the slowest package's 40-minute -race timeout (ci.mk) plus setup.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -411,9 +418,10 @@ jobs:
   # browser with Playwright. No cluster required.
   #
   # Sharded by weight: the layout matrix is most of the browser minutes, so
-  # it gets their own leg on 6 shards and the rest of the suite runs on 3
-  # (PW_LEG in playwright.config.ts; the legs partition the suite, so every spec
-  # runs once). Sharding the whole suite by test count left slow layout tests
+  # it gets their own leg on 6 shards and the rest of the suite runs on 3; the
+  # fleet map at 400 and 3000 services runs alone in the scale leg, where its
+  # first-paint and frame budgets are asserted (PW_LEG in playwright.config.ts;
+  # the legs partition the suite, so every spec runs once). Sharding the whole suite by test count left slow layout tests
   # bunched on a few shards. Each shard builds the demo once and runs its
   # Playwright slice; the engine smoke runs in rest shard 1 only (see
   # test-browser in the Makefile). The `required` aggregate sees one
@@ -436,6 +444,7 @@ jobs:
           - { leg: rest, shard: 1, of: 3 }
           - { leg: rest, shard: 2, of: 3 }
           - { leg: rest, shard: 3, of: 3 }
+          - { leg: scale, shard: 1, of: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -460,6 +469,54 @@ jobs:
           path: |
             pkg/dashboard/frontend/test-results
             pkg/dashboard/frontend/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The M12b end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect
+  # crawler (every control of every parity route at 1440 and 390, compared with the approved mockup) on 4 shards and
+  # the journey specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2. Known-open
+  # product defects are expected failures listed in e2e-functional/DEFECTS.md, so the leg turns green as fixes land.
+  # Not in `required` yet: tests/release/required_gate_test.go lists it as advisory until the orchestrator promotes it.
+  dashboard-functional:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: gate, shard: 1, of: 1 }
+          - { leg: crawl, shard: 1, of: 4 }
+          - { leg: crawl, shard: 2, of: 4 }
+          - { leg: crawl, shard: 3, of: 4 }
+          - { leg: crawl, shard: 4, of: 4 }
+          - { leg: journeys, shard: 1, of: 2 }
+          - { leg: journeys, shard: 2, of: 2 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      - name: Functional checks over the built WASM demo
+        timeout-minutes: 35
+        run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Upload crawl report and traces
+        if: failure()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-${{ matrix.leg }}-${{ strategy.job-index }}
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out
+            pkg/dashboard/frontend/test-results
           if-no-files-found: ignore
           retention-days: 7
 

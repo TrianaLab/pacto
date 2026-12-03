@@ -236,12 +236,13 @@ export type ViewState =
   | { kind: 'backend-error'; message: string }
   | { kind: 'schema-error'; message: string }
   | { kind: 'not-found'; message: string }
-  | { kind: 'empty-fleet' }        // no items, knowledge complete/empty -> genuinely empty
-  | { kind: 'empty-unknown'; knowledge: SnapshotKnowledge } // no items, knowledge incomplete
+  // An empty answer a refresh failed over keeps its state and carries `refreshError`.
+  | { kind: 'empty-fleet'; refreshError?: unknown }        // no items, knowledge complete/empty -> genuinely empty
+  | { kind: 'empty-unknown'; knowledge: SnapshotKnowledge; refreshError?: unknown } // no items, knowledge incomplete
   // A filter/search matched nothing. It carries the snapshot knowledge so a caller
   // can STILL surface an incompleteness caveat: "no records match this filter" and
   // "knowledge is incomplete" are both true and neither may hide the other.
-  | { kind: 'filtered-empty'; knowledge: SnapshotKnowledge }
+  | { kind: 'filtered-empty'; knowledge: SnapshotKnowledge; refreshError?: unknown }
   // has data (possibly degraded). `revalidating` marks a refresh in flight OVER that
   // data and `refreshError` a refresh that failed over it -- both are reported
   // alongside the data rather than instead of it.
@@ -255,6 +256,9 @@ export interface ViewStateInput {
    *  not "empty fleet". */
   filtered?: boolean;
   knowledge?: SnapshotKnowledge;
+  /** answered is true when an answer to the current question is on hand, even one with
+   *  no items: a poll over it keeps its empty state instead of a skeleton (#600 P36d). */
+  answered?: boolean;
 }
 
 /** decideViewState is the single list/detail state machine. */
@@ -283,8 +287,8 @@ export function decideViewState(input: ViewStateInput): ViewState {
     return out;
   }
 
-  if (input.loading) return { kind: 'loading' };
-  if (input.error != null) {
+  if (input.loading && !input.answered) return { kind: 'loading' };
+  if (input.error != null && !input.answered) {
     const msg = input.error instanceof Error ? input.error.message : String(input.error);
     switch (classifyError(input.error)) {
       case 'not-found': return { kind: 'not-found', message: msg };
@@ -295,12 +299,13 @@ export function decideViewState(input: ViewStateInput): ViewState {
   // Nothing on hand, nothing in flight, no failure: the emptiness itself is the answer.
   // A filter matched nothing: distinct from an empty fleet, and it still carries the
   // knowledge so an incompleteness caveat is not hidden by the filtered-empty state.
-  if (input.filtered) return { kind: 'filtered-empty', knowledge };
+  const failed = input.error != null ? { refreshError: input.error } : {};
+  if (input.filtered) return { kind: 'filtered-empty', knowledge, ...failed };
   // The non-negotiable rule: no items under INCOMPLETE knowledge is not "empty",
   // it is "nothing known that we can see" -- never an all-clear. A fully-understood
   // empty snapshot (complete/empty knowledge) is a genuine empty-fleet.
-  if (knowledge.incomplete) return { kind: 'empty-unknown', knowledge };
-  return { kind: 'empty-fleet' };
+  if (knowledge.incomplete) return { kind: 'empty-unknown', knowledge, ...failed };
+  return { kind: 'empty-fleet', ...failed };
 }
 
 /**

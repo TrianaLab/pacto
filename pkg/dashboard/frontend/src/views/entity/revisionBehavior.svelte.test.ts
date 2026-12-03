@@ -87,7 +87,7 @@ describe('RevisionEntity behavior', () => {
   it('keeps a clean run closed and says so', () => {
     comp = mount(RevisionEntity, { target, props: { detail: detail({ environments: preview([env('staging', 'pass')]) }) } });
     expect(target.textContent).toContain('Every environment passed');
-    expect(target.querySelector('[data-testid="environment"]')).toBeNull();
+    expect((target.querySelector('[data-testid="fold-environments"]') as HTMLDetailsElement).open).toBe(false);
   });
 
   it('counts every environment, not the preview it shows', () => {

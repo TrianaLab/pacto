@@ -25,7 +25,7 @@ const GRAPH = {
 };
 
 test('the contract graph legend and nodes tell external systems apart from unresolved refs', async ({ page }) => {
-  await page.route(`${DOC_ORIGIN}/index.html*`, async (route) => {
+  await page.route(`${DOC_ORIGIN}/legacy.html*`, async (route) => {
     const res = await route.fetch();
     const html = await res.text();
     const m = html.match(/window\.__PACTO_STATIC__ = (\{.*?\});?\s*<\/script>/s);
@@ -37,7 +37,7 @@ test('the contract graph legend and nodes tell external systems apart from unres
     const json = JSON.stringify(data).replace(/</g, '\\u003c');
     await route.fulfill({ response: res, body: html.replace(m![1], () => json) });
   });
-  await page.goto(`${DOC_ORIGIN}/index.html#/graph`);
+  await page.goto(`${DOC_ORIGIN}/legacy.html#/graph`);
   await expect(page.locator('main h1')).toHaveText('Dependency Graph', { timeout: 60_000 });
 
   const legend = page.locator('.graph-legend');

@@ -1,9 +1,9 @@
 <script>
   import { kindLabel } from '../lib/entityLabels.ts';
-  import { abbreviateDigests } from '../lib/format.ts';
+  import { abbreviateDigests, plainIds } from '../lib/format.ts';
   import { identityContext, primaryLabel } from '../lib/identityContext.ts';
   import EntityStatusBadge from './EntityStatusBadge.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import IdentityBadge from './IdentityBadge.svelte';
 
   // Renders enough identity to DISAMBIGUATE an entity from same-named entities in
@@ -32,7 +32,7 @@
 
 <span class="entity-identity">
   {#if showKind}<span class="ei-kind">{kindLabel(ref.kind)}</span>{/if}
-  <span class="ei-label" title={primary}><bdi>{primary}</bdi></span>
+  <span class="ei-label" title={primary}><bdi>{plainIds(primary)}</bdi></span>
   <!-- A service whose name no revision declares (pactoVersion 2.5): the name is a
        guess from the folder, so it says so and where it came from wherever it shows. -->
   {#if ref.nameInferred}<span data-testid="name-inferred"><IdentityBadge label="inferred name" title={`Name inferred from ${ref.nameInferred.source}`} describe /></span>{/if}
@@ -44,7 +44,7 @@
   {/if}
 </span>
 {#if showKey && ref.key}
-  <div class="ei-key"><CopyableIdentifier value={ref.key} label="canonical key" /></div>
+  <div class="ei-key"><Copyable value={ref.key} label="canonical key" /></div>
 {/if}
 
 <style>

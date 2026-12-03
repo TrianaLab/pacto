@@ -1,0 +1,72 @@
+// The focus diagram draws what the mockup's drawFocus draws for the same spec and width (focus.fixtures.json, recorded
+// in the mockup page by scripts/mockup-fixtures.mjs). Both sides measure text with the same stand-in, a width
+// proportional to the font size, so the label fitting and wrapping compare exactly; ids are numbered per page and
+// compared as one placeholder.
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import fixtures from './focus.fixtures.json';
+import Focus, { type FocusSpec } from './Focus.svelte';
+import { measure } from './focus.ts';
+import { canonAll } from './canon.ts';
+
+const fx = fixtures as Record<string, { hash: string; width: number; spec: FocusSpec; html: string }>;
+const ids = (s: string) => s.replace(/\bf\d+\b/g, 'fX');
+const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+
+describe('Focus renders the mockup focus diagram', () => {
+  beforeAll(() => { measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6; });
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  for (const [id, c] of Object.entries(fx)) {
+    it(id, () => {
+      history.replaceState(null, '', c.hash);
+      const host = document.createElement('div');
+      document.body.append(host);
+      app = mount(Focus, { target: host, props: { spec: c.spec, width: c.width } });
+      flushSync();
+      const got = ids(canonAll(host)), want = ids(canonAll(parse(c.html)));
+      let i = 0; while (i < want.length && got[i] === want[i]) i++;
+      expect(got.slice(Math.max(0, i - 80), i + 160)).toBe(want.slice(Math.max(0, i - 80), i + 160));
+    });
+  }
+
+  // a browser draws only SVG-namespaced shapes: an <a> node or a <rect> created as HTML is invisible
+  it('creates every node, link and shape in the SVG namespace', () => {
+    const c = Object.values(fx)[0];
+    history.replaceState(null, '', c.hash);
+    const host = document.createElement('div');
+    document.body.append(host);
+    app = mount(Focus, { target: host, props: { spec: { center: { label: 'a' }, left: [{ label: 'b', href: '#/x', edge: { label: 'calls', href: '#/y' } }], right: [{ label: 'c' }] }, width: 900 } });
+    flushSync();
+    const html = [...host.querySelectorAll('svg *')].filter((e) => e.namespaceURI !== 'http://www.w3.org/2000/svg').map((e) => e.tagName);
+    expect(host.querySelectorAll('svg a').length).toBeGreaterThan(0);
+    expect(html).toEqual([]);
+  });
+});
+
+describe('Focus problem marks', () => {
+  // a node that zooms (drill) with no drill key of its own: its mark is not a second, dead way in
+  it('marks a drill node clickable only when it carries a drill key', () => {
+    const host = document.createElement('div'); document.body.append(host);
+    const right = [{ label: 'a', tone: 'err', drill: 'finding' }, { label: 'b', tone: 'err', drill: 'finding', pk: 'checks:b:runtime' }];
+    const app = mount(Focus, { target: host, props: { spec: { center: { label: 'c', tone: 'err' }, right }, width: 900 } });
+    flushSync();
+    const gp = [...host.querySelectorAll('.fn-g')].map((g) => g.classList.contains('fn-gp'));
+    expect(gp).toEqual([false, true]);
+    unmount(app); host.remove();
+  });
+
+  // the drill's failing findings: their mark is a way in to Explain cause, the drill step the node itself opens
+  it('a marked drill node draws a problem mark that zooms to its step', () => {
+    history.replaceState(null, '', '#/?drill=checks:b:runtime&dp=fleet,svc');
+    const host = document.createElement('div'); document.body.append(host);
+    const app = mount(Focus, { target: host, props: { spec: { center: { label: 'c', tone: 'err' }, right: [{ label: 'a', tone: 'err', drill: 'finding', mark: true }] }, dp: ['fleet', 'svc'], width: 900 } });
+    flushSync();
+    const g = host.querySelector<SVGGElement>('.fn-g')!;
+    expect(g.classList.contains('fn-gp') && g.getAttribute('role')).toBe('button');
+    g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(location.hash).toContain('dp=fleet%2Csvc%2Cfinding');
+    unmount(app); host.remove();
+  });
+});

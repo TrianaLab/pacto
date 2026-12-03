@@ -1,14 +1,13 @@
 <script>
-  import { deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl } from '../lib/router.ts';
+  import { deliveryInboxUrl, deliveryHistoryUrl, deliveryPublishUrl } from '../lib/router.ts';
 
   // The delivery section's own navigation. Who the views act as is in the
-  // identity bar under the header, on every page.
+  // identity bar under the header, on every page. Stages and autonomy live on the
+  // map of Now (amendment 2026-11-25d): their pages open from it, under Now.
   let { current = '' } = $props();
 
   const tabs = [
-    { view: 'delivery-inbox', label: 'Inbox', href: deliveryInboxUrl() },
-    { view: 'delivery-environments', label: 'Stages', href: deliveryEnvironmentsUrl() },
-    { view: 'delivery-autonomy', label: 'Autonomy', href: deliveryAutonomyUrl() },
+    { view: 'delivery-inbox', label: 'Now', href: deliveryInboxUrl() },
     { view: 'delivery-history', label: 'History', href: deliveryHistoryUrl() },
     { view: 'delivery-publish', label: 'Published', href: deliveryPublishUrl() },
   ];

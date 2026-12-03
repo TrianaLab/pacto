@@ -24,6 +24,14 @@ async function nameRequester(page: Page, onBehalfOf = 'dana@example.com') {
   if (await field.isVisible()) await field.fill(onBehalfOf);
 }
 
+/** Confirm a decision in its dialog, wait out the ten-second undo window and close the receipt. */
+async function confirmDecision(page: Page) {
+  const dialog = page.getByTestId('confirm-action');
+  await dialog.getByTestId('confirm-go').click({ timeout: T });
+  await expect(dialog.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: T });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+}
+
 /** Propose a promote from the Stages board, as the current person. */
 async function promote(page: Page, service: string, version: string, onBehalfOf?: string) {
   await page.goto('/#/delivery/environments');
@@ -143,7 +151,7 @@ async function playTour(page: Page, reload: boolean) {
   await next.click();
   // What Pacto did this month: the numbers the demo's own run records total.
   await expect(page.getByTestId('demo-tour-title')).toHaveText('What Pacto did this month');
-  await expect(text).toContainText('caught 2 breaking changes and blocked 2 changes');
+  await expect(text).toContainText('caught 34 breaking changes and blocked 34 changes');
   await expect(page).toHaveURL(/#\/metrics$/);
   const caught = page.getByTestId('metrics-tiles').locator('.mx-tile').first();
   await expect(caught).toContainText('Breaking changes caught', { timeout: T });
@@ -224,7 +232,8 @@ test.describe('Browser demo: the delivery story', () => {
     await expect(panel.getByRole('button', { name: 'Approve' })).toBeDisabled({ timeout: T });
     await expect(page.getByTestId('decision-stale')).toHaveCount(0);
     await panel.getByLabel('Note (kept with the decision)').fill('orders 1.4 is ready for payments 3');
-    await panel.getByRole('button', { name: 'Approve' }).click({ timeout: T });
+    await panel.getByTestId('decide-approve').click({ timeout: T });
+    await confirmDecision(page);
     await expect(page.getByTestId('decision-recorded')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('demo-signin')).toHaveCount(0);
 
@@ -233,7 +242,8 @@ test.describe('Browser demo: the delivery story', () => {
     await page.goto(change);
     await expect(page.getByTestId('verdict-unknown')).toContainText('Mira', { timeout: T });
     await expect(page.getByTestId('decision-unknown')).toContainText('Unknown never passes');
-    await panel.getByRole('button', { name: /^Accept the unknown/ }).click();
+    await panel.getByTestId('decide-approve').click();
+    await confirmDecision(page);
     await expect(page.getByTestId('decision-recorded')).toBeVisible({ timeout: T });
 
     // 3.0.0 ships and its record reads back verified.
@@ -241,14 +251,15 @@ test.describe('Browser demo: the delivery story', () => {
     const prod = page.getByRole('region', { name: 'History of prod/payments' });
     await expect(prod).toContainText('Runs 3.0.0', { timeout: T });
     await expect(prod.getByTestId('history-source')).toHaveText('From signed records, every signature verified, complete.');
-    // Her decision says how she was classified and what let her decide.
+    // Her decision says how she was classified and what let her decide, in the table view.
+    await prod.getByRole('button', { name: /Search \/ table view/ }).click();
     const access = prod.getByTestId('approval-access').filter({ hasText: 'signed-in user' }).first();
     await expect(access).toContainText(/signed-in user; may update \S+ in prod, checked with the caller's own credentials at /);
   });
 
   test('history shows the deliberate gap, the untrusted record and a status-only Stage', async ({ page }) => {
     await ready(page, '#/delivery/history');
-    await expect(page.getByTestId('history-summary').getByRole('row', { name: /^payments in test/ })).toContainText('problem', { timeout: T });
+    await expect(page.getByTestId('history-summary').locator('[data-stage="test/payments"]')).toContainText('problem', { timeout: T });
     await ready(page, '#/delivery/history?namespace=test&stage=payments');
     const test_ = page.getByRole('region', { name: 'History of test/payments' });
     await expect(test_.getByTestId('history-source')).toHaveText('From signed records, partial.', { timeout: T });
@@ -277,14 +288,57 @@ test.describe('Browser demo: the delivery story', () => {
     await expect(page.getByTestId('actual-verdicts')).toContainText('1 of 2 cases passed');
   });
 
+  // #600 P30: every delivery tab is a figure and cards, never a table by default, and its
+  // primary links navigate: Now's map opens Stages and Autonomy, a card opens its page.
+  test('the delivery tabs show no table by default and their primary links change the route', async ({ page }) => {
+    await ready(page, '#/delivery/inbox');
+    await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
+    await expect(page.getByRole('navigation', { name: 'Delivery' }).getByRole('link')).toHaveText(['Now', 'History', 'Published']);
+    const links = page.getByTestId('delivery-map-links');
+    await links.getByRole('link', { name: 'Each service along its path' }).click();
+    await expect(page).toHaveURL(/#\/delivery\/environments$/);
+    await expect(page.getByTestId('environments-board')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.getByTestId('env-row-payments').locator('a.ev-svc-name').click();
+    await expect(page).not.toHaveURL(/#\/delivery\/environments/);
+
+    await ready(page, '#/delivery/inbox');
+    await page.getByTestId('delivery-map-links').getByRole('link', { name: 'How much runs on its own' }).click();
+    await expect(page).toHaveURL(/#\/delivery\/autonomy$/);
+    await expect(page.getByTestId('autonomy-stages')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.getByTestId('autonomy-stages').locator('[data-stage="test/fraud"] a').first().click();
+    await expect(page).toHaveURL(/#\/delivery\/history\?namespace=test&stage=fraud/);
+
+    await ready(page, '#/delivery/history');
+    await expect(page.getByTestId('history-summary')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.getByTestId('history-summary').locator('[data-stage="prod/payments"] a.hv-card-name').click();
+    await expect(page).toHaveURL(/#\/delivery\/history\?namespace=prod&stage=payments/);
+    // One Stage: a dated timeline first, every time with its date; the table waits behind its toggle.
+    const entry = page.getByTestId('stage-entry').first();
+    await expect(entry).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await expect(page.getByTestId('stage-timeline').locator('h3 time').first()).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+    for (const t of await page.getByTestId('stage-timeline').locator('li time').allTextContents()) expect(t).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
+    await entry.locator('a[href^="#/delivery/changes/"]').first().click();
+    await expect(page).toHaveURL(/#\/delivery\/changes\/prod\//);
+
+    await ready(page, '#/delivery/publish');
+    await expect(page.getByTestId('publish-figure')).toBeVisible({ timeout: T });
+    await expect(page.locator('main table')).toHaveCount(0);
+    await page.locator('.pv-ver a').first().click();
+    await expect(page).toHaveURL(/#\/fleet\/revisions\//);
+  });
+
   test('the published view lists the refused 2.4.3 with the bump it needs, said to be unchecked', async ({ page }) => {
     await ready(page, '#/delivery/publish');
     const refused = page.getByTestId('refused-publishes');
     await expect(refused).toContainText('2.4.3', { timeout: T });
     await expect(refused).toContainText('major');
-    // Its catalog code is a discreet mark, its next command a line of the row.
+    // Its catalog code and its next command, each a line of the row.
     const row = refused.locator('li.pv-row').filter({ hasText: 'payments 2.4.3' });
-    await expect(row.getByRole('button', { name: 'Refusal code VersionBumpRequired' })).toBeVisible();
+    await expect(row.getByTestId('refused-code')).toHaveText('Code VersionBumpRequired');
     await expect(row.getByTestId('refused-next')).toContainText('Next: pacto publish --set service.version=3.0.0');
   });
 
@@ -400,6 +454,8 @@ test.describe('Browser demo: the delivery story', () => {
     await page.getByTestId('decision-panel').locator('textarea').fill('orders 1.4 is ready for payments 3');
     await step('Press Approve shipping 3.0.0', '[data-testid="decide-approve"]');
     await page.getByTestId('decide-approve').click();
+    await expect.poll(() => lit(page, '[data-testid="confirm-go"]'), { timeout: T }).toBe(true);
+    await page.getByTestId('confirm-go').click();
     // 3.0.0 ships, then the checks end Unknown: a screen worth reading, so it holds.
     await expect(text).toContainText('too few to judge', { timeout: T });
     await expect(next).toBeVisible({ timeout: T });

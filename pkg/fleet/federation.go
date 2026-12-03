@@ -237,7 +237,7 @@ func (q *Query) Installations(iq InstallationQuery) (*InstallationsResult, error
 			g.Domains, out.More = byDomain(pg.Items), pg.Truncated
 		}
 		out.Items = append(out.Items, g)
-		out.Completeness = worse(out.Completeness, g.Completeness)
+		out.Completeness = worseCompleteness(out.Completeness, g.Completeness)
 	}
 	if iq.Installation != "" && len(out.Items) == 0 {
 		return nil, &InvalidQueryError{Field: "installation", Value: iq.Installation, Reason: "no child installation of that name"}
@@ -314,7 +314,7 @@ func byDomain(svcs []FederatedService) []InstallationDomain {
 }
 
 // worse is the less complete of a and b; empty yields to either.
-func worse(a, b Completeness) Completeness {
+func worseCompleteness(a, b Completeness) Completeness {
 	rank := map[Completeness]int{CompletenessComplete: 1, CompletenessPartial: 2}
 	if rank[b] > rank[a] {
 		return b

@@ -1,6 +1,6 @@
 <script>
   import { fleetEntityUrl } from '../lib/router.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, formatCost } from '../lib/format.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
   import { phaseLabel, conformanceText } from '../lib/provisioning.ts';
   import { acceptsLabel } from '../lib/entityLabels.ts';
@@ -42,7 +42,7 @@
   };
   const figureRows = (f) => [
     ...(f.metrics ?? []).map((m) => [m.name, `${m.value} ${m.unit ?? ''}`.trim()]),
-    ...(f.cost ? [['cost', `${f.cost.amount} ${f.cost.currency} per ${f.cost.period}`]] : []),
+    ...(f.cost ? [['cost', `${formatCost(f.cost.amount, f.cost.currency)} per ${f.cost.period}`]] : []),
   ];
   const usageBy = (c) => [
     c.producer ? `reported by ${c.producer}` : '',

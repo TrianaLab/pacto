@@ -11,12 +11,8 @@ export interface Route {
     | 'fleet'
     | 'changes'         // /fleet/changes[/:serviceKey]  Change analysis workspace
     | 'fleet-overview'  // /fleet            operational landing page
-    | 'fleet-services'  // /fleet/services   product service list
-    | 'fleet-owners'    // /fleet/owners     product owner list
     | 'fleet-sources'   // /fleet/sources    product source list
-    | 'fleet-domains'   // /fleet/domains    business-domain list
     | 'fleet-offerings' // /fleet/offerings  platform-offering list
-    | 'fleet-externals' // /fleet/externals  external-system list
     | 'fleet-golden-paths' // /fleet/golden-paths  golden path list
     | 'fleet-entity'    // /fleet/<plural>/:key   unified entity detail (externals/:identity too)
     | 'fleet-entity-list'// /fleet/revisions|targets[?service=]  scoped inventory list
@@ -27,8 +23,22 @@ export interface Route {
     | 'delivery-change'       // /delivery/changes/:namespace/:name
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
-    | 'metrics'               // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
-    | 'settings';             // /settings[?q=]  the installation's settings (no nav item: the palette reaches it)
+    | 'metrics'               // /metrics[?window=&since=&until=&servicesOffset=&servicesLimit=&depth=&lens=&showing=]
+    // The #600 frame (P10). Home is the overview with its own Showing filter (amendment
+    // 26g): /me opens it. The pages a later phase draws open their closest page meanwhile
+    // (interimTarget).
+    | 'me'                    // /me
+    | 'fleet-feed'            // /fleet/feed
+    | 'glossary'              // /glossary
+    | 'fleet-person'          // /fleet/people/:id
+    | 'fleet-cluster'         // /fleet/clusters/:name
+    | 'delivery-stage'        // /delivery/stages/:namespace/:name
+    | 'metrics-runs'          // /metrics/runs[?window=&metric=&environment=&since=&until=&offset=&limit=&showing=]
+    | 'repository'            // /fleet/services?tab=repos[&rf=&text=&ownerKey=&declaration=&offset=&limit=]: the By repository lens (508-S9)
+    | 'build'                 // /build
+    | 'settings'              // /settings[?q=]  the installation's settings (511-S9)
+    | 'not-found'             // any address no page answers (#600 P37-0: never a silent Home)
+    | 'audit';                // /audit[?registry=&kind=&action=&actor=&object=&verdict=&range=&match=&show=&focus=&cursor=]
   params: Record<string, string>;
 }
 
@@ -102,6 +112,13 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/readiness
   if (path === 'readiness') return { view: 'readiness', params: {} };
 
+  if (path === 'me') return { view: 'me', params: {} };
+  if (path === 'glossary') return { view: 'glossary', params: pick(query, ['term']) };
+  if (path === 'build') return { view: 'build', params: {} };
+  // #/audit: the Audit log; every filter, the time range, Stream or Chain and the zoomed
+  // digest live in the URL.
+  if (path === 'audit') return { view: 'audit', params: pick(query, AUDIT_QUERY) };
+
   // Operational-graph (fleet) product IA. The backend route builder
   // (fleetroute.go) emits exactly these paths as authoritative hrefs; parseFleet is
   // their frontend counterpart. Keys are percent-escaped path segments, so they
@@ -120,9 +137,12 @@ export function parseHash(hash: string | null | undefined): Route {
     return parseDelivery(path, query);
   }
 
-  // #/metrics: Pacto's outcomes over time. `offset` and `limit` page the records panel,
-  // `servicesOffset` and `servicesLimit` the services table, `depth` the promotion-depth filter.
+  // #/metrics: Pacto's outcomes over time. `servicesOffset` and `servicesLimit` page the
+  // services table, `depth` is the promotion-depth filter, `lens` Delivery or Cost and
+  // `showing` the team filter. #/metrics/runs: the run records behind one number, cut to
+  // one bucket by `since` and `until`, `offset` and `limit` paging them.
   if (path === 'metrics') return { view: 'metrics', params: pick(query, METRICS_QUERY) };
+  if (path === 'metrics/runs') return { view: 'metrics-runs', params: pick(query, RUNS_QUERY) };
 
   // #/settings: the installation's settings, `q` the key search.
   if (path === 'settings') return { view: 'settings', params: pick(query, ['q']) };
@@ -147,7 +167,11 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/owners
   if (path === 'owners') return { view: 'owners', params: {} };
 
-  return { view: 'list', params: {} };
+  // #/services: the legacy list (a Fleet host redirects it to Home grouped by domain).
+  if (path === 'services') return { view: 'list', params: {} };
+
+  // Any other address opens no page: say so instead of showing Home in its place.
+  return { view: 'not-found', params: { path } };
 }
 
 /**
@@ -164,9 +188,43 @@ export function parseHash(hash: string | null | undefined): Route {
 // shareable and Back restores it, and the attention filters of the rail beside it.
 const MAP_QUERY = ['groupBy', 'lens', 'only', 'gaps', 'missing', 'env', 'focus', 'hops', 'rail'] as const;
 const RAIL_QUERY = ['category', 'owner', 'ownerKey', 'source', 'service', 'businessDomain', 'severity', 'status', 'staleOnly'] as const;
+// Home's own state: whether More details is open.
+const HOME_QUERY = ['more', 'showing'] as const;
+// Every service (the Services list folded into Home, P24): its filters, its Show
+// filter (`services`) and its page, in the URL so Back returns to them. The filters
+// the attention rail shares (owner, ownerKey, status, businessDomain) narrow both; its
+// page and order are its own (soffset, slimit, ssort), apart from the rail's.
+const SERVICE_LIST_QUERY = ['services', 'soffset', 'slimit', 'ssort'] as const;
+// External systems (the external list folded into Home, P24): its search, class,
+// outside-contract filter, page and order, and `fold`, the fold a link opens
+// (services or externals).
+const EXTERNAL_LIST_QUERY = ['xq', 'class', 'outsideContract', 'xoffset', 'xsort', 'fold'] as const;
+const HOME_ALL = (): readonly string[] => [...MAP_QUERY, ...RAIL_QUERY, ...HOME_QUERY, ...SERVICE_FILTERS, ...SERVICE_LIST_QUERY, ...EXTERNAL_LIST_QUERY];
+
+/** teamsParams is Home grouped by owner team, keeping an old Owners list's "has a
+ *  non-compliant service" as Home's Only problems. */
+function teamsParams(query: string): Record<string, string> {
+  return { groupBy: 'team', ...(new URLSearchParams(query).get('hasNonCompliant') ? { only: 'problems' } : {}) };
+}
+
+/** domainsParams is Home grouped by domain, keeping an old Domains list's "has a
+ *  non-compliant service" as Home's Only problems. */
+function domainsParams(query: string): Record<string, string> {
+  return { groupBy: 'domain', ...(new URLSearchParams(query).get('hasNonCompliant') ? { only: 'problems' } : {}) };
+}
+
+/** externalsParams is Home with its External systems fold open, from the old list's query. */
+function externalsParams(qs: URLSearchParams): Record<string, string> {
+  const p: Record<string, string> = { showing: 'all', fold: 'externals' };
+  for (const [from, to] of [['text', 'xq'], ['class', 'class'], ['outsideContract', 'outsideContract'], ['offset', 'xoffset'], ['sort', 'xsort']]) {
+    const v = qs.get(from);
+    if (v) p[to] = v;
+  }
+  return p;
+}
 
 function parseFleet(path: string, query: string): Route {
-  if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, [...MAP_QUERY, ...RAIL_QUERY]) };
+  if (path === 'fleet') return { view: 'fleet-overview', params: pick(query, HOME_ALL()) };
   const rest = path.slice('fleet/'.length);
 
   // Operational graph: the search-first product graph. The projection/perspective,
@@ -194,7 +252,7 @@ function parseFleet(path: string, query: string): Route {
   // Needs attention is the list beside the Overview's map: an attention link opens
   // the Overview with that list open and filtered. `owner` is what the reader typed
   // and `ownerKey` the canonical owner an owner-page link carried; both travel.
-  if (rest === 'attention') return { view: 'fleet-overview', params: { ...pick(query, [...MAP_QUERY, ...RAIL_QUERY]), rail: 'open' } };
+  if (rest === 'attention') return { view: 'fleet-overview', params: { ...pick(query, HOME_ALL()), rail: 'open' } };
 
   // Change analysis: ONE workspace answering "what changed, and what does that change
   // affect". The service is a canonical ServiceKey path segment; `name` is only ever a
@@ -213,26 +271,17 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'changes', params };
   }
 
-  // Bare /fleet/services is the product service LIST (the backend route builder emits
-  // this canonical href for EntryPointServices). It must be matched before the
-  // entity-detail regex, which requires a trailing key segment. Its filters and page
-  // offset live in the query so the list is deep-linkable.
+  // The Services list folded into Home grouped by domain (amendment 2026-11-25i): the
+  // old URL opens it there with its filters, and App canonicalizes the hash.
+  // The old list was the whole fleet, so Home shows everything (showing=all).
+  // tab=repos is the By repository lens of the services (508-S9), where rf is its segment.
+  if (rest === 'services' && new URLSearchParams(query).get('tab') === 'repos') {
+    return { view: 'repository', params: pick(query, ['tab', 'rf', 'text', 'ownerKey', 'declaration', 'offset', 'limit']) };
+  }
   if (rest === 'services') {
-    const params: Record<string, string> = {};
     const qs = new URLSearchParams(query);
-    // Only the filters the product Services list actually implements live in its
-    // route state -- scope (target-only in the Entities API) and source were inert
-    // URL params no view consumed, so they are not parsed here.
-    // `ownership` is a real Entities filter over services (consistent/conflicting/
-    // unowned), and it is what makes "12 services have no declared owner" a link.
-    // `domain` is the registry path; `businessDomain` is the business domain, with
-    // `(none)` for the services that declare none.
-    // `gap` keeps the services whose contracts leave that knowledge out.
-    for (const k of [...SERVICE_FILTERS, 'offset', 'limit', 'sort']) {
-      const v = qs.get(k);
-      if (v) params[k] = v;
-    }
-    return { view: 'fleet-services', params };
+    for (const k of ['offset', 'limit', 'sort']) if (qs.get(k)) qs.set(`s${k}`, qs.get(k)!);
+    return { view: 'fleet-overview', params: { ...pick(qs.toString(), [...SERVICE_FILTERS, ...SERVICE_LIST_QUERY]), groupBy: 'domain', showing: 'all', fold: 'services' } };
   }
 
   // Bare /fleet/revisions and /fleet/targets are the SCOPED inventory lists. They are
@@ -249,7 +298,7 @@ function parseFleet(path: string, query: string): Route {
     // contract revision, and the Entities API rejects the filter on any other kind, so
     // carrying it on /fleet/targets would be an inert param that 422s if anyone used it.
     // `environment` and `cluster` are the mirror case: only a target runs in an environment or a cluster.
-    const keys = ['text', 'service', 'status', 'scope', 'offset', 'limit', 'sort'];
+    const keys = ['text', 'service', 'status', 'scope', 'source', 'offset', 'limit', 'sort'];
     for (const k of isRevisions ? [...keys, 'readiness'] : [...keys, 'environment', 'cluster']) {
       const v = qs.get(k);
       if (v) params[k] = v;
@@ -257,12 +306,27 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'fleet-entity-list', params };
   }
 
-  // The external-system list narrows by class.
-  if (rest === 'externals') return { view: 'fleet-externals', params: pick(query, ['text', 'class', 'outsideContract', 'offset', 'limit', 'sort']) };
+  if (rest === 'feed') return { view: 'fleet-feed', params: pick(query, ['window', 'type']) };
+  const one = rest.match(/^(people|clusters)\/(.+)$/);
+  if (one) {
+    return one[1] === 'people'
+      ? { view: 'fleet-person', params: { id: decodeURIComponent(one[2]) } }
+      : { view: 'fleet-cluster', params: { name: decodeURIComponent(one[2]) } };
+  }
 
-  // Bare /fleet/owners and /fleet/sources are the product owner/source LISTS. They
-  // must be matched before the entity-detail regex (which needs a trailing key).
-  if (rest === 'owners' || rest === 'sources' || rest === 'domains' || rest === 'offerings' || rest === 'golden-paths') {
+  // The external-system list folded into Home as its External systems fold.
+  if (rest === 'externals') return { view: 'fleet-overview', params: externalsParams(new URLSearchParams(query)) };
+
+  // The Owners list folded into Home grouped by owner team (amendment 2026-11-25i):
+  // the old URL opens it there, and App canonicalizes the hash (legacyRedirectTarget).
+  if (rest === 'owners') return { view: 'fleet-overview', params: teamsParams(query) };
+
+  // The Domains list folded into Home grouped by domain (amendment 2026-11-25i, P25).
+  if (rest === 'domains') return { view: 'fleet-overview', params: domainsParams(query) };
+
+  // Bare /fleet/sources and the other lists must be matched before the entity-detail
+  // regex (which needs a trailing key).
+  if (rest === 'sources' || rest === 'offerings' || rest === 'golden-paths') {
     const params: Record<string, string> = {};
     const qs = new URLSearchParams(query);
     for (const k of ['text', 'sourceHealth', 'sourceKind', 'hasNonCompliant', 'businessDomain', 'ownerKey', 'offset', 'limit', 'sort']) {
@@ -276,12 +340,13 @@ function parseFleet(path: string, query: string): Route {
     const own: Record<string, string[]> = {
       offerings: ['lifecycle', 'failed', 'inferred', 'consumable'],
       'golden-paths': ['declaration', 'declare', 'signed'],
+      sources: ['focus'],
     };
     for (const k of own[rest] ?? []) {
       const v = qs.get(k);
       if (v) params[k] = v;
     }
-    const views: Record<string, Route['view']> = { owners: 'fleet-owners', sources: 'fleet-sources', domains: 'fleet-domains', offerings: 'fleet-offerings', 'golden-paths': 'fleet-golden-paths' };
+    const views: Record<string, Route['view']> = { sources: 'fleet-sources', offerings: 'fleet-offerings', 'golden-paths': 'fleet-golden-paths' };
     return { view: views[rest], params };
   }
 
@@ -296,7 +361,15 @@ function parseFleet(path: string, query: string): Route {
     // (515-S6), or the created draft a review link names (create=<name>, draft and
     // repository); an external system page keeps the same two for its Claim panel (517-S5).
     const qs = new URLSearchParams(query);
-    const own = ent[1] === 'services' ? ['changesKind', 'changesOffset', 'changesLimit', 'section', 'declare', 'create', 'signed', 'draft', 'repository'] : ent[1] === 'externals' ? ['declare', 'signed'] : [];
+    // A contract (revision) page keeps its open dependency panel (dep), its interface
+    // filter (iface), its operations' method filter and page (opm, opp) and the fold
+    // it opens (section).
+    const OWN: Record<string, string[]> = {
+      services: ['changesKind', 'changesOffset', 'changesLimit', 'section', 'declare', 'create', 'signed', 'draft', 'repository'],
+      externals: ['declare', 'signed'],
+      revisions: ['dep', 'iface', 'opm', 'opp', 'section'],
+    };
+    const own = OWN[ent[1]] ?? [];
     for (const k of ['correlationID', ...own]) {
       const v = qs.get(k);
       if (v) params[k] = v;
@@ -304,11 +377,13 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'fleet-entity', params };
   }
 
-  // Unknown /fleet/* falls back to the overview, never a broken screen.
-  return { view: 'fleet-overview', params: {} };
+  // An unknown /fleet/* address says so, never Home in its place.
+  return { view: 'not-found', params: { path } };
 }
 
-const METRICS_QUERY = ['window', 'metric', 'environment', 'offset', 'limit', 'servicesOffset', 'servicesLimit', 'depth'] as const;
+const METRICS_QUERY = ['window', 'since', 'until', 'servicesOffset', 'servicesLimit', 'depth', 'lens', 'showing'] as const;
+export const AUDIT_QUERY = ['registry', 'kind', 'action', 'actor', 'object', 'verdict', 'range', 'match', 'show', 'focus', 'cursor', 'problems'] as const;
+const RUNS_QUERY = ['window', 'metric', 'environment', 'since', 'until', 'offset', 'limit', 'showing'] as const;
 
 function pick(query: string, keys: readonly string[]): Record<string, string> {
   const params: Record<string, string> = {};
@@ -325,6 +400,14 @@ export function settingsUrl(q = ''): string {
   return q ? `#/settings?q=${encodeURIComponent(q)}` : '#/settings';
 }
 
+// auditUrl builds the Audit log route; every key is optional and empty ones are dropped.
+export function auditUrl(q: Partial<Record<(typeof AUDIT_QUERY)[number], string>> = {}): string {
+  const p = new URLSearchParams();
+  for (const k of AUDIT_QUERY) if (q[k]) p.set(k, q[k] as string);
+  const str = p.toString();
+  return str ? `#/audit?${str}` : '#/audit';
+}
+
 // metricsUrl builds the Metrics route; every key is optional and empty ones are dropped.
 export function metricsUrl(q: Partial<Record<(typeof METRICS_QUERY)[number], string>> = {}): string {
   const qs = new URLSearchParams();
@@ -333,14 +416,22 @@ export function metricsUrl(q: Partial<Record<(typeof METRICS_QUERY)[number], str
   return str ? `#/metrics?${str}` : '#/metrics';
 }
 
+// metricsRunsUrl builds the run records route; every key is optional and empty ones are dropped.
+export function metricsRunsUrl(q: Partial<Record<(typeof RUNS_QUERY)[number], string>> = {}): string {
+  const qs = new URLSearchParams();
+  for (const k of RUNS_QUERY) if (q[k]) qs.set(k, q[k]!);
+  const str = qs.toString();
+  return str ? `#/metrics/runs?${str}` : '#/metrics/runs';
+}
+
 // The URL state of a delivery list: which Stage, which page and the filter.
-const DELIVERY_QUERY = ['namespace', 'stage', 'offset', 'limit', 'q', 'environment', 'tier', 'state', 'signed', 'level', 'except', 'since', 'until', 'timed', 'held', 'frozen', 'errored', 'blockers', 'show', 'service', 'domain', 'cause', 'correlationID', 'at', 'cluster'];
+const DELIVERY_QUERY = ['namespace', 'stage', 'offset', 'limit', 'q', 'environment', 'tier', 'state', 'signed', 'level', 'except', 'since', 'until', 'timed', 'held', 'frozen', 'errored', 'blockers', 'show', 'service', 'domain', 'cause', 'correlationID', 'at', 'focus', 'showing', 'cluster'];
 
 function parseDelivery(path: string, query: string): Route {
   const rest = path.slice('delivery'.length).replace(/^\//, '');
-  const change = rest.match(/^changes\/([^/]+)\/([^/]+)$/);
+  const change = rest.match(/^(changes|stages)\/([^/]+)\/([^/]+)$/);
   if (change) {
-    return { view: 'delivery-change', params: { namespace: decodeURIComponent(change[1]), name: decodeURIComponent(change[2]) } };
+    return { view: change[1] === 'stages' ? 'delivery-stage' : 'delivery-change', params: { namespace: decodeURIComponent(change[2]), name: decodeURIComponent(change[3]) } };
   }
   const params: Record<string, string> = {};
   const qs = new URLSearchParams(query);
@@ -355,7 +446,8 @@ function parseDelivery(path: string, query: string): Route {
   const views: Record<string, Route['view']> = {
     environments: 'delivery-environments', autonomy: 'delivery-autonomy', publish: 'delivery-publish', history: 'delivery-history',
   };
-  return { view: views[rest] ?? 'delivery-inbox', params };
+  if (rest === '' || rest === 'inbox') return { view: 'delivery-inbox', params };
+  return views[rest] ? { view: views[rest], params } : { view: 'not-found', params: { path } };
 }
 
 // replaceHash canonicalizes the current URL to `hash` WITHOUT pushing a history entry,
@@ -397,7 +489,7 @@ export function navigate(view: string, params: Record<string, string> = {}): voi
 // LIST roots); name-bearing legacy detail URLs (#/services/:name, #/owners/:id) need a
 // Product-API lookup and are handled by the migration view, so they return null here.
 // It returns null for a URL already under the product IA (#/fleet/...), so those are
-// never redirected.
+// never redirected, except the lists that folded into Home.
 export function legacyRedirectTarget(hash: string | null | undefined): string | null {
   const full = (hash || '').replace(/^#\/?/, '');
   const raw = full.split('?')[0];
@@ -409,9 +501,22 @@ export function legacyRedirectTarget(hash: string | null | undefined): string | 
   // version string is not a RevisionKey.
   const svcDiff = raw.match(/^services\/(.+?)\/diff$/);
   if (svcDiff) return fleetChangesUrl('', { name: decodeURIComponent(svcDiff[1]) });
+  // The Owners list is Home grouped by owner team, the Services and Domains lists Home
+  // grouped by domain and the external list Home's External systems fold (amendment 2026-11-25i).
+  if (raw === 'fleet/owners' || raw === 'owners') return fleetTeamsUrl(qs.get('hasNonCompliant') ? { problems: true } : {});
+  if (raw === 'fleet/domains') return fleetDomainsUrl(qs.get('hasNonCompliant') ? { problems: true } : {});
+  if (raw === 'fleet/services' || raw === 'fleet/externals') {
+    const r = parseFleet(raw, qs.toString());
+    return homeUrl(r.params);
+  }
   // The superseded /fleet/impact/:key spelling of the same workspace.
   const oldImpact = raw.match(/^fleet\/impact\/(.+)$/);
   if (oldImpact) return fleetChangesUrl(decodeURIComponent(oldImpact[1]));
+
+  // The records panel of Metrics became the run records page (#600 P31).
+  if (raw === 'metrics' && qs.get('metric')) {
+    return metricsRunsUrl(Object.fromEntries(['window', 'metric', 'environment', 'offset', 'limit'].map((k) => [k, qs.get(k) ?? ''])));
+  }
 
   switch (raw) {
     case '':
@@ -421,8 +526,6 @@ export function legacyRedirectTarget(hash: string | null | undefined): string | 
       return fleetServicesUrl();
     case 'graph':
       return fleetGraphDiscoveryUrl();
-    case 'owners':
-      return fleetOwnersUrl();
     // Readiness is a property of a CONTRACT REVISION, so the legacy readiness page
     // canonicalizes to the revision inventory, where the whole assessed population is
     // shown and filterable. It used to land on the attention backlog's readiness
@@ -510,8 +613,7 @@ function setPaging(qs: URLSearchParams, p: ListPaging) {
 
 // SERVICE_FILTERS are the Services list filters, in their URL order: the route
 // parses exactly these and fleetServicesUrl writes exactly these.
-// tab=repos opens the By repository lens (508-S9), where rf is its segment.
-const SERVICE_FILTERS = ['tab', 'text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster', 'rf'];
+export const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster'];
 
 // fleetServicesUrl builds the product service-list route, preserving the backend
 // filters the list implements and the page offset in the URL so a filtered/paged
@@ -538,37 +640,41 @@ export function fleetServicesUrl(opts: {
   // lists both); group keeps the inferred services the cluster groups under one key;
   // cluster keeps the services with a target in that cluster (by its UID).
   const o = opts as Record<string, unknown>;
+  if (opts.tab === 'repos') {
+    const rq = new URLSearchParams({ tab: 'repos' });
+    for (const k of ['text', 'ownerKey', 'declaration', 'rf']) if (o[k]) rq.set(k, String(o[k]));
+    setPaging(rq, opts);
+    return `#/fleet/services?${rq}`;
+  }
   for (const k of SERVICE_FILTERS) {
     if (o[k] && (k !== 'phase' || opts.consumes)) qs.set(k, String(o[k]));
   }
-  setPaging(qs, opts);
+  // Its page and order travel apart from the attention rail's (soffset, slimit, ssort).
+  const page = new URLSearchParams();
+  setPaging(page, opts);
+  for (const [k, v] of page) qs.set(`s${k}`, v);
   const str = qs.toString();
-  return str ? `#/fleet/services?${str}` : '#/fleet/services';
+  return str ? `#/fleet?groupBy=domain&showing=all&fold=services&${str}` : '#/fleet?groupBy=domain&showing=all&fold=services';
 }
 
-// fleetOwnersUrl / fleetSourcesUrl build the product owner/source list routes,
-// preserving the search text, the source-health filter and the page offset.
-// `hasNonCompliant` keeps the owners or domains with a non-compliant service; an
-// owner list narrows to a business domain and a domain list to an owner key, the
-// lists an owner or domain page's "N more" opens.
-export function fleetOwnersUrl(opts: { text?: string; hasNonCompliant?: boolean; businessDomain?: string } & ListPaging = {}): string {
-  const qs = new URLSearchParams();
-  if (opts.text) qs.set('text', opts.text);
-  if (opts.hasNonCompliant) qs.set('hasNonCompliant', '1');
-  if (opts.businessDomain) qs.set('businessDomain', opts.businessDomain);
-  setPaging(qs, opts);
-  const str = qs.toString();
-  return str ? `#/fleet/owners?${str}` : '#/fleet/owners';
+/** homeUrl is Home with these query values, groupBy first (a canonical order). */
+function homeUrl(params: Record<string, string>): string {
+  const { groupBy, showing, fold, ...rest } = params;
+  const qs = new URLSearchParams({ ...(groupBy ? { groupBy } : {}), ...(showing ? { showing } : {}), ...(fold ? { fold } : {}), ...rest }).toString();
+  return qs ? `#/fleet?${qs}` : '#/fleet';
 }
 
-export function fleetDomainsUrl(opts: { text?: string; hasNonCompliant?: boolean; ownerKey?: string } & ListPaging = {}): string {
-  const qs = new URLSearchParams();
-  if (opts.text) qs.set('text', opts.text);
-  if (opts.hasNonCompliant) qs.set('hasNonCompliant', '1');
-  if (opts.ownerKey) qs.set('ownerKey', opts.ownerKey);
-  setPaging(qs, opts);
-  const str = qs.toString();
-  return str ? `#/fleet/domains?${str}` : '#/fleet/domains';
+/** Home grouped by owner team, where teams are found (the Owners list folded into Home,
+ *  amendment 2026-11-25i); `problems` narrows it to Only problems. */
+export function fleetTeamsUrl(opts: { problems?: boolean } = {}): string {
+  return opts.problems ? '#/fleet?groupBy=team&only=problems' : '#/fleet?groupBy=team';
+}
+
+/** Home grouped by domain, where domains and the links between them are found (the
+ *  Domains list folded into Home, amendment 2026-11-25i, P25); `problems` narrows it
+ *  to Only problems. */
+export function fleetDomainsUrl(opts: { problems?: boolean } = {}): string {
+  return opts.problems ? '#/fleet?groupBy=domain&only=problems' : '#/fleet?groupBy=domain';
 }
 
 export function fleetOfferingsUrl(opts: { text?: string; lifecycle?: string; failed?: boolean; inferred?: boolean; consumable?: boolean } & ListPaging = {}): string {
@@ -585,14 +691,12 @@ export function fleetOfferingsUrl(opts: { text?: string; lifecycle?: string; fai
 
 // fleetExternalsUrl builds the external-system list route, narrowed by class and to
 // the systems with a managed resource outside the contract.
-export function fleetExternalsUrl(opts: { text?: string; class?: string; outsideContract?: boolean } & ListPaging = {}): string {
-  const qs = new URLSearchParams();
-  if (opts.text) qs.set('text', opts.text);
+export function fleetExternalsUrl(opts: { text?: string; class?: string; outsideContract?: boolean } = {}): string {
+  const qs = new URLSearchParams({ showing: 'all', fold: 'externals' });
+  if (opts.text) qs.set('xq', opts.text);
   if (opts.class) qs.set('class', opts.class);
   if (opts.outsideContract) qs.set('outsideContract', '1');
-  setPaging(qs, opts);
-  const str = qs.toString();
-  return str ? `#/fleet/externals?${str}` : '#/fleet/externals';
+  return `#/fleet?${qs}`;
 }
 
 // fleetGoldenPathsUrl builds the Golden paths list route: services whose contract
@@ -626,10 +730,10 @@ export function fleetSourcesUrl(opts: { text?: string; sourceHealth?: string; so
 // into a complete, paged answer. Any other kind falls back to its own list route,
 // because services/owners/sources already have one.
 export function fleetEntityListUrl(kind: string, opts: {
-  service?: string; text?: string; status?: string; scope?: string; readiness?: string; environment?: string; cluster?: string;
+  service?: string; text?: string; status?: string; scope?: string; readiness?: string; environment?: string; cluster?: string; source?: string;
 } & ListPaging = {}): string {
   if (kind !== 'revision' && kind !== 'target') {
-    const lists: Record<string, () => string> = { owner: fleetOwnersUrl, source: fleetSourcesUrl, domain: fleetDomainsUrl, offering: fleetOfferingsUrl, external: fleetExternalsUrl };
+    const lists: Record<string, () => string> = { owner: fleetTeamsUrl, source: fleetSourcesUrl, domain: fleetDomainsUrl, offering: fleetOfferingsUrl, external: fleetExternalsUrl };
     return (lists[kind] ?? fleetServicesUrl)();
   }
   const qs = new URLSearchParams();
@@ -637,6 +741,7 @@ export function fleetEntityListUrl(kind: string, opts: {
   if (opts.text) qs.set('text', opts.text);
   if (opts.status) qs.set('status', opts.status);
   if (opts.scope) qs.set('scope', opts.scope);
+  if (opts.source) qs.set('source', opts.source);
   // Revisions only: the Entities API rejects a readiness filter on a target, so
   // emitting one here would build a URL that 422s.
   if (opts.readiness && kind === 'revision') qs.set('readiness', opts.readiness);
@@ -662,6 +767,14 @@ export function fleetEntityUrl(kind: string, key: string): string {
 // never a second `#` inside the hash.
 export function serviceChangesUrl(key: string, opts: { changesKind?: string; changesOffset?: number; changesLimit?: number; section?: 'changes' } = {}): string {
   return pagedHash(fleetEntityUrl('service', key), { changesKind: opts.changesKind, changesOffset: opts.changesOffset, changesLimit: opts.changesLimit, section: opts.section });
+}
+
+// contractUrl is a contract (revision) page with its state: the dependency panel it
+// opens (dep, a service key), the interface its operations are filtered to (iface),
+// their method filter and page (opm, opp) and the fold it opens (section).
+export interface ContractQuery { dep?: string; iface?: string; opm?: string; opp?: number; section?: string }
+export function contractUrl(key: string, q: ContractQuery = {}): string {
+  return pagedHash(fleetEntityUrl('revision', key), { dep: q.dep, iface: q.iface, opm: q.opm, opp: q.opp, section: q.section });
 }
 
 // serviceDeclareUrl is an inferred service page with its Declare panel open; signed is
@@ -811,4 +924,36 @@ export function deliveryHistoryUrl(opts: { namespace?: string; stage?: string } 
 
 export function deliveryChangeUrl(namespace: string, name: string): string {
   return `#/delivery/changes/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
+}
+
+// ── the #600 frame (P10) ─────────────────────────────────────────────────────
+
+/** The change feed, in a window (1h, 24h or 7d) and of one type when given. */
+export function fleetFeedUrl(opts: { window?: string; type?: string } = {}): string {
+  const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v) as [string, string][]).toString();
+  return q ? `#/fleet/feed?${q}` : '#/fleet/feed';
+}
+/** The glossary, scrolled to one term when given. */
+export function glossaryUrl(term = ''): string { return term ? `#/glossary?term=${encodeURIComponent(term)}` : '#/glossary'; }
+export function buildUrl(): string { return '#/build'; }
+export function fleetPersonUrl(id: string): string { return `#/fleet/people/${encodeURIComponent(id)}`; }
+export function fleetClusterUrl(name: string): string { return `#/fleet/clusters/${encodeURIComponent(name)}`; }
+export function deliveryStageUrl(namespace: string, name: string): string {
+  return `#/delivery/stages/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
+}
+/** The path keeps its slashes: only each of its segments is escaped. */
+export function repositoryUrl(host: string, path: string): string {
+  return `#/repositories/${encodeURIComponent(host)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * interimTarget is where a route whose page a later #600 phase draws opens meanwhile:
+ * its closest existing page, so a link to it never lands on an empty screen. Each page
+ * phase deletes its line. null = the route has its own page.
+ */
+export function interimTarget(route: Route): string | null {
+  switch (route.view) {
+    default:
+      return null;
+  }
 }

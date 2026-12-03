@@ -17,7 +17,7 @@ const NOW = '2026-11-09T12:00:00Z';
 const WORKER_CLOCK = `{const T=Date.parse('${NOW}'),D=Date;self.Date=class extends D{constructor(...a){super(...(a.length?a:[T]))}static now(){return T}}}\n`;
 
 const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: number; y: number; width: number; height: number }; clipTo?: string; element?: string }[] = [
-  { name: 'overview', open: (p) => go(p, '/#/fleet', 'Is anything wrong?') },
+  { name: 'overview', open: (p) => go(p, '/#/fleet', 'Home') },
   { name: 'service', open: (p) => go(p, '/#/fleet/services/payments-service', 'payments-service') },
   { name: 'graph', open: async (p) => { await go(p, '/#/fleet/graph/service/payments-service', 'Operational graph'); await mapIdle(p); } },
   // The fleet map (509-S12): full screen on the Operational graph, and in focus on orders-service with its callers and callees two hops out.
@@ -26,7 +26,7 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: nu
   {
     name: 'change-analysis',
     open: async (p) => {
-      await go(p, '/#/fleet/changes/payments-service', 'Change analysis');
+      await go(p, '/#/fleet/changes/payments-service', '· Changes');
       await chooseRevision(p, '#impact-old-rev', '1.2.1');
       await chooseRevision(p, '#impact-new-rev', '2.0.1');
       await p.getByRole('button', { name: /Compare revisions/ }).click();
@@ -38,7 +38,7 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: nu
   {
     name: 'change-analysis-event',
     open: async (p) => {
-      await go(p, '/#/fleet/changes/redis?event=unavailable', 'Change analysis');
+      await go(p, '/#/fleet/changes/redis?event=unavailable', '· Changes');
       await expect(p.getByTestId('changes-answer')).toBeVisible();
       await expect(p.locator('[data-fig] svg[role="img"]').first()).toBeAttached();
     },
@@ -54,8 +54,8 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: nu
   },
   // The overview's Operational health and Knowledge bands, each alone: the ownership and
   // readiness band sits between them, so one shot would not hold both.
-  { name: 'overview-health', open: (p) => go(p, '/#/fleet', 'Is anything wrong?'), element: '#sec-health' },
-  { name: 'overview-knowledge', open: (p) => go(p, '/#/fleet', 'Is anything wrong?'), element: '#sec-knowledge' },
+  { name: 'overview-health', open: (p) => go(p, '/#/fleet?more=1', 'Home'), element: '#sec-health' },
+  { name: 'overview-knowledge', open: (p) => go(p, '/#/fleet?more=1', 'Home'), element: '#sec-knowledge' },
   // The Offerings list: where requests for platform offerings stand, then who maintains
   // each offering, its lifecycle, availability and failed requests.
   { name: 'offerings-list', open: (p) => go(p, '/#/fleet/offerings', 'Platform offerings') },
@@ -76,7 +76,7 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clip?: { x: nu
   },
   // The expanded sidebar alone, below the top bar, on the overview.
   // Clipped to the expanded nav's own box, so a new item never pushes Data sources out of frame.
-  { name: 'sidebar', open: (p) => go(p, '/#/fleet', 'Is anything wrong?'), clipTo: '[data-testid="sidebar"] nav' },
+  { name: 'sidebar', open: (p) => go(p, '/#/fleet', 'Home'), clipTo: '[data-testid="sidebar"] nav' },
   // catalog-service's Resources section alone: the declared request, its phase and usage.
   {
     name: 'service-resources',

@@ -4,7 +4,7 @@
   import { countOf } from '../../lib/format.ts';
   import { callerWord, planWord, planTone, badgeSnippet, BADGE_METRICS, CALLER_OLD_NEXT_STEP } from '../../lib/repositories.ts';
   import Fold from '../../components/Fold.svelte';
-  import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
+  import Copyable from '../../components/Copyable.svelte';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import RepositoryFigure from '../../components/figure/RepositoryFigure.svelte';
 
@@ -49,18 +49,18 @@
     {#if plan.ref || plan.at}<span class="t-meta">{#if plan.ref}on <bdi title={plan.ref}>{plan.ref}</bdi>{/if}{#if plan.at} {formatWhen(plan.at, now)}{/if}</span>{/if}
     <span class="re-caller" data-testid="repository-caller">{callerWord(f.caller)}</span>
     <span class="re-prov" class:re-muted={f.provenance !== 'attested'}>{f.provenance === 'attested' ? 'attested' : 'inferred'} <ProvenanceMark label="Where Pacto knows this repository from" text={provTip} /></span>
-    <CopyableIdentifier value={`https://${key}`} label="repository URL" />
+    <Copyable value={`https://${key}`} label="repository URL" />
   </div>
 
   {#if f.caller === 'none'}
     <div class="re-gap" role="note" data-testid="repository-gap">
       <p><strong>No CI run.</strong> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. Add the CI step in the repository:</p>
-      <CopyableIdentifier value="pacto ci init" label="command" />
+      <Copyable value="pacto ci init" label="command" />
     </div>
   {:else if f.caller === 'old'}
     <div class="re-gap" role="note" data-testid="repository-old">
       <p><strong>CI on an old version.</strong> Its newest verified publish was signed by the retired pacto-actions. {CALLER_OLD_NEXT_STEP}: run this in the repository to rewrite the CI step:</p>
-      <CopyableIdentifier value="pacto ci init" label="command" />
+      <Copyable value="pacto ci init" label="command" />
     </div>
   {/if}
 
@@ -132,7 +132,7 @@
       {#each detail.repository?.badges ?? [] as svc (svc)}
         <div class="re-badge" data-testid="repository-badge">
           <span class="t-meta"><bdi>{svc}</bdi></span>
-          <CopyableIdentifier value={snippet(svc)} label={`badge Markdown for ${svc}`} />
+          <Copyable value={snippet(svc)} label={`badge Markdown for ${svc}`} />
         </div>
       {:else}
         <p>Badges are off for its services. A platform admin turns them on by adding the owner to <code>dashboard.badges</code>.</p>
@@ -147,7 +147,7 @@
       {:else}
         <p>Run this in the repository to write the CI step:</p>
       {/if}
-      <CopyableIdentifier value="pacto ci init" label="command" />
+      <Copyable value="pacto ci init" label="command" />
     </Fold>
   </div>
 </div>
@@ -175,7 +175,7 @@
   .re-grid { display: grid; min-width: 0; font-size: var(--text-sm); }
   .re-row { display: grid; grid-template-columns: minmax(12ch, 2fr) minmax(10ch, 1fr) minmax(12ch, 2fr) minmax(8ch, 1fr); gap: var(--sp-2); padding: var(--sp-1) 0; border-bottom: 1px solid var(--c-border); min-width: 0; }
   .re-row > span { min-width: 0; overflow-wrap: anywhere; }
-  .re-head { color: var(--c-text-3); font-weight: 500; }
+  .re-head { color: var(--c-text-3); font-weight: var(--weight-medium); }
   /* The narrow form stacks each row's cells. */
   @media (max-width: 40rem) {
     .re-row { grid-template-columns: minmax(0, 1fr); }

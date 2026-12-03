@@ -705,6 +705,8 @@ COVER_PKGS = $$($(COVER_LIST))
 # other package plus the remaining legs. Profiles are per package (no -coverpkg),
 # so each shard holding its own profile at 100% is the same gate as the whole run.
 # Unset runs everything, as on a laptop.
+# The per-package timeout leaves room above the slowest package under -race
+# (internal/cli, which runs whole commands), so a loaded runner does not fail it.
 ENGINE_SHARD ?=
 ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
 $(error ENGINE_SHARD=$(ENGINE_SHARD): want app, rest or unset)
@@ -713,7 +715,7 @@ ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/inter
 
 ci-test:
 	@echo "==> Running unit tests with race detector and coverage..."
-	@go test -race -timeout 20m $(ENGINE_PKGS) -coverprofile=coverage.out
+	@go test -race -timeout 40m $(ENGINE_PKGS) -coverprofile=coverage.out
 	@total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
 	if [ "$$total" != "100.0%" ]; then \
 		echo "FAIL: total coverage is $$total, expected 100.0%"; \

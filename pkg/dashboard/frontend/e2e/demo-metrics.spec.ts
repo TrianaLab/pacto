@@ -73,7 +73,7 @@ test('the lead tile reads the joined promotions into the chain end, and a stray 
 test('environments follow each Stage path: test before the prod-eu and prod-us fork', async ({ page }) => {
   await openMetrics(page);
   const health = page.getByTestId('metrics-health');
-  await health.getByRole('button', { name: 'Show as table' }).click();
+  await health.getByRole('button', { name: /Search \/ table view/ }).click();
   const names = await health.locator('table tbody th').evaluateAll((ths) => ths.map((th) => th.getAttribute('title')));
   for (const env of ['test', 'prod-eu', 'prod-us']) expect(names).toContain(env);
   expect(names.indexOf('test')).toBeLessThan(names.indexOf('prod-eu'));
@@ -90,16 +90,18 @@ test('unknowns stay unknown: an unjoined lead time is named and an empty week is
 });
 
 test('history older than the story names revisions as text; a story revision opens its page', async ({ page }) => {
-  await openMetrics(page, '#/metrics?window=90d&metric=breaking');
-  const rows = page.getByTestId('metrics-records').getByTestId('metrics-record');
+  // The records panel of Metrics opens the run records page (#600 P31).
+  await appReady(page, '/#/metrics?window=90d&metric=breaking');
+  await expect(page).toHaveURL(/#\/metrics\/runs\?/, { timeout: T });
+  const rows = page.getByTestId('run-card');
   await expect(rows.first()).toBeVisible({ timeout: T });
-  const revs = (row: Locator) => row.locator('td[data-label="Change"] .mx-revs');
+  const revs = (row: Locator) => row.locator('.rv-revs');
   // A revision no fleet holds (the seeded history) is plain text, never a dead link.
-  const history = rows.filter({ hasNot: page.locator('td[data-label="Change"] .mx-revs a') });
+  const history = rows.filter({ hasNot: page.locator('.rv-revs a.rv-clip') });
   await expect(history.first()).toBeVisible();
-  await expect(revs(history.first()).locator('.cell-clip')).toHaveCount(2);
+  await expect(revs(history.first()).locator('.rv-clip')).toHaveCount(2);
   // The story's own revisions are the ones the demo fleet keys, so they link.
-  const link = revs(rows.first()).locator('a').first();
+  const link = revs(rows.first()).locator('a.rv-clip').first();
   const digest = (await link.getAttribute('title')) ?? '';
   expect(digest).toMatch(/^sha256:/);
   await link.click();

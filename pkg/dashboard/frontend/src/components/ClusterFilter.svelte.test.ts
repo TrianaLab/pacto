@@ -1,7 +1,8 @@
 /**
- * The Cluster filter on the Services and Targets lists: a select over meta.clusters
+ * The Cluster filter on the Services and Targets lists: a listbox over meta.clusters
  * and one caption line, shown only with two or more clusters.
  */
+import { listbox } from '../testkit.svelte.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 // @ts-expect-error — Svelte component has no declaration file
@@ -25,7 +26,7 @@ describe('ClusterFilter', () => {
   it('renders nothing with fewer than two clusters', () => {
     for (const cs of [undefined, [], [clusters[0]]]) {
       const { target, done } = render({ clusters: cs });
-      expect(target.querySelector('select')).toBeNull();
+      expect(target.querySelector('[data-listbox]')).toBeNull();
       expect(target.textContent?.trim()).toBe('');
       done();
     }
@@ -34,11 +35,10 @@ describe('ClusterFilter', () => {
   it('lists every cluster and reports the chosen UID', () => {
     const onchange = vi.fn();
     const { target, done } = render({ clusters, onchange });
-    const select = target.querySelector('select') as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'uid-eu', 'uid-us']);
-    expect(select.options[2].textContent).toBe('us-prod (no access)');
-    select.value = 'uid-eu';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    const lb = listbox(target, 'Filter by cluster');
+    expect(lb.options().map((o) => o.value)).toEqual(['', 'uid-eu', 'uid-us']);
+    expect(lb.options()[2].label).toBe('us-prod (no access)');
+    lb.pick('uid-eu');
     expect(onchange).toHaveBeenCalledWith('uid-eu');
     done();
   });
@@ -53,10 +53,10 @@ describe('ClusterFilter', () => {
 
   it('shows a URL cluster the answer does not list, even beside one cluster', () => {
     const { target, done } = render({ clusters: [clusters[0]], value: 'uid-gone' });
-    const select = target.querySelector('select') as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'uid-eu', 'uid-gone']);
-    expect(select.value).toBe('uid-gone');
-    expect(select.options[2].textContent).toBe('uid-gone (not in this answer)');
+    const lb = listbox(target, 'Filter by cluster');
+    expect(lb.options().map((o) => o.value)).toEqual(['', 'uid-eu', 'uid-gone']);
+    expect(lb.value).toBe('uid-gone');
+    expect(lb.options()[2].label).toBe('uid-gone (not in this answer)');
     done();
   });
 

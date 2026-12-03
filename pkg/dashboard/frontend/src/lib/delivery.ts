@@ -3,9 +3,10 @@
  * decision a person left behind when a fresh login took them to the identity
  * provider.
  */
+import { TIME_PRESETS, timeBounds, isoMinute } from './timeRange.ts';
 import { api } from './api.ts';
 import type { DeliveryDecision, DeliveryEnvironments, DeliveryInbox, DeliveryOffer, DeliveryOperation } from './api.ts';
-import { formatCount } from './format.ts';
+import { formatCount, plainIds } from './format.ts';
 
 /** The operation type that hands resource changes to a provider's adapter. */
 export const PROVISION_TYPE = 'delivery.pacto.trianalab.io/provision';
@@ -96,7 +97,7 @@ export function versionLabel(digest: string | undefined, versions: Record<string
  * version a digest carries when versions knows it.
  */
 export function shortDigests(text: string | undefined, versions?: Record<string, string> | null): string {
-  return (text ?? '').replace(/sha256:([0-9a-f]{12})[0-9a-f]{52}/g, (d, hex) => (versions?.[d] ? `${versions[d]} (${hex})` : `sha256:${hex}`));
+  return plainIds((text ?? '').replace(/sha256:([0-9a-f]{12})[0-9a-f]{52}/g, (d, hex) => (versions?.[d] ? `${versions[d]} (${hex})` : d)));
 }
 
 /** A piece of text, or a digest in it: short to read, full to hover and copy. */
@@ -116,12 +117,12 @@ export function digestParts(text: string | undefined, known: (string | undefined
   let last = 0;
   for (const m of s.matchAll(/sha256:[0-9a-f]{12}(?:[0-9a-f]{52})?(?![0-9a-f])/g)) {
     const idx = m.index ?? 0;
-    if (idx > last) out.push({ text: s.slice(last, idx) });
+    if (idx > last) out.push({ text: plainIds(s.slice(last, idx)) });
     const hits = m[0].length === 71 ? [m[0]] : [...new Set(known.filter((k) => k?.length === 71 && k.startsWith(m[0])))];
-    out.push(hits.length === 1 ? { text: shortDigest(hits[0]), full: hits[0] } : { text: m[0] });
+    out.push(hits.length === 1 ? { text: shortDigest(hits[0]), full: hits[0] } : { text: plainIds(m[0]) });
     last = idx + m[0].length;
   }
-  if (last < s.length) out.push({ text: s.slice(last) });
+  if (last < s.length) out.push({ text: plainIds(s.slice(last)) });
   return out;
 }
 
@@ -182,7 +183,7 @@ export function sentence(text: string | undefined): string {
 export function shortDigest(d: string | undefined): string {
   if (!d) return '';
   const hex = d.replace(/^sha256:/, '');
-  return /^[0-9a-f]{13,}$/i.test(hex) ? hex.slice(0, 12) : hex;
+  return /^[0-9a-f]{13,}$/i.test(hex) ? hex.slice(0, 12) : plainIds(hex);
 }
 
 /**
@@ -822,28 +823,27 @@ export function causeText(c: { reason?: string; operation?: string; verdict?: { 
 }
 
 /** The windows the history offers, as the time before now each keeps. */
-export const HISTORY_WINDOWS = [
-  { key: '24h', label: 'Last 24 hours', ms: 864e5 },
-  { key: '7d', label: 'Last 7 days', ms: 7 * 864e5 },
-  { key: '30d', label: 'Last 30 days', ms: 30 * 864e5 },
-] as const;
-
 /**
- * historyWindow names the window a history URL holds: all with no since, custom for a
- * timeline slice (until or timed) or a since no window names.
+ * historyRange is the shared TimeRange value (lib/timeRange.ts) of a history URL's
+ * since and until: all with neither, a preset when since alone names one, otherwise a
+ * custom range (a timeline slice keeps its until or timed).
  */
-export function historyWindow(since: string, until: string, timed: string, now = Date.now()): string {
-  if (until || timed) return 'custom';
-  if (!since) return 'all';
-  const age = now - Date.parse(since);
-  // ponytail: within a tenth of the window, so a page left open a while keeps its name; a since entered by hand that lands there reads as the window
-  return HISTORY_WINDOWS.find((w) => Math.abs(age - w.ms) <= w.ms / 10)?.key ?? 'custom';
+export function historyRange(since: string, until: string, timed: string, now = Date.now()): string {
+  if (!since && !until) return 'all';
+  if (!until && !timed) {
+    const age = now - Date.parse(since);
+    // ponytail: within a tenth of the window, so a page left open a while keeps its name; a since entered by hand that lands there reads as the window
+    const p = TIME_PRESETS.find((w) => w.ms && Math.abs(age - w.ms) <= w.ms / 10);
+    if (p) return p.value;
+  }
+  return `${since ? isoMinute(Date.parse(since)) : ''}..${until ? isoMinute(Date.parse(until)) : ''}`;
 }
 
-/** windowSince is the RFC 3339 since a window keeps changes from; none for all. */
-export function windowSince(key: string, now = Date.now()): string | undefined {
-  const w = HISTORY_WINDOWS.find((x) => x.key === key);
-  return w ? new Date(now - w.ms).toISOString().replace(/\.\d+Z$/, 'Z') : undefined;
+/** rangeBounds is the RFC 3339 since and until a TimeRange value keeps changes between; none for all. */
+export function rangeBounds(value: string, now = Date.now()): { since?: string; until?: string } {
+  const b = timeBounds(value, now, 'all');
+  const iso = (ms?: number) => (ms === undefined ? undefined : new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z'));
+  return { since: iso(b.from), until: iso(b.to) };
 }
 
 type EnvironmentRowOf = NonNullable<DeliveryEnvironments['environments']>[number];

@@ -22,7 +22,7 @@ async function openRevision(page: Page) {
   await page.goto('/#/fleet/revisions?service=newsletter-service');
   const link = page.locator('main a[href*="/fleet/revisions/"]').first();
   await expect(link).toBeVisible({ timeout: T });
-  await page.goto(`/${await link.getAttribute('href')}`);
+  await page.goto(`/${await link.getAttribute('href')}?section=fields`); // the Field provenance fold (#600 P20)
 }
 
 test.describe('WASM demo — a service Pacto completes into an inferred record', () => {
@@ -110,7 +110,7 @@ test.describe('WASM demo — a service Pacto completes into an inferred record',
     await page.goto('/#/fleet/changes/notification-worker?event=removed');
     await expect(page.getByTestId('changes-answer')).toBeVisible({ timeout: T });
     const fold = page.locator('#sec-affected-consumers');
-    if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click();
+    if (await fold.locator('.tt-btn[aria-expanded="false"]').count()) await fold.locator('.tt-btn').click();
     // The assertion is on the row, never on the gate: orders-service declares the dependency.
     const row = page.getByTestId('consumer-row').filter({ hasText: 'newsletter-service' });
     await expect(row).toHaveCount(1, { timeout: T });

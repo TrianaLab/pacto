@@ -73,7 +73,7 @@ describe('EnvironmentEntity', () => {
 
   it('keeps the table view collapsed and the declarations under More details', () => {
     const t = render();
-    expect((q(t, 'environment-table')[0] as HTMLDetailsElement).open).toBe(false);
+    expect(q(t, 'environment-table')[0].getAttribute('data-open')).toBeNull();
     expect(t.textContent).toContain('More details');
   });
 

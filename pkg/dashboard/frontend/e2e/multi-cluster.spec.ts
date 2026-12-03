@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { listboxOptions, pickOption } from './listbox';
 import { appReady } from './ready';
 import { chooseRevision, installScaleFixture } from './layoutGate';
 
@@ -27,12 +28,12 @@ test('the Cluster filter narrows the Services list and captions the hidden clust
   await expect(caption).toContainText(': unreachable)');
   const select = page.getByLabel('Filter by cluster');
   // The context with no id cannot be filtered by: Any cluster plus six.
-  await expect(select.locator('option')).toHaveCount(7);
-  await select.selectOption(DEMO);
+  await expect.poll(async () => (await listboxOptions(select)).length).toBe(7);
+  await pickOption(select, DEMO);
   await expect(page).toHaveURL(new RegExp(`cluster=${DEMO}`));
   await expect(page.getByTestId('service-list').locator('li').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.chip', { hasText: 'Cluster' })).toContainText('production-eu-west-1');
-  await page.getByLabel('Filter by cluster').selectOption(HIDDEN);
+  await pickOption(page.getByLabel('Filter by cluster'), HIDDEN);
   await expect(page).toHaveURL(new RegExp(`cluster=${HIDDEN}`));
   await expect(page.getByTestId('service-list')).toHaveCount(0, { timeout: 30_000 });
 });
@@ -89,8 +90,7 @@ test('a member cluster consumer blocks the breaking change, named by its cluster
   await chooseRevision(page, '#impact-new-rev', '2.0.1');
   await page.getByRole('button', { name: /Compare revisions/ }).click();
   await expect(page.getByTestId('impact-gate')).toContainText('Blocked', { timeout: 30_000 });
-  const fold = page.locator('#sec-affected-consumers');
-  if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click();
+  await page.locator('#sec-affected-consumers .tt-btn').click();
   const row = page.getByTestId('consumer-row')
     .filter({ has: page.locator('td[data-label="Consumer"]').getByRole('link', { name: 'Service api-gateway', exact: true }) });
   await expect(row.locator('td[data-label="Runs on"]')).toContainText('eu-prod / ', { timeout: 30_000 });

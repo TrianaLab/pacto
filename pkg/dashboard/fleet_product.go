@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -70,7 +71,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-revision-document", Method: http.MethodGet, Path: "/api/fleet/revisions/document",
 		Summary: "Read a revision document", Tags: []string{"Fleet"},
-		Description: "Reads ONE in-bundle document body belonging to exactly the given canonical revision. The path must be one the revision already published in its docs list, which is what prevents traversal and cross-revision reads; the body is size-bounded and an oversized or unreadable document is an explicit error rather than empty content.",
+		Description: "Reads ONE in-bundle document body belonging to exactly the given canonical revision. The path must be one the revision already published in its docs list, or pacto.yaml for the contract document itself, which is what prevents traversal and cross-revision reads; the body is size-bounded and an oversized or unreadable document is an explicit error rather than empty content.",
 	}, s.fleetRevisionDocument)
 
 	if s.opts.Impact != nil {
@@ -108,6 +109,8 @@ type fleetEntitiesInput struct {
 	Consumes        string   `query:"consumes" doc:"Platform offering (service.offering) slug: keeps the services with a declared, resolved dependency or configuration reference to a provider of it (service entities)"`
 	Phase           string   `query:"phase" enum:"requested,provisioning,ready,failed,deleting,unknown" doc:"With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted)"`
 	Scope           string   `query:"scope"`
+	ViewScope       string   `query:"viewScope" enum:"me,teams,fleet" doc:"The reader scope (scope is the target scope here). Narrows the answer on the server to the services, revisions, targets, owners and domains of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
+	Teams           string   `query:"teams" doc:"With viewScope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 	Status          string   `query:"status" enum:"Compliant,Invalid,NonCompliant,NotEvaluated,Reference,Unknown,Warning" doc:"Compliance status filter (service/revision/target)"`
 	Ownership       string   `query:"ownership" enum:"consistent,conflicting,unowned,unidentified,unknown" doc:"Declared-ownership filter for service entities; conflicting means owners disagree: targets run different owners, or one version declares two (an older version's owner is a handover, not a conflict); unidentified is every service with no single canonical owner (unowned, conflicting, unknown or contacts alone); unknown is a service with no owner claim whose contract Pacto cannot read"`
 	Gap             string   `query:"gap" enum:"no-summary,no-domain,no-interface-docs,no-readiness,not-deployed,unverified-capability,unknown" doc:"Knowledge-gap filter for service entities that are no golden path: the services whose contracts leave this out (not-deployed: run nowhere while every source reporting targets is complete; unverified-capability: declare an extension capability that no evaluator or trusted producer checks), or unknown for those whose knowledge Pacto cannot judge"`
@@ -126,6 +129,8 @@ type fleetEntitiesInput struct {
 	Consumable      bool     `query:"consumable" doc:"Keeps the offerings the viewer may consume and fills each row's consumable (offering entities); with no kinds it lists offerings"`
 	Class           string   `query:"class" enum:"vendor-api,managed-cloud,legacy,unclassified,other-egress" doc:"Keeps the external systems of this class (external entities)"`
 	OutsideContract bool     `query:"outsideContract" doc:"Keeps the external systems with a managed resource no offering produced (external entities)"`
+	NeedsSomeone    bool     `query:"needsSomeone" doc:"Keeps the declared services that need a person: non-compliant, an invalid contract, no owner or disputed owners (service entities; lists services when kinds is empty)"`
+	Linked          bool     `query:"linked" doc:"Keeps the services with a workload the operator linked to their published contract with no Pacto (service entities; lists services when kinds is empty)"`
 	Repository      string   `query:"repository" maxLength:"1024" doc:"A repository URL or key: keeps that repository and the services and revisions it publishes or that name it (repository, service and revision entities)"`
 	Caller          string   `query:"caller" enum:"old,workflow,none,unknown" doc:"Keeps the repositories whose CI caller is this: old the retired pacto-actions, workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories"`
 	Plan            string   `query:"plan" enum:"clear,blocked,unverified,none,unknown" doc:"Keeps the repositories whose last CI plan is in this state; with no kinds it lists repositories"`
@@ -137,15 +142,15 @@ type fleetEntitiesInput struct {
 
 type fleetEntitiesOutput struct{ Body *ProductEntityList }
 
-// listKinds is the kinds in asks for, or, with none, the one kind its
-// filters apply to.
-func listKinds(in *fleetEntitiesInput) []string {
+// kinds are the entity kinds in asks for: the ones it names, else the one
+// kind its filters apply to, else none (every kind).
+func (in *fleetEntitiesInput) kinds() []string {
 	switch {
 	case len(in.Kinds) > 0:
 		return in.Kinds
 	case in.Consumable:
 		return []string{string(fleet.KindOffering)}
-	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "":
+	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "" || in.NeedsSomeone || in.Linked:
 		return []string{string(fleet.KindService)}
 	case in.Class != "" || in.OutsideContract:
 		// class and outsideContract apply only to external systems, as on the CLI and MCP.
@@ -162,7 +167,15 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 	if err != nil {
 		return nil, err
 	}
-	kinds := listKinds(in)
+	kinds := in.kinds()
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.ViewScope, in.Teams)
+	if err != nil {
+		return nil, err
+	}
+	if aud != nil && slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(ownableKinds, k) }) {
+		aud, vs, lim = nil, scopeEcho(fleet.ScopeFleet), &fleet.Limitation{Code: fleet.LimitationScopeUnresolved,
+			Message: "A scope narrows services, revisions, targets, owners and domains only, so this answer covers the whole fleet"}
+	}
 	if slices.Contains(kinds, string(fleet.KindRepository)) || in.Repository != "" {
 		if q, err = s.withRuns(ctx, q); err != nil {
 			return nil, err
@@ -173,16 +186,18 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		installations = fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
 	}
 	res, err := q.Entities(fleet.EntityFilter{
-		Installations: installations, Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
+		Audience: aud, Installations: installations,
+		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
-		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract,
+		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract, NeedsSomeone: in.NeedsSomeone, Linked: in.Linked,
 		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness, Repository: in.Repository, Caller: in.Caller, Plan: in.Plan, NoCI: in.NoCI,
 		Service: in.Service, Template: in.Template, Declaration: in.Declaration, Group: in.Group, CreatedFrom: in.CreatedFrom, Sort: in.Sort, Limit: in.Limit, Offset: in.Offset,
 	})
 	if err != nil {
 		return nil, productQueryError(err)
 	}
+	scoped(&res.Meta, vs, lim)
 	return &fleetEntitiesOutput{Body: productview.ToEntityList(res)}, nil
 }
 
@@ -308,6 +323,8 @@ type fleetAttentionInput struct {
 	Severity       string `query:"severity" enum:"error,warning,info"`
 	Status         string `query:"status" enum:"Compliant,Invalid,NonCompliant,NotEvaluated,Reference,Unknown,Warning" doc:"Compliance status filter"`
 	StaleOnly      bool   `query:"staleOnly"`
+	Scope          string `query:"scope" enum:"me,teams,fleet" doc:"Narrows the answer on the server to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
+	Teams          string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
 	Limit          int    `query:"limit" minimum:"0" doc:"Max items per page (negatives rejected; excessive values capped)"`
 	Offset         int    `query:"offset" minimum:"0" doc:"Page offset (negatives rejected)"`
 }
@@ -319,7 +336,12 @@ func (s *Server) fleetAttention(ctx context.Context, in *fleetAttentionInput) (*
 	if err != nil {
 		return nil, err
 	}
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
+	if err != nil {
+		return nil, err
+	}
 	res, err := q.Attention(fleet.AttentionFilter{
+		Audience: aud,
 		Category: in.Category, Kind: in.Kind, Key: in.Key, Service: in.Service,
 		Owner: in.Owner, OwnerKey: in.OwnerKey, BusinessDomain: in.BusinessDomain, Source: in.Source, Severity: in.Severity, Status: in.Status, StaleOnly: in.StaleOnly,
 		Limit: in.Limit, Offset: in.Offset,
@@ -328,6 +350,7 @@ func (s *Server) fleetAttention(ctx context.Context, in *fleetAttentionInput) (*
 		return nil, productQueryError(err)
 	}
 	fleet.KeepServedTools(res.Items, fleet.NoTools) // the dashboard serves no MCP tool
+	scoped(&res.Meta, vs, lim)
 	return &fleetAttentionOutput{Body: productview.ToAttentionList(res)}, nil
 }
 
@@ -438,7 +461,9 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	if err != nil {
 		return nil, err
 	}
-	snap := q.Snapshot()
+	// Read only, as in fleetImpactEvent: Snapshot() would clone the whole
+	// fleet per request (1.6 s at 3000 services in the demo's wasm engine).
+	snap := q.SnapshotForSerialization()
 	b := in.Body
 	if b.Limit < 0 || b.Offset < 0 {
 		return nil, huma.Error422UnprocessableEntity("paging", errors.New("limit and offset must be >= 0"))
@@ -537,6 +562,10 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.ClusterInstall = func(context.Context, string) ([]byte, error) { return nil, errors.New("schema export only") }
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
+	s.opts.Audit = &auditlog.Reader{}
+	s.opts.AuditCheck = func(context.Context, auditlog.Event) (bool, string, error) {
+		return false, "", errors.New("schema export only")
+	}
 	// The block write routes call the writer only inside their handlers, so a
 	// nil BlockWriter embedded in a struct registers them with no method to keep.
 	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}

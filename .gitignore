@@ -65,3 +65,4 @@ release/proofs/
 # the blind agent evaluation's binaries (its own module, built by hand)
 /tests/acceptance/kind/agenteval/agenteval
 /tests/acceptance/kind/agenteval/mcpcall/mcpcall
+.functional-pacto

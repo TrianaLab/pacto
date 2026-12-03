@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
-import { ROUTES, densityProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, toggleSidebar, touchProblems } from './layoutGate';
+import { ROUTES, controlProblems, densityProblems, detectorProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, tableProblems, toggleSidebar, touchProblems } from './layoutGate';
 
 // The resolution matrix (SPEC 23, 24.6): every route on the scale fixture, both themes,
 // Verdana forced, at viewports from a 320px phone to a 3440px ultrawide, short heights
@@ -118,7 +118,7 @@ for (const theme of ['dark', 'light'] as const) {
               if (font === 'verdana') await gateMode(page);
               else await page.evaluate(() => { document.documentElement.dataset.narrate = 'final'; });
               expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the pointer is coarse exactly on touch devices').toBe(g.touch);
-              const problems: string[] = [];
+              const problems: string[] = [...await tableProblems(page)];
               for (const [i, vp] of (geometry ? g.sizes : g.sizes.slice(0, 1)).entries()) {
                 await atViewport(page, vp);
                 const at = `${vp[0]}x${vp[1]}`;
@@ -126,10 +126,13 @@ for (const theme of ['dark', 'light'] as const) {
                   for (const p of await layoutProblems(page)) problems.push(`${at}: ${p}`);
                   for (const p of await shellProblems(page)) problems.push(`${at}: ${p}`);
                   for (const p of await touchProblems(page)) problems.push(`${at}: ${p}`);
+                  for (const p of await controlProblems(page)) problems.push(`${at}: ${p}`);
                 }
                 if (i === 0) {
-                  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+                  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
                   for (const v of axe.violations) problems.push(`${at}: axe ${v.id} on ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`);
+                  // The mockup's static detector rules (#600 P35): no raw uid, encoded lines at 3:1, centred labels, matching siblings.
+                  for (const p of await detectorProblems(page)) problems.push(`${at}: ${p}`);
                 }
                 // The other sidebar state, where the sidebar is a column of its own.
                 if (geometry && vp[0] >= 1200) {
@@ -145,6 +148,7 @@ for (const theme of ['dark', 'light'] as const) {
                   if (g.sizes.some(([sw, sh]) => sw === w && sh === 900)) continue;
                   await atViewport(page, [w, 900]);
                   for (const p of await layoutProblems(page)) problems.push(`${w}px: ${p}`);
+                  for (const p of await controlProblems(page)) problems.push(`${w}px: ${p}`);
                   if (w >= 1200) {
                     const state = await toggleSidebar(page);
                     for (const p of await layoutProblems(page)) problems.push(`${w}px, sidebar ${state}: ${p}`);
@@ -171,8 +175,9 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 // The case the reader reported (SPEC 22): at about 1900px with the sidebar expanded, the
-// History table squeezed a column until its header read one letter per line.
-test('the History table at 1900px beside the expanded sidebar keeps every column readable', async ({ page }) => {
+// History table squeezed a column until its header read one letter per line. Every Stage
+// is a card now (#600 P30): no table to squeeze, and the cards keep the layout rules.
+test('the History of every Stage at 1900px beside the expanded sidebar is cards with no table', async ({ page }) => {
   await page.addInitScript(installScaleFixture);
   await page.addInitScript(() => { try { localStorage.setItem('pacto-nav', 'expanded'); } catch { /* private mode */ } });
   await page.setViewportSize({ width: 1900, height: 1000 });
@@ -181,12 +186,8 @@ test('the History table at 1900px beside the expanded sidebar keeps every column
   await loaded(page);
   await gateMode(page);
   await expect(page.locator('[data-testid="sidebar"]')).toHaveAttribute('data-rail', 'open');
-  await expect(page.locator('main table').first()).toBeVisible();
-  const narrow = await page.locator('main thead th').evaluateAll((ths) => ths
-    .filter((th) => (th.textContent ?? '').trim().length >= 4)
-    .filter((th) => th.getBoundingClientRect().height > 2.5 * (parseFloat(getComputedStyle(th).lineHeight) || 20))
-    .map((th) => (th.textContent ?? '').trim()));
-  expect(narrow, 'column headers wrapped past two lines').toEqual([]);
+  await expect(page.getByTestId('history-stage-row').first()).toBeVisible();
+  await expect(page.locator('main table')).toHaveCount(0);
   expect([...await layoutProblems(page), ...await shellProblems(page)]).toEqual([]);
 });
 

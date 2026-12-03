@@ -144,8 +144,14 @@ func (id *dashboardIdentity) options(o *dashboard.Options) {
 				st.Person, st.AuthTime = id.localSelf(r.Context())
 			}
 			// User and Groups: who the fleet views are narrowed for.
-			return dashboard.AuthState{SignedIn: st.SignedIn, CSRF: st.CSRF, Name: tokenName(st.Token),
+			out := dashboard.AuthState{SignedIn: st.SignedIn, CSRF: st.CSRF, Name: tokenName(st.Token),
 				User: st.Person.User, Groups: st.Person.Groups, Method: st.Method, AuthTime: st.AuthTime, FleetOnly: linkSession(st)}
+			if st.Method == "oidc" {
+				// Only an ID token names the person's email, subject and issuer; a pasted bearer token does not.
+				c := tokenClaims(st.Token)
+				out.Email, out.Subject, out.Issuer = c.Email, c.Subject, c.Issuer
+			}
+			return out
 		}}
 	if id.viewer != nil {
 		o.View = id.view
@@ -338,21 +344,33 @@ func sarClient(cluster *rest.Config, newClient func(*rest.Config) (dynamic.Inter
 	return newClient(cfg)
 }
 
-// tokenName is the person's name in an ID token the identity layer already
-// verified: name, else email; empty when the token says neither.
-func tokenName(token string) string {
+// idClaims are the claims of an ID token the identity layer already
+// verified that the dashboard reads.
+type idClaims struct {
+	Name    string `json:"name"`
+	Email   string `json:"email"`
+	Subject string `json:"sub"`
+	Issuer  string `json:"iss"`
+}
+
+// tokenClaims are the claims of token, empty when it is no JWT.
+func tokenClaims(token string) idClaims {
+	var c idClaims
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return ""
+		return c
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return ""
+		return c
 	}
-	var c struct {
-		Name  string `json:"name"`
-		Email string `json:"email"`
-	}
-	_ = json.Unmarshal(payload, &c) // a token without these claims has no name
+	_ = json.Unmarshal(payload, &c) // a token without these claims has none
+	return c
+}
+
+// tokenName is the person's name in an ID token the identity layer already
+// verified: name, else email; empty when the token says neither.
+func tokenName(token string) string {
+	c := tokenClaims(token)
 	return cmp.Or(c.Name, c.Email)
 }

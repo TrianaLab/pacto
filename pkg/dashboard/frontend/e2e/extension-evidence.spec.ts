@@ -20,7 +20,8 @@ async function openRevision(page: Page, version: string) {
   const link = page.locator('main a[href*="/fleet/revisions/"]').filter({ hasText: exact }).first();
   await expect(link).toBeVisible({ timeout: T });
   await link.click();
-  const sec = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: 'Capabilities' }) }).first();
+  // Capabilities sit in the Workload, state and capabilities fold (#600 P20).
+  const sec = page.getByTestId('fold-workload');
   await expect(sec).toBeAttached({ timeout: T });
   await sec.locator('summary').first().click();
   return sec;

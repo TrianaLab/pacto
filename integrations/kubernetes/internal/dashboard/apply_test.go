@@ -381,6 +381,34 @@ func TestDeploymentRepositoriesEnv(t *testing.T) {
 	}
 }
 
+// The Audit log's extra repositories reach the dashboard as one comma-separated value.
+func TestDeploymentAuditRepositoriesEnv(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		repos []string
+		want  string
+		set   bool
+	}{
+		{"configured", []string{"ghcr.io/acme/catalogs", "registry.eu.acme.io/platform/offerings"}, "ghcr.io/acme/catalogs,registry.eu.acme.io/platform/offerings", true},
+		{"unset", nil, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Enabled: true, Image: "img:v1", Namespace: "test-ns", AuditRepositories: tc.repos}
+			deploy := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration)
+			var got string
+			var set bool
+			for _, env := range deploy.Spec.Template.Spec.Containers[0].Env {
+				if *env.Name == "PACTO_DASHBOARD_AUDIT_REPOSITORIES" {
+					got, set = *env.Value, true
+				}
+			}
+			if got != tc.want || set != tc.set {
+				t.Errorf("PACTO_DASHBOARD_AUDIT_REPOSITORIES=%q (set %v), want %q (set %v)", got, set, tc.want, tc.set)
+			}
+		})
+	}
+}
+
 func externalCatalogEnv(cfg Config) (string, bool) {
 	deploy := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration)
 	for _, env := range deploy.Spec.Template.Spec.Containers[0].Env {
@@ -871,5 +899,40 @@ func TestDashboardEvidenceEnvFollowsGate(t *testing.T) {
 	url = "http://pacto-evidence.test-ns.svc:8686"
 	if !has() {
 		t.Fatal("gate on did not wire the evidence source")
+	}
+}
+
+// The Audit log checkpoints reach the dashboard as the repository and the
+// path of the mounted key, and only with both.
+func TestDeploymentAuditCheckpoints(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		repo, secret string
+		set          bool
+	}{
+		{"configured", "ghcr.io/acme/pacto-audit-index", "pacto-operator-audit-index-key", true},
+		{"no secret", "ghcr.io/acme/pacto-audit-index", "", false},
+		{"no repository", "", "pacto-operator-audit-index-key", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Enabled: true, Image: "img:v1", Namespace: "test-ns", AuditCheckpoints: tc.repo, AuditCheckpointKeySecret: tc.secret}
+			spec := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration).Spec.Template.Spec
+			env := map[string]string{}
+			for _, e := range spec.Containers[0].Env {
+				if e.Value != nil {
+					env[*e.Name] = *e.Value
+				}
+			}
+			var mounted string
+			for _, v := range spec.Volumes {
+				if *v.Name == "audit-index-key" {
+					mounted = *v.Secret.SecretName
+				}
+			}
+			repo, key := env["PACTO_DASHBOARD_AUDIT_CHECKPOINTS"], env["PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY"]
+			if tc.set != (repo == tc.repo && key == auditKeyDir+"/key.pem" && mounted == tc.secret) || (!tc.set && (repo != "" || key != "" || mounted != "")) {
+				t.Errorf("repo %q key %q mounted %q", repo, key, mounted)
+			}
+		})
 	}
 }

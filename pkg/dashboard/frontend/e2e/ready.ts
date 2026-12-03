@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 
 /*
  * Readiness waits the specs share. `ready.ts`, not `*.spec.ts`, so Playwright does not
@@ -12,13 +13,13 @@ import { expect, type Page } from '@playwright/test';
 /**
  * appReady opens `path` and returns once the dashboard can answer: the wasm engine has
  * resolved `window.__pactoReady` (boot.js sets it, and every API call queues behind it)
- * and the capability-gated Operational Graph link is on screen, which proves the app
- * mounted, fetched its capabilities and found the fleet provider.
+ * and the sidebar's Home link is on screen, which proves the app mounted on a host
+ * that is not the offline export.
  */
 export async function appReady(page: Page, path = '/'): Promise<void> {
   await page.goto(path);
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible();
 }
 
 /**
@@ -50,12 +51,13 @@ export async function settle(page: Page): Promise<void> {
 export async function openMermaidDoc(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
   await page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first().click();
   await expect(page).toHaveURL(/#\/fleet\/services\/payments-service$/);
   // 2.1.1 is published but not deployed, so it is not in the in-use list the page
   // opens with -- it is in the exhaustive "All revisions" disclosure, which is
   // collapsed. A revision nobody runs still has documentation worth reading.
+  await openFold(page, 'fold-changes');
   await page
     .locator('details.ps-collapsible')
     .filter({ has: page.getByRole('heading', { name: 'All revisions' }) })

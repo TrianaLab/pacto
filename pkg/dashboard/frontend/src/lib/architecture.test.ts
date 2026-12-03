@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, posix } from 'node:path';
 import { parse } from 'svelte/compiler';
+import { PENDING_REDRAW, isLegacyFile } from './pendingRedraw.ts';
+import { COHESION_ALLOWLIST } from './cohesionAllowlist.ts';
 
 /**
  * Architecture guard (ADR-6): the generated OpenAPI SDK is
@@ -50,6 +52,9 @@ function sourceFiles(dir: string): string[] {
 }
 
 const files = sourceFiles(SRC).map((f) => ({ rel: relative(SRC, f), body: readFileSync(f, 'utf8') }));
+// The ported dashboard (#600): the approved mockup's stylesheet and markup, copied verbatim. The design-system rules of the
+// Svelte views below do not judge it; the mockup's own detector suite (e2e-mockup/) and app/frame.test.ts do.
+const PORT = /^app\//;
 
 describe('frontend backend-access architecture', () => {
   it('scans a non-trivial set of source files', () => {
@@ -141,7 +146,7 @@ describe('frontend backend-access architecture', () => {
  */
 describe('product visual coherence', () => {
   const PRODUCT_DISCLOSURE = files.filter(
-    (f) => /\.svelte$/.test(f.rel) && !f.rel.startsWith('sections/') && f.body.includes('<details'),
+    (f) => /\.svelte$/.test(f.rel) && !f.rel.startsWith('sections/') && !PORT.test(f.rel) && f.body.includes('<details'),
   );
 
   it('scans the product disclosures', () => {
@@ -311,7 +316,7 @@ describe('product design system', () => {
   // themselves (a token family that references a token from another family is the same
   // bug one level up).
   const STYLED = [
-    ...files.filter((f) => f.rel.endsWith('.svelte')),
+    ...files.filter((f) => f.rel.endsWith('.svelte') && !PORT.test(f.rel)),
     ...readdirSync(STYLES).filter((f) => f.endsWith('.css'))
       .map((f) => ({ rel: `styles/${f}`, body: readFileSync(join(STYLES, f), 'utf8') })),
   ];
@@ -365,7 +370,7 @@ describe('product design system', () => {
   const PRODUCT_SURFACES = files.filter((f) => f.rel.endsWith('.svelte')).filter((f) =>
     /^views\/(Fleet[^/]*|ChangeAnalysisView|GraphView)\.svelte$/.test(f.rel)
     || f.rel.startsWith('views/entity/')
-    || /^components\/(PageHeader|PreviewSection|OperationalSummary|HelpTip|EntityIdentity|Breadcrumbs)\.svelte$/.test(f.rel)
+    || /^components\/(PageHeader|PreviewSection|OperationalSummary|HelpTip|EntityIdentity|Breadcrumbs|ServiceList|ExternalSystems)\.svelte$/.test(f.rel)
     || f.rel.startsWith('components/viz/'));
 
   it('scans the product surfaces', () => {
@@ -457,7 +462,8 @@ describe('product design system', () => {
     // Comments and `<svelte:*>` bindings render nothing, so they may precede the shell.
     // One alternative per character class, none of them overlapping and none nested in a
     // second quantifier, so the prelude has a single parse instead of one per comment.
-    const ROOT = /<\/script>(?:\s|<!--(?:[^-]|-(?!->))*-->|<svelte:[^>]*>)*<div class="product-page">/;
+    // ListPage (the #600 list anatomy) opens the same shell itself.
+    const ROOT = /<\/script>(?:\s|<!--(?:[^-]|-(?!->))*-->|<svelte:[^>]*>)*(?:<div class="product-page">|<ListPage\b)/;
     const offenders = PAGES.filter((f) => !ROOT.test(f.body)).map((f) => f.rel);
     expect(offenders, `a product page with a shell of its own:\n  ${offenders.join('\n  ')}`).toEqual([]);
     expect(PAGES.length, 'no product pages were scanned').toBeGreaterThan(6);
@@ -725,32 +731,6 @@ describe('product in-page navigation', () => {
     expect(PRODUCT_UI.filter((f) => /href=\{/.test(f.body)).length).toBeGreaterThan(3);
     expect(readFileSync(join(SRC, 'lib/router.ts'), 'utf8')).toMatch(/'#\//);
   });
-
-  it('has exactly one "On this page" navigator, and it scrolls rather than links', () => {
-    const toc = readFileSync(join(SRC, 'components/PageToc.svelte'), 'utf8');
-    expect(toc, 'entries must be buttons').toMatch(/<button\b[^>]*class="toc-link"/);
-    expect(toc, 'it must name itself for assistive tech').toMatch(/aria-label=\{label\}/);
-    const others = PRODUCT_UI.filter((f) => f.rel !== 'components/PageToc.svelte' && /On this page/.test(code(f.body)));
-    expect(others.map((f) => f.rel), 'a second contents list has appeared').toEqual([]);
-  });
-
-  it('discovers its entries from the rendered page, never from a hand-written list', () => {
-    const toc = readFileSync(join(SRC, 'components/PageToc.svelte'), 'utf8');
-    expect(toc, 'entries come from the DOM').toMatch(/querySelectorAll\('\[data-toc\]\[id\]'\)/);
-    expect(toc, 'and are kept in step with it').toMatch(/new MutationObserver\(/);
-  });
-
-  it('tags sections through the shared section grammar, so a page cannot forget to', () => {
-    // PreviewSection is every titled block on a product page, so tagging it there is
-    // what makes the navigator complete without each page opting in section by section.
-    const ps = readFileSync(join(SRC, 'components/PreviewSection.svelte'), 'utf8');
-    expect(ps, 'only top-level sections are page-outline entries').toMatch(/level === 2 && title/);
-    expect(ps).toMatch(/'data-toc': title/);
-    // The hand-written sections that are not PreviewSections must be tagged too, or the
-    // contents would silently skip them.
-    const tagged = PRODUCT_UI.filter((f) => /data-toc="/.test(f.body)).map((f) => f.rel);
-    expect(tagged.length, 'no page contributes a section to the navigator').toBeGreaterThan(3);
-  });
 });
 
 /**
@@ -778,7 +758,7 @@ describe('figures', () => {
   });
 
   it('requires the layers or count an iso primitive stacks', () => {
-    for (const [name, prop] of [['Stack.svelte', 'layers'], ['Plinth.svelte', 'count']]) {
+    for (const [name, prop] of [['Stack.svelte', 'layers']]) {
       const body = figFiles.find((f) => f.rel === `components/figure/${name}`)!.body;
       expect(body, name).toMatch(new RegExp(`let \\{ ${prop}[,} ]`));
       expect(body, name).toMatch(new RegExp(`\\{ ${prop}: [^?]`));
@@ -812,7 +792,7 @@ describe('responsive by construction', () => {
     if (e.isDirectory()) return e.name === 'generated' ? [] : styleFiles(full);
     return /\.(svelte|css)$/.test(e.name) ? [full] : [];
   });
-  const decls = styleFiles(SRC).flatMap((f) => {
+  const decls = styleFiles(SRC).filter((f) => !PORT.test(relative(SRC, f))).flatMap((f) => {
     const rel = relative(SRC, f);
     const body = readFileSync(f, 'utf8');
     return [...body.matchAll(/(?<![\w-])(width|inline-size|min-width|min-inline-size|grid-template-columns)\s*:\s*([^;}\n]+)/g)]
@@ -836,18 +816,13 @@ describe('responsive by construction', () => {
     'StatsBar.svelte: width: 120px',
     'sections/OverviewSection.svelte: min-width: 240px',
     'styles/base.css: min-width: 560px',
-    'styles/components.css: width: 120px',
     'components/Sidebar.svelte: inline-size: 232px',
     'components/FilterBar.svelte: min-width: 180px',
-    'views/FleetDomainsView.svelte: min-width: 220px',
-    'views/FleetServicesView.svelte: min-width: 220px',
-    'views/FleetOwnersView.svelte: min-width: 220px',
     'views/FleetSourcesView.svelte: min-width: 220px',
     'views/FleetGoldenPathsView.svelte: min-width: 220px',
     'views/FleetEntityListView.svelte: min-width: 220px',
     'views/FleetEntityListView.svelte: min-width: 180px',
     'views/FleetOfferingsView.svelte: min-width: 220px',
-    'views/FleetExternalsView.svelte: min-width: 220px',
     'views/ServiceListView.svelte: min-width: 220px',
   ];
   const AUTO_TRACK_REVIEWED = [
@@ -857,10 +832,6 @@ describe('responsive by construction', () => {
     'styles/components.css: grid-template-columns: minmax(0, 1fr) auto',
     'components/viz/HorizontalBars.svelte: grid-template-columns: minmax(6ch, 20ch) 1fr auto',
     'components/viz/HorizontalBars.svelte: grid-template-columns: 1fr auto',
-    'views/DeliveryPublishView.svelte: grid-template-columns: minmax(0, 13rem) minmax(calc(12ch + 3rem), auto) minmax(calc(12ch + 8rem), 1fr) auto',
-    'views/DeliveryPublishView.svelte: grid-template-columns: minmax(0, 13rem) 12rem minmax(calc(12ch + 3rem), auto) minmax(calc(12ch + 8rem), 1fr) auto',
-    'views/DeliveryAutonomyView.svelte: grid-template-columns: auto minmax(0, 16rem) 6rem minmax(0, 1fr) auto',
-    'views/DeliveryAutonomyView.svelte: grid-template-columns: auto minmax(0, 1fr) auto',
   ];
 
   it('scans the style rules', () => {
@@ -949,6 +920,344 @@ describe('hatch never behind text', () => {
     expect(textInside('<span class="badge" class:hatch={x}>{label}</span>')).toHaveLength(1);
     expect(textInside('<span class="badge"><span class="sv-hatch hatch" aria-hidden="true"></span>unknown</span>')).toEqual([]);
     expect(textInside('<i class="t-x" class:hatch={h} onmouseenter={() => go()}></i>')).toEqual([]);
+  });
+});
+
+/**
+ * #600 P11: tables only behind "Search / table view", every count with its items,
+ * every figure with its key and its summary, every status glyph with its word. A page
+ * comes under these rules from the commit that redraws it: until then PENDING_REDRAW
+ * (pendingRedraw.ts) exempts its files and the components only it reaches, and the
+ * offline export's own views are exempt by path (Out of scope).
+ */
+describe('the no-table rule and the figure rules', () => {
+  type El = { type: string; name?: string; data?: string; attributes?: { type: string; name?: string; value?: unknown }[]; fragment?: { nodes: El[] } };
+  const ELEMENT = new Set(['RegularElement', 'Component', 'SvelteElement', 'SvelteComponent']);
+  const parsed = new Map<string, unknown>(); // each rule walks the same files: parse once
+  /** visit calls fn on every element and component with its element ancestors, innermost last. */
+  const visit = (source: string, fn: (n: El, anc: El[]) => void) => {
+    const walk = (node: unknown, anc: El[]) => {
+      if (Array.isArray(node)) { for (const x of node) walk(x, anc); return; }
+      if (!node || typeof node !== 'object') return;
+      const n = node as El;
+      const el = ELEMENT.has(n.type);
+      if (el) fn(n, anc);
+      const next = el ? [...anc, n] : anc;
+      for (const v of Object.values(n)) if (v && typeof v === 'object') walk(v, next);
+    };
+    if (!parsed.has(source)) parsed.set(source, parse(source, { modern: true }).fragment);
+    walk(parsed.get(source), []);
+  };
+  const has = (n: El, attr: string) => (n.attributes ?? []).some((a) => a.name === attr || (a.type === 'SnippetBlock' && a.name === attr));
+  const snippetNamed = (n: El, name: string) => (n.fragment?.nodes ?? []).some((c) => c.type === 'SnippetBlock' && (c as unknown as { expression: { name: string } }).expression?.name === name);
+
+  const svelteFiles = files.filter((f) => f.rel.endsWith('.svelte'));
+  const importers = new Map<string, string[]>();
+  for (const f of files) {
+    for (const m of f.body.matchAll(/(?:from\s+|import\(\s*)'(\.{1,2}\/[^']+)'/g)) {
+      const to = posix.normalize(posix.join(posix.dirname(f.rel), m[1]));
+      importers.set(to, [...(importers.get(to) ?? []), f.rel]);
+    }
+  }
+  const pendingFiles = new Set(Object.values(PENDING_REDRAW).flatMap((p) => p.files));
+  /** exempt: legacy, a page still to redraw, or a component such a page reaches. */
+  const exempt = (rel: string) => {
+    const seen = new Set<string>();
+    const queue = [rel];
+    while (queue.length) {
+      const x = queue.shift()!;
+      if (seen.has(x)) continue;
+      seen.add(x);
+      if (isLegacyFile(x) || pendingFiles.has(x)) return true;
+      // An entity page is redrawn kind by kind: FleetEntityView stays pending until its
+      // last kind lands, so it never exempts the entity pages already redrawn.
+      queue.push(...(importers.get(x) ?? []).filter((i) => !(x.startsWith('views/entity/') && i === 'views/FleetEntityView.svelte')));
+    }
+    return false;
+  };
+  const checked = svelteFiles.filter((f) => !exempt(f.rel) && !PORT.test(f.rel));
+  const base = (rel: string) => rel.split('/').pop()!.replace(/\.svelte$/, '');
+
+  it('names real files in PENDING_REDRAW, each with its phase', () => {
+    for (const [page, p] of Object.entries(PENDING_REDRAW)) {
+      expect(p.phase, page).toMatch(/^P(1[4-9]|2\d|3[01])a?$/);
+      for (const rel of p.files) expect(files.some((f) => f.rel === rel), `${page}: ${rel}`).toBe(true);
+    }
+  });
+
+  // A component renders a table when its own markup has one, or a table component, outside
+  // a TableToggle. The closure runs to a fixed point, so a wrapper of a table is one too.
+  const rawTable = (source: string, tables: Set<string>) => {
+    let found = false;
+    visit(source, (n, anc) => {
+      const table = (n.type === 'RegularElement' && n.name === 'table') || (n.type === 'Component' && tables.has(n.name ?? ''));
+      if (table && !anc.some((a) => a.type === 'Component' && a.name === 'TableToggle')) found = true;
+    });
+    return found;
+  };
+  // A heatmap is a figure: RateGrid draws its colour cells on table markup for the
+  // keyboard grid, so it is a chart, never a table shown by default.
+  const FIGURE_TABLES = new Set(['RateGrid']);
+  const tableComponents = (() => {
+    const t = new Set(['GroupTable', 'ServicesTable', 'DiffChangesTable']);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const f of svelteFiles) {
+        if (f.rel.startsWith('views/') || t.has(base(f.rel)) || FIGURE_TABLES.has(base(f.rel)) || !rawTable(f.body, t)) continue;
+        t.add(base(f.rel));
+        grew = true;
+      }
+    }
+    return t;
+  })();
+
+  it('tableOnlyInsideToggle: shows a table on a page only behind its Search / table view toggle', () => {
+    const offenders = checked.filter((f) => f.rel.startsWith('views/') && rawTable(f.body, tableComponents)).map((f) => f.rel);
+    expect(offenders, 'a page shows a table by default: put it inside <TableToggle>').toEqual([]);
+  });
+
+  it('tableOnlyInsideToggle catches a bare table and a table component, and lets a toggled one through', () => {
+    const t = new Set(['GroupTable']);
+    expect(rawTable('<table><tbody></tbody></table>', t)).toBe(true);
+    expect(rawTable('<div><GroupTable /></div>', t)).toBe(true);
+    expect(rawTable('<TableToggle count={3}><div><table></table></div></TableToggle>', t)).toBe(false);
+    expect(rawTable('<TableToggle count={3}><GroupTable /></TableToggle>', t)).toBe(false);
+    expect(tableComponents.has('DiffChangesTable')).toBe(true);
+  });
+
+  const missing = (source: string, component: string, need: (n: El) => boolean) => {
+    let n = 0;
+    visit(source, (el) => { if (el.type === 'Component' && el.name === component && !need(el)) n++; });
+    return n;
+  };
+  const countTile = (n: El) => has(n, 'href') && has(n, 'title');
+
+  it('countTileNeedsItems: links every count tile to its items and states its denominator', () => {
+    const offenders = checked.filter((f) => missing(f.body, 'CountTile', countTile)).map((f) => f.rel);
+    expect(offenders, 'a CountTile needs href (its items) and title (its denominator)').toEqual([]);
+    expect(missing('<CountTile more={3} href={h} />', 'CountTile', countTile)).toBe(1);
+    expect(missing('<CountTile more={3} href={h} title="services = declared + inferred" />', 'CountTile', countTile)).toBe(0);
+  });
+
+  const figure = (n: El) => has(n, 'key') && (has(n, 'summary') || snippetNamed(n, 'caption'));
+
+  it('figureHasKeyAndSummary: gives every figure its How to read this key and a summary in words', () => {
+    const offenders = checked.flatMap((f) => ['Figure', 'FocusFigure'].filter((c) => missing(f.body, c, figure)).map((c) => `${f.rel}: <${c}>`));
+    expect(offenders, 'a figure needs key and summary (or its caption snippet)').toEqual([]);
+    expect(missing('<FocusFigure id="a" question="q" center={c} />', 'FocusFigure', figure)).toBe(1);
+    expect(missing('<FocusFigure id="a" question="q" summary="s" key={k} center={c} />', 'FocusFigure', figure)).toBe(0);
+    expect(missing('<Figure id="a" question="q" key={k}>{#snippet caption()}s{/snippet}</Figure>', 'Figure', figure)).toBe(0);
+  });
+
+  // A Node with a state glyph is decoration (aria-hidden): something beside it says the
+  // state in words. An element whose only text is a status glyph is named starting with it.
+  const GLYPH_ONLY = /^\s*[✕▲?✓]\s*$/;
+  const bareGlyphs = (source: string) => {
+    const out: string[] = [];
+    visit(source, (n, anc) => {
+      if (n.type === 'Component' && n.name === 'Node' && has(n, 'glyph')) {
+        const parent = anc[anc.length - 1];
+        const siblings = (parent?.fragment?.nodes ?? []).filter((c) => c !== n && !(c.type === 'Text' && !String(c.data).trim()));
+        if (parent && !siblings.length) out.push('<Node glyph> alone');
+      }
+      if (n.type === 'RegularElement') {
+        const kids = n.fragment?.nodes ?? [];
+        if (kids.length !== 1 || kids[0].type !== 'Text' || !GLYPH_ONLY.test(String(kids[0].data))) return;
+        const hidden = (n.attributes ?? []).some((a) => a.name === 'aria-hidden');
+        const label = (n.attributes ?? []).find((a) => a.name === 'aria-label');
+        const first = Array.isArray(label?.value) ? (label!.value as El[])[0] : null;
+        const glyph = String(kids[0].data).trim();
+        if (!hidden && !(first && (first.type !== 'Text' || String(first.data).startsWith(glyph)))) out.push(`<${n.name}>${glyph}</${n.name}>`);
+      }
+    });
+    return out;
+  };
+
+  it('glyphHasWord: never shows a status glyph without its word or a name that starts with it', () => {
+    const offenders = checked.flatMap((f) => bareGlyphs(f.body).map((g) => `${f.rel}: ${g}`));
+    expect(offenders).toEqual([]);
+    expect(bareGlyphs('<span><Node glyph="err" /></span>')).toHaveLength(1);
+    expect(bareGlyphs('<span><Node glyph="err" /> Not compliant</span>')).toEqual([]);
+    expect(bareGlyphs('<a href="#">✕</a>')).toHaveLength(1);
+    expect(bareGlyphs('<a href="#" aria-label="✕ billing range excludes 2.7: explain cause">✕</a>')).toEqual([]);
+    expect(bareGlyphs('<span aria-hidden="true">✕</span>')).toEqual([]);
+  });
+
+  // An owner, a contract or an entity named on a page is one click from its page (#600 D3):
+  // the shared link components always draw an anchor with an href (or the one that does).
+  const linksOut = (source: string) => {
+    let ok = false;
+    visit(source, (n) => {
+      if (n.type === 'RegularElement' && n.name === 'a' && has(n, 'href')) ok = true;
+      if (n.type === 'Component' && n.name === 'EntityLink' && has(n, 'ref')) ok = true;
+    });
+    return ok;
+  };
+  it('ownerAndContractRefsLink: OwnerLink, ContractReference and EntityLink always link to the page', () => {
+    for (const rel of ['components/OwnerLink.svelte', 'components/ContractReference.svelte', 'components/EntityLink.svelte']) {
+      const f = svelteFiles.find((x) => x.rel === rel);
+      expect(f, rel).toBeTruthy();
+      expect(linksOut(f!.body), `${rel} draws no link`).toBe(true);
+    }
+    expect(linksOut('<span>{name}</span>')).toBe(false);
+    expect(linksOut('<a href={u}>{name}</a>')).toBe(true);
+    expect(linksOut('<a>{name}</a>')).toBe(false);
+  });
+
+  it('noFixedTextWidth: keeps the shared visual forms under the responsive rules', () => {
+    // The responsive describe above scans every .svelte and .css under src; these are in it.
+    for (const rel of ['components/figure/FocusFigure.svelte', 'components/CardList.svelte', 'components/SegFilter.svelte', 'components/TableToggle.svelte', 'components/HowToRead.svelte', 'components/Copyable.svelte']) {
+      const f = svelteFiles.find((x) => x.rel === rel);
+      expect(f, rel).toBeTruthy();
+      expect(f!.body, rel).toMatch(/<style>/);
+      expect(f!.body, `${rel} sizes text from the viewport`).not.toMatch(/\d\s*vw\b/);
+    }
+  });
+});
+
+/**
+ * #600 P22b (amendment 26f addendum): one component per control. Outside lib/primitives
+ * a page never draws the raw element or a hand-rolled look-alike of a control the
+ * primitives own: Listbox (no native select, no datalist), SearchField (no raw search
+ * input), Button (no element styled .btn by hand). Visual values come from the tokens,
+ * never an inline style; numbers go through the shared formatters; an icon comes from a
+ * figure or a primitive, never an ad-hoc svg. COHESION_ALLOWLIST (cohesionAllowlist.ts)
+ * holds what each rule still tolerates per file: it only shrinks.
+ */
+describe('one component per control', () => {
+  const VISUAL = '(?:color|background(?:-color)?|border(?:-[a-z]+)*?(?:-color|-radius)?|outline-color|fill|stroke|font-family|font-size|font-weight|line-height|letter-spacing|box-shadow|z-index|(?:row-|column-)?gap|margin(?:-[a-z]+)*|padding(?:-[a-z]+)*)';
+  const RULES: Record<string, RegExp> = {
+    nativeSelect: /<select\b/g,
+    datalist: /<datalist\b/g,
+    rawSearchInput: /<input\b[^>]*\btype="search"/g,
+    buttonLookalike: /<(?:a|button)\b[^>]*\bclass="[^"]*(?<![\w-])btn(?![\w-])/g,
+    inlineVisualStyle: new RegExp(`\\bstyle="[^"]*(?<![\\w-])${VISUAL}\\s*:|\\bstyle:${VISUAL}[=\\s/>]`, 'g'),
+    rawFormatter: /\.(?:toLocaleString|toFixed)\(/g,
+    adHocSvg: /<svg\b/g,
+  };
+  // Where a rule's element is the point: the primitives, and the figure and chart kits.
+  const OWNS: Record<string, RegExp> = { adHocSvg: /^(?:lib\/primitives|components\/(?:figure|viz|drill|history))\// };
+  const strip = (s: string) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const scanned = files.filter((f) => f.rel.endsWith('.svelte') && !f.rel.startsWith('lib/primitives/') && !PORT.test(f.rel));
+  const count = (rule: string, body: string) => (strip(body).match(RULES[rule]) ?? []).length;
+  const found = (rule: string) => Object.fromEntries(scanned
+    .filter((f) => !OWNS[rule]?.test(f.rel))
+    .map((f) => [f.rel, count(rule, f.body)] as const).filter(([, n]) => n > 0));
+
+  for (const rule of Object.keys(RULES)) {
+    it(`${rule}: no new offender, and the allowlist only shrinks`, () => {
+      const have = found(rule);
+      const listed = COHESION_ALLOWLIST[rule] ?? {};
+      const fresh = Object.entries(have).filter(([f, n]) => n > (listed[f] ?? 0)).map(([f, n]) => `${f}: ${n} (listed ${listed[f] ?? 0})`);
+      const stale = Object.entries(listed).filter(([f, n]) => (have[f] ?? 0) < n).map(([f, n]) => `${f}: ${have[f] ?? 0} (listed ${n})`);
+      expect(fresh, `${rule}: use the shared primitive in lib/primitives (or a token, or a formatter)`).toEqual([]);
+      expect(stale, `${rule}: lower these in cohesionAllowlist.ts`).toEqual([]);
+    });
+  }
+
+  it('the rules catch what they name', () => {
+    const n = (rule: string, s: string) => count(rule, s);
+    expect(n('nativeSelect', '<select value={v}><option>a</option></select>')).toBe(1);
+    expect(n('nativeSelect', '<!-- a native <select> is gone -->')).toBe(0);
+    expect(n('datalist', '<datalist id="x"></datalist>')).toBe(1);
+    expect(n('rawSearchInput', '<input class="input" type="search" bind:value={q} />')).toBe(1);
+    expect(n('rawSearchInput', '<SearchField bind:value={q} />')).toBe(0);
+    expect(n('buttonLookalike', '<a class="btn btn-sm" href={u}>Open</a>')).toBe(1);
+    expect(n('buttonLookalike', '<button type="button" class="btn-ghost x">x</button>')).toBe(0);
+    expect(n('buttonLookalike', '<Button size="sm" href={u}>Open</Button>')).toBe(0);
+    expect(n('inlineVisualStyle', '<p style="margin-top:12px">x</p>')).toBe(1);
+    expect(n('inlineVisualStyle', '<i style:color={c}></i>')).toBe(1);
+    expect(n('inlineVisualStyle', '<i style:left={`${x}px`} style="width: 40%"></i>')).toBe(0);
+    expect(n('rawFormatter', '{n.toFixed(1)} and {d.toLocaleString()}')).toBe(2);
+    expect(n('adHocSvg', '<svg viewBox="0 0 4 4"></svg>')).toBe(1);
+  });
+
+  it('names real files in the allowlist', () => {
+    for (const [rule, byFile] of Object.entries(COHESION_ALLOWLIST)) {
+      expect(Object.keys(RULES), rule).toContain(rule);
+      for (const rel of Object.keys(byFile)) expect(files.some((f) => f.rel === rel), `${rule}: ${rel}`).toBe(true);
+    }
+  });
+
+  it('keeps Listbox the one dropdown: themed, keyboard and ARIA complete', () => {
+    const lb = files.find((f) => f.rel === 'lib/primitives/Listbox.svelte')!.body;
+    for (const need of ['aria-haspopup="listbox"', 'role="listbox"', 'role="option"', 'aria-activedescendant', 'aria-expanded', 'Escape:', "'ArrowDown'", 'var(--z-dropdown)']) {
+      expect(lb, need).toContain(need);
+    }
+  });
+});
+
+// #600 P37a (amendment 2026-11-24): every element that asks a person to act shows its
+// next command with an Agent prompt beside it. A file whose markup reads a next command
+// (a nextAction, a .cli or a .cmd) renders AgentPrompt, or NextActionLink, which does.
+describe('every next command has its Agent prompt', () => {
+  // Says where the same answer lives, asks nothing of a person.
+  const NOT_AN_ASK = new Set(['components/ListPage.svelte', 'components/AgentPrompt.svelte', 'components/NextActionLink.svelte']);
+  const markup = (body: string) => body.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+  const asks = (body: string) => /\{[^}]*(?:nextAction|\.cli|\.cmd)\b[^}]*\}/.test(markup(body));
+  const answers = (body: string) => /<(?:AgentPrompt|NextActionLink)\b/.test(body);
+
+  it('finds the asks, so the rule is not vacuous', () => {
+    expect(files.filter((f) => f.rel.endsWith('.svelte') && asks(f.body)).length).toBeGreaterThan(5);
+  });
+
+  it('renders AgentPrompt wherever a next command shows', () => {
+    const bad = files.filter((f) => f.rel.endsWith('.svelte') && !NOT_AN_ASK.has(f.rel) && !isLegacyFile(f.rel) && asks(f.body) && !answers(f.body)).map((f) => f.rel);
+    expect(bad, 'render <AgentPrompt goal=… cli=… /> beside the next command').toEqual([]);
+  });
+
+  it('catches a bare next command and lets an answered one through', () => {
+    expect(asks('<p>Next: {item.nextAction.cli}</p>') && !answers('<p>Next: {item.nextAction.cli}</p>')).toBe(true);
+    expect(answers('<p>{r.cmd} <AgentPrompt goal="x" cli={r.cmd} /></p>')).toBe(true);
+    expect(asks('<script>const c = a.cli;</script><p>none</p>')).toBe(false);
+  });
+});
+
+describe('the ported dashboard (#600)', () => {
+  const port = files.filter((f) => PORT.test(f.rel) && f.rel.endsWith('.svelte'));
+  it('scans the port', () => expect(port.length).toBeGreaterThan(5));
+  // Svelte's templating escapes every API string; a raw-HTML block would let one through, so the port has none.
+  it('renders no raw HTML', () => expect(port.filter((f) => /\{@html\b/.test(f.body)).map((f) => f.rel)).toEqual([]));
+});
+
+// noHandWrittenBlockValidation (#600, M10b; the building-block system): a block parameter's control comes from its
+// input_schema through SchemaForm, and POST /api/block/check judges its value. No other port file gives a control a bound
+// or reads one to judge a value; the catalog's adapter (offerings.ts) only turns the API's parameters into that schema
+// and the cards' figures.
+describe('noHandWrittenBlockValidation', () => {
+  const port = files.filter((f) => PORT.test(f.rel) && !/\.test\.ts$/.test(f.rel));
+  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts']);
+  const BOUND_ATTR = /<(?:input|select|textarea)\b[^>]*\s(?:min|max|pattern|minlength|maxlength)=/;
+  const BOUND_READ = /\.(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|minLength|maxLength)\b|\.p\??\.pattern\b/;
+  const bad = (body: string) => BOUND_ATTR.test(body) || BOUND_READ.test(body);
+  it('catches a bound on a control and a bound read to judge a value', () => {
+    expect([bad('<input name="p.x" min={t.range?.[0]}>'), bad('if (n > p.maximum) return out()'), bad('<input name="q">')]).toEqual([true, true, false]);
+  });
+  it('gives no control a bound and reads none outside SchemaForm and the catalog adapter', () => {
+    expect(port.some((f) => f.rel === 'app/kit/SchemaForm.svelte' && bad(f.body))).toBe(true);
+    expect(port.filter((f) => !OWN.has(f.rel) && bad(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+});
+
+describe('the ported dashboard data layer (#600, M3)', () => {
+  const port = files.filter((f) => PORT.test(f.rel));
+  // the raw network and backend path rules of the first describe scan every file under src/, the port's data layer included
+  it('is under the backend-access rules', () => expect(port.some((f) => f.rel === 'app/data/live.svelte.ts')).toBe(true));
+  // the suite's globals are written in one place, so a page never grows a hidden window API
+  it('writes window globals only in hooks.ts', () => {
+    const W = /\b(?:window|globalThis|self)\s*\.\s*[\w$]+\s*=(?!=)|Object\.assign\(\s*(?:window|globalThis)\b/;
+    expect(port.filter((f) => f.rel !== 'app/hooks.ts' && W.test(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+  // each area is its own chunk, loaded by the router before its page renders
+  it('imports area views only through import() in router.ts', () => {
+    const stat = /\bimport\s[^;(]*?from\s+['"][^'"]*\/views\//;
+    const dyn = /\bimport\(\s*['"][^'"]*\/views\//;
+    expect(port.filter((f) => stat.test(f.body) || (f.rel !== 'app/router.ts' && dyn.test(f.body))).map((f) => f.rel)).toEqual([]);
+  });
+  // no seed in production: the mockup's generators, random source, id arithmetic and its invented names stay out of the port
+  it('holds no seed data', () => {
+    const SEED = /\brng\(|Math\.random|\.id %|\bgenerate\(|acme\.io|alice@|\b(?:invoices|payments-reconciler-2|shipping-quote-3|github-2|payments-edge|sven\.T|us-west|team-billing|kafka-topic|go-http-postgres|promote-billing)\b/;
+    expect(port.filter((f) => SEED.test(f.body)).map((f) => f.rel)).toEqual([]);
   });
 });
 

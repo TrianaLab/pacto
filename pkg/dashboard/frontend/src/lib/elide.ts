@@ -6,6 +6,8 @@
  * full value stays in the element's `title`.
  */
 
+import { plainIds } from './format.ts';
+
 const BIDI = /[\u202A-\u202E\u2066-\u2069\u200E\u200F]/;
 
 /** elidable: longer than 12 code points and free of bidi controls (those keep CSS end truncation). */
@@ -133,7 +135,9 @@ export function fitIdents(root: Element): HTMLElement[] {
   }
   const all = [...root.querySelectorAll<HTMLElement>('.fit')];
   for (const e of all) {
-    const full = e.closest<HTMLElement>('[title]')?.title;
+    // The whole name, its raw ids cut short as every label shows them (Decision 5).
+    const title = e.closest<HTMLElement>('[title]')?.title;
+    const full = title === undefined ? undefined : plainIds(title);
     if (full && e.textContent !== full) e.textContent = full;
     e.removeAttribute('aria-hidden');
     if (e.nextElementSibling?.classList.contains('fit-full')) e.nextElementSibling.remove();
@@ -149,7 +153,7 @@ export function fitIdents(root: Element): HTMLElement[] {
   }
   for (const [g, list] of groups) {
     const lone = g.matches('.lane-chips') && [...g.children].filter((ch) => ch.getClientRects().length).length === 1;
-    const names = list.map((e) => e.closest<HTMLElement>('[title]')?.title ?? e.textContent ?? '');
+    const names = list.map((e) => plainIds(e.closest<HTMLElement>('[title]')?.title ?? e.textContent ?? ''));
     const fits = (name: string, s: string) => {
       const e = list[names.indexOf(name)];
       const cs = getComputedStyle(e);

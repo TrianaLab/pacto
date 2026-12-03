@@ -31,7 +31,7 @@ test.describe('WASM demo — a service with an empty contract', () => {
     await page.goto('/#/fleet/revisions?service=newsletter-service');
     const link = page.locator('main a[href*="/fleet/revisions/"]').first();
     await expect(link).toBeVisible({ timeout: T });
-    await page.goto(`/${await link.getAttribute('href')}`);
+    await page.goto(`/${await link.getAttribute('href')}?section=fields`); // the Field provenance fold (#600 P20)
     const inferred = page.getByTestId('revision-inferred');
     await expect(inferred).toBeVisible({ timeout: T });
     await expect(inferred).toContainText('Inferred');

@@ -40,8 +40,10 @@ test('a key that names targets in more than one cluster offers a chooser', async
   const links = chooser.locator('a');
   await expect(links).toHaveCount(7);
   for (const a of await links.all()) {
-    const key = await a.locator('bdi').textContent();
+    // The label cuts the cluster uid to 8 characters; the whole key is in the title.
+    const key = await a.locator('bdi').getAttribute('title');
     expect(key).toMatch(/^([0-9a-f-]+|_)\/scale-ambiguous\/kubernetes\/payments$/);
+    expect(await a.locator('bdi').textContent()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(await a.getAttribute('href')).toBe(`#/fleet/targets/${encodeURIComponent(key ?? '')}?correlationID=INC-42`);
   }
   // The target with no known cluster has a key of its own, so its link leaves the chooser.
@@ -56,7 +58,7 @@ test('a graph focus on a key that names more than one cluster offers the candida
   const links = page.getByTestId('target-key-chooser').locator('a');
   await expect(links).toHaveCount(7, { timeout: 30_000 });
   for (const a of await links.all()) {
-    const key = await a.locator('bdi').textContent();
+    const key = await a.locator('bdi').getAttribute('title');
     expect(await a.getAttribute('href')).toBe(`#/fleet/graph/target/${encodeURIComponent(key ?? '')}`);
   }
 });

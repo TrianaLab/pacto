@@ -25,6 +25,7 @@ test.describe('WASM demo — externals recognized from traces and configuration'
     await expect(page.locator('[data-testid="external-source"][data-provenance="declared"]')).toHaveCount(0);
     // No contract declares it, so the consumer reads as observed, never optional,
     // and the trace row's host is unknown, never "none".
+    await page.getByTestId('external-consumers-table').locator('> button').click();
     await expect(page.getByTestId('external-consumer-use')).toHaveText(['observed only']);
     await expect(observed.locator('[data-cell="host"]')).toContainText('not recorded');
 
@@ -48,7 +49,7 @@ test.describe('WASM demo — externals recognized from traces and configuration'
     await expect(traced.getByTestId('edge-difference')).toContainText('Observed, not expected', { timeout: T });
 
     await page.goto('/#/fleet/graph/external/stripe');
-    await expect(page.getByTestId('graph-legend').getByRole('button', { name: 'Inferred: one end has no contract, or read from configuration' })).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('graph-legend').getByRole('button', { name: 'Inferred, not declared' })).toBeVisible({ timeout: T });
     await page.getByTestId('graph-textalt').locator('summary').click();
     const inferred = page.getByTestId('graph-edge').filter({ hasText: /notification-worker/i });
     await expect(inferred).toHaveCount(1, { timeout: T });

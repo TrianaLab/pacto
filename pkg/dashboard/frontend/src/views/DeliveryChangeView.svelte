@@ -6,7 +6,7 @@
   import { deliveryInboxUrl, deliveryHistoryUrl, deliveryChangeUrl, fleetEntityUrl } from '../lib/router.ts';
   import { deliveryServiceUrl } from '../lib/deliveryLinks.svelte.ts';
   import { typeLabel, shortDigest, shortDigests, predictionLabel, decisionLabel, authTimeText, actorBadge,
-    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, RAMP_TYPE, TRUST_TYPE, isProvision, reasonWords, reasonAfter, gateLabel, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
+    undoCause, versionLabel, levelLabel, levelHelp, timeLabel, AUTONOMY_TYPE, RAMP_TYPE, TRUST_TYPE, isProvision, reasonWords, reasonAfter, gateLabel, verdictBadge, andList, decisionAsked, classSourceLabel } from '../lib/delivery.ts';
   import { changeSummary } from '../lib/changeFigure.ts';
   import ApprovalAccess from '../components/ApprovalAccess.svelte';
   import DeliveryLead from '../components/DeliveryLead.svelte';
@@ -26,6 +26,10 @@
   import Fold from '../components/Fold.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import ChangeFigure from '../components/figure/ChangeFigure.svelte';
+  import UndoPanel from '../components/UndoPanel.svelte';
+  import BlamePanel from '../components/BlamePanel.svelte';
+  import RecordPanel from '../components/RecordPanel.svelte';
+  import Button from '../lib/primitives/Button.svelte';
 
   // One change. It leads with where it stands and, while held, the decision;
   // the affected services, the checks with their proof and the details (facts,
@@ -113,14 +117,34 @@
   // A cancelled change is deleted, so the next refresh answers 404: the page
   // keeps how it last looked, says it is gone and offers nothing to do.
   const gone = $derived(cancelled || (loader.error?.status === 404 && loader.error?.code !== 'DeliveryNotInstalled'));
-  let rollbackBtn = $state(null);
-  let cancelBtn = $state(null);
-  let keepBtn = $state(null);
+  let pageEl = $state(null);
+  const focusOn = (id) => pageEl?.querySelector(`[data-testid="${id}"]`)?.focus();
   async function askCancel(open) {
     confirmCancel = open;
     await tick();
-    (open ? keepBtn : cancelBtn)?.focus();
+    focusOn(open ? 'change-keep' : 'change-cancel');
   }
+  // Undo and Blame are read views (G14): each fold reads its answer only once opened.
+  let undoOpen = $state(false);
+  let blameOpen = $state(false);
+  // The change's own signed record, once the recorder wrote it: read only when opened.
+  let recordOpen = $state(false);
+  const recordID = $derived(st?.record?.digest ?? '');
+  const closeFold = (id) => { const d = pageEl?.querySelector(`[data-testid="${id}"]`); if (d) d.open = false; };
+  // What the decision rests on, before what it does: the prediction, the checks and the
+  // services that made a person necessary, each from the plan the server recorded.
+  // A promote toward production carries the readiness gate's verdict (511-S7): its line
+  // says what the declared readiness scored against the minimum.
+  const readinessVerdict = $derived((st?.plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness') ?? null);
+  const restsOn = $derived.by(() => {
+    if (!held || !st?.plan) return [];
+    return [
+      `What Pacto predicted: ${predictionLabel(st.plan.predicted).replace(/\.$/, '')}.`,
+      checksMeta && `Checks: ${checksMeta}.`,
+      readinessVerdict && `${gateLabel(readinessVerdict.gate)}: ${verdictBadge(readinessVerdict).label || 'not decided'}${readinessVerdict.message ? `, ${readinessVerdict.message.replace(/\.$/, '')}` : ''}.`,
+      consumers.length && `${consumers.length === 1 ? 'One service' : `${formatCount(consumers.length)} services`} made a person necessary: ${andList(consumers, 3)}.`,
+    ].filter(Boolean);
+  });
   // The button pressed goes away with what it did, so focus moves to the
   // message that says what happened, not to the top of the page.
   let doneMsg = $state(null);
@@ -141,22 +165,22 @@
   {#if !gone && (actions.includes('cancel') || actions.includes('rollback'))}
     <div class="cd-actions">
       {#if actions.includes('rollback')}
-        <button type="button" class="btn" bind:this={rollbackBtn} onclick={() => (rollingBack = true)} data-testid="change-rollback">Roll back this change</button>
+        <Button onclick={() => (rollingBack = true)} data-testid="change-rollback">Roll back this change</Button>
       {/if}
       {#if actions.includes('cancel')}
         {#if confirmCancel}
           <span class="t-body-2">Cancel this change? Nothing has moved yet, and nothing will.</span>
-          <button type="button" class="btn btn-sm" onclick={cancel}>Yes, cancel it</button>
-          <button type="button" class="btn btn-sm" bind:this={keepBtn} onclick={() => askCancel(false)}>Keep it</button>
+          <Button size="sm" onclick={cancel}>Yes, cancel it</Button>
+          <Button size="sm" data-testid="change-keep" onclick={() => askCancel(false)}>Keep it</Button>
         {:else}
-          <button type="button" class="btn" bind:this={cancelBtn} onclick={() => askCancel(true)}>Cancel this change</button>
+          <Button data-testid="change-cancel" onclick={() => askCancel(true)}>Cancel this change</Button>
         {/if}
       {/if}
     </div>
   {/if}
 {/snippet}
 
-<div class="product-page">
+<div class="product-page" bind:this={pageEl}>
   <Breadcrumbs trail={[{ label: 'Delivery', href: deliveryInboxUrl() }, { label: `${namespace}/${name}` }]} />
   <PageHeader
     eyebrow="Change"
@@ -207,16 +231,22 @@
     {:else if gone}
       <p class="cd-stale t-body-2" role="alert" data-testid="change-gone">This change is gone: it was cancelled or cleaned up. This is how it last looked.</p>
     {:else if loader.error}
-      <p class="cd-stale t-body-2" role="alert" data-testid="change-stale">The last refresh failed, so this may be out of date. <button type="button" class="btn btn-sm" onclick={() => loader.refresh()}>Retry</button></p>
+      <p class="cd-stale t-body-2" role="alert" data-testid="change-stale">The last refresh failed, so this may be out of date. <Button size="sm" onclick={() => loader.refresh()}>Retry</Button></p>
     {/if}
     {#if !held}{@render changeActions()}{/if}
     {#if cancelRefusal}<RefusalNotice error={cancelRefusal} />{/if}
     {#if rollingBack && !gone}
       <ProposePanel request={{ namespace, stage: e.spec.stage, type: 'delivery.pacto.trianalab.io/rollback', undoes: name }} {miraURL}
-        onClose={() => { rollingBack = false; rollbackBtn?.focus(); }} />
+        onClose={() => { rollingBack = false; focusOn('change-rollback'); }} />
     {/if}
 
     {#if decided}<p class="cd-decided" role="status" tabindex="-1" data-testid="decision-recorded" bind:this={doneMsg}>{decided}</p>{/if}
+    {#if restsOn.length && !gone}
+      <section class="cd-rests" aria-labelledby="cd-rests-h" data-testid="change-rests-on">
+        <h2 id="cd-rests-h" class="t-section-title">What does this decision rest on?</h2>
+        <ul class="t-body-2">{#each restsOn as line (line)}<li>{line}</li>{/each}</ul>
+      </section>
+    {/if}
     {#if e.status.phase === 'Held' && !gone}
       <DecisionPanel {op} {actions} decisionRefusal={data?.decisionRefusal ?? ''} stage={e.stage} freshness={data?.decisionFreshness ?? 0} versions={data?.versions} people={data?.people} onDecided={(msg) => { decided = msg; loader.refresh(); settleFocus(); }} />
     {/if}
@@ -253,6 +283,19 @@
         </div>
       </Fold>
 
+      {#if happened && !held}
+        <Fold title="How to undo it" meta="a plan nobody has proposed" testid="change-undo" ontoggle={(ev) => { undoOpen = ev.currentTarget.open; }}>
+          {#if undoOpen}<UndoPanel {namespace} stage={e.spec.stage} {name} {miraURL} onClose={() => closeFold('change-undo')} />{/if}
+        </Fold>
+      {/if}
+      <Fold title="Who put the running version here" meta="from the signed records" testid="change-blame" ontoggle={(ev) => { blameOpen = ev.currentTarget.open; }}>
+        {#if blameOpen}<BlamePanel {namespace} stage={e.spec.stage} {miraURL} onClose={() => closeFold('change-blame')} />{/if}
+      </Fold>
+      {#if recordID}
+        <Fold title="Signed record" meta="what the recorder signed" testid="change-record" ontoggle={(ev) => { recordOpen = ev.currentTarget.open; }}>
+          {#if recordOpen}<RecordPanel {namespace} stage={e.spec.stage} id={recordID} {miraURL} onClose={() => closeFold('change-record')} />{/if}
+        </Fold>
+      {/if}
       <Fold title="Details" meta="environment, versions, decisions, timeline" testid="change-details">
         <dl class="cd-facts t-body-2">
           {#if st?.question}<dt>Question</dt><dd data-testid="change-question">{shortDigests(st.question)}</dd>{/if}
@@ -300,10 +343,10 @@
   .cd-stale { color: var(--c-err); margin: 0; }
   .cd-undone p { margin: 0; }
   .cd-undone a { color: var(--c-accent); text-decoration: underline; }
-  .cd-decided { color: var(--c-ok); font-weight: 600; margin: 0; }
+  .cd-decided { color: var(--c-ok); font-weight: var(--weight-semibold); margin: 0; }
   .cd-status { margin: 0; }
   .cd-publisher { margin: 0; overflow-wrap: anywhere; }
-  .cd-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; }
+  .cd-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; }
   .cd-facts dt { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .cd-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .cd-digest { color: var(--c-text-2); }
@@ -317,4 +360,6 @@
   .cd-approvals, .cd-timeline { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); }
   .cd-folds section h3 { margin: 0; }
   .cd-folds { display: flex; flex-direction: column; }
+  .cd-rests h2 { margin: 0; }
+  .cd-rests ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-5); overflow-wrap: anywhere; }
 </style>

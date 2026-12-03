@@ -13,6 +13,9 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   return { ...actual, api: { ...sessionApi(() => fns.session(), actual.ApiError), deliveryDecide: (...a: unknown[]) => fns.decide(...a) } };
 });
 
+// No undo window here: ConfirmAction's own test holds the ten seconds.
+vi.mock('../lib/actions.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/actions.ts')>()), UNDO_MS: 0 }));
+
 import { loadSession } from '../lib/session.svelte.ts';
 // @ts-expect-error — Svelte component has no declaration file
 import DecisionPanel from './DecisionPanel.svelte';
@@ -39,6 +42,17 @@ async function render(props: Record<string, unknown>) {
   return { target, decided, destroy: () => { unmount(c); target.remove(); } };
 }
 
+const q = (v: { target: HTMLElement }, id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement;
+// Approve through the confirm dialog, then close it: the page hears of the decision on close.
+async function approve(v: { target: HTMLElement }) {
+  q(v, 'decide-approve').click();
+  await settle();
+  q(v, 'confirm-go').click();
+  await settle();
+  [...document.querySelectorAll<HTMLButtonElement>('[data-testid="confirm-action"] button')].find((b) => b.textContent === 'Close')!.click();
+  await settle();
+}
+
 const shared = { mode: 'shared', login: true, signedIn: true, caller: { user: 'erin', groups: [] } };
 
 describe('DecisionPanel', () => {
@@ -48,8 +62,7 @@ describe('DecisionPanel', () => {
     fns.session.mockResolvedValue(shared);
     fns.decide.mockResolvedValue({ approval: 'op1-a1', signing: 'recorder' });
     const v = await render({ op: op(), actions: ['approve'] });
-    (v.target.querySelector('[data-testid="decide-approve"]') as HTMLButtonElement).click();
-    await settle();
+    await approve(v);
     expect(v.decided).toHaveBeenCalledWith('Approve recorded as op1-a1. The recorder signs it for you into the registry, and the promoter acts once it is there.');
     v.destroy();
   });
@@ -58,8 +71,7 @@ describe('DecisionPanel', () => {
     fns.session.mockResolvedValue(shared);
     fns.decide.mockResolvedValue({ approval: 'op1-a1' });
     const v = await render({ op: op(), actions: ['approve'] });
-    (v.target.querySelector('[data-testid="decide-approve"]') as HTMLButtonElement).click();
-    await settle();
+    await approve(v);
     expect(v.decided).toHaveBeenCalledWith('Approve recorded as op1-a1. The promoter acts on it shortly.');
     v.destroy();
   });
@@ -73,5 +85,23 @@ describe('DecisionPanel', () => {
       expect(v.target.textContent).not.toContain('--intent');
       v.destroy();
     }
+  });
+
+  it('decides through ConfirmAction: nothing is sent before Confirm, then a signed receipt', async () => {
+    fns.session.mockResolvedValue(shared);
+    fns.decide.mockResolvedValue({ approval: 'op1-a1' });
+    const v = await render({ op: op(), actions: ['approve'] });
+    q(v, 'decide-approve').click();
+    await settle();
+    const dlg = document.querySelector('[data-testid="confirm-action"]')!;
+    expect(dlg.textContent).toContain('goes to prod/pay now');
+    expect(fns.decide).not.toHaveBeenCalled();
+    q(v, 'confirm-go').click();
+    await settle();
+    expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', '');
+    expect(q(v, 'confirm-receipt').textContent).toContain('cannot undo');
+    expect(q(v, 'confirm-receipt').textContent).toContain('op1-a1');
+    expect(v.decided).not.toHaveBeenCalled();
+    v.destroy();
   });
 });

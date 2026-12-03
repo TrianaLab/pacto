@@ -1,0 +1,608 @@
+# The mockup suite's jobs, one row per job run.sh runs (84): the code-btn precheck, the 80 jobs of its list, the two
+# real-build jobs of the data layer (taint, csp-next) and the fleet map bench (M4).
+# runall-par.sh had 81 list entries; linkcheck is dropped (see run.sh), code-btn ran before the list and is a row here.
+#   class      generic     page-agnostic detectors over the route list; pass on any build that draws the mockup's DOM
+#              data-bound  assert on named entities or figures; on the real build they open demo names (names.mjs)
+#              source      read the page source (SRC) or its in-page model; SRC points at src/ once the port lands
+#              mock-only   assert through mockup-only globals (its seed model); `real:` names the equivalent check
+#   file       the script; areas the route areas it opens (#/<area>); names the literal mockup names it still holds
+#   globals    the mockup globals it calls (each one needs a real equivalent before the job runs on the real build)
+#   arrives    on the real build, one of two shapes. A map {story, routes, restores}: the job asserts the arrives-with
+#              state of the owning story on these routes instead (arrives.mjs). A list of {owner, checks}: those checks
+#              print an arrives-with line naming their owner instead of ok or FAIL (env.mjs arrives). The owner deletes the
+#              entry when it lands and the job's own checks run again
+#   realjob    on the real build the job runs <job>.real.mjs instead (real.mjs): the same behaviours read from the page
+jobs:
+  - job: code-btn
+    file: code-btn.mjs
+    class: data-bound
+    checks: 'fail-fast precheck: the Code button opens the drawer on every detail page and builder step (1440, 390)'
+    routes: [build, clusters, delivery, domains, externals, golden-paths, offerings, owners, people, services, settings, sources, stages, welcome]
+    names: [eu-prod, go-http-postgres, invoices, kafka-topic, legacy-billing, payments-edge, stripe, sven.T]
+  - job: vqa-large-delivery
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the delivery routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
+    routes: 'R=delivery subset of ROUTES'
+  - job: vqa-large-environments
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the environments routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
+    routes: 'R=environments subset of ROUTES'
+  - job: vqa-large-ladder
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the ladder routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
+    routes: 'R=ladder subset of ROUTES'
+  - job: vqa-flat-delivery
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
+    routes: 'R=delivery subset of ROUTES'
+  - job: vqa-flat-environments
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the environments routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
+    routes: 'R=environments subset of ROUTES'
+  - job: vqa-flat-ladder
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
+    routes: 'R=ladder subset of ROUTES'
+  - job: vqa-full-0
+    file: vqa.mjs
+    class: generic
+    checks: 'detector matrix, route half 0/2, every width and theme, overlays and long values'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1), OVERLAYS'
+  - job: vqa-full-1
+    file: vqa.mjs
+    class: generic
+    checks: 'detector matrix, route half 1/2, every width and theme, overlays and long values'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1), OVERLAYS'
+  - job: vqa-navc
+    file: vqa.mjs
+    class: generic
+    checks: 'detector matrix with the sidebar collapsed at 1024, 1280 and 1440'
+    routes: 'ROUTES'
+  - job: dlv-axe
+    file: dlv-axe.mjs
+    class: generic
+    checks: 'axe on Delivery routes and open states (default org)'
+    routes: [delivery]
+  - job: dlv-act
+    file: dlv-act.mjs
+    class: data-bound
+    checks: 'Delivery map acting: Approve, confirm, the chip moves to the next environment, Undo restores (default org)'
+    routes: [delivery]
+  - job: sweep-dlv
+    file: sweep-dlv.mjs
+    class: generic
+    checks: 'click sweep on Delivery and its neighbours (default org)'
+    routes: [delivery, owners, repositories]
+  - job: dlv-axelarge
+    file: dlv-axe.mjs
+    class: generic
+    checks: 'axe on Delivery routes and open states (org=large)'
+    routes: [delivery]
+  - job: dlv-actlarge
+    file: dlv-act.mjs
+    class: data-bound
+    checks: 'Delivery map acting: Approve, confirm, the chip moves to the next environment, Undo restores (org=large)'
+    routes: [delivery]
+  - job: sweep-dlvlarge
+    file: sweep-dlv.mjs
+    class: generic
+    checks: 'click sweep on Delivery and its neighbours (org=large)'
+    routes: [delivery, owners, repositories]
+  - job: dlv-axeflat
+    file: dlv-axe.mjs
+    class: generic
+    checks: 'axe on Delivery routes and open states (org=flat)'
+    routes: [delivery]
+  - job: dlv-actflat
+    file: dlv-act.mjs
+    class: data-bound
+    checks: 'Delivery map acting: Approve, confirm, the chip moves to the next environment, Undo restores (org=flat)'
+    routes: [delivery]
+  - job: sweep-dlvflat
+    file: sweep-dlv.mjs
+    class: generic
+    checks: 'click sweep on Delivery and its neighbours (org=flat)'
+    routes: [delivery, owners, repositories]
+  - job: parity-mock
+    file: parity-mock.mjs
+    class: data-bound
+    checks: 'parity-map.yaml: headings, order, fold, relations and actions per route; REAL=1 opens the dashboard: hash'
+    routes: 'parity-map.yaml (56 routes)'
+  - job: domain-model-test
+    file: domain-model-test.mjs
+    class: mock-only
+    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source'
+    routes: [build]
+    globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
+    real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
+  - job: dlv-large
+    file: dlv-large.mjs
+    class: data-bound
+    checks: 'Delivery at org=large: environments in order, grouped prod dots, wave progress, held and unknown targets, 60-target panel'
+    routes: [delivery]
+    real: 'REAL=1: the same questions against the map the delivery read drew (lmModel from hooks.ts): every environment read, in promotion order, Globex''s three ladders branching at integration, one connection per step, prod''s dots, held and unknown marks and gates as read, the zoom''s targets and filter, the temporary box, Why?, Code and org=flat'
+    arrives:
+      - owner: 'a rollout across many clusters: cluster region labels, a waves gate and wave progress on the delivery read'
+        checks: '60 prod targets in 4 region groups, wave progress, the waves gate, region groups in the details panel, 40 temporary environments'
+  - job: dlv-prov
+    file: dlv-prov.mjs
+    class: data-bound
+    checks: 'provenance and the ladder editor (Build, Environments): Why? panels, gate rules per edge, refusals at the field'
+    routes: [build, delivery]
+    real: 'REAL=1: at org=large, the map''s source in words, Why? (upstreams, the ladders through it, where it is edited), a target''s placement as read, a gate''s rule and where it is set, and the per-ladder gates on a shared step'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'the ladder block''s published count, ladder names, per-member placement rules, gates that differ per ladder on one step, the ladder editor'
+  - job: dlv-ladder
+    file: dlv-ladder.mjs
+    class: mock-only
+    checks: 'several ladders on the Delivery map: filter highlights one path, chips park on their ladder (orgLadder, lmModel)'
+    routes: [delivery, services]
+    names: [invoices]
+    globals: [lmModel, orgLadder]
+    real: 'REAL=1: orgLadder and lmModel are hooks.ts hands on the read the map drew; the cases are the demo ladders (test>prod-us, and build>integration>batch-soak>prod at org=large) and the chip checkout@1.9.0; the live change is search-indexer, which the demo moves through test, prod-eu and prod-us on its own'
+    arrives:
+      - owner: 'Service pages, with the entity pages port (M5)'
+        checks: 'the service page says which ladder it follows (LadLine)'
+  - job: axe-new
+    file: axe-new.mjs
+    class: generic
+    checks: 'axe on the rebuilt routes and map panels, both themes, 390 and 1440'
+    routes: [build, changes, delivery, externals, me, offerings, services]
+    names: [eu-prod, invoices, stripe]
+  - job: del-test
+    file: del-test.mjs
+    class: data-bound
+    checks: 'delete, retire, expire and withdraw: header menu, lifecycle dialog with impact, refusal code, second person, undo'
+    routes: [build, clusters, delivery, golden-paths, offerings, services, settings, sources]
+    names: [go-http-postgres, invoices, legacy-billing]
+    real: 'REAL=1: Delivery''s Withdraw request on the demo''s held change (names.mjs): header action, lifecycle dialog with impact, prompt and Code, the kit''s confirm, undo; withdrawn through delivery-cancel after the window'
+    arrives:
+      - owner: 'Offerings and golden paths (M7), deletes with the building-block API (510-S10)'
+        checks: 'Delete offering (dns-record, postgresql OfferingInUse), Retire golden path'
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'Delete block, Revoke agent access, Remove imported catalog (CatalogInUse), the Build map delete paths'
+      - owner: 'Settings, with the building-block API (510-S10)'
+        checks: 'Reset overrides to default'
+      - owner: 'Clusters, with the Metrics and sources port (M9)'
+        checks: 'Expire now on a temporary environment'
+      - owner: 'Service pages, with the entity pages port (M5)'
+        checks: 'Retire version (VersionInUse), Deprecate service, Delete claim, Withdraw draft'
+  - job: state-keep
+    file: state-keep.mjs
+    class: generic
+    checks: 'changing a filter, grouping, tab or mode keeps scroll, focus and open folds; the URL reflects it'
+    routes: [build, delivery, metrics, offerings, sources]
+  - job: cat-test
+    file: cat-test.mjs
+    class: mock-only
+    checks: 'one shared catalog: a published block shows in Offerings, the Use an offering picker, the palette, Ctrl K and Home (F, mGet)'
+    routes: [build, offerings, services]
+    names: [invoices, kafka-topic, us-west]
+    globals: [F, mGet]
+    real: 'offerings and golden paths read from /api/fleet answers through the page (M7: the Offerings cards, the Use an offering picker and its search); a drafted or published block joining the catalog, and the starter offerings a demo cannot have, are arrives-with expectations until 510-S10 /api/block/*'
+    # with REAL=1 cat-test asserts these: no starter is in Offerings or the picker, no card is a browser draft, and New
+    # offering opens the builder; 510-S10 deletes the block when imported catalogs and builder drafts land
+    starters:
+      story: 510-S10 the platform builder
+      names: [http-route, certificate, dns-record, oidc-auth, vcluster, bucket, queue]
+  - job: cv-test
+    file: cv-test.mjs
+    class: mock-only
+    checks: 'Build: the platform map as a metro map, inspector, drop refusals, ladders, Map and List, Visual and Code (mGet, mGraph)'
+    routes: [build]
+    names: [go-http-postgres, kafka-topic]
+    globals: [mGet, mGraph]
+    real: 'the platform map read from the block and delivery reads through the page'
+  - job: nav-test
+    file: nav-test.mjs
+    class: generic
+    checks: 'sidebar order, pinned bottom group, collapse to icons, drawer at 390, axe'
+    routes: [build]
+  - job: code-test
+    file: code-test.mjs
+    class: mock-only
+    checks: 'Code in every builder path: Form to Code and back, refusal code at its line (CFd, cfYaml)'
+    routes: [build, settings]
+    names: [kafka-topic]
+    globals: [CFd, cfYaml]
+    real: 'the Code view YAML read from the server for the item'
+  - job: claim-test
+    file: claim-test.mjs
+    class: mock-only
+    checks: 'one consumer path: Use in a service, Use an offering, Ctrl K and Home; metric figures agree (ladderOf)'
+    routes: [golden-paths, metrics, offerings, services]
+    names: [go-http-postgres, invoices]
+    globals: [ladderOf, mGet, orgLadder]
+    real: 'claims read from the fleet entity answers; the contract change previews from the snippet the server writes with the chosen values; the steps after it (impact, publish, applied, evidence) are arrives-with expectations until 510-S10 /api/block/plan, and ladderOf/orgLadder figures until 515-S13 environments'
+    # with REAL=1 claim-test asserts these steps show the arrives-with state of their story ([data-arrives]); a check on a
+    # route this build does not port yet (data-port=pending, another area) prints a skip line, never a pass
+    arrivesSteps:
+      - { story: 510-S10, steps: [3, 4] }
+      - { story: 515-S13, note: 'Environments arrive with the platform map' }
+  - job: src-test
+    file: src-test.mjs
+    class: data-bound
+    checks: 'Data sources and clusters: one Connect pattern; Add a cluster both ways with the join lifecycle'
+    routes: [sources]
+    realjob: 'the Connect checks the values and stops at publishing (511-S9); Add a cluster reads the hub and its join requests'
+  - job: pe-test
+    file: pe-test.mjs
+    class: mock-only
+    checks: 'parameter editing on every create path: invalid values prevented or flagged with their code; the producer flow (CFd, cfYaml)'
+    routes: [build]
+    names: [eu-prod, kafka-topic, us-west]
+    globals: [CFd, cfYaml]
+    real: 'block reads and writes through /api/block/* (510-S10; arrives-with until then)'
+  - job: prod-vqa
+    file: prod-vqa.mjs
+    class: data-bound
+    checks: 'detectors and axe on every step of the producer-first create flow, every kind, 390, 1024 and 1440, both themes'
+    routes: [build]
+    names: [eu-prod, us-west]
+  - job: wizard-walk
+    file: wizard-walk.mjs
+    class: data-bound
+    checks: 'every wizard end to end: the primary action on each step advances'
+    routes: [build, golden-paths, offerings, sources]
+    names: [go-http-postgres, invoices, kafka-topic]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'the environment, gate and agent wizards publish through /api/block/*; the offer and golden path wizards plan and publish today (arrives.test.ts, M10b)'
+      routes: ['#/build/new?goal=environment&step=1', '#/build/new?goal=gate&step=1']
+  - job: deadclick-test
+    file: deadclick-test.mjs
+    class: generic
+    checks: 'every visible in-app link navigates to its href when clicked'
+    routes: [build, offerings, services, sources]
+    names: [invoices]
+  - job: labels-test
+    file: labels-test.mjs
+    class: data-bound
+    checks: 'starters, Pacto labels on every object, ObjectNotLabeled, Expose the UI composite, Touched by Pacto'
+    routes: [build, offerings, sources]
+    names: [invoices, kafka-topic]
+  - job: gpfed-test
+    file: gpfed-test.mjs
+    class: mock-only
+    checks: 'golden path zoom, upgrade page, federation sources and their refusals (goldenKids, gpRev)'
+    routes: [build, golden-paths, services, sources]
+    names: [go-http-postgres]
+    globals: [goldenKids, gpRev]
+    real: 'golden paths and their revisions read from /api/fleet answers'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'golden path federation and upgrades read the signed ladder and catalog history; Build draws the golden paths shelf from the M7 read today and Build › Environments plans ladders through /api/block/plan (M10b), which the kernel refuses until the declarative platform update registers the kind'
+      routes: ['#/build/new?goal=environment&step=1']
+  - job: show-test
+    file: show-test.mjs
+    class: mock-only
+    checks: 'local Showing filters on Home, Delivery and Metrics; Waiting for you stays on top (groupRows, myTeams)'
+    routes: [build, delivery, metrics, offerings, services, settings, sources]
+    names: [invoices, payments-edge]
+    globals: [groupRows, myTeams]
+    real: 'grouping read from the fleet entity answers and the viewer identity'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'Showing filters on Home, Delivery and Metrics return with M4, M8 and M9'
+      routes: ['#/settings']
+  - job: r8-test
+    file: r8-test.mjs
+    class: data-bound
+    checks: 'full screen as one surface, Showing listbox, live part in the first screen, one metro component, Data sources as one diagram'
+    routes: [build, delivery, graph, sources]
+    names: [eu-prod, us-west]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'Build draws the shared metro and Build › Environments edits the ladders as a draft planned through /api/block/plan today (M10b, parity build); publishing a ladder arrives with the declarative platform update, and the full-screen, Showing and Data sources checks run in the functional suite (M12b)'
+      routes: ['#/build/new?goal=environment&step=1']
+  - job: audit-test
+    file: audit-test.mjs
+    class: mock-only
+    checks: 'Audit log: filters in the URL, digest search, real export of the filters, Unknown for an unreachable registry, chain zoom (audEvents)'
+    routes: [audit, delivery, metrics, sources]
+    globals: [audEvents]
+    real: 'audit events read from the audit API through the page; export compared with the API answer'
+    realjob: 'filters, export, digest search, Unknown registry, zoom and Chain read from the page over get-audit'
+  - job: gates-test
+    file: gates-test.mjs
+    class: mock-only
+    checks: 'gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt, mGet)'
+    routes: [audit, build]
+    globals: [gatesAt, mGet]
+    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per step, each one the read serves for its step, and a gate opens its rule'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'gate blocks with a closed schema in the create flow; the Build palette, drop and reuse; BlockInUse on delete'
+      - owner: 'Audit log, with the Metrics and sources port (M9)'
+        checks: 'gate verdicts as referrers in the Audit log, Run again'
+  - job: gate-on-line
+    file: gate-on-line.mjs
+    class: data-bound
+    checks: 'every gate marker on the metro maps sits on its own ladder line (within 2px) and no two overlap'
+    routes: [build, delivery]
+  - job: topbar-layer-test
+    file: topbar-layer-test.mjs
+    class: generic
+    checks: 'after scrolling nothing paints over the top bar, also after opening and closing the Agent prompt'
+    routes: []
+  - job: ops-test
+    file: ops-test.mjs
+    class: mock-only
+    checks: 'governed day-2 operations, break-glass, levels and scope, the model starter and agent-service (modelCheck, setImpact)'
+    routes: [audit, build, delivery, golden-paths, services, settings]
+    globals: [STARTER_SCHEMA, modelCheck, setImpact]
+    real: 'impact read from pacto_impact / the impact API through the page'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'levels, scope, break-glass and agent access are Settings; day-2 operations on services return with M5 and M8'
+      # the ops area draws 511-S9 on Touched by Pacto (what Pacto operates and adopts); #/settings joins when M10 merges
+      routes: ['#/sources/touched']
+  - job: schema-test
+    file: schema-test.mjs
+    class: data-bound
+    checks: 'schema-aware authoring on every kind: schema source note, parameters bound to fields, completion in Code, version-exact Reference'
+    routes: [build, settings]
+    names: [eu-prod]
+    globals: [cfDraft, cfItems]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'the environment item schema and completion come from /api/block/*; the settings schema returns with 511-S9'
+      routes: ['#/build/new?goal=environment&step=2']
+  - job: prod-test
+    file: prod-test.mjs
+    class: data-bound
+    checks: 'producers and cloud identity on Data sources, Crossplane; the offering page line; canonical codes'
+    routes: [offerings, sources]
+  - job: dialog-keys
+    file: dialog-keys.mjs
+    class: generic
+    checks: 'every script-opened dialog, drawer and panel keeps Tab inside, closes on Escape and returns focus'
+    routes: [audit, build, delivery, sources]
+  - job: create-flow-test
+    file: create-flow-test.mjs
+    class: mock-only
+    checks: 'the 20 create-flow acceptance checks (CFd, cfFields, cfYaml, hpParse, apText)'
+    routes: [build]
+    globals: [CF_GOALS, CFd, HP_CATALOG, SCRd, STARTER_SCHEMA, apText, cfDraft, cfFields, cfItems, cfYaml, hpParse, hpYaml, offConsumers]
+    real: 'create-flow fields and YAML from the server (block plan); arrives-with until /api/block/*'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'environment, gate and agent fields and YAML come from the block plan; the offer and golden path YAML is the plan''s today'
+      routes: ['#/build/new?goal=environment&step=2']
+  - job: cost-test
+    file: cost-test.mjs
+    class: source
+    checks: 'OpenCost figures: sourced, currency per source, no hard-coded price; reads the page source'
+    routes: [build, metrics, offerings, services, settings, sources]
+    names: [eu-prod, invoices, us-west]
+    globals: [cfDraft, cfItems]
+    real: 'SRC=src/ for the cost code; figures from the cost answers'
+    arrives:
+      story: 515-S14 cost from OpenCost
+      restores: 'cost figures, their source and currency return with OpenCost; until then every figure is absent, never zero'
+      routes: ['#/metrics?lens=cost&window=30', '#/sources?focus=src:opencost']
+  - job: schema-mirror
+    file: schema-mirror.mjs
+    class: source
+    checks: 'a create step or detail page shows only fields of that item (reads the page model STARTER_SCHEMA, PROD_SCHEMA, OFFERINGS)'
+    routes: [build, offerings]
+    globals: [CF_GOALS, CF_RUNNING, PROD_SCHEMA, PROD_XRD, STARTER_SCHEMA, cfItems]
+    real: 'the item schema read from the server answer through the page'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'the environment item schema comes from /api/block/*; an offering shows the parameters Pacto read (M10b)'
+      routes: ['#/build/new?goal=environment&step=2']
+  - job: audit-src-test
+    file: audit-src-test.mjs
+    class: source
+    checks: 'Audit log and Data sources gaps; reads the page model (audEvents)'
+    routes: [audit, settings]
+    names: [eu-prod, us-west]
+    globals: [audEvents]
+    real: 'audit events from the audit API through the page'
+    realjob: 'Chain problems, export and CLI with the Signature filter, Connect refusals; detectors and axe on the ops routes'
+  - job: aud-section-test
+    file: aud-section-test.mjs
+    class: data-bound
+    checks: 'every entity view has one compact Audit log section about that object only, within the viewer view'
+    routes: [build, clusters, delivery, domains, golden-paths, offerings, owners, services, settings, sources, stages, vulnerabilities]
+    names: [CVE-2026-48213, eu-prod, go-http-postgres, legacy-billing, payments-edge]
+    globals: [F, OFFERINGS, audEvents, lmModel, mGraph]
+    realjob: 'the data source page; the other entity views add theirs with their phases (M5, M7, M8)'
+  - job: create-flow-1440
+    file: create-flow.mjs
+    class: data-bound
+    checks: 'every goal and step of the create flow at 1440, both themes, with the full detector set'
+    routes: [build]
+    globals: [CF_GOALS]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'the environment, gate and agent goals list choices and write through /api/block/*; offer and golden path write today'
+      routes: ['#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=agent&step=1']
+  - job: create-flow-390
+    file: create-flow.mjs
+    class: data-bound
+    checks: 'every goal and step of the create flow at 390, both themes, with the full detector set'
+    routes: [build]
+    globals: [CF_GOALS]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'the environment, gate and agent goals list choices and write through /api/block/*; offer and golden path write today'
+      routes: ['#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=agent&step=1']
+  - job: zoom-in-viewport-1440
+    file: zoom-in-viewport.mjs
+    class: generic
+    checks: 'a zoom or detail opened after scrolling opens on screen at 1440'
+    routes: [audit, build, delivery, graph, me, offerings, services, sources, targets]
+    names: [invoices, payments-reconciler-2]
+  - job: zoom-in-viewport-390
+    file: zoom-in-viewport.mjs
+    class: generic
+    checks: 'a zoom or detail opened after scrolling opens on screen at 390'
+    routes: [audit, build, delivery, graph, me, offerings, services, sources, targets]
+    names: [invoices, payments-reconciler-2]
+  - job: no-remount-on-live-tick
+    file: no-remount-on-live-tick.mjs
+    class: generic
+    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element'
+    routes: [delivery]
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the pre-fix self-check runs only where PRE exists'
+  - job: gate-overlap
+    file: gate-overlap.mjs
+    class: data-bound
+    checks: 'no two gate chips intersect on any Delivery route and ladder variant, at five widths'
+    routes: [delivery]
+  - job: offcard-layout
+    file: offcard-layout.mjs
+    class: generic
+    checks: 'every offering card keeps its text inside: parameter names on one line with an ellipsis and tooltip, the declared chip and source end in the card, a used offering draws its squares (390, 1024, 1440)'
+    routes: [offerings]
+  - job: gate-dup
+    file: gate-dup.mjs
+    class: mock-only
+    checks: 'one gate type per promotion step in the maps, the Build picker and the create flow'
+    routes: [build, delivery]
+    globals: [CFd, cfYaml, gateAttach, gatesAt, lmModel, mGraph]
+    real: 'REAL=1: every org and every ladder the read names (lmModel from hooks.ts): no step holds two gates of one type, in the model and in the drawn markers'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'the platform map, the Build picker, gateAttach refusing GateAlreadyOnStep, the create flow and its Code'
+  - job: dead-button-0
+    file: dead-button.mjs
+    class: generic
+    checks: 'every button on every representative route does something, shard 0/2'
+    routes: 'REPS'
+  - job: dead-button-1
+    file: dead-button.mjs
+    class: generic
+    checks: 'every button on every representative route does something, shard 1/2'
+    routes: 'REPS'
+  - job: open-states-0
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 0/4'
+    routes: 'ROUTES'
+  - job: open-states-1
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 1/4'
+    routes: 'ROUTES'
+  - job: open-states-2
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 2/4'
+    routes: 'ROUTES'
+  - job: open-states-3
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 3/4'
+    routes: 'ROUTES'
+  - job: route-rules-dark1440
+    file: route-rules.mjs
+    class: generic
+    checks: 'on every route at dark1440: axe with contrast, focus rings, motion and layout rules'
+    routes: 'ROUTES'
+  - job: route-rules-light390
+    file: route-rules.mjs
+    class: generic
+    checks: 'on every route at light390: axe with contrast, focus rings, motion and layout rules'
+    routes: 'ROUTES'
+  - job: route-rules-light1440
+    file: route-rules.mjs
+    class: generic
+    checks: 'on every route at light1440: axe with contrast, focus rings, motion and layout rules'
+    routes: 'ROUTES'
+  - job: dd-test-scan
+    file: dd-test.mjs
+    class: data-bound
+    checks: 'no native select: every dropdown is the themed one, opened, screenshotted, axe-checked and keyboard-driven'
+    routes: [build, changes, delivery, feed, golden-paths, offerings, services, sources]
+    names: [go-http-postgres, invoices, legacy-billing, shipping-quote-3]
+  - job: set-test-scan
+    file: set-test.mjs
+    class: data-bound
+    checks: 'Settings: guided controls, pending change, impact, apply (second approver when sensitive), Code view, reader and GitOps modes'
+    routes: [services, settings]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'guided settings write through the 510-S10 settings kind'
+      routes: ['#/settings']
+  - job: v6-scan
+    file: v6.mjs
+    class: data-bound
+    checks: 'copy paths: one prompt button per item opens its prompt; Agents in the top bar is the one home for connecting'
+    routes: [build, delivery, glossary, me, offerings, services, sources]
+    names: [invoices]
+  - job: disc-scan
+    file: disc.mjs
+    class: data-bound
+    checks: 'discoverability: Create and Check a change reachable in 1 click from Home, 2 from any page and through Ctrl K'
+    routes: [build, changes, delivery, domains, glossary, me, metrics, offerings, owners, services, settings, sources]
+    names: [invoices]
+  - job: verify-scan
+    file: verify.mjs
+    class: data-bound
+    checks: 'detectors and axe on the create-flow steps (scratch, found, wrap) at 1440 and 390 in both themes'
+    routes: [build, clusters, delivery, externals, me, metrics, offerings, owners, services, settings, sources, stages, welcome]
+    names: [invoices, kafka-topic, legacy-billing, stripe]
+  - job: sweep
+    file: sweep.mjs
+    class: generic
+    checks: 'click sweep on every main page: the hash never becomes #undefined, #null or # and no click lands on Nothing at this address'
+    routes: [build, changes, clusters, delivery, domains, externals, feed, glossary, golden-paths, me, metrics, offerings, owners, repositories, services, settings, sources, stages, welcome]
+    names: [go-http-postgres, invoices, kafka-topic, legacy-billing, stripe, us-west]
+  - job: sweep-navc
+    file: sweep.mjs
+    class: generic
+    checks: 'the same sweep with the sidebar collapsed'
+    routes: [build, changes, clusters, delivery, domains, externals, feed, glossary, golden-paths, me, metrics, offerings, owners, repositories, services, settings, sources, stages, welcome]
+    names: [go-http-postgres, invoices, kafka-topic, legacy-billing, stripe, us-west]
+  - job: ax-names
+    file: axscan.py
+    class: source
+    checks: 'every pacto_* tool and pacto <cmd> literal is a planned tool or command; kubectl only as break-glass'
+    routes: []
+    real: 'SRC=src/ once the port lands; the allowlist is the committed ax-allow.json snapshot of the AX audits'
+  - job: ax-codes
+    file: ax-codes.py
+    class: source
+    checks: 'every refusal code shown is in the canonical list (A3 fold table applied)'
+    routes: []
+    real: 'SRC=src/; codes from the committed ax-allow.json snapshot'
+  - job: cohesion
+    file: cohesion-test.py
+    class: source
+    checks: 'CSS literals only in tokens, bounded type scale, no !important, layers, no "building block" copy'
+    routes: []
+    real: 'SRC=src/ (the stylesheet and components)'
+  - job: ovm
+    file: ovm-test.mjs
+    class: generic
+    checks: 'overflow menus open, close on an outside click and Escape, and one closes when another opens'
+    routes: [build]
+  # Added with the data layer (#600, M3): they only mean something against the real build, so the approved HTML has no
+  # equivalent run.
+  - job: taint
+    file: taint.mjs
+    class: generic
+    checks: 'every string of every API answer rewritten to markup: no [data-taint] element or img[src=x] on any route or frame overlay'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1), the frame OVERLAYS'
+  - job: csp-next
+    file: csp-next.mjs
+    class: generic
+    checks: 'the page served with the dashboard Content-Security-Policy header: no violation on any route; an inline script is refused'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1)'
+  # Added with Home and the fleet map (#600, M4).
+  - job: bench
+    file: bench.mjs
+    class: generic
+    checks: 'window.__mock.bench(240) on #/graph: the p95 draw time stays within BUDGET ms (the approved mockup p95)'
+    routes: [graph]
+    globals: [__mock]

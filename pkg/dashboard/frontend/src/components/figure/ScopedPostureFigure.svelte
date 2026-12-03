@@ -9,7 +9,7 @@
   import { api } from '../../lib/api.ts';
   import { createProductLoader } from '../../lib/productLoader.svelte.ts';
   import { complianceSegments, statusHrefs } from '../../lib/distributions.ts';
-  import { fleetServicesUrl, fleetDomainsUrl, fleetOwnersUrl, hashForHref } from '../../lib/router.ts';
+  import { fleetServicesUrl, hashForHref } from '../../lib/router.ts';
   import { formatCount } from '../../lib/format.ts';
   import { formatDate } from '../../lib/dateFormat.ts';
   import { elidable } from '../../lib/elide.ts';
@@ -38,7 +38,9 @@
   const total = $derived(agg?.services ?? 0);
   const segments = $derived(complianceSegments(agg?.serviceCompliance, statusHrefs((status) => fleetServicesUrl({ ...filter, status }))));
   const span = $derived(spanLoader.data ?? null);
-  const spanAll = $derived(isOwner ? fleetDomainsUrl({ ownerKey: filter.ownerKey }) : fleetOwnersUrl({ businessDomain: filter.businessDomain }));
+  // An owner's domains: its services on Home, grouped by domain. A domain's owners are
+  // its page's Teams that carry it, so the rest are counted there, with no link of their own.
+  const spanAll = $derived(isOwner ? fleetServicesUrl({ ownerKey: filter.ownerKey }) : '');
   const unidentified = $derived((agg?.ownership?.unowned ?? 0) + (agg?.ownership?.unknown ?? 0) + (agg?.ownership?.conflicting ?? 0) + (agg?.unidentifiedOwnership ?? 0));
 </script>
 
@@ -54,7 +56,7 @@
               <a class="badge chip t-neutral" href={hashForHref(ref.href)} title={ref.label}><bdi class:fit={elidable(ref.label)}>{ref.label}</bdi></a>
             {:else}<span class="t-meta">None</span>{/each}
             <!-- data-lists: the list holds every one of them, the named ones too. -->
-            {#if span.total > span.entities.length}<a href={spanAll} data-lists={span.total}>{formatCount(span.total - span.entities.length)} more</a>{/if}
+            {#if span.total > span.entities.length}{#if spanAll}<a href={spanAll} data-lists={span.total}>{formatCount(span.total - span.entities.length)} more</a>{:else}<span class="t-meta" data-nofilter>{formatCount(span.total - span.entities.length)} more under Teams that carry it</span>{/if}{/if}
           {/if}
         </dd>
         {#if !isOwner}

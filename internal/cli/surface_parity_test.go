@@ -16,9 +16,11 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -89,20 +91,23 @@ const (
 	whyAtServerStart    = "the MCP server and the dashboard take it once at startup (pacto mcp and pacto dashboard flags)"
 	whyRecordRef        = "a registry reference reads with the local machine's registry credentials, so only the CLI and the local MCP server take one; " +
 		"the remote MCP server and the dashboard read records through a Stage the caller can see"
-	whyStatsWindow  = "the Metrics page takes a closed window that ends now (GET /api/stats?window), with the same totals"
 	whyStatsPage    = "the Metrics page answers every service and environment at once and reads the stats repository pacto dashboard --stats-registry names"
 	whyStatsRecords = "covered by pacto_stats: metric lists the records behind one number of the Metrics page; pacto stats answers totals"
 	whyMapPage      = "covered by pacto_fleet_map: the dashboard asks a group's page on its own route; the CLI and MCP take the same --group-by with --group"
-	whyCursorPage   = "the dashboard pages by offset inside one loaded snapshot"
+	whyCursorPage   = "the dashboard reads by offset inside one loaded snapshot"
 	whyDetail       = "an agent's answer has a byte cap that detail full raises; the CLI prints and the dashboard reads the whole answer"
-	whyLiveCursor   = "the dashboard pages a delivery view by offset; delivery reads Stages live, so the CLI and MCP cursor pins nothing"
+	whyLiveCursor   = "the dashboard reads a delivery view by offset; delivery reads Stages live, so the CLI and MCP cursor pins nothing"
+	whyReaderScope  = "covered by pacto_fleet_entities: the identity is the signed-in browser session; agents pass owner_key and the CLI --owner-key"
+	whyHistoryPage  = "covered by pacto_fleet_entity: the version history on the dashboard's entity page reads a long history in windows; the CLI (pacto fleet entity revision) and MCP (pacto_fleet_entity) read one revision at a time"
+	whyCompareRoute = "browser only: the dashboard's entity page compares two revisions it holds and names the revision behind each change; the CLI compares two contracts with pacto diff, which MCP has no tool for"
+	whyTeamRoute    = "covered by pacto_delivery_trust: team composition joins the owner policy and signed records the caller may read; agents read them with pacto_delivery_trust and pacto_delivery_history"
 	whyMigrateLocal = "a repository-wide rewrite of pacto.yaml files is a local CLI step; pacto_edit raises the version of the contract it edits and the dashboard writes no contract files"
 )
 
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), environmentRows(), exportRows(), detailRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), auditRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), environmentRows(), exportRows(), detailRows())
 
 // detailRows map the detail argument of every MCP read budgeted answers:
 // it raises the agent's answer cap, which the other surfaces do not have.
@@ -121,7 +126,7 @@ func fleetRows() []surfaceRow {
 	return slices.Concat(
 		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
-			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract",
+			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract", "needs-someone", "linked",
 			"repository", "caller", "plan", "no-ci"),
 		[]surfaceRow{
 			{"fleet repositories", "", "", "alias of pacto fleet entities --kind repository; agents and the dashboard use pacto_fleet_entities and GET /api/fleet/entities with kind repository; " +
@@ -149,6 +154,14 @@ func fleetRows() []surfaceRow {
 			{"fleet map --offset", "pacto_fleet_map.offset", "GET /api/fleet/map/nodes?offset", ""},
 			{"fleet map --limit", "pacto_fleet_map.limit", "GET /api/fleet/map/nodes?limit", ""},
 			{"", "", "GET /api/fleet/map/nodes?groupBy", whyMapPage},
+			{"", "", "GET /api/fleet/map?scope", whyReaderScope},
+			{"", "", "GET /api/fleet/map?teams", whyReaderScope},
+			{"", "", "GET /api/fleet/map/nodes?scope", whyReaderScope},
+			{"", "", "GET /api/fleet/map/nodes?teams", whyReaderScope},
+			{"", "", "GET /api/fleet/attention?scope", whyReaderScope},
+			{"", "", "GET /api/fleet/attention?teams", whyReaderScope},
+			{"", "", "GET /api/fleet/entities?viewScope", whyReaderScope},
+			{"", "", "GET /api/fleet/entities?teams", whyReaderScope},
 			{"fleet map --environment", "pacto_fleet_map.environment", "GET /api/fleet/map/nodes?environment", ""},
 			{"fleet map --focus", "pacto_fleet_map.focus", "GET /api/fleet/map/focus?service", ""},
 			{"fleet map --hops", "pacto_fleet_map.hops", "GET /api/fleet/map/focus?hops", ""},
@@ -164,8 +177,8 @@ func fleetRows() []surfaceRow {
 		alike("fleet attention", "pacto_fleet_attention", "", whyCursorPage, "cursor", "page-size"),
 		alike("fleet map", "pacto_fleet_map", "", whyCursorPage, "cursor", "page-size"),
 		[]surfaceRow{
-			{"fleet offerings --cursor", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP pages pacto_fleet_entities with the same cursor"},
-			{"fleet offerings --page-size", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP pages pacto_fleet_entities with the same page_size"},
+			{"fleet offerings --cursor", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP reads pacto_fleet_entities by the same cursor"},
+			{"fleet offerings --page-size", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP reads pacto_fleet_entities by the same page_size"},
 		},
 		alike("fleet status", "pacto_fleet_status", "", whyStatusRoute, "golden-path-deployed", "invalid", "lifecycle", "limit", "missing-readiness", "needs-attention",
 			"non-compliant", "stale", "undeclared", "unknown", "unowned", "unresolved-deps", "unsatisfied-ranges"),
@@ -216,10 +229,14 @@ func fleetDetailRows() []surfaceRow {
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
 		[]surfaceRow{{"fleet affected <query>", "pacto_fleet_affected.query", "GET /api/fleet/affected?query", ""}},
 		alike("fleet affected", "pacto_fleet_affected", "GET /api/fleet/affected", "", "status", "running", "max-scan-age", "cursor", "page-size"),
+		alike("", "", "GET /api/fleet/history", whyHistoryPage, "service", "from", "to", "breaking", "signer", "since", "until", "last-visit", "jump", "cursor"),
+		alike("", "", "GET /api/fleet/compare", whyCompareRoute, "service", "a", "b"),
+		alike("", "", "GET /api/fleet/team", whyTeamRoute, "owner"),
+		alike("", "", "GET /api/fleet/people/{id}", whyTeamRoute, "id", "cursor", "page-size"),
 		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by"),
 		[]surfaceRow{
 			{"fleet cost --page-size", "pacto_fleet_cost.page_size", "GET /api/fleet/cost?limit", ""},
-			{"fleet cost --cursor", "pacto_fleet_cost.cursor", "GET /api/fleet/cost?offset", "the dashboard pages with an offset, the CLI and MCP with a cursor"},
+			{"fleet cost --cursor", "pacto_fleet_cost.cursor", "GET /api/fleet/cost?offset", "the dashboard reads by offset, the CLI and MCP by a cursor"},
 		},
 		// The dashboard view each matches is the linked selection of #600's context bar.
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
@@ -249,9 +266,9 @@ func agentFlowRows() []surfaceRow {
 		{"", "prompt pacto_create_infrastructure", "", "a person follows the same flow on the offerings view and the declare panel"},
 		{"", "prompt pacto_promote", "", "a person follows the same flow on the delivery environments board"},
 		{"", "prompt pacto_investigate", "", "a person follows the same flow from the attention list to the service page"},
-		{"fleet attention", "resource pacto://flows/attention", "GET /api/fleet/attention", "the first page of the attention list, where pacto_investigate starts"},
-		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the first page of the Stages, where pacto_promote starts"},
-		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the first page of the consumable offerings, where pacto_create_infrastructure starts"},
+		{"fleet attention", "resource pacto://flows/attention", "GET /api/fleet/attention", "the attention list up to the answer cap, where pacto_investigate starts"},
+		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the Stages up to the answer cap, where pacto_promote starts"},
+		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the consumable offerings up to the answer cap, where pacto_create_infrastructure starts"},
 		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
 		{"fleet status --agent-prompt", "prompt fix_problem", "GET /api/agent-prompt?name", "the shared agent prompts: one per attention item the command reports"},
 		{"fleet explain --agent-prompt", "prompt fix_all_in_scope", "", "the shared agent prompts: every problem of a service, owner or domain, else one per coded reason"},
@@ -313,10 +330,10 @@ func deliveryRows() []surfaceRow {
 			{"delivery --trust", "", "", whyAtServerStart},
 			{"delivery --trusted-root", "", "", whyAtServerStart},
 			{"delivery --detected", "", "", whyAtServerStart + "; plans read the hub's approved members from the detection the server reads"},
-			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's progress page plans the candidates of one Stage"},
+			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's Stage page plans the candidates of its Stage"},
 			{"", "", "GET /api/delivery/progress?stage", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
 			{"", "", "GET /api/delivery/progress?namespace", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
-			{"", "pacto_delivery_status.namespace", "", whyNamespace + "; the dashboard's progress page names its Stage"},
+			{"", "pacto_delivery_status.namespace", "", whyNamespace + "; the dashboard's Stage page names it"},
 			{"delivery history --correlation-id", "pacto_delivery_history.correlation_id", "GET /api/delivery/history?correlationID", ""},
 			{"delivery history --all", "", "", "pacto_delivery_history and the history route walk every Stage when stage is empty"},
 			{"", "pacto_delivery_history.namespace", "GET /api/delivery/history?namespace", whyNamespace},
@@ -429,9 +446,9 @@ func deliveryViewRows() []surfaceRow {
 		return alike("delivery "+route, "pacto_delivery_"+route, "GET /api/delivery/"+route, "", names...)
 	}
 	return slices.Concat(
-		view("inbox", "domain", "environment", "errored", "except", "frozen", "held", "limit", "q", "service"),
-		view("environments", "domain", "environment", "except", "limit", "offset", "q", "service", "state", "tier"),
-		view("autonomy", "blockers", "domain", "level", "limit", "offset", "q", "service"),
+		view("inbox", "domain", "environment", "errored", "except", "frozen", "held", "limit", "q", "service", "scope", "teams"),
+		view("environments", "domain", "environment", "except", "limit", "offset", "q", "service", "state", "tier", "scope", "teams"),
+		view("autonomy", "blockers", "domain", "level", "limit", "offset", "q", "service", "scope", "teams"),
 		view("published", "domain", "limit", "offset", "q", "service", "signed"),
 		view("trust", "domain", "limit", "offset", "q", "service"),
 		alike("delivery environments", "pacto_delivery_environments", "", whyLiveCursor, "cursor", "page-size"),
@@ -507,12 +524,18 @@ func authoringRows() []surfaceRow {
 func statsRows() []surfaceRow {
 	return slices.Concat(
 		[]surfaceRow{
-			{"stats --since", "pacto_stats.since", "GET /api/stats?window", "the Metrics page takes a closed 7d, 30d or 90d window that ends now"},
-			{"stats --until", "pacto_stats.until", "", whyStatsWindow},
+			{"stats --since", "pacto_stats.since", "GET /api/stats?since", "the Metrics page narrows its window with a brushed range and never widens it"},
+			{"stats --until", "pacto_stats.until", "GET /api/stats?until", "the Metrics page narrows its window with a brushed range and never widens it"},
+			{"", "", "GET /api/stats?window", "covered by pacto_stats: the Metrics page picks a 7d, 30d or 90d window that ends now; pacto stats and pacto_stats take since and until"},
+			{"", "", "GET /api/stats?scope", whyReaderScope},
+			{"", "", "GET /api/stats?teams", whyReaderScope},
+			{"", "", "GET /api/stats/records?scope", whyReaderScope},
+			{"", "", "GET /api/stats/records?teams", whyReaderScope},
 			{"stats --kind", "pacto_stats.kinds", "", whyStatsPage + "; the CLI repeats --kind, MCP takes comma-separated kinds"},
 			{"stats --registry", "pacto_stats.registry", "", whyStatsPage + "; pacto_stats honours it over stdio only"},
 		},
-		alike("stats", "pacto_stats", "", whyStatsPage, "by", "service"),
+		alike("stats", "pacto_stats", "", whyStatsPage, "by"),
+		[]surfaceRow{{"stats --service", "pacto_stats.service", "GET /api/stats/records?service", "the Metrics page counts every service; a service page lists its own recent runs"}},
 		alike("", "", "GET /api/stats", whyDashboardPage, "services-offset", "services-limit"),
 		[]surfaceRow{
 			{"", "pacto_stats.metric", "GET /api/stats/records?metric", whyStatsRecords},
@@ -520,7 +543,24 @@ func statsRows() []surfaceRow {
 			{"", "pacto_stats.cursor", "", whyStatsRecords + "; " + whyCursorPage},
 			{"", "pacto_stats.page_size", "", whyStatsRecords + "; " + whyCursorPage},
 		},
-		alike("", "", "GET /api/stats/records", whyStatsRecords+"; since sets the window, cursor and page_size page", "window", "offset", "limit"),
+		alike("", "", "GET /api/stats/records", whyStatsRecords+"; since sets the window, and cursor with page_size reads further", "window", "offset", "limit", "since", "until"),
+	)
+}
+
+// auditRows map the Audit log: pacto fleet audit, pacto_fleet_audit and
+// #/audit read one auditlog.Reader.
+func auditRows() []surfaceRow {
+	const whyExport = "browser only: the dashboard downloads exactly the filters of the page; the CLI writes them with --format, and the MCP tool reads one cursor at a time"
+	filters := []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "since", "until", "match"}
+	return slices.Concat(
+		alike("fleet audit", "pacto_fleet_audit", "GET /api/audit", "", append(filters, "limit", "cursor")...),
+		[]surfaceRow{{"", "pacto_fleet_audit.page_size", "", "covered by pacto_fleet_audit: agents read it by cursor and page_size; the CLI and dashboard take limit"}},
+		alike("", "", "GET /api/audit/export", whyExport, filters...),
+		[]surfaceRow{
+			{"fleet audit --format", "", "GET /api/audit/export?format", whyExport},
+			{"fleet audit verify <file>", "", "", "a person re-checks an export file from a terminal; Verify again on #/audit re-reads one event (POST /api/audit/verify)"},
+		},
+		body("", "", "POST /api/audit/verify", "person only: Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict"),
 	)
 }
 
@@ -637,7 +677,7 @@ func blockRows() []surfaceRow {
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
-	const whyCLIPage = "the CLI pages with the index's own position; MCP and the dashboard carry it in an opaque cursor"
+	const whyCLIPage = "the CLI moves on with the index's own position; MCP and the dashboard carry it in an opaque cursor"
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
 	const whyDetail = "the CLI prints the summary and the input schema together; MCP and the dashboard answer one view per call"
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
@@ -908,6 +948,9 @@ var excludedRoutes = map[string]string{
 	"GET /api/services/{name}/sources":            whyOfflineRoute,
 	"GET /api/services/{name}/versions":           whyOfflineRoute,
 	"GET /api/services/{name}/versions/{version}": whyOfflineRoute,
+	"GET /api/me":                                 whyReaderScope,
+	"GET /api/fleet/feed":                         "covered by pacto_delivery_history: the 24-hour change feed the dashboard keeps in memory for its own pages; the CLI (pacto delivery history) and MCP (pacto_delivery_history) read the promotions and approvals it merges",
+	"GET /api/delivery/inflight":                  "covered by pacto_delivery_environments: Home's Now strip, a count over what the CLI (pacto delivery environments, pacto delivery inbox) and MCP (pacto_delivery_environments, pacto_delivery_inbox) list in full",
 	"GET /api/fleet/federation":                   "covered by pacto_fleet_status: what a parent installation reads from this one with its fleet-read token, answered to agents as the parent's installations",
 	"GET /api/session":                            "browser only: the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "covered by pacto_fleet_status: the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
@@ -1006,6 +1049,7 @@ func surfaceMCPServer(t *testing.T) *mcpsdk.Server {
 	server, err := pactomcp.New("v", mcpAuthoring(newMCPCommand(svc, "v", defaultDeps()), svc), pactomcp.Modes{
 		Fleet: &pactomcp.FleetMode{Live: true, Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
+			Audit:    &auditlog.Reader{},
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil },
 			Export:   mcpExport(svc, defaultDeps(), "stdio", nil)}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
@@ -1310,6 +1354,10 @@ var unexposedFields = map[string]string{
 	"MapQuery.OrderWhy":          "why the environments read by name, which the dashboard reads from the Stages and the CLI and MCP leave to the default",
 	"MapFocusQuery.PerColumn":    "a focus column shows 9 services at most on every surface (decision D6); only the Go API asks fewer",
 	"EntityFilter.Installations": "each host reads its own installation (--detected on the CLI, the detection the dashboard and MCP server were started with); no caller names one",
+	"EntityFilter.Audience":      "the dashboard resolves it from viewScope and teams (whyReaderScope); the CLI and MCP narrow with owner-key",
+	"AttentionFilter.Audience":   "the dashboard resolves it from scope and teams (whyReaderScope); the CLI and MCP narrow with owner-key",
+	"MapQuery.Audience":          "the dashboard resolves it from scope and teams (whyReaderScope); the CLI and MCP draw the fleet",
+	"MapNodesQuery.Audience":     "the dashboard resolves it from scope and teams (whyReaderScope); the CLI and MCP read the fleet's map a page at a time",
 }
 
 // unreachableFields lists every filter field no row of its surfaces names.
@@ -1463,6 +1511,8 @@ func TestUsageErrorsEmitOneJSONDocument(t *testing.T) {
 // fails the test, so the table is deny-by-default too, and an entry naming no
 // command fails it as well.
 var jsonRuns = map[string][]string{
+	"fleet audit":             {"--oci", "oci://127.0.0.1:1/acme/x"},
+	"fleet audit verify":      {"/nonexistent/audit.ndjson"},
 	"block check":             {"does-not-exist"},
 	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block list":              {},
@@ -1572,5 +1622,98 @@ func TestEverySurfaceCommandEmitsOneJSONDocument(t *testing.T) {
 				t.Errorf("failed (%v) but the document carries no exit: %q", err, out)
 			}
 		})
+	}
+}
+
+// viewEntry is the part of an entry of the dashboard's view inventory
+// (pkg/dashboard/frontend/views.yaml) the surface checks read.
+type viewEntry struct {
+	ID       string   `yaml:"id"`
+	Decision string   `yaml:"decision"`
+	Aka      []string `yaml:"aka"`
+	CLI      string   `yaml:"cli"`
+	MCP      string   `yaml:"mcp"`
+}
+
+func viewEntries(t *testing.T) []viewEntry {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "pkg", "dashboard", "frontend", "views.yaml"))
+	expect(t, err == nil, "views.yaml: %v", err)
+	var doc struct {
+		Entries []viewEntry `yaml:"entries"`
+	}
+	expect(t, yaml.Unmarshal(raw, &doc) == nil, "views.yaml is not YAML")
+	expect(t, len(doc.Entries) > 0, "views.yaml lists no entry")
+	return doc.Entries
+}
+
+// pageRef finds "<word> page", "<word> panel" or "<word> board" in a reason;
+// notAPage are the words before one that name no particular page.
+var (
+	pageRef  = regexp.MustCompile(`([A-Za-z']+) (page|panel|board)s?\b`)
+	notAPage = map[string]bool{"the": true, "its": true, "own": true, "a": true, "group's": true, "entities": true}
+)
+
+// pagesNamed are the dashboard pages a reason names, as "<word> <page|panel|board>".
+func pagesNamed(reason string) []string {
+	var out []string
+	for _, m := range pageRef.FindAllStringSubmatch(reason, -1) {
+		if w := strings.ToLower(m[1]); !notAPage[w] {
+			out = append(out, w+" "+m[2])
+		}
+	}
+	return out
+}
+
+// surfaceReasons is every reason the parity mapping gives.
+func surfaceReasons() []string {
+	var out []string
+	for _, r := range surfaceRows {
+		out = append(out, r.Reason)
+	}
+	for _, m := range []map[string]string{excludedRoutes, excludedFromSurfaces} {
+		for _, reason := range m {
+			out = append(out, reason)
+		}
+	}
+	return out
+}
+
+// TestSurfaceReasonsNameExistingPages: a reason that sends a reader to a
+// dashboard page names one the view inventory keeps, so moving or removing a
+// page in the dashboard redesign cannot leave a reason pointing nowhere.
+func TestSurfaceReasonsNameExistingPages(t *testing.T) {
+	pages := map[string]bool{}
+	for _, e := range viewEntries(t) {
+		for _, a := range e.Aka {
+			pages[strings.ToLower(a)] = pages[strings.ToLower(a)] || e.Decision != "remove"
+		}
+	}
+	for _, reason := range surfaceReasons() {
+		for _, p := range pagesNamed(reason) {
+			expect(t, pages[p], "%q names the dashboard's %s, which views.yaml does not keep (add it to an entry's aka)", reason, p)
+		}
+	}
+	// The check itself: a reason citing a page that is gone is a named failure.
+	gone := pagesNamed("the dashboard's vanished page explains it")
+	expect(t, len(gone) == 1 && !pages[gone[0]], "a reason citing a missing page goes unnoticed: %v", gone)
+	expect(t, len(pagesNamed("it narrows the list in the page and its own pages")) == 0, "a generic page is read as a named one")
+}
+
+// TestViewsNameExistingSurfaces: every CLI command and MCP tool the view
+// inventory names as a view's equivalent exists, so the agent parity it
+// records is real.
+func TestViewsNameExistingSurfaces(t *testing.T) {
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
+	commands := commandTree(root)
+	s := surfaces{mcp: mcpNames(t)}
+	for _, e := range viewEntries(t) {
+		if e.CLI != "" {
+			_, ok := commands[rowCommand(e.CLI)]
+			expect(t, ok, "%s names pacto %s, which is no command", e.ID, e.CLI)
+		}
+		if e.MCP != "" {
+			expect(t, s.exists("MCP", e.MCP), "%s names %s, which is no MCP tool", e.ID, e.MCP)
+		}
 	}
 }

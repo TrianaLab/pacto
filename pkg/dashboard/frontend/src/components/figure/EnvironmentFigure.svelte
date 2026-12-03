@@ -20,10 +20,11 @@
     const r = s.ref;
     return r ? { ...s, href: r.href ? hashForHref(r.href) : fleetEntityUrl(r.kind ?? '', r.key ?? '') } : s;
   }));
+  const KEY = [{ label: 'a step Pacto has a record of', tone: 'ok', line: 'obs' }, { label: 'a step Pacto has no record of', tone: 'neutral', line: 'proj' }];
 </script>
 
 <Figure id="envorigin" testid="environment-figure" question="Where does this environment come from?"
-  alt={m.alt} wires={m.wires} rowMin={stations.length * 150}>
+  alt={m.alt} wires={m.wires} rowMin={stations.length * 150} key={KEY}>
   {#snippet stage()}<Rail {stations} />{/snippet}
   {#snippet caption()}{m.summary} <span class="fig-ref">A hatched part is one Pacto has no record of; its wire is dashed.</span>{/snippet}
 </Figure>

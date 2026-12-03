@@ -1,0 +1,421 @@
+// Package auditlog reads the Audit log: every artifact and referrer Pacto
+// stored across the connected registries, as pkg/ociindex indexes them,
+// filtered by sets of values per field, paged newest first, with the facets,
+// the daily volume and the completeness of every registry. The dashboard's
+// /api/audit, `pacto fleet audit` and the MCP tool pacto_fleet_audit answer
+// through one Reader, so the three never disagree.
+//
+// The registry is the store: the index is a derived cache, and an export
+// carries each row's digest and signature verdict so `pacto fleet audit
+// verify` re-checks it against the registries.
+//
+// The package is core and k8s-free.
+//
+// Experimental: not covered by semantic versioning.
+package auditlog
+
+import (
+	"cmp"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+)
+
+// Verdicts: what the trust verifier said of an event's signatures. Dangling
+// is not a verdict but a filter value: it selects the referrers whose subject
+// is gone.
+const (
+	VerdictVerified  = "verified"
+	VerdictUnsigned  = "unsigned"
+	VerdictInvalid   = "invalid"
+	VerdictUntrusted = "untrusted"
+	VerdictUnknown   = "unknown"
+	FilterDangling   = "dangling"
+)
+
+// Completeness of an answer.
+const (
+	Complete = "complete"
+	Partial  = "partial"
+)
+
+// Registry states.
+const (
+	RegistryRead    = "read"
+	RegistryUnknown = "unknown"
+)
+
+// Page and facet caps.
+const (
+	DefaultLimit = 50
+	MaxLimit     = 1000
+	// MaxFacetValues bounds each facet list; the selected values always stay.
+	MaxFacetValues = 200
+)
+
+// ErrBadCursor is returned for a cursor this package did not issue.
+var ErrBadCursor = errors.New("the cursor is not one the audit log issued")
+
+// Event is one artifact or referrer.
+type Event struct {
+	Time       time.Time `json:"time" doc:"When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing"`
+	Registry   string    `json:"registry" doc:"Registry host"`
+	Repository string    `json:"repository" doc:"Repository inside the registry"`
+	Digest     string    `json:"digest" doc:"The whole manifest digest"`
+	Subject    string    `json:"subject,omitempty" doc:"The digest this referrer refers to; empty for an artifact"`
+	Dangling   bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
+	Kind       string    `json:"kind" doc:"Artifact type, or media type when there is none"`
+	Action     string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
+	Actor      string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
+	Object     string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
+	Verdict    string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
+	Tags       []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
+}
+
+// Filter selects events. An empty list matches every value; Since is
+// inclusive and Until exclusive. Match keeps the events whose digest, or
+// object@tag, contains it.
+type Filter struct {
+	Registries   []string
+	Repositories []string
+	Kinds        []string
+	Actions      []string
+	Actors       []string
+	Objects      []string
+	Verdicts     []string
+	Since, Until time.Time
+	Match        string
+	Limit        int
+	Cursor       string
+}
+
+// Count is one facet value and the events that have it.
+type Count struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// Facets count each field's values over the events that pass every other
+// filter, so a list shows what choosing a value would add.
+type Facets struct {
+	Registries []Count `json:"registries"`
+	Kinds      []Count `json:"kinds"`
+	Actions    []Count `json:"actions"`
+	Actors     []Count `json:"actors"`
+	Objects    []Count `json:"objects"`
+	Verdicts   []Count `json:"verdicts"`
+}
+
+// Bucket is the events of one UTC day that pass every filter but time.
+type Bucket struct {
+	Day   time.Time `json:"day"`
+	Count int       `json:"count"`
+	// Actions split Count by action, most first (at most MaxFacetValues); ""
+	// counts the events that name none.
+	Actions []Count `json:"actions" doc:"Count split by action (io.pacto.action), most first; an empty value counts the events that name none"`
+}
+
+// RegistryState is how far one registry's part of an answer can be trusted.
+type RegistryState struct {
+	Registry string    `json:"registry"`
+	State    string    `json:"state" enum:"read,unknown" doc:"read: every repository was read; unknown: one was not, and its events are missing, never none"`
+	AsOf     time.Time `json:"asOf,omitzero" doc:"The oldest successful read among its repositories"`
+	Reasons  []string  `json:"reasons,omitempty" doc:"Why its part is unknown, per repository"`
+	Events   int       `json:"events" doc:"Events of this registry inside the window, before any filter"`
+}
+
+// Page is one page of the Audit log, newest first.
+type Page struct {
+	Events []Event `json:"events"`
+	// Next is the cursor of the next page, or "" on the last.
+	Next string `json:"next,omitempty"`
+	// Total counts the events passing every filter inside the window.
+	Total int `json:"total"`
+	// Hidden counts the events passing every filter that name a service the
+	// reader may not see.
+	Hidden       int             `json:"hidden"`
+	Facets       Facets          `json:"facets"`
+	Buckets      []Bucket        `json:"buckets"`
+	Registries   []RegistryState `json:"registries"`
+	AsOf         time.Time       `json:"asOf,omitzero"`
+	Completeness string          `json:"completeness" enum:"complete,partial"`
+}
+
+// Reader answers the Audit log over an index of paths
+// ("<registry>/<repository>").
+type Reader struct {
+	Index *ociindex.Index
+	Paths []string
+}
+
+// The fields a facet counts, in the order of facetValues.
+const (
+	fRegistry = iota
+	fKind
+	fAction
+	fActor
+	fObject
+	fVerdict
+	fTime
+	nFilters
+)
+
+type cursor struct {
+	S int64  `json:"s"`
+	N int    `json:"n"`
+	R string `json:"r"`
+	P string `json:"p"`
+	D string `json:"d"`
+}
+
+// Read answers f. visible, when set, says whether the reader may see the
+// service an event names; an event it refuses is counted in Hidden and named
+// nowhere.
+func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) {
+	after, err := decodeCursor(f.Cursor)
+	if err != nil {
+		return Page{}, err
+	}
+	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
+		days: map[int64]map[string]int{}, p: Page{Completeness: Complete}}
+	for i := range t.counts {
+		t.counts[i] = map[string]int{}
+	}
+	for _, host := range rd.registries() {
+		t.registry(rd.Index, host)
+	}
+	return t.page(), nil
+}
+
+// tally is one Read: one pass over the window counts the facets, the days
+// and the total, and keeps the page.
+type tally struct {
+	f       Filter
+	sets    [nFilters]map[string]bool
+	visible func(string) bool
+	after   *cursor
+	limit   int
+	counts  [nFilters]map[string]int
+	days    map[int64]map[string]int
+	top     []Event
+	p       Page
+}
+
+// registry reads one registry host's window and records its state.
+func (t *tally) registry(ix *ociindex.Index, host string) {
+	st := RegistryState{Registry: host, State: RegistryRead}
+	cov := ix.Visit(ociindex.Query{Registry: host}, func(e *ociindex.Entry, dangling bool) bool {
+		st.Events++
+		t.add(e, dangling)
+		return true
+	})
+	if !cov.Complete {
+		st.State, st.Reasons, t.p.Completeness = RegistryUnknown, cov.Unknown, Partial
+	}
+	st.AsOf = cov.AsOf
+	if !st.AsOf.IsZero() && (t.p.AsOf.IsZero() || st.AsOf.Before(t.p.AsOf)) {
+		t.p.AsOf = st.AsOf
+	}
+	t.p.Registries = append(t.p.Registries, st)
+}
+
+// add counts one entry: in every facet whose own filter is the only one it
+// fails, in the days when only time refuses it, and in the page when none does.
+func (t *tally) add(e *ociindex.Entry, dangling bool) {
+	mask := t.f.fails(t.sets, e, dangling)
+	if t.visible != nil && e.Object != "" && !t.visible(e.Object) {
+		if mask == 0 {
+			t.p.Hidden++
+		}
+		return
+	}
+	for i, v := range facetValues(e) {
+		if mask&^(1<<i) == 0 && v != "" {
+			t.counts[i][v]++
+		}
+	}
+	if dangling && mask&^(1<<fVerdict) == 0 {
+		t.counts[fVerdict][FilterDangling]++
+	}
+	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
+		d := e.Time.Unix() / 86400
+		if t.days[d] == nil {
+			t.days[d] = map[string]int{}
+		}
+		t.days[d][e.Action]++
+	}
+	if mask == 0 {
+		t.p.Total++
+		if t.after.admits(e) {
+			t.top = keep(t.top, e, dangling, t.limit+1)
+		}
+	}
+}
+
+func (t *tally) page() Page {
+	p, top, f := t.p, t.top, t.f
+	if len(top) > t.limit {
+		top = top[:t.limit]
+		p.Next = cursorOf(top[t.limit-1])
+	}
+	if p.Events = top; top == nil {
+		p.Events = []Event{}
+	}
+	p.Facets = Facets{
+		Registries: facet(t.counts[fRegistry], f.Registries), Kinds: facet(t.counts[fKind], f.Kinds),
+		Actions: facet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
+		Objects: facet(t.counts[fObject], f.Objects), Verdicts: facet(t.counts[fVerdict], f.Verdicts),
+	}
+	p.Buckets = []Bucket{}
+	for _, d := range sortedKeys(t.days) {
+		n := 0
+		for _, c := range t.days[d] {
+			n += c
+		}
+		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: facet(t.days[d], nil)})
+	}
+	return p
+}
+
+// registries are the registry hosts of the paths, sorted and once each.
+func (rd Reader) registries() []string {
+	var out []string
+	for _, p := range rd.Paths {
+		host, _, _ := strings.Cut(p, "/")
+		out = append(out, host)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// sets are the filter lists as sets, nil for an empty list.
+func (f Filter) sets() [nFilters]map[string]bool {
+	var out [nFilters]map[string]bool
+	for i, l := range [][]string{f.Registries, f.Kinds, f.Actions, f.Actors, f.Objects, f.Verdicts} {
+		if len(l) > 0 {
+			out[i] = map[string]bool{}
+			for _, v := range l {
+				out[i][v] = true
+			}
+		}
+	}
+	return out
+}
+
+// fails is the bit set of the filters e does not pass. Match and the
+// repository list are not facets: an event they refuse fails every bit.
+func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, dangling bool) int {
+	if !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) {
+		return 1<<nFilters - 1
+	}
+	mask := 0
+	for i, v := range facetValues(e) {
+		if sets[i] != nil && !sets[i][v] && (i != fVerdict || !dangling || !sets[i][FilterDangling]) {
+			mask |= 1 << i
+		}
+	}
+	if (!f.Since.IsZero() && e.Time.Before(f.Since)) || (!f.Until.IsZero() && !e.Time.Before(f.Until)) {
+		mask |= 1 << fTime
+	}
+	return mask
+}
+
+func (f Filter) matches(e *ociindex.Entry) bool {
+	m := strings.ToLower(strings.TrimSpace(f.Match))
+	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) {
+		return true
+	}
+	for _, t := range e.Tags {
+		if strings.Contains(strings.ToLower(e.Object+"@"+t), m) {
+			return true
+		}
+	}
+	return false
+}
+
+// facetValues are e's values in the order of the facet fields.
+func facetValues(e *ociindex.Entry) [fTime]string {
+	return [fTime]string{e.Registry, e.Kind, e.Action, e.Actor, e.Object, cmp.Or(e.Verdict, VerdictUnknown)}
+}
+
+// keep inserts e into top, newest first, holding at most n.
+func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
+	ev := event(e, dangling)
+	i := sort.Search(len(top), func(i int) bool { return compare(ev, top[i]) < 0 })
+	if i == n {
+		return top
+	}
+	top = slices.Insert(top, i, ev)
+	return top[:min(len(top), n)]
+}
+
+func event(e *ociindex.Entry, dangling bool) Event {
+	return Event{
+		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
+		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+	}
+}
+
+// compare orders newest first, then by registry, repository and digest.
+func compare(a, b Event) int {
+	return cmp.Or(b.Time.Compare(a.Time), strings.Compare(a.Registry, b.Registry),
+		strings.Compare(a.Repository, b.Repository), strings.Compare(a.Digest, b.Digest))
+}
+
+// facet is a facet list, most events first, capped at MaxFacetValues; every
+// selected value stays, with its count (zero when none passes).
+func facet(m map[string]int, selected []string) []Count {
+	out := make([]Count, 0, len(m))
+	for v, n := range m {
+		out = append(out, Count{Value: v, Count: n})
+	}
+	slices.SortFunc(out, func(a, b Count) int { return cmp.Or(b.Count-a.Count, strings.Compare(a.Value, b.Value)) })
+	out = out[:min(len(out), MaxFacetValues)]
+	for _, v := range selected {
+		if !slices.ContainsFunc(out, func(c Count) bool { return c.Value == v }) {
+			out = append(out, Count{Value: v, Count: m[v]})
+		}
+	}
+	return out
+}
+
+func cursorOf(e Event) string {
+	b, _ := json.Marshal(cursor{S: e.Time.Unix(), N: e.Time.Nanosecond(), R: e.Registry, P: e.Repository, D: e.Digest}) // plain values: cannot fail
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(s string) (*cursor, error) {
+	if s == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	var c cursor
+	if err != nil || json.Unmarshal(b, &c) != nil || c.D == "" {
+		return nil, ErrBadCursor
+	}
+	return &c, nil
+}
+
+// admits reports whether e sorts after the cursor; a nil cursor admits all.
+func (c *cursor) admits(e *ociindex.Entry) bool {
+	if c == nil {
+		return true
+	}
+	probe := Event{Registry: c.R, Repository: c.P, Digest: c.D, Time: time.Unix(c.S, int64(c.N))}
+	return compare(probe, Event{Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest}) < 0
+}
+
+func sortedKeys[V any](m map[int64]V) []int64 {
+	out := make([]int64, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}

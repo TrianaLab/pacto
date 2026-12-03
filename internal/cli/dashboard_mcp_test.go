@@ -176,7 +176,7 @@ func (w *dashMCPWorld) build(t *testing.T) (map[string]http.Handler, error) {
 	if q == nil {
 		q = viewFleet(t)
 	}
-	return newDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d)
+	return newDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d, nil)
 }
 
 // mcp is the world's /mcp handler.
@@ -423,7 +423,7 @@ func TestMCPOffInLocalAndOpenMode(t *testing.T) {
 	anon, err := newDashboardIdentity(open, "0.0.0.0", cluster, homeEntries(cluster), d, nil)
 	expect(t, err == nil, "open: %v", err)
 	for name, id := range map[string]*dashboardIdentity{"local": local, "open": anon} {
-		_, err := newDashboardMCP(viper.New(), app.NewService(nil, nil), "v", nil, id, nil, nil, nil, d)
+		_, err := newDashboardMCP(viper.New(), app.NewService(nil, nil), "v", nil, id, nil, nil, nil, d, nil)
 		expect(t, errors.Is(err, errMCPNeedsSignIn), "%s: %v", name, err)
 	}
 	signin := viper.New()
@@ -432,7 +432,7 @@ func TestMCPOffInLocalAndOpenMode(t *testing.T) {
 	signin.Set("dashboard.oidc-redirect-url", "https://pacto.example/auth/callback")
 	nocluster, err := newDashboardIdentity(signin, "0.0.0.0", nil, homeEntries(nil), d, nil)
 	expect(t, err == nil, "no cluster: %v", err)
-	_, err = newDashboardMCP(signin, app.NewService(nil, nil), "v", nil, nocluster, nil, nil, nil, d)
+	_, err = newDashboardMCP(signin, app.NewService(nil, nil), "v", nil, nocluster, nil, nil, nil, d, nil)
 	expect(t, errors.Is(err, errMCPNeedsCluster), "no cluster: %v", err)
 }
 

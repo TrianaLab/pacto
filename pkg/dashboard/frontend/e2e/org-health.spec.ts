@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
+import { openMoreDetails } from './home';
 
 // Organizational health against the built WASM demo (#460): every count on the overview
 // opens a list of exactly what it counts. The demo holds one target whose health check
@@ -17,13 +18,15 @@ const num = (s: string | null) => Number((s ?? '').replace(/[^\d]/g, ''));
 // The total of the list the page landed on, from the `data-view-total` its pager (or the
 // Needs attention list beside the Overview map) carries.
 const listTotal = (page: Page) => page.evaluate(() => {
-  const v = document.querySelector('[data-view-total]')?.getAttribute('data-view-total');
+  // A list folded into Home is the open fold's, ahead of the rail beside the map.
+      const v = (document.querySelector('details[open] [data-view-total]') ?? document.querySelector('[data-view-total]'))?.getAttribute('data-view-total');
   return v == null ? null : Number(v);
 });
 
 async function overview(page: Page) {
-  await appReady(page, '/#/fleet');
+  await appReady(page, '/#/fleet?showing=all');
   await page.addStyleTag({ content: WIDE_FONT });
+  await openMoreDetails(page);
   await expect(page.locator('#sec-health')).toBeVisible({ timeout: T });
 }
 
@@ -54,7 +57,7 @@ test.describe('WASM demo — organizational health', () => {
     await expect(page.getByTestId('fleet-map-rail-item').first()).toContainText(first.entity.label);
     await page.goto(`/${first.entity.href.startsWith('#') ? '' : '#'}${first.entity.href}`);
     await expect(page).toHaveURL(/#\/fleet\/targets\//);
-    await expect(page.locator('.finding .f-code').filter({ hasText: 'HEALTH_FAILING' })).toBeVisible({ timeout: T });
+    await expect(page.getByTestId('target-findings').locator('.te-f-code').filter({ hasText: 'HEALTH_FAILING' })).toBeVisible({ timeout: T });
   });
 
   test('the No summary row opens the services with that gap, the same total', async ({ page }) => {
@@ -63,7 +66,7 @@ test.describe('WASM demo — organizational health', () => {
     const n = num(await row.locator('.ov-gap-count').textContent());
     expect(n).toBeGreaterThan(0);
     await row.click();
-    await expect(page).toHaveURL(/#\/fleet\/services\?gap=no-summary$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services&gap=no-summary$/);
     await expect.poll(() => listTotal(page), { timeout: T }).toBe(n);
   });
 
@@ -124,15 +127,14 @@ test.describe('WASM demo — organizational health', () => {
     await expect.poll(() => listTotal(page), { timeout: T }).toBe(n);
   });
 
-  test('Domains ranked by health put a domain with a problem first', async ({ page }) => {
-    await appReady(page, '/#/fleet/domains?sort=health');
+  test('Domains by attention put a domain with a problem first', async ({ page }) => {
+    // The Domains list folded into Home grouped by domain (#600 P25).
+    await appReady(page, '/#/fleet/domains');
     await page.addStyleTag({ content: WIDE_FONT });
-    const first = page.getByTestId('domain-list').locator('tbody tr').first();
+    const first = page.getByTestId('fleet-map-list').locator(':scope > ol > li').first();
     await expect(first).toBeVisible({ timeout: T });
-    const problems = await first.evaluate((tr) => ['Non-compliant', 'Unknown', 'Failing', 'Stale']
-      .map((l) => Number((tr.querySelector(`td[data-label="${l}"]`)?.textContent ?? '').replace(/[^\d]/g, '')))
-      .reduce((a, b) => a + b, 0));
-    expect(problems).toBeGreaterThan(0);
+    const words = (await first.locator('.visually-hidden').textContent()) ?? '';
+    expect(words.match(/\d+/g)?.map(Number).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
   });
 
   test('the overview health and knowledge bands are axe clean in Verdana', async ({ page }) => {
@@ -153,6 +155,7 @@ test.describe('WASM demo — overview domains table form', () => {
     test(`is a table at ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await overview(page);
+      await page.getByTestId('overview-table').getByRole('button').click();
       const table = page.getByTestId('overview-by-domain');
       await table.scrollIntoViewIfNeeded();
       await expect.poll(() => table.evaluate((t) => getComputedStyle(t).display), { timeout: T }).toBe('table');

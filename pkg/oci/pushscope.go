@@ -39,6 +39,9 @@ const (
 	// PlacementsRepository holds the signed placements, one <placement>-<n>
 	// tag each, written through the block kernel; the promoter reads them.
 	PlacementsRepository = "pacto-placements"
+	// AuditIndexRepository holds the signed checkpoints of the dashboard's
+	// Audit log index. Only the dashboard writes it, with a key of its own.
+	AuditIndexRepository = "pacto-audit-index"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

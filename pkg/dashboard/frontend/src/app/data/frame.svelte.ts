@@ -1,0 +1,88 @@
+// The frame's figures (#600, phase M3): what the top bar and the sidebar show, read from the generated SDK. Each figure
+// the host does not answer stays null and the frame leaves it out; nothing is invented. The attention count, the data
+// sources fraction and the asOf the Agent prompts cite come from the fleet overview the poll reads (data/live.svelte.ts).
+import { api, type ProductOverview, type Session, type MeAnswer } from '../../lib/api.ts';
+import type { components } from '../../lib/generated/schema';
+import { scope } from '../kit/scope.ts';
+import { promptCtx } from '../kit/prompts.ts';
+
+type Caps = components['schemas']['CapabilitiesOutputBody'];
+
+export const frame = $state<{
+  version: string;
+  user: { email: string; name: string } | null;
+  level: string;
+  portal: { name: string; host: string } | null;
+  attention: number | null;
+  inbox: number | null;
+  sources: { current: number; total: number } | null;
+  caps: Caps | null;
+  // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
+  unreachable: boolean;
+}>({ version: '', user: null, level: '', portal: null, attention: null, inbox: null, sources: null, caps: null, unreachable: false });
+
+// The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
+export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
+  if (!s?.signedIn) return null;
+  const email = me?.identity?.email || s.user || '';
+  if (!email) return null;
+  return { email, name: s.name || email };
+}
+
+// The frame draws "v" before the version; the host may already send one ("v4.6.1"), so it is stripped once here.
+export const versionOf = (v: string | undefined | null) => (v ?? '').replace(/^v/i, '');
+
+// The portal entity pages link to, by its host; a template that is no URL names no host, so the frame leaves it out.
+export function portalOf(c: Caps | null): { name: string; host: string } | null {
+  if (!c?.portal?.name || !c.portal.entityURL) return null;
+  try {
+    return { name: c.portal.name, host: new URL(c.portal.entityURL).host };
+  } catch {
+    return null;
+  }
+}
+
+// The installation level is the chart profile a person declared; unknown when the host has not read it.
+export const levelOf = (c: Caps | null) => c?.installation?.profile?.value?.join(', ') ?? '';
+
+// fromOverview takes one poll's overview: the Home count (errors and warnings, never info), the sources that answered.
+export function fromOverview(o: ProductOverview) {
+  frame.unreachable = false;
+  frame.attention = o.attention?.actionable ?? o.attention?.total ?? null;
+  const sc = o.meta?.sourceCounts;
+  frame.sources = sc && sc.total ? { current: sc.available, total: sc.total } : null;
+  promptCtx.asOf = o.meta?.asOf ?? '';
+  promptCtx.completeness = o.meta?.completeness ?? '';
+}
+
+// loadFrame reads the frame's figures once at boot; a failed read leaves its figure out.
+export async function loadFrame() {
+  const [health, session, me, caps] = await Promise.all([
+    api.health().catch(() => null),
+    api.session().catch(() => null),
+    api.me().catch(() => null),
+    api.capabilities().catch(() => null),
+  ]);
+  frame.version = versionOf(health?.version);
+  frame.user = userOf(session, me);
+  frame.caps = caps;
+  frame.level = levelOf(caps);
+  frame.portal = portalOf(caps);
+  const mine = (me?.teams ?? []).filter((t) => t.label);
+  scope.teams = mine.map((t) => t.label);
+  scope.keys = mine.map((t) => t.ownerKey);
+  promptCtx.actor = frame.user?.email ?? '';
+  await loadInbox();
+}
+
+// The Delivery count: decisions waiting for this person, over every page. Not served, or not readable: no count.
+export async function loadInbox() {
+  if (frame.caps?.delivery !== true) {
+    frame.inbox = null;
+    return;
+  }
+  const inbox = await api.deliveryInbox({ limit: 1 }).catch(() => null);
+  // the held decisions, plus the installation ladder's proposal when this person may confirm it (Delivery's Needs you lists both)
+  const lad = inbox?.ladder; const proposal = lad?.canConfirm && lad.proposal?.length && !lad.unread ? 1 : 0;
+  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal : null;
+}

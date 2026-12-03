@@ -48,6 +48,8 @@ test.describe('revision validation rail (G2)', () => {
     await page.addInitScript(() => { if (!sessionStorage.getItem('g2-seen')) { sessionStorage.clear(); sessionStorage.setItem('g2-seen', '1'); } });
     const href = await revisionHref(page);
     await page.goto(`/${href}`);
+    // The contract figure leads the page (#600 P18): the rail plays once it is on screen.
+    await page.locator(FIGURE).scrollIntoViewIfNeeded();
     const skip = page.locator(FIGURE).getByRole('button', { name: 'Skip to final frame' });
     await expect.poll(() => state(page), { timeout: 20_000 }).toMatch(/playing|done/);
     // Check and click in one task: a narration that ends between a read and a
@@ -67,6 +69,7 @@ test.describe('revision validation rail (G2)', () => {
     // The same answer again, this session: it rests on its final frame.
     await page.goto('/#/fleet');
     await page.goto(`/${href}`);
+    await page.locator(FIGURE).scrollIntoViewIfNeeded();
     await expect(page.locator(FIGURE)).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(300);
     expect(await state(page)).toBe('done');

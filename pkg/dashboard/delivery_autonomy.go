@@ -145,11 +145,13 @@ type autonomyInput struct {
 	// Service and Domain narrow the Stages and byLevel, like q.
 	Service string `query:"service" doc:"Keep only the Stages of the service with exactly this name; it narrows byLevel too, never the blockers or promotionsWithoutPerson"`
 	Domain  string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
+	ShowingInput
 }
 
 type autonomyOutput struct {
 	Body struct {
 		Listing
+		Showing
 		// Contracted is absent when the dashboard has no fleet snapshot.
 		Contracted              *ContractShare    `json:"contracted,omitempty"`
 		PromotionsWithoutPerson PromotionCount    `json:"promotionsWithoutPerson" doc:"Counted over every Stage, not only this page"`
@@ -207,6 +209,10 @@ func (s *Server) deliveryAutonomy(ctx context.Context, in *autonomyInput) (*auto
 	if err != nil {
 		return nil, err
 	}
+	stages, _, sh, err := s.showing(ctx, in.ShowingInput, stages, nil)
+	if err != nil {
+		return nil, err
+	}
 	var callers []uncontractedCaller
 	out := &autonomyOutput{}
 	if q := s.publishedQuery(ctx); q != nil {
@@ -215,7 +221,7 @@ func (s *Server) deliveryAutonomy(ctx context.Context, in *autonomyInput) (*auto
 		out.Body.Contracted = &ContractShare{Services: declaredServices(snap), UncontractedCallers: distinctCallers(callers)}
 	}
 	b := &out.Body
-	b.Listing = l
+	b.Listing, b.Showing = l, sh
 	rows, blockers, count := autonomy(stages, callers)
 	// ponytail: one operations list in the dashboard's scope, best effort: a
 	// caller who may not list it there sees no raisedWith, which claims

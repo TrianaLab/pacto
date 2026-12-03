@@ -44,7 +44,7 @@ function installFetchGate(): void {
 
 async function openServices(page: Page) {
   await page.goto('/#/fleet/services');
-  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
 }
 
 const searchBox = (page: Page) => page.getByTestId('svc-search');
@@ -69,7 +69,7 @@ test.describe('WASM demo — Services search suggests what exists', () => {
 
     // Three more distinct queries: each one is a backend search, none is a navigation.
     for (const q of ['pay', 'orders', 'auth']) await suggest(page, q);
-    await expect(page).toHaveURL(/#\/fleet\/services$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/);
     expect(await page.evaluate(() => history.length)).toBe(before);
   });
 
@@ -150,7 +150,7 @@ test.describe('WASM demo — Services search suggests what exists', () => {
     await searchBox(page).press('Escape');
     await expect(page.getByTestId('svc-search-list')).toBeHidden();
     await expect(searchBox(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(page).toHaveURL(/#\/fleet\/services$/);
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services$/);
   });
 
   test('Owner suggests the owners the fleet actually has, and picking one filters', async ({ page }) => {

@@ -215,3 +215,28 @@ func TestEnvPairsBounded(t *testing.T) {
 		t.Errorf("sorted %+v", got)
 	}
 }
+
+func TestTemporaryEnvironments(t *testing.T) {
+	mk := func(name, digest string, envs ...contract.Environment) RawRevision {
+		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: name, Version: "1.0.0"}, Environments: envs}
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{"v.yaml": {Data: []byte("a: 1\n")}}}, Digest: digest}
+	}
+	tmp := func(name, expires string) contract.Environment {
+		return contract.Environment{Name: name, File: "v.yaml", Lifetime: contract.EnvironmentTemporary, Expires: expires}
+	}
+	pay, pay2, cart, orders := envTarget("shop", "payments", "pr-12"), envTarget("shop", "payments", "pr-13"), envTarget("shop", "cart", "pr-12"), envTarget("shop", "orders", "prod")
+	pay.Digest, pay2.Digest, cart.Digest = "sha256:pay", "sha256:pay", "sha256:cart"
+	q := NewQuery(buildClusterSnap(t, NewMemorySource("k8s", SourceKindKubernetes, &Collection{
+		Revisions: []RawRevision{
+			mk("payments", "sha256:pay", tmp("pr-12", "2026-12-01T00:00:00Z"), tmp("pr-9", ""), contract.Environment{Name: "prod", File: "v.yaml", Lifetime: contract.EnvironmentPersistent}),
+			mk("cart", "sha256:cart", tmp("pr-12", "2026-11-01T00:00:00Z")),
+		},
+		Targets: []RawTarget{pay, pay2, cart, orders},
+	})))
+	got := q.TemporaryEnvironments(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	want := []TemporaryEnvironment{{Name: "pr-12", Service: "cart", Expires: "2026-11-01T00:00:00Z", Expired: true},
+		{Name: "pr-12", Service: "payments", Expires: "2026-12-01T00:00:00Z"}, {Name: "pr-9", Service: "payments"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("temporary environments %+v", got)
+	}
+}

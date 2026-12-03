@@ -80,6 +80,18 @@ type Config struct {
 	// offering published under it; Repositories are still read.
 	Repositories []string
 
+	// AuditRepositories are the repositories the dashboard's Audit log reads
+	// beside its sources and the stats repository: block, settings and catalog
+	// repositories it never reads as contracts (PACTO_DASHBOARD_AUDIT_REPOSITORIES).
+	AuditRepositories []string
+
+	// AuditCheckpoints is the repository the dashboard's Audit log index
+	// keeps its signed checkpoints in (PACTO_DASHBOARD_AUDIT_CHECKPOINTS),
+	// signed with the key in the AuditCheckpointKeySecret Secret, mounted
+	// read-only. Both or neither.
+	AuditCheckpoints         string
+	AuditCheckpointKeySecret string
+
 	// ExternalCatalog is the organization external catalog the dashboard
 	// merges over Pacto's default, as oci://REPOSITORY@sha256:DIGEST. Empty
 	// uses only the default catalog.

@@ -310,6 +310,8 @@ type UnresolvedDependency struct {
 	// resolving is expected; Version is the free-text version it declares.
 	External bool   `json:"external,omitempty"`
 	Version  string `json:"version,omitempty"`
+	// Identity is the canonical identity of the external system it joins, when known.
+	Identity ExternalKey `json:"identity,omitempty"`
 	// NameFromRef marks a Ref (the dependency name) derived from RequestedRef.
 	NameFromRef bool `json:"nameFromRef,omitempty"`
 }
@@ -318,7 +320,7 @@ type UnresolvedDependency struct {
 func unresolvedDep(from EntityRef, rel Relationship) UnresolvedDependency {
 	return UnresolvedDependency{
 		From: from, Ref: rel.To, SourceRevision: rel.FromRevision, RequestedRef: rel.RequestedRef,
-		Reason: rel.Reason, External: rel.External, Version: rel.Version, NameFromRef: rel.NameFromRef,
+		Reason: rel.Reason, External: rel.External, Version: rel.Version, Identity: rel.ToExternal, NameFromRef: rel.NameFromRef,
 	}
 }
 

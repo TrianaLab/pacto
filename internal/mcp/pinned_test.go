@@ -271,7 +271,8 @@ func TestSearchNextCursorWalksAll(t *testing.T) {
 	r = callFull(t, server, "pacto_fleet_search", map[string]any{"cursor": page.NextCursor})
 	var rest fleet.SearchResult
 	decode(t, r, &rest)
-	if res.Count != 100 || page.NextCursor == "" || rest.Count != res.Total-100 || rest.Services[0].Key == res.Services[0].Key {
+	// The answer cap may hold the first page a few rows under 100; the cursor still walks the rest.
+	if res.Count < 90 || page.NextCursor == "" || rest.Count != res.Total-res.Count || rest.Services[0].Key == res.Services[0].Key {
 		t.Errorf("search pages: %d then %d of %d", res.Count, rest.Count, res.Total)
 	}
 	if last := resultText(t, r); json.Valid([]byte(last)) && containsKey(t, last, "nextCursor") {

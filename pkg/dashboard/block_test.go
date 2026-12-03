@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -63,8 +64,8 @@ func testBlock(t *testing.T, repo string) block.Block {
 		t.Fatal(err)
 	}
 	return block.Block{Ref: block.Ref{Repo: repo, Version: "1.0.0", Digest: "sha256:d"}, Kind: block.KindOffering, Name: "pg", Params: doc,
-		Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns"}},
-		Suite: []contract.Check{{Name: "smoke"}}, Files: map[string][]byte{"pacto.yaml": []byte("service: pg\n"), "docs/setup/aws.md": []byte("steps")}}
+		Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
+		Suite: []contract.Check{{Name: "smoke"}}, Files: map[string][]byte{"pacto.yaml": []byte("service: pg\n"), "docs/setup/aws.md": []byte("steps"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n")}}
 }
 
 const seenRef = "oci://reg.io/acme/seen:1.0.0@sha256:d"
@@ -156,6 +157,21 @@ func TestBlockGetRoute(t *testing.T) {
 	expectStatus(t, base+"/api/block/get?detail=setup&provider=gcp&ref="+url.QueryEscape(seenRef), http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/hidden:1.0.0@sha256:d"), http.StatusNotFound)
 	expectStatus(t, blockHost(t, false)+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/gone:1.0.0@sha256:d"), http.StatusNotFound)
+}
+
+// TestSetupSameTextAsCli (setupSameTextAsCli, C0 F18): the setup steps the
+// dashboard serves are the kernel's one loader's, the same steps, agent
+// prompt and post-setup readiness pacto block get --setup prints.
+func TestSetupSameTextAsCli(t *testing.T) {
+	want, err := block.Setup(testBlock(t, "reg.io/acme/seen"), "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got BlockDetail
+	getJSON(t, blockHost(t, true)+"/api/block/get?detail=setup&provider=aws&ref="+url.QueryEscape(seenRef), http.StatusOK, &got)
+	if got.Provider != want.Provider || got.Steps != want.Steps || got.AgentPrompt != want.AgentPrompt || !slices.Equal(got.Readiness, want.Readiness) || want.AgentPrompt == "" || len(want.Readiness) != 1 {
+		t.Fatalf("dashboard setup = %+v, CLI setup = %+v", got, want)
+	}
 }
 
 // TestBlockGetNarrowsItsDetail: detail schema answers one page of fields,

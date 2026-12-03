@@ -52,8 +52,8 @@ describe('FleetOfferingsView', () => {
     expect(cell(pg, 'Lifecycle').textContent?.trim()).toBe('deprecated');
     // The provenance is visible text on the badge, never only a title.
     expect(cell(pg, 'Availability').textContent?.trim()).toBe('unavailable · inferred');
-    expect(cell(pg, 'Consumers').querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?consumes=postgresql');
-    expect(cell(pg, 'Failed').querySelector('a')?.getAttribute('href')).toBe('#/fleet/services?consumes=postgresql&phase=failed');
+    expect(cell(pg, 'Consumers').querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgresql');
+    expect(cell(pg, 'Failed').querySelector('a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&consumes=postgresql&phase=failed');
     expect(cell(pg, 'Observed targets').textContent?.trim()).toBe('3');
     // A withheld target count reads unknown, never 0; a restricted row never prints a bare 0.
     expect(cell(sc, 'Observed targets').textContent).toContain('unknown');

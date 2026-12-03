@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { boot } from './typographyChecks';
 import { appReady, settle } from './ready';
 import { installScaleFixture } from './layoutGate';
+import { openMoreDetails } from './home';
 
 /** detect.FluxInstallHint, the compiled-in proposal every Applier row shows. */
 const FLUX_INSTALL_HINT = 'Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true';
@@ -55,25 +56,27 @@ const NAV_PILLS = 15;
 const EGRESS_ROWS = { 'kernel-egress': 'partial', 'istio-egress': 'complete', 'cilium-fqdn': 'unavailable', 'egress-gateway': 'partial' };
 
 async function overviewSources(page: Page) {
+  await openMoreDetails(page);
   const band = page.locator('#sec-sources');
   await expect(band).toBeVisible();
   return band;
 }
 
+// The source list is the fine search behind Search / table view (#600 P31): open it.
+async function openList(page: Page) {
+  const btn = page.getByTestId('sources-table').locator('> button');
+  if ((await btn.getAttribute('aria-expanded')) === 'false') await btn.click();
+}
+
 test.describe('the overview leads to the data sources', () => {
-  test('data sources are a section of the overview, in its contents, with one way in', async ({ page }) => {
-    await boot(page, '#/fleet');
+  test('data sources are a section of Home, with one way in', async ({ page }) => {
+    await boot(page, '#/fleet?showing=all');
     const band = await overviewSources(page);
 
     // A section, not a caption: its own heading, and the section is labelled by it.
-    const heading = band.getByRole('heading', { level: 2, name: 'Data sources' });
+    const heading = band.getByRole('heading', { level: 3, name: 'Data sources' });
     await expect(heading).toBeVisible();
     await expect(band).toHaveAttribute('aria-labelledby', (await heading.getAttribute('id'))!);
-
-    // Findable from the page contents, which builds itself from the DOM. The entries
-    // are BUTTONS, not links -- an href="#sec-..." would be a second meaning for the
-    // fragment in a hash-routed app.
-    await expect(page.locator('.toc').getByRole('button', { name: 'Data sources', exact: true })).toHaveCount(1);
 
     // One action into the complete inventory, and it is the only one in the section.
     const viewAll = band.getByRole('link', { name: 'View all data sources' });
@@ -85,7 +88,7 @@ test.describe('the overview leads to the data sources', () => {
   });
 
   test('the overview counts the whole source population once, and names the sources', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
     const band = await overviewSources(page);
     // The trust figure counts the sources by state (one carrier per fact, L3), so the
     // section states no second tally; its chips name the sources and agree with the
@@ -106,7 +109,7 @@ test.describe('the overview leads to the data sources', () => {
   });
 
   test('a source chip lands on that exact source, not on a filtered list of it', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
     const band = await overviewSources(page);
     const chip = band.locator('a.sh-chip', { hasText: 'edge-cluster' });
     await expect(chip).toHaveAttribute('href', '#/fleet/sources/edge-cluster');
@@ -118,7 +121,7 @@ test.describe('the overview leads to the data sources', () => {
 
 test.describe('overview to inventory to source and back', () => {
   test('the whole path walks, and every step knows where it is', async ({ page }) => {
-    await boot(page, '#/fleet');
+    await boot(page, '#/fleet?showing=all');
 
     // 1. Overview -> inventory.
     await (await overviewSources(page)).getByRole('link', { name: 'View all data sources' }).click();
@@ -128,6 +131,7 @@ test.describe('overview to inventory to source and back', () => {
     await expect(page.locator('.page-hd')).toContainText(`${DEMO_SOURCES_LISTED} data sources`);
 
     // 2. Inventory -> a source.
+    await openList(page);
     await page.locator('.lv-item a', { hasText: 'local' }).first().click();
     await expect(page.locator('main h1')).toContainText('local');
 
@@ -146,9 +150,9 @@ test.describe('overview to inventory to source and back', () => {
     // 5. Back and Forward restore real pages, not blank shells.
     await page.goBack();
     await expect(page.locator('main h1')).toContainText('Data sources');
-    await expect(page.locator('.lv-item').first()).toBeVisible();
+    await expect(page.getByTestId('source-map-node').first()).toBeVisible();
     await page.goBack();
-    await expect(page.locator('main h1')).toContainText('Is anything wrong?');
+    await expect(page.locator('main h1')).toHaveText('Home');
     await expect(page.locator('#sec-sources')).toBeVisible();
     await page.goForward();
     await expect(page.locator('main h1')).toContainText('Data sources');
@@ -159,6 +163,7 @@ test.describe('overview to inventory to source and back', () => {
 
   test('the inventory summary counts every source and filters to the bucket you pick', async ({ page }) => {
     await boot(page, '#/fleet/sources');
+    await openList(page);
     // The figure's state bar: each legend item is "<state> <count>" and links to its filter.
     const tally = page.getByTestId('source-tally');
     const links = tally.locator('.dist-item a');
@@ -194,6 +199,7 @@ test.describe('overview to inventory to source and back', () => {
 test.describe('the Backstage catalog is one more source', () => {
   test('the inventory lists the catalog as an available source and its page names it', async ({ page }) => {
     await boot(page, '#/fleet/sources');
+    await openList(page);
     const row = page.locator('.lv-item', { hasText: 'backstage-catalog' });
     await expect(row).toHaveCount(1, { timeout: 20_000 });
     await row.locator('a').first().click();
@@ -357,7 +363,8 @@ test.describe('the inventory says what Pacto detected', () => {
   // "Show all") is audited here, contrast included, in both palettes.
   for (const colorScheme of ['dark', 'light'] as const) {
     test(`the expanded providers block, offer line included, passes axe in ${colorScheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
+      // Dark is the default (the approved mockup); light is the reader's saved choice.
+      if (colorScheme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
       await boot(page, '#/fleet/sources');
       const block = page.getByTestId('detected-providers');
       await block.getByRole('button', { name: /^Show all \d+ providers$/ }).click();
@@ -449,38 +456,53 @@ test.describe('a source page answers about itself', () => {
     await expect(page.getByText('Nothing in the product is attributable to this data source.')).toBeVisible();
   });
 
-  test('the source page uses the width it is given, with or without a contents rail', async ({ page }) => {
-    // The regression this exists for: PageToc renders nothing below three sections, and
-    // under the old two-column GRID the body -- then the first child -- was placed into
-    // the 200px rail track. A page of prose in a gutter, with the rest of the row empty.
+  test('the source page uses the width it is given', async ({ page }) => {
+    // The body of an entity page takes the whole row (#600 P37c: no contents rail), never a gutter.
     await page.setViewportSize({ width: 1440, height: 900 });
-
-    // `edge-cluster` reports a failure and so has three sections -- enough for the
-    // navigator. `partner-registry` has two and gets none (`local` carries
-    // newsletter-service's catalog mismatch, a third). Both must fill the row they are in.
-    for (const [source, expectRail] of [['edge-cluster', true], ['partner-registry', false]] as Array<[string, boolean]>) {
+    for (const source of ['edge-cluster', 'partner-registry']) {
       await boot(page, `#/fleet/sources/${source}`);
-      const layout = page.locator('.page-toc-layout');
-      await expect(layout).toBeVisible();
-      expect(await layout.locator('.toc').count() > 0, `${source} rail`).toBe(expectRail);
-
-      const outer = (await layout.boundingBox())!;
-      const main = (await layout.locator('.page-toc-main').boundingBox())!;
-      // With a rail: the body takes what is left. Without one: the body takes the row.
-      const floor = expectRail ? 0.7 : 0.99;
-      expect(main.width / outer.width, `${source} body share of the row`).toBeGreaterThan(floor);
-      // Never the gutter.
-      expect(main.width, `${source} body width`).toBeGreaterThan(400);
+      const body = page.locator('.ev-body');
+      await expect(body).toBeVisible();
+      const outer = (await page.locator('main').boundingBox())!;
+      const main = (await body.boundingBox())!;
+      expect(main.width / outer.width, `${source} body share of the row`).toBeGreaterThan(0.85);
     }
   });
 });
 
 // The organization index (516-S3) on the scale fixture: the kind tally names it and the
 // inventory lists its row, so the layout matrix lays both out.
-test('the sources page names one organization index in the tally and lists its row', async ({ page }) => {
+test('the sources page draws one organization index under Registry and lists its row', async ({ page }) => {
   await page.addInitScript(installScaleFixture);
   await appReady(page);
   await page.goto('/#/fleet/sources');
-  await expect(page.locator('main')).toContainText('organization index', { timeout: 30_000 });
+  const registry = page.getByTestId('source-map-role').filter({ has: page.getByRole('heading', { name: 'Registry' }) });
+  await expect(registry).toContainText('organization index', { timeout: 30_000 });
+  await openList(page);
   await expect(page.getByTestId('source-list')).toContainText('registry-index');
+});
+
+// The diagram zooms in place (#600 P31, amendment 26h): a node opens its instances with
+// the focus in the URL, and Esc, ← Pacto and Back zoom out; every instance opens its page.
+test('a source kind zooms to its instances and every exit returns to Pacto', async ({ page }) => {
+  await page.addInitScript(installScaleFixture);
+  await appReady(page);
+  await page.goto('/#/fleet/sources');
+  const node = page.getByTestId('source-map-node').filter({ hasText: 'Kubernetes cluster' }).first();
+  await node.click();
+  await expect(page).toHaveURL(/#\/fleet\/sources\?focus=kind%3Akubernetes$/);
+  await expect(page.locator('#sm-zh')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/#\/fleet\/sources$/);
+  await node.click();
+  await page.getByRole('link', { name: 'Back to Pacto' }).click();
+  await expect(page).toHaveURL(/#\/fleet\/sources$/);
+  await node.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/fleet\/sources$/);
+  await node.click();
+  const inst = page.getByTestId('source-map-instance').first().getByRole('link').first();
+  await inst.click();
+  await expect(page).toHaveURL(/#\/fleet\/sources\/[^?]+$/);
+  await expect(page.getByTestId('source-figure')).toContainText('tell Pacto?');
 });

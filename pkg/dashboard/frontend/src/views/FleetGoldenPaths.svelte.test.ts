@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
+import { listbox } from '../testkit.svelte.ts';
 
 const { entitiesFn, declareFn } = vi.hoisted(() => ({ entitiesFn: vi.fn(), declareFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -65,9 +66,9 @@ describe('FleetGoldenPathsView', () => {
     expect(rows[2].textContent).toContain('Not checked');
     const created = rows[0].querySelector('a[data-testid="path-created"]');
     expect(created?.textContent).toContain('2');
-    expect(created?.getAttribute('href')).toBe('#/fleet/services?createdFrom=ghcr.io%2Facme%2Fhttp-service');
+    expect(created?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     expect(rows[0].querySelector('a.entity-link')?.getAttribute('href')).toBe('#/fleet/services/ghcr.io%2Facme%2Fhttp-service');
-    expect(rows[0].querySelector('a[data-testid="path-noncompliant"]')?.getAttribute('href')).toBe('#/fleet/services?status=NonCompliant&createdFrom=ghcr.io%2Facme%2Fhttp-service');
+    expect(rows[0].querySelector('a[data-testid="path-noncompliant"]')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&status=NonCompliant&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     expect(rows[1].querySelector('[data-testid="path-noncompliant"]')).toBeNull();
     done();
   });
@@ -98,12 +99,10 @@ describe('FleetGoldenPathsView', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     toggle.click();
     await vi.waitFor(() => expect(target.querySelector('[data-testid="create-form"]')).toBeTruthy());
-    const options = Array.from(target.querySelectorAll('[data-testid="create-service-path"] option')).map((o) => o.textContent);
-    expect(options).toEqual(['http-service', 'worker']);
+    const lb = listbox(target.querySelector('[data-testid="create-service-path"]')!, 'Golden path');
+    expect(lb.options().map((o) => o.label)).toEqual(['http-service', 'worker']);
     expect(target.querySelector('[data-testid="create-form"]')?.textContent).toContain('http-service');
-    const select = target.querySelector<HTMLSelectElement>('[data-testid="create-service-path"]')!;
-    select.value = 'ghcr.io/acme/worker';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    lb.pick('ghcr.io/acme/worker');
     await vi.waitFor(() => expect(target.querySelector('[data-testid="create-form"]')?.textContent).toContain('worker'));
     expect(toggle.textContent).toContain('Hide');
     done();

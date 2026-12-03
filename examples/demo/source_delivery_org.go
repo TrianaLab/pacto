@@ -1,0 +1,324 @@
+package main
+
+import (
+	"fmt"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// The organization's delivery (source_org.go): the generated services that
+// ship through Stages on test then prod, a week of promotions behind them,
+// changes held for their team, and a promoter that keeps moving them while the
+// tab is open, so Delivery and Home never read "0 moving". Simulated like the
+// rest of the tab: no records are signed for these Stages, so their history
+// is read from status, as on a cluster without the recorder.
+
+// orgDelivered are the generated services with Stages: all of team payments
+// and one of six other teams.
+var orgDelivered = []string{"payments-reconciler", "payments-ledger", "payments-batch", "payments-worker", "payments-webhooks",
+	"payments-router", "refunds-service", "payouts-service", "chargebacks-service", "settlement-reports",
+	"identity-webhooks", "search-query", "notification-router", "reviews-service", "price-engine", "mobile-bff"}
+
+// orgWorld is the organization's part of the delivery world: the version each
+// Stage runs (minors past production's) and whose change starts next.
+type orgWorld struct {
+	d    *demoDelivery
+	at   map[string]int // "env/service" → the version it runs, as orgSvc.Version's m
+	next int
+}
+
+// orgArtifact is the artifact digest of a generated service's version.
+func orgArtifact(service, version string) string { return orgDigest("artifact", service, version) }
+
+// orgRevision is what Describe reads for a generated service's artifact: its
+// contract at that version. ok is false for any other digest.
+func orgRevision(service, digest string) (delivery.Revision, bool) {
+	s, found := orgByName(service)
+	if !found {
+		return delivery.Revision{}, false
+	}
+	for m := -3; m <= 12; m++ {
+		v := s.Version(m)
+		if orgArtifact(service, v) != digest {
+			continue
+		}
+		b, _, err := s.Bundle(v, "", demoNow())
+		if err != nil {
+			return delivery.Revision{}, false
+		}
+		return delivery.Revision{Digest: digest, ContractRef: orgRegistry + service + "@" + orgDigest("contract", service, v), Bundle: b}, true
+	}
+	return delivery.Revision{}, false
+}
+
+// orgDelivery adds the organization's Stages and their week to d, as of now,
+// and returns the world the live promoter moves (tick).
+func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	defer d.changed()
+	w := &orgWorld{d: d, at: map[string]int{}}
+	var svcs []orgSvc
+	for _, n := range orgDelivered {
+		s, _ := orgByName(n)
+		svcs = append(svcs, s)
+		for _, env := range []string{story.Test, story.Prod} {
+			st := newStage(n, env)
+			st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
+			st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
+			dg := orgArtifact(n, s.Version(-2))
+			st.Status.Pointer, st.Status.Verified, st.Status.Offered = dg, []string{dg}, []string{dg}
+			w.at[env+"/"+n] = -2
+			d.stages = append(d.stages, st)
+		}
+	}
+	// The week: version -1 six days ago, then production's version over the
+	// last day, then the next version in test for every second service.
+	for k, s := range svcs {
+		t0 := now.Add(-6*24*time.Hour + time.Duration(k)*40*time.Minute)
+		t1 := now.Add(-30*time.Hour + time.Duration(k)*70*time.Minute)
+		w.done(s, story.Test, -1, t0)
+		w.done(s, story.Prod, -1, t0.Add(5*time.Hour))
+		w.done(s, story.Test, 0, t1)
+		w.done(s, story.Prod, 0, t1.Add(6*time.Hour))
+		if k%2 == 0 && k < 12 {
+			w.done(s, story.Test, 1, now.Add(-95*time.Minute+time.Duration(k)*8*time.Minute))
+		}
+	}
+	// Held for a person: four for team payments, which alice answers for
+	// (three placements and a rollback she approves), and one for team
+	// search, which she does not. Home lists the newest
+	// three: search-query's, the newest of alice's and audit-log's new signer
+	// (a trust raise she approves, source_delivery_trust.go).
+	w.heldAs(delivery.TypeRollback, svcs[3], story.Prod, -1, now.Add(-200*time.Minute), "payments-worker fails its runtime checks in prod since its last change. Roll it back to 1.%d.0?")
+	w.held(svcs[1], story.Test, 1, now.Add(-170*time.Minute), "payments-ledger 1.%d.0 changes the refunds API that refunds-service and payouts-service call; both accept it. Promote it to test?")
+	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
+	w.held(svcs[8], story.Prod, 1, now.Add(-20*time.Minute), "chargebacks-service 1.%d.0 adds a required configuration value prod does not set yet. Promote it to prod?")
+	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute), "search-query 1.%d.0 drops a field search-suggest reads. Promote it to test?")
+	// A Stage that stopped promoting.
+	frozen := d.stage(story.Prod, "payments-batch")
+	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
+	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
+	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
+		s, _ := orgByName(n)
+		o := w.admit(s, story.Test, w.at[story.Test+"/"+n]+1, now.Add(-time.Duration(3-i)*time.Minute))
+		for range i {
+			w.advance(o, now)
+		}
+	}
+	return w
+}
+
+// stage is the Stage of s in env.
+func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.Name) }
+
+// admit is the promoter admitting the promote of s's version m to env at at.
+func (w *orgWorld) admit(s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
+	return w.admitAs(delivery.TypePromote, s, env, m, at)
+}
+
+// admitAs is admit for an Operation of type id, named after its verb.
+func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
+	st := w.stage(s, env)
+	v := s.Version(m)
+	typ, _ := delivery.TypeByID(id)
+	spec := delivery.OperationSpec{Type: id, Stage: s.Name, Facet: typ.Facet,
+		Params: delivery.Params{From: st.Status.Pointer, To: orgArtifact(s.Name, v)}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
+	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, v, stamp(at)), "sha256:")
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.Name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at)}, Spec: spec}
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
+	o.Status.Phase, o.Status.Times.Admitted = delivery.PhasePending, stamp(at)
+	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v}}
+	w.d.ops = append(w.d.ops, o)
+	return o
+}
+
+// advance moves o one step at at: pending → running → verifying → concluded.
+// It reports whether o concluded.
+func (w *orgWorld) advance(o *delivery.OperationObject, at time.Time) bool {
+	st := w.d.stage(o.Metadata.Namespace, o.Spec.Stage)
+	switch o.Status.Phase {
+	case delivery.PhasePending:
+		o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(at)
+	case delivery.PhaseRunning:
+		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
+		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(at)
+		st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
+	case delivery.PhaseVerifying:
+		o.Status.Verdicts = append(o.Status.Verdicts, delivery.Verdict{Gate: "health", Phase: "verify", Result: delivery.Pass,
+			Citation: map[string]string{"provider": "mira"}, Message: "the error ratio stayed under 1% in the verify window"})
+		prev := w.d.at
+		w.d.at = at.Add(-7 * time.Minute) // conclude stamps the clock, which steps 7 minutes
+		w.d.conclude(o, delivery.Succeeded, delivery.Verified)
+		w.d.at = prev
+		w.at[o.Metadata.Namespace+"/"+o.Spec.Stage] = w.versionOf(o)
+		return true
+	}
+	return false
+}
+
+// versionOf is the m of the version o promotes.
+func (w *orgWorld) versionOf(o *delivery.OperationObject) int {
+	s, _ := orgByName(o.Spec.Stage)
+	for m := -3; m <= 12; m++ {
+		if orgArtifact(s.Name, s.Version(m)) == o.Spec.Params.To {
+			return m
+		}
+	}
+	return 0
+}
+
+// done is a promote of s's version m to env that concluded at at.
+func (w *orgWorld) done(s orgSvc, env string, m int, at time.Time) {
+	o := w.admit(s, env, m, at.Add(-6*time.Minute))
+	if env == story.Prod && s.Team == "payments" { // team payments approves every prod promote by hand
+		o.Status.Approvals = []delivery.ApprovalRecord{{Name: o.Metadata.Name + "-approval", By: story.Alice.User, Decision: delivery.Approve,
+			AuthTime: stamp(at.Add(-5 * time.Minute)), Record: recordID(o.Metadata.Name + "-approval")}}
+	}
+	w.advance(o, at.Add(-5*time.Minute))
+	w.advance(o, at.Add(-3*time.Minute))
+	w.advance(o, at)
+}
+
+// held is a promote of s's version m to env held at at for s's team; question
+// names the version's minor with %d.
+func (w *orgWorld) held(s orgSvc, env string, m int, at time.Time, question string) {
+	w.heldAs(delivery.TypePromote, s, env, m, at, question)
+}
+
+// heldAs is held for an Operation of type id.
+func (w *orgWorld) heldAs(id string, s orgSvc, env string, m int, at time.Time, question string) {
+	o := w.admitAs(id, s, env, m, at.Add(-time.Minute))
+	q := fmt.Sprintf(question, s.Minor+m)
+	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
+		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{s.Team}},
+		Verdicts: o.Status.Verdicts}
+	o.Status.Plan, o.Status.Phase, o.Status.Question, o.Status.Times.Held = &p, delivery.PhaseHeld, q, stamp(at)
+}
+
+// tick is one step of the live promoter: every change moving takes its next
+// step and the next service's change is admitted, test first, then prod once
+// test runs a newer version. Three changes are always moving.
+func (w *orgWorld) tick(now time.Time) {
+	d := w.d
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	defer d.changed()
+	moving := map[string]bool{}
+	for _, o := range d.ops {
+		if !strings.HasPrefix(o.Metadata.UID, "op-org-") {
+			continue
+		}
+		switch o.Status.Phase {
+		case delivery.PhasePending, delivery.PhaseRunning, delivery.PhaseVerifying:
+			if !w.advance(o, now) {
+				moving[o.Metadata.Namespace+"/"+o.Spec.Stage] = true
+			}
+		case delivery.PhaseHeld:
+			moving[o.Metadata.Namespace+"/"+o.Spec.Stage] = true // a held Stage takes no other change
+		}
+	}
+	for range len(orgDelivered) {
+		s, _ := orgByName(orgDelivered[w.next%len(orgDelivered)])
+		w.next++
+		test, prod := w.at[story.Test+"/"+s.Name], w.at[story.Prod+"/"+s.Name]
+		env, m := story.Test, test+1
+		if prod < test {
+			env, m = story.Prod, test
+		}
+		if moving[env+"/"+s.Name] || d.stage(env, s.Name).Status.Frozen {
+			continue
+		}
+		w.admit(s, env, m, now)
+		return
+	}
+}
+
+// The demo's organization profiles (#600 M8), picked from the page's ?org=
+// (boot.js hands it to the engine as __pactoOrg): "large" adds Globex's
+// installation ladder and the Stages of its three ladders beside the
+// story's; "flat" drops every promotion order, so each Stage takes new
+// artifacts straight from the registry and Delivery draws no ladder. Any
+// other value keeps the story as it is.
+const (
+	orgLarge = "large"
+	orgFlat  = "flat"
+)
+
+// globexLadder is Globex's installation ladder, root to leaf.
+var globexLadder = []string{"build", "integration", "pre-prod", "prod-canary", story.Prod}
+
+// globexPaths are the Globex services and the environments each one's
+// Stages climb: the standard ladder, the batch ladder for analytics and the
+// partner ladder.
+var globexPaths = []struct {
+	service string
+	envs    []string
+}{
+	{"billing", globexLadder},
+	{"reports", []string{"build", "integration", "batch-soak", story.Prod}},
+	{"partner-api", []string{"build", "integration", "partner-uat", story.Prod}},
+}
+
+// useOrg switches the world to the profile org; call it once, after
+// newDemoDelivery and before the first read.
+func (d *demoDelivery) useOrg(org string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch org {
+	case orgLarge:
+		for _, p := range globexPaths {
+			for i, env := range p.envs {
+				s := newStage(p.service, env)
+				s.Status.Conditions = []delivery.Condition{ready}
+				if i == 0 {
+					s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
+				} else {
+					s.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: p.service, Namespace: p.envs[i-1]}}
+				}
+				switch env {
+				case "pre-prod":
+					s.Spec.Gates.Verify.Window = "2h"
+				case "batch-soak":
+					s.Spec.Gates.Verify.Window = "6h"
+				case "partner-uat", story.Prod:
+					s.Spec.Approval.Always = true
+				}
+				d.stages = append(d.stages, s)
+			}
+		}
+	case orgFlat:
+		for _, s := range d.stages {
+			if c := s.Spec.Candidates; c.UpstreamStage != nil || c.UpstreamRecords != nil {
+				s.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
+			}
+		}
+	default:
+		return
+	}
+	d.org = org
+	d.changed()
+}
+
+// orgLadderRungs is the installation ladder the chart declares in the
+// current profile.
+func (d *demoDelivery) orgLadderRungs() []delivery.LadderRung {
+	const source = "the chart value delivery.environments.ladder"
+	names := []string{story.Test, story.Prod}
+	if d.org == orgLarge {
+		names = globexLadder
+	}
+	out := make([]delivery.LadderRung, len(names))
+	for i, n := range names {
+		out[i] = delivery.LadderRung{Name: n, Source: source, Provenance: delivery.RungDeclared}
+		if i > 0 && d.org != orgFlat {
+			out[i].Upstream = names[i-1]
+		}
+	}
+	return out
+}

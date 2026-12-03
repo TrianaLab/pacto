@@ -1,0 +1,53 @@
+<script lang="ts">
+  // The mockup's find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over services, external systems, teams and
+  // domains from fleet-entities. A team or domain groups the map by it; a service opens. Arrow keys move, Enter picks,
+  // Escape closes.
+  import { api } from '../../lib/api.ts';
+  import { fmt, withQ, pathOf } from '../kit/kit.ts';
+  import { svcLink } from '../kit/selection.ts';
+  import { focusService } from './focus.svelte.ts';
+  type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean };
+  let text = $state('');
+  let hits = $state<Hit[]>([]);
+  let total = $state(0);
+  let open = $state(false);
+  let act = $state(-1);
+  let msg = $state('');
+  let t: ReturnType<typeof setTimeout> | undefined;
+  let seq = 0;
+  function suggest() {
+    clearTimeout(t);
+    const s = text.trim();
+    if (!s) { open = false; return; }
+    const n = ++seq;
+    t = setTimeout(async () => {
+      const r = await api.fleetEntities({ text: s, kinds: ['domain', 'owner', 'service', 'external'], limit: 10 }).catch(() => null);
+      if (n !== seq) return;
+      hits = (r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, sub: e.kind === 'domain' ? `Domain · ${fmt(e.services ?? 0)} services` : e.kind === 'owner' ? `Team · ${fmt(e.services ?? e.owned ?? 0)} services` : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' }));
+      total = r?.total ?? 0; act = hits.length ? 0 : -1; open = true; msg = r ? '' : 'Search did not answer';
+    }, 150);
+  }
+  function pick(h: Hit) {
+    text = h.name; open = false;
+    if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = withQ('#' + (pathOf() === '/graph' ? '/graph' : '/'), { group: g, [g]: h.name }); return; }
+    // a service focuses the map on it (the mockup's qPick); without a map or an answer it opens
+    void focusService(h.name).then((ok) => { if (ok) document.getElementById('cv')?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
+  }
+  function keydown(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown') { if (!open) suggest(); else if (hits.length) act = (act + 1) % hits.length; e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { if (open && hits.length) act = (act - 1 + hits.length) % hits.length; e.preventDefault(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && act >= 0) pick(hits[act]); else msg = text.trim() ? 'No service matches' : ''; }
+    else if (e.key === 'Escape' && open) { open = false; e.stopPropagation(); e.preventDefault(); }
+  }
+  const parts = (s: string) => { const i = s.toLowerCase().indexOf(text.trim().toLowerCase()); return i < 0 ? [s, '', ''] : [s.slice(0, i), s.slice(i, i + text.trim().length), s.slice(i + text.trim().length)]; };
+</script>
+
+<form class="find" id="find" role="search" onsubmit={(e) => e.preventDefault()}>
+  <label class="k" for="q">Search</label>
+  <span class="combo">
+    <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => setTimeout(() => (open = false), 120)} onkeydown={keydown}>
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden={!open}>{#each hits as h, n (h.key)}{@const [a, m, z] = parts(h.name)}<li role="option" id="q-opt-{n}" data-n={n} aria-selected={n === act} onmousedown={(e) => { e.preventDefault(); pick(h); }}>{#if h.kind === 'domain' || h.kind === 'owner'}<span class="gl" aria-hidden="true">▦</span>{:else if h.kind === 'external'}<span class="gl" aria-label="External system"><i class="ring"></i></span>{:else if h.inferred}<span class="gl" aria-label="Inferred"><i class="inf"></i></span>{:else}<span class="gl" aria-hidden="true"><i style="--bg:var(--c-neutral)"></i></span>{/if}<span class="nm">{a}<mark>{m}</mark>{z}</span><span class="dm">{h.sub}</span></li>{/each}{#if total > hits.length}<li class="foot" role="presentation">{fmt(total - hits.length)} more match. Keep typing to narrow.</li>{/if}{#if !hits.length}<li class="foot" role="presentation">No match: no service, team or domain has that name</li>{/if}</ul>
+  </span>
+  <span id="find-msg" class="find-msg" aria-live="polite">{msg}</span>
+</form>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { historyModel, segHeights, tickLabel, TL_KINDS, TL_HEIGHT } from './historyFigure.ts';
+import { historyModel, segHeights, tickLabel, columnTick, TL_KINDS, TL_HEIGHT } from './historyFigure.ts';
 
 const zero = { missing: 0, failed: 0, held: 0, acceptedUnknown: 0, unverified: 0, released: 0, other: 0 };
 const end = '2026-11-08T14:04:00Z';
@@ -14,11 +14,15 @@ function timeline(per: (i: number) => Partial<typeof zero>) {
 }
 
 describe('tickLabel', () => {
-  it('carries the day of a time outside the last day (SPEC 6.2 r3)', () => {
-    expect(tickLabel('2026-11-08T09:00:00Z', end)).toBe('09:00');
-    expect(tickLabel('2026-11-07T14:04:00Z', end)).toBe('yesterday 14:04');
-    expect(tickLabel('2026-11-05T23:13:00Z', end)).toBe('Nov 5 23:13');
-    expect(tickLabel('soon', end)).toBe('soon');
+  it('carries the date of every time, today included (#600 P30)', () => {
+    expect(tickLabel('2026-11-08T09:00:00Z')).toBe('Nov 8 09:00');
+    expect(tickLabel('2026-11-07T14:04:00Z')).toBe('Nov 7 14:04');
+    expect(tickLabel('soon')).toBe('soon');
+  });
+
+  it('dates the first column and each column where the day turns', () => {
+    const cols = ['2026-11-07T20:00:00Z', '2026-11-07T22:00:00Z', '2026-11-08T00:00:00Z', '2026-11-08T02:00:00Z'].map((start) => ({ start }));
+    expect(cols.map((_, i) => columnTick(cols, i))).toEqual(['Nov 7 20:00', '22:00', 'Nov 8 00:00', '02:00']);
   });
 });
 
@@ -32,9 +36,9 @@ describe('historyModel', () => {
     expect(m.columns[0].missing).toBe(2);
     // A column's count is the length of the list it opens, gaps included.
     expect(m.columns[0].n).toBe(3);
-    expect(m.gapWords).toEqual(['2 records between yesterday 14:04 and yesterday 16:04']);
-    expect(m.ticks).toEqual({ first: 'yesterday 14:04', mid: '02:04', last: 'now, 14:04' });
-    expect(m.caption).toBe('1 failed and 2 held for a person, of 47 changes from yesterday 14:04 to now, 14:04 UTC. The record is missing in 1 slice, 2 records in all.');
+    expect(m.gapWords).toEqual(['2 records between Nov 7 14:04 and Nov 7 16:04']);
+    expect(m.ticks).toEqual({ first: 'Nov 7 14:04', mid: 'Nov 8 02:04', last: 'now, Nov 8 14:04' });
+    expect(m.caption).toBe('1 failed and 2 held for a person, of 47 changes from Nov 7 14:04 to now, Nov 8 14:04 UTC. The record is missing in 1 slice, 2 records in all.');
     expect(TL_KINDS.find((k) => k.key === 'acceptedUnknown')).toMatchObject({ tone: 'neutral', hatch: true });
   });
 
@@ -57,7 +61,7 @@ describe('historyModel', () => {
     expect(cluster.gaps).toHaveLength(0);
     expect(cluster.caption).toContain('Counted from the changes still in the cluster, which cannot show a missing record');
     expect(cluster.caption).toContain('3 changes with no time are not drawn.');
-    expect(cluster.ticks.last).toBe('14:04');
+    expect(cluster.ticks.last).toBe('Nov 8 14:04');
     expect(historyModel(t, { source: 'status', live: true }).caption).toContain('this Stage keeps no signed records');
     expect(historyModel(timeline(() => ({})), { source: 'records', live: true }).caption).toContain('No record is missing in this window.');
     // Record problems no line stands for (a missing seq, an unreadable record) are

@@ -1,5 +1,5 @@
 <script>
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { flip } from 'svelte/animate';
   import { MOTION, dur } from '../lib/motion.ts';
   // Renders the active filters/focus as removable chips so filter state is visible
@@ -13,7 +13,7 @@
     {#each chips as c (c.key)}
       <span class="chip" animate:flip={{ duration: dur(MOTION.row) }}>
         <span class="chip-label">{c.label}:</span>
-        <span class="chip-value" title={c.value}>{c.value}</span>
+        <span class="chip-value" title={c.value}>{plainIds(c.value)}</span>
         {#if onRemove}
           <button type="button" class="chip-x" aria-label={`Remove ${c.label} filter`} onclick={() => onRemove(c.key)}>×</button>
         {/if}

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { appReady } from './ready';
+import { openMoreDetails } from './home';
 
 // Browser E2E for the fleet information architecture against the built WASM
 // demo (real Svelte bundle + real dashboard API compiled to wasm, serving the
@@ -8,8 +9,11 @@ import { appReady } from './ready';
 // actionable navigation, global search, deep-link reload and browser back. No
 // physical-device testing is claimed — these run headless in CI's chromium.
 
+// "/" opens the palette, whose first row opens the entity search (A4).
 async function openSearch(page: Page) {
   await page.keyboard.press('/');
+  await expect(page.locator('.cp-panel')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('combobox', { name: 'Search services, revisions and targets' })).toBeVisible({ timeout: 10_000 });
 }
 
@@ -19,36 +23,39 @@ async function openSearch(page: Page) {
 // entity's own heading instead of whatever happens to be on screen.
 async function entityHeading(page: Page): Promise<string> {
   const h1 = page.getByRole('heading', { level: 1 });
-  await expect(h1).not.toHaveText('Is anything wrong?', { timeout: 20_000 });
+  await expect(h1).not.toHaveText('Home', { timeout: 20_000 });
   return (await h1.textContent()) || '';
 }
 
 test.describe('WASM demo — fleet product IA', () => {
   test('scenario 1: /fleet loads the operational overview from the product endpoint', async ({ page }) => {
     await appReady(page);
-    await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await page.goto('/#/fleet?showing=all');
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     // The fleet-posture distributions prove it consumed the product overview, not a
     // graph: revision-match certainty is a whole-population aggregate that only the
     // overview endpoint reports.
+    await openMoreDetails(page);
     await expect(page.getByRole('heading', { name: 'Revision-match certainty' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
   });
 
   test('scenario 4: an overview summary tile navigates to its exact filtered view', async ({ page }) => {
-    await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await page.goto('/#/fleet?showing=all');
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     // The lead attention tile is always present and links to the attention list.
+    await openMoreDetails(page);
     await page.getByRole('link', { name: /need attention/ }).click();
     await expect(page).toHaveURL(/#\/fleet\/attention/);
     await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible({ timeout: 20_000 });
   });
 
   test('scenario 5: a degraded source on the overview is visible and navigable', async ({ page }) => {
-    await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await page.goto('/#/fleet?showing=all');
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     // The demo's snapshot is partial (a source is unavailable); its chip links to the
     // source detail.
+    await openMoreDetails(page);
     const chip = page.locator('a.sh-chip').first();
     await expect(chip).toBeVisible({ timeout: 20_000 });
     await chip.click();
@@ -84,12 +91,12 @@ test.describe('WASM demo — fleet product IA', () => {
 
   test('scenario 12: browser back returns from an entity to the overview', async ({ page }) => {
     await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     await openSearch(page);
     await page.getByRole('combobox', { name: 'Search services, revisions and targets' }).fill('payment');
     await page.getByTestId('search-result').first().click();
     await entityHeading(page);
     await page.goBack();
-    await expect(page.getByRole('heading', { name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
   });
 });

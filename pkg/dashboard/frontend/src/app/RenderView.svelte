@@ -1,0 +1,83 @@
+<script lang="ts">
+  // The mockup's renderView (#600, phase M3): the page for the address. A ported area's chunk loads, its data loads, then
+  // the page renders with it; a change of query or a live update re-reads and patches the same page in place (it stays
+  // mounted while its pageKey holds, so open panels, focus and scroll survive). An unported address shows the not-yet
+  // state with a link to the same place on the current dashboard. Nothing renders data that did not come from the API.
+  import { untrack } from 'svelte';
+  import { live } from '../lib/live.svelte.ts';
+  import type { Area, Resolved } from './router.ts';
+
+  let { res }: { res: Resolved } = $props();
+
+  let area = $state<Area | null>(null);
+  let pageProps = $state<Record<string, unknown>>({});
+  let error = $state('');
+  let shown = $state('');
+  let seq = 0;
+
+  // the page region says it is busy while its data reads (assistive technology and the suite's settle wait on it)
+  const busy = (on: boolean) => { const a = document.getElementById('app'); if (on) a?.setAttribute('aria-busy', 'true'); else a?.removeAttribute('aria-busy'); };
+
+  // A re-read of the page already reading waits for it and runs once after it: live moves can land faster than a slow
+  // engine answers a page (WebKit with the browser demo's search-indexer, one move every 1.5 s), and stacking a read per
+  // move grows the engine's queue until the page stops answering.
+  let running: string | null = null;
+  let queued: Extract<Resolved, { kind: 'area' }> | null = null;
+  async function read(r: Extract<Resolved, { kind: 'area' }>) {
+    if (running === r.key) { queued = r; return; }
+    running = r.key;
+    queued = null;
+    const my = ++seq;
+    busy(true);
+    try {
+      const a = await r.load();
+      const p = a.load ? await a.load(r.route) : {};
+      if (my !== seq) return;
+      area = a;
+      pageProps = p;
+      error = '';
+      shown = r.key;
+    } catch (e) {
+      if (my !== seq) return;
+      error = (e as Error).message || 'Pacto did not answer';
+      shown = r.key;
+    } finally {
+      if (my === seq) {
+        busy(false);
+        running = null;
+        const q = queued;
+        queued = null;
+        if (q) void read(q);
+      }
+    }
+  }
+
+  // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
+  $effect(() => {
+    void live.tick;
+    if (res.kind === 'area') {
+      const r = res;
+      untrack(() => read(r));
+    } else { seq++; running = null; queued = null; }
+  });
+
+  // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
+  let top = '';
+  $effect(() => {
+    const k = res.kind === 'area' ? shown : res.kind === 'notyet' ? res.route.path : '';
+    if (!k) return;
+    if (k !== top) scrollTo(0, 0);
+    top = k;
+    queueMicrotask(() => (document.title = (document.querySelector('#app h1')?.textContent || 'Pacto') + ' - Pacto'));
+  });
+</script>
+
+{#if res.kind === 'notyet'}
+  <div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href={res.legacy}>Open it on the current dashboard</a></div>
+{:else if res.kind === 'area' && shown === res.key}
+  {#if error}
+    <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
+  {:else if area}
+    {#key res.key}<area.default {...pageProps} route={res.route} />{/key}
+  {/if}
+{/if}

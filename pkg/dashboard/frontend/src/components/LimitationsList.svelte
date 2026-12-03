@@ -1,5 +1,6 @@
 <script>
   import EntityLink from './EntityLink.svelte';
+  import { plainIds } from '../lib/format.ts';
 
   // Renders knowledge limitations for any rich entity page: the
   // honest "what we could not determine" list. Items are either a Limitation or an
@@ -14,7 +15,7 @@
     {@const l = lim(it)}
     <li class="lim">
       <code class="lim-code">{l.code}</code>
-      <span class="lim-msg">{l.message}</span>
+      <span class="lim-msg" title={l.message}>{plainIds(l.message)}</span>
       {#if it.entity}<EntityLink ref={it.entity} showStatus={false} />{/if}
     </li>
   {/each}

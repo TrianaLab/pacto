@@ -13,12 +13,8 @@ let theme = $state<string>(readInitialTheme());
 
 function readInitialTheme(): string {
   if (typeof document === 'undefined') return 'dark';
-  const attr = document.documentElement.getAttribute('data-theme');
-  if (attr) return attr;
-  if (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
-  return 'light';
+  // Dark unless the reader chose light (public/theme.js sets the attribute first).
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
 
 /** Get the current theme name (reactive). */

@@ -60,6 +60,11 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 		ans.Refusal = dashboard.Refused(refusal.New(refusal.RepositoryOutsideRegistry, dashboard.RequestPath, repo+" is not a repository of "+in.Name+" under "+demoDeclareRegistry).WithCLI(initCLI))
 		return ans
 	}
+	if p.View.SnapshotForSerialization().Services[fleet.NewServiceKey(in.Name)] != nil {
+		// as the real create answers a name a published version holds
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.ServiceExists, in.Name, in.Name+" is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"))
+		return ans
+	}
 	var from *demoDraft
 	if in.FromDraft != nil {
 		if from = c.draft(in.Name, *in.FromDraft); from == nil {

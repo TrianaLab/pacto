@@ -12,8 +12,10 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -91,6 +93,10 @@ type ProvenanceChecker struct {
 	// reads unknown until the next refresh. Zero is the registry source's
 	// default (20s).
 	Budget time.Duration
+
+	// acceptances reads the acceptance records attached to repo@digest, a
+	// bundle of c; nil reads none. Set once under mu (withAcceptances).
+	acceptances func(ctx context.Context, repo, digest string, c *contract.Contract) *fleet.RevisionAcceptances
 }
 
 // NewProvenanceChecker returns a checker over the CLI's registry credentials
@@ -122,7 +128,7 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 	if c != nil {
 		service.Name = c.Service.Name
 	}
-	return p.checkFor(ctx, source, ref, service)
+	return p.checkFor(ctx, source, ref, service, c)
 }
 
 // checkFor is Check judging ref's signers as service's, a pin of service
@@ -130,12 +136,12 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 // service whose revision deploys the image, in that bundle's domain
 // (service.Domain; empty is ref's own). Each service's outcome is
 // remembered apart, so an image two services deploy reads each one's pins.
-func (p *ProvenanceChecker) checkFor(ctx context.Context, source, ref string, service delivery.ServiceRef) *fleet.BundleProvenance {
+func (p *ProvenanceChecker) checkFor(ctx context.Context, source, ref string, service delivery.ServiceRef, c *contract.Contract) *fleet.BundleProvenance {
 	key := ref
 	if service.Domain != "" {
 		key += " " + service.Domain + "/" + service.Name
 	}
-	return p.check(ctx, source, ref, key, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.check(ctx, source, ref, key, c, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.judgeSignature(ctx, repo, digest, tm, sig, service)
 	})
 }
@@ -144,13 +150,14 @@ func (p *ProvenanceChecker) checkFor(ctx context.Context, source, ref string, se
 // Pacto release signer of the default external catalog: a match is verified
 // with source release.
 func (p *ProvenanceChecker) CheckSigner(ctx context.Context, source, ref, identity, issuer string) *fleet.BundleProvenance {
-	return p.check(ctx, source, ref, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.check(ctx, source, ref, ref, nil, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.verifySigner(ctx, repo, digest, tm, sig, identity, issuer), nil
 	})
 }
 
-// check checks ref with judge, remembered under key.
-func (p *ProvenanceChecker) check(ctx context.Context, source, ref, key string, judge signatureJudge) *fleet.BundleProvenance {
+// check checks ref, a bundle of c (nil for none), with judge, remembered
+// under key.
+func (p *ProvenanceChecker) check(ctx context.Context, source, ref, key string, c *contract.Contract, judge signatureJudge) *fleet.BundleProvenance {
 	if hit := p.recall(key); hit != nil {
 		return hit
 	}
@@ -159,9 +166,34 @@ func (p *ProvenanceChecker) check(ctx context.Context, source, ref, key string, 
 		res.Signature.Reason, res.ReferrersUnavailable = reasonBudgetSpent, reasonBudgetSpent
 		return res // the next refresh checks again
 	}
-	res := p.compute(ctx, source, ref, judge)
+	res := p.compute(ctx, source, ref, c, judge)
 	p.remember(key, res)
 	return cloneProvenance(res)
+}
+
+// AuditVerdict is the Audit log verdict of path@digest (a repository path,
+// no scheme), judged as Check judges a revision.
+func (p *ProvenanceChecker) AuditVerdict(ctx context.Context, path, digest string) string {
+	return auditVerdictOf(p.Check(ctx, "audit", contract.OCIScheme+path+"@"+digest, nil).Signature)
+}
+
+// auditVerdictOf maps a fleet signature to an Audit log verdict: a signature
+// that is attached and fails verification reads invalid, a valid one by a
+// signer the installation does not trust reads untrusted, and anything the
+// verifier could not judge reads unknown, never verified.
+func auditVerdictOf(sig fleet.BundleSignature) string {
+	if sig.Invalid {
+		return auditlog.VerdictInvalid
+	}
+	switch sig.Status {
+	case fleet.SignatureVerified:
+		return auditlog.VerdictVerified
+	case fleet.SignatureUnsigned:
+		return auditlog.VerdictUnsigned
+	case fleet.SignatureUnverified:
+		return auditlog.VerdictUntrusted
+	}
+	return auditlog.VerdictUnknown
 }
 
 // result is an unknown outcome checked now by source.
@@ -173,7 +205,7 @@ func (p *ProvenanceChecker) result(source string) *fleet.BundleProvenance {
 	}
 }
 
-func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, judge signatureJudge) *fleet.BundleProvenance {
+func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, c *contract.Contract, judge signatureJudge) *fleet.BundleProvenance {
 	res := p.result(source)
 	repo, digest, ok := strings.Cut(contract.TrimOCIScheme(ref), "@")
 	if _, err := v1.NewHash(digest); !ok || err != nil {
@@ -208,7 +240,39 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 			res.Signature = fleet.BundleSignature{Status: fleet.SignatureUnknown, Reason: reasonPartial}
 		}
 	}
+	res.Acceptances = p.readAcceptances(ctx, repo, digest, c, refs, tagged || partial)
 	return res
+}
+
+// readAcceptances is what the acceptances reader says of repo@digest, a
+// bundle of c: read only when an acceptance is listed among refs or the
+// listing cannot tell (unlisted), else none. nil without a reader or a
+// contract, so it reads unknown.
+func (p *ProvenanceChecker) readAcceptances(ctx context.Context, repo, digest string, c *contract.Contract, refs []fleet.OCIReferrer, unlisted bool) *fleet.RevisionAcceptances {
+	p.mu.Lock()
+	read := p.acceptances
+	p.mu.Unlock()
+	if read == nil || c == nil {
+		return nil
+	}
+	// A registry that ignores artifactType lists an ocireferrer artifact's
+	// empty JSON config: it may be an acceptance.
+	if unlisted || slices.ContainsFunc(refs, func(r fleet.OCIReferrer) bool {
+		return r.ArtifactType == delivery.AcceptanceArtifactType || r.ArtifactType == ocispec.MediaTypeEmptyJSON
+	}) {
+		return read(ctx, repo, digest, c)
+	}
+	return &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}}
+}
+
+// withAcceptances makes p read the acceptance records attached to each
+// bundle it checks with read, unless it already does.
+func (p *ProvenanceChecker) withAcceptances(read func(ctx context.Context, repo, digest string, c *contract.Contract) *fleet.RevisionAcceptances) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.acceptances == nil {
+		p.acceptances = read
+	}
 }
 
 // importOf is the newest accepted import record among refs, read within
@@ -296,18 +360,13 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	}
 	service.Domain = cmp.Or(service.Domain, contract.OCIDomain(repo))
 	pins, why, cut := t.pinsOf(ctx, service)
-	v, signers, commit := publish.CheckPublisher(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
-	keyHint := ""
+	v, signers, commit, err := publish.CheckPublisherRead(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	invalid, keyHint := false, ""
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
-		// No keyless signer verified: the operator's key may be the only one,
-		// else a key this installation does not hold may have signed.
-		if id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest); ok {
-			v = delivery.OperatorRefusal(id)
-		} else {
-			keyHint = publish.KeyHint(ctx, p.reg, repo, digest)
-		}
+		v, invalid, keyHint = p.keySigned(ctx, t.operator, repo, digest, v, err)
 	}
 	sig = signatureOf(v, t.expect, commit, sig)
+	sig.Invalid = invalid
 	if keyHint != "" {
 		// Named so the publisher reads as the key, still unknown: without the
 		// key the signature cannot be checked, so nothing accepts it.
@@ -330,6 +389,18 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		sig.Reason = strings.TrimSuffix(sig.Reason, ".") + ". " + capReason(upperFirst(note)+".")
 	}
 	return sig, verifiedSigners(signers, t.classes)
+}
+
+// keySigned judges repo@digest when no keyless signer verified: the
+// operator's key may be the only one, else a key this installation does not
+// hold may have signed (keyHint names it). invalid says the signature read
+// but failed to verify.
+func (p *ProvenanceChecker) keySigned(ctx context.Context, k *delivery.TrustedKey, repo, digest string, v delivery.PublisherVerdict, err error) (_ delivery.PublisherVerdict, invalid bool, keyHint string) {
+	id, ok := p.operatorKeySigned(ctx, k, repo, digest)
+	if ok {
+		return delivery.OperatorRefusal(id), false, ""
+	}
+	return v, errors.Is(err, publish.ErrSignatureInvalid), publish.KeyHint(ctx, p.reg, repo, digest)
 }
 
 // operatorKeySigned reports whether the installation operator's key k

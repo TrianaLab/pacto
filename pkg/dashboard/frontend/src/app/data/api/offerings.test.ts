@@ -1,0 +1,121 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const entities = vi.fn();
+const detail = vi.fn();
+const audit = vi.fn();
+const providers = vi.fn();
+const doc = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries } = await import('./offerings.ts');
+const { resetCore } = await import('../core.ts');
+
+const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
+const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({ meta: meta(), entities: rows, total: rows.length, truncated: false, ...extra });
+const pg = { kind: 'offering', key: 'postgresql', label: 'postgresql', owner: 'two owners', consumers: 8, hiddenConsumers: 2, lifecycle: 'deprecated' };
+const param = (p: Record<string, unknown>) => ({ configuration: 'c', required: true, sensitive: false, tier: 'contract', ...p });
+const provider = { service: { label: 'postgresql' }, version: '17.0.0', publisher: 'ci@acme', digest: 'sha256:ab', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql' }, parameters: [param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' })] };
+
+describe('the catalog read', () => {
+  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
+
+  it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
+    const ps = [
+      param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' }),
+      param({ path: 'ha', type: 'boolean', tier: 'tunable' }),
+      param({ path: 'storageGi', type: 'integer', minimum: 10, maximum: 1000 }),
+      param({ path: 'note', type: 'string' }),
+    ];
+    const sh = shapeOf(ps as never);
+    // each parameter keeps its schema field: the request form checks values against it
+    expect(sh.tune.map((t) => t.p)).toEqual(ps);
+    expect({ ...sh, tune: sh.tune.map(({ p: _p, ...t }) => t) }).toEqual({ fixed: [], tune: [
+      { k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' },
+      { k: 'ha', kind: 'enum', vals: ['true', 'false'], def: undefined },
+      { k: 'storageGi', kind: 'range', range: [10, 1000], def: undefined },
+      { k: 'note', kind: 'any', type: 'string', def: undefined },
+    ] });
+  });
+
+  it('takes the request form\'s consume entries from the offering detail, since a list row carries yaml only', async () => {
+    const entries = { configurations: [{ name: 'postgresql', ref: 'oci://r/postgresql:17.0.1', required: true }] };
+    detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { providers: { items: [{ consume: { ref: 'oci://other', entries: {} } }, { consume: { ref: 'oci://r/postgresql', entries } }] } } });
+    const o = { key: 'postgresql', snippet: { yaml: 'y', ref: 'oci://r/postgresql', digest: 'd' } } as never;
+    expect((await withEntries(o))?.snippet?.entries).toEqual(entries);
+    expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
+    // a failed read keeps the offering as it was
+    detail.mockRejectedValue(new Error('x'));
+    expect(await withEntries(o)).toBe(o);
+  });
+
+  it('says signed only for a verified signature', () => {
+    expect([sigOf('verified'), sigOf('unsigned'), sigOf('not-checked'), sigOf()]).toEqual(['signed', 'unsigned', 'signature Unknown', 'signature Unknown']);
+  });
+
+  it('merges declared, consumable and inferred offerings and the golden paths, keeping provenance apart', async () => {
+    entities.mockImplementation(async (p: Record<string, unknown>) => {
+      if (p.template) return list([{ kind: 'service', key: 'http-service', label: 'http-service', owner: 'platform', created: 1, signature: 'not-checked' }], {
+        inferredTemplates: { completeness: 'complete', total: 1, items: [{ name: 'springboot', entity: 'template:default/springboot', from: 'Backstage (b.example)', url: 'https://b.example/t', acceptable: true, provenance: 'inferred', source: 'bs' }] },
+      });
+      if (p.consumable) return list([{ ...pg, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } }]);
+      if (p.declaration) return list([
+        { kind: 'service', key: 'k/xbucket', label: 'xbucket', inferredOffering: { offering: 'xbucket', producer: 'crossplane', from: 'CompositeResourceDefinition xbuckets.acme.io', classes: ['small'] } },
+        { kind: 'service', key: 'k/objectstore', label: 'objectstore', inferredOffering: { offering: 'objectstore', producer: 'crossplane', acceptedAs: { key: 'objectstore' } } },
+      ]);
+      return list([pg, { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' }]);
+    });
+    const use = (label: string, status: string) => ({ consumer: { key: label, label, status } });
+    detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] } } } : Promise.reject(new Error('404'))));
+    const c = await catalog();
+    // the card's squares: each service once, in its state; a detail Pacto could not read draws none
+    expect(c.offerings[0].cs).toEqual([{ n: 'a', st: 'ok' }, { n: 'b', st: 'err' }]);
+    expect(c.offerings[1].cs).toBeUndefined();
+    expect(c.offerings.map((o) => [o.n, o.prov, o.requestable, o.pub])).toEqual([['postgresql', 'declared', true, 'ci@acme'], ['redis', 'declared', false, 'infra'], ['xbucket', 'inferred', false, 'crossplane']]);
+    expect(c.offerings[0]).toMatchObject({ v: '17.0.0', src: 'provided by postgresql', consumers: 8, hidden: 2, life: 'deprecated', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql', digest: 'sha256:ab' } });
+    expect(c.offerings[2]).toMatchObject({ xrd: true, src: 'xbuckets.acme.io', _muted: true, tune: [{ k: 'class', kind: 'enum', vals: ['small'] }] });
+    expect(c.inferredOff).toBe(1); // the accepted one is listed once, as declared
+    expect(c.golden.map((g) => [g.n, g.prov, g.sig, g.created])).toEqual([['http-service', 'declared', 'signature Unknown', 1], ['springboot', 'inferred', 'signature Unknown', 0]]);
+    expect(c.partial).toBe(false);
+  });
+
+  it('marks the catalog partial when a list is partial or a read fails: a missing item is then unknown', async () => {
+    entities.mockImplementation(async (p: Record<string, unknown>) => {
+      if (p.consumable) throw new Error('forbidden');
+      return { ...list([]), meta: meta(p.template ? 'partial' : 'complete') };
+    });
+    expect((await catalog()).partial).toBe(true);
+  });
+
+  it('reads an offering page: its declared detail, the engine that provisions it and its own Audit log', async () => {
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
+    detail.mockResolvedValue({ entity: { kind: 'offering', key: 'postgresql' }, offering: { consumers: { items: [], total: 0 } } });
+    audit.mockResolvedValue({ events: [], total: 0 });
+    providers.mockResolvedValue({ providers: [{ name: 'Crossplane', cluster: 'production', status: 'available', provenance: 'inferred', usedFor: ['provisioning engine; profile idp offers it'] }, { name: 'Flux', status: 'available', usedFor: ['service-grouping'] }] });
+    const pgPage = await offeringPage('postgresql');
+    expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
+    expect(audit).toHaveBeenCalledWith({ object: ['postgresql'], limit: 50 });
+    expect(pgPage?.engines).toEqual([{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }]);
+    expect(await offeringPage('nope')).toBeNull();
+  });
+
+  it('says the Audit log is unknown when Pacto could not read it, never empty', async () => {
+    audit.mockRejectedValue(new Error('down'));
+    expect(await auditOf(['postgresql'])).toBeNull();
+    expect(await auditOf([])).toBeNull();
+  });
+
+  it('counts only Compliant as fine', () => {
+    expect(['Compliant', 'NonCompliant', 'Invalid', 'Unknown', 'NotEvaluated', undefined].map(toneOf)).toEqual(['ok', 'err', 'err', 'unknown', 'unknown', 'unknown']);
+  });
+
+  it('shows an inferred offering the record Pacto read it from, as the server serves it', async () => {
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.declaration ? list([{ kind: 'service', key: 'k/xbucket', label: 'xbucket', inferredOffering: { offering: 'xbucket', producer: 'crossplane', from: 'CompositeResourceDefinition xbuckets.acme.io' } }]) : list([])));
+    detail.mockResolvedValue({ entity: { kind: 'service', key: 'k/xbucket' }, service: { currentRevision: { key: 'k/xbucket@sha256:1' } } });
+    doc.mockResolvedValue({ document: { content: 'service:\n  offering: xbucket\n' } });
+    audit.mockResolvedValue({ events: [], total: 0 });
+    providers.mockResolvedValue({ providers: [] });
+    const x = await offeringPage('xbucket');
+    expect(detail).toHaveBeenCalledWith('service', 'k/xbucket');
+    expect(doc).toHaveBeenCalledWith('k/xbucket@sha256:1', 'pacto.yaml');
+    expect(x).toMatchObject({ d: null, record: 'service:\n  offering: xbucket\n', o: { prov: 'inferred' } });
+  });
+});

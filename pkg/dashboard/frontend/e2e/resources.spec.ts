@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFold } from './serviceFolds';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
 
@@ -15,6 +16,7 @@ async function openResources(page: Page, service: string) {
   await appReady(page);
   await page.goto(`/#/fleet/services/${service}`);
   await expect(page.getByRole('heading', { level: 1, name: /^Service: / })).toBeVisible({ timeout: T });
+  await openFold(page, 'fold-resources');
   const list = page.getByTestId('service-resources');
   await expect(list).toBeVisible({ timeout: T });
   return list;
@@ -22,7 +24,7 @@ async function openResources(page: Page, service: string) {
 
 async function expectAxeClean(page: Page) {
   await settle(page);
-  const res = await new AxeBuilder({ page }).include('#sec-resources').withTags(TAGS).analyze();
+  const res = await new AxeBuilder({ page }).include('[data-testid="fold-resources"]').withTags(TAGS).analyze();
   expect(res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
@@ -47,7 +49,7 @@ test.describe('WASM demo — resources a service consumes', () => {
     await expect(usage).toContainText('Reported (observed)');
     await expect(usage.locator('dt', { hasText: /^storage-used$/ })).toBeVisible();
     await expect(usage.locator('dd', { hasText: /^31 Gi$/ })).toBeVisible();
-    await expect(usage.locator('dd', { hasText: /^212\.40 USD per P30D$/ })).toBeVisible();
+    await expect(usage.locator('dd', { hasText: /^USD\s212\.40 per P30D$/ })).toBeVisible();
     await expect(usage).toContainText('reported by platform-adapter, signed');
 
     // The rail opens from the badge and closes again.
@@ -94,7 +96,7 @@ test.describe('WASM demo — resources a service consumes', () => {
     await expect(usage).toHaveAttribute('data-state', 'unknown');
     await expect(usage).toContainText('Unknown: the last usage report is older than the provisioning window');
     await expect(usage).toContainText('reported, not trusted');
-    await expect(usage.locator('.rl-figures.rl-untrusted dd', { hasText: /^48\.00 USD per P30D$/ })).toBeVisible();
+    await expect(usage.locator('.rl-figures.rl-untrusted dd', { hasText: /^USD\s48\.00 per P30D$/ })).toBeVisible();
     await expect(usage.locator('.rl-figures:not(.rl-untrusted)')).toHaveCount(0);
     await expect(usage.locator('.tone-ok')).toHaveCount(0);
     await expect(usage).toContainText('reported by mail-adapter, signed');

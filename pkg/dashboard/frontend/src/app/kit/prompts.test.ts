@@ -1,0 +1,101 @@
+// The Agent prompt text, word for word: each case gives the port the inputs the mockup's own spec builder read from its
+// seeded fleet (team, consumers, version, repository, payoff, plan), and the prompt has to be the one the mockup wrote
+// (prompts.fixtures.json, recorded by scripts/mockup-fixtures.mjs). The signed-in person, asOf and completeness are
+// set to the mockup's.
+import { describe, it, expect, beforeEach } from 'vitest';
+import fixtures from './prompts.fixtures.json';
+import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, emptySpec, actSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
+import { scope, inScope, scopeLabel, showParam } from './scope.ts';
+import { contactLink } from './kit.ts';
+
+const fx = fixtures as Record<string, { hash?: string; html: string }>;
+const rec = (id: string) => JSON.parse(fx[id].html);
+const P: Problem[] = [
+  { v: { name: 'a<b', team: 't1', consumers: 2, version: '1.2.0' }, pk: 'checks:a<b:runtime', text: 'a<b runtime: 2 checks fail <now>', sev: 'err', dim: 'runtime' },
+  { v: { name: 'c', team: 't2', consumers: 0, version: '2.0.0' }, pk: 'range:c:zz-none', text: 'c accepts zz-none ^1 but 2.0 runs', sev: 'warn', dim: 'deps' },
+  { v: { name: 'f', consumers: 1, version: '1.0.0' }, pk: 'checks:f:contract', text: 'f contract: SCHEMA_TYPE at spec', sev: 'warn', dim: 'contract' },
+  { v: { name: 'e', consumers: 1, version: '1.0.0' }, pk: 'checks:e:health', text: 'e health: no evidence', sev: 'unknown', dim: 'health' },
+].map((p, i) => ({ ...p, payoff: rec('probspec-' + i).payoff, v: { ...p.v, repo: rec('probspec-' + i).repo } }));
+
+beforeEach(() => {
+  Object.assign(promptCtx, { actor: 'alice@acme.io', asOf: fx.asof.html, completeness: fx.comp.html });
+  scope.teams = [fx.myteam.html];
+  history.replaceState(null, '', '#/');
+});
+
+describe('Agent prompts match the mockup word for word', () => {
+  P.forEach((p, i) => it(`probSpec ${p.pk}`, () => expect(apText(probSpec(p))).toBe(rec('probspec-' + i).text)));
+
+  it('probSpec of a held change', () => {
+    const v = { name: 'h', team: 't', consumers: 3, version: '3.1.0' };
+    expect(apText(probSpec({ v, pk: 'held:h', text: 'h 4.0.0 removes an operation 2 consumers call', sev: 'err', dim: 'deps', payoff: rec('probspec-held').payoff }))).toBe(rec('probspec-held').text);
+  });
+  it('readinessSpec', () => {
+    expect(apText(readinessSpec({ name: 'r-1', team: 't', repo: rec('readiness').repo }, { score: 40, minScore: 70, expires: '2026-12-01' }))).toBe(rec('readiness').text);
+    expect(apText(readinessSpec({ name: 'r', repo: rec('readiness-none').repo }, null))).toBe(rec('readiness-none').text);
+  });
+  it('decSpec of a decision a person takes', () => {
+    expect(apText(decSpec({ title: 'Approve: raise <x>', ev: 'Three checks pass', why: 'You approve production placements for x and are not the author', act: 'approve:zzz', outcome: 'raise x' }))).toBe(rec('decspec').text);
+  });
+  it('fixAllSpec over problems and decisions, the biggest payoff first', () => {
+    const pays = rec('fixall').payoffs;
+    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }]))).toBe(rec('fixall').text);
+  });
+  it('envSpec, renew and delete', () => {
+    expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', expires: '2026-12-01', expired: true, owner: { team: 't', dri: 'bob' } }))).toBe(rec('envspec').text);
+    expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', owner: {} }, true))).toBe(rec('envspec-del').text);
+  });
+  it('ownerPolicySpec', () => expect(apText(ownerPolicySpec('team <a>'))).toBe(rec('ownerpolicy').text));
+  it('emptySpec', () => {
+    history.replaceState(null, '', fx.emptyspec.hash);
+    expect(apText(emptySpec({ textContent: 'No repository   connected yet' })!)).toBe(rec('emptyspec').text);
+    expect(emptySpec({ textContent: 'nothing here' })).toBeNull();
+  });
+  it('actSpec from the server plan', () => {
+    expect(apText(actSpec('claim:ext-<a>', rec('actionspec-claim')))).toBe(rec('actspec-claim').text);
+    expect(apText(actSpec('settings-rollback:7', rec('actionspec-settings')))).toBe(rec('actspec-settings').text);
+  });
+  it('connJSON', () => expect(connJSON('read-only', 'https://pacto.acme.io')).toBe(fx.connjson.html));
+});
+
+describe('what the API did not answer stays unknown', () => {
+  it('says so instead of inventing asOf, completeness, the person or the team', () => {
+    Object.assign(promptCtx, { actor: '', asOf: '', completeness: '' }); scope.teams = [];
+    const t = apText(decSpec({ title: 'Approve: x', ev: 'e', why: 'You approve x', act: 'approve:x' }));
+    expect(t).toContain('- As of: unknown');
+    expect(t).toContain('- Completeness: unknown');
+    expect(t).toContain('a person reads your draft');
+    expect(t).not.toMatch(/acme|alice|payments/);
+    expect(apText(fixAllSpec('scope', P))).toContain('## Next command\npacto fleet attention\n');
+  });
+  it('leaves out the caller count it does not know', () => {
+    expect(apText(probSpec({ ...P[0], v: { name: 'a<b' } }))).toContain('- Owned by no owner\n');
+  });
+});
+
+describe('agents and scope', () => {
+  it('picks the area tools of a route', () => {
+    agentTools.overview = [['pacto_fleet_status', 'w', 'read-only']]; agentTools.delivery = [['pacto_delivery_inbox', 'w', 'read-only']];
+    expect(agtFor(['stages', 'x'])).toBe(agentTools.delivery);
+    expect(agtFor(['unknown-area'])).toBe(agentTools.overview);
+  });
+  it('scopes Home to my team, to the teams in ?show= or to everything', () => {
+    scope.teams = ['pay', 'bill'];
+    expect(scopeLabel()).toBe('Showing pay');
+    expect(inScope({ team: 'pay' }) && !inScope({ team: 'bill' })).toBe(true);
+    history.replaceState(null, '', '#/?show=bill,inst:eu');
+    expect(showParam()).toBe('bill,inst:eu');
+    expect(inScope({ team: 'bill' }) && !inScope({ team: 'pay' })).toBe(true);
+    expect(scopeLabel()).toBe('Showing bill, eu');
+    history.replaceState(null, '', '#/services');
+    expect(scopeLabel()).toBe('Showing everything');
+    history.replaceState(null, '', '#/'); scope.teams = [];
+    expect(inScope({ team: 'x' })).toBe(true);
+  });
+  it('makes links only of safe contact addresses', () => {
+    expect(contactLink({ type: 'email', value: 'pay@x.io' })).toEqual({ href: 'mailto:pay@x.io', label: 'pay@x.io' });
+    expect(contactLink({ type: 'slack', value: 'https://x.slack.com/archives/C1', purpose: '#pay' })).toEqual({ href: 'https://x.slack.com/archives/C1', label: 'Slack #pay' });
+    expect(contactLink({ type: 'slack', value: '#pay' })).toEqual({ href: undefined, label: 'Slack #pay' });
+    expect(contactLink({ type: 'docs', value: 'javascript:alert(1)' }).href).toBeUndefined();
+  });
+});

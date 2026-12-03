@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { evidenceModel, offeringModel, revisionStackModel, serviceStackModel, sourceModel, targetModel, useDetailModel, validationModel, MAX_EVIDENCE_MARKS, MAX_PROVIDER_MARKS } from './entityFigures.ts';
+import { evidenceModel, offeringModel, sourceModel, targetModel, useDetailModel, validationModel, MAX_EVIDENCE_MARKS, MAX_PROVIDER_MARKS } from './entityFigures.ts';
 import { timeline, sessionKey } from './narrate.ts';
-import { MAX_STACK_LAYERS } from './figure.ts';
 
 const ref = (k: string) => ({ key: k, label: k });
-const label = (r: { label?: string }) => r.label ?? '';
 
 describe('validationModel (G2, G3)', () => {
   const passed = [{ name: 'structural', status: 'pass' }, { name: 'cross-field', status: 'pass' }];
@@ -45,45 +43,9 @@ describe('validationModel (G2, G3)', () => {
   });
 });
 
-describe('serviceStackModel (G3)', () => {
-  for (const n of [1, 8, 40, 400, 4000]) {
-    it(`draws at most ${MAX_STACK_LAYERS} layers and folds the rest of ${n} into the plinth`, () => {
-      const items = Array.from({ length: Math.min(n, 200) }, (_, i) => ref(`r${i}`));
-      const m = serviceStackModel({ total: n, items }, 'r1', label);
-      expect(m.layers.length).toBe(Math.min(n, MAX_STACK_LAYERS));
-      expect(m.earlier + m.layers.length).toBe(n);
-      expect(m.wires.some((w) => w.from === 'plinth')).toBe(n > MAX_STACK_LAYERS);
-      expect(m.oldest).toBe(n <= 200 ? `r${n - 1}` : '');
-    });
-  }
-  it('tones only the current revision accent and names the newest', () => {
-    const m = serviceStackModel({ total: 3, items: [ref('a'), ref('b'), ref('c')] }, 'b', label);
-    expect(m.layers.map((l) => l.tone)).toEqual(['neutral', 'accent', 'neutral']);
-    expect(m.rows.map((r) => r.note)).toEqual(['newest', 'current', '']);
-    expect(m.alt).toBe('3 revisions; the newest is a.');
-    expect(serviceStackModel(undefined, '', label).alt).toBe('0 revisions.');
-  });
-});
-
-describe('revisionStackModel', () => {
-  it('draws this revision between its neighbours, the neighbours dashed', () => {
-    const m = revisionStackModel({ key: 'c', version: '2.0.0' }, ref('1.9.0'), ref('2.1.0'), label);
-    expect(m.rows.map((r) => `${r.note}:${r.label}`)).toEqual(['next:2.1.0', 'this revision:2.0.0', 'previous:1.9.0']);
-    expect(m.layers.map((l) => `${l.tone}${l.dash ? '/dash' : ''}`)).toEqual(['neutral/dash', 'accent', 'neutral/dash']);
-    expect(m.wires.map((w) => w.style)).toEqual(['proj', 'obs', 'proj']);
-    expect(m.summary).toBe('Previous 1.9.0. Next 2.1.0.');
-  });
-  it('draws no neighbour it does not have', () => {
-    const m = revisionStackModel({ key: 'c', label: 'svc 1.0.0' }, null, undefined, label);
-    expect(m.rows.map((r) => r.label)).toEqual(['svc 1.0.0']);
-    expect(m.summary).toBe('No previous revision. No newer revision.');
-  });
-});
-
 describe('targetModel and sourceModel (SPEC 2.1)', () => {
   it('styles the link by its state, missing when unknown', () => {
     expect(['exact', 'inferred', 'ambiguous', 'unresolved', undefined].map((s) => targetModel(s).style)).toEqual(['obs', 'proj', 'stale', 'broken', 'broken']);
-    expect(targetModel('ambiguous').wires[0].tone).toBe('warn');
     expect(targetModel('bogus').words).toContain('missing');
   });
   it('styles the source wire by its health; an unavailable source is broken', () => {
@@ -213,16 +175,5 @@ describe('evidenceModel (G3)', () => {
     expect(m.restCurrent).toBe(true);
     expect(m.wires.find((w) => w.id === 'wem')!.style).toBe('obs');
     expect(evidenceModel(undefined, undefined).wires).toEqual([]);
-  });
-});
-
-describe('serviceStackModel current revision', () => {
-  it('names the revision in use when it is folded into the plinth', () => {
-    const items = Array.from({ length: 7 }, (_, i) => ref(`r${i}`));
-    const m = serviceStackModel({ total: 7, items }, 'r6', label, items[6]);
-    expect(m.currentFolded).toBe(true);
-    expect(m.current).toBe('r6');
-    expect(m.alt).toContain('the current r6 among them');
-    expect(serviceStackModel({ total: 7, items }, 'r1', label, items[1]).currentFolded).toBe(false);
   });
 });

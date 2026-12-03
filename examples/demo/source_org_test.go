@@ -1,0 +1,167 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// TestDemoOrgIsAsFullAsTheMockup: the default demo carries the approved
+// mockup's density (#600, maintainer amendment 2026-12-01): about 90 services
+// over about 18 domains, alice's team with work to fix and to decide, changes
+// moving, held and promoted in the last day, a feed that pages, run records
+// with wins and Audit events on services, sources and clusters.
+func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
+	snap := demoFleet(t)
+	q := fleet.NewQuery(snap)
+	checkOrgDensity(t, snap)
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetPersona("alice", false); err != nil {
+		t.Fatal(err)
+	}
+	w := d.orgDelivery(time.Now())
+	stats, err := demoStats(time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: stats}
+	d.wire(&opts)
+	h := demoHandler(opts)
+
+	checkTeamWork(t, h)
+	checkInflight(t, h, w)
+	checkFeedAndWins(t, h)
+	checkOrgAudit(t, q)
+	checkHeldMajor(t, q)
+}
+
+// checkHeldMajor: the showcase's next major is held, as the mockup's revision
+// page draws it: it breaks what its targets run and nothing runs it.
+func checkHeldMajor(t *testing.T, q *fleet.Query) {
+	t.Helper()
+	h, err := q.History(fleet.HistoryQuery{Service: orgShowcase, Jump: orgHeldMajor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range h.Groups {
+		for _, st := range g.Steps {
+			if st.Version == orgHeldMajor {
+				if st.Class != fleet.HistoryHeld {
+					t.Errorf("%s %s is %s, want held", orgShowcase, orgHeldMajor, st.Class)
+				}
+				return
+			}
+		}
+	}
+	t.Errorf("%s has no %s in its history", orgShowcase, orgHeldMajor)
+}
+
+// checkOrgDensity: about 90 services over about 18 domains and 3+ clusters.
+func checkOrgDensity(t *testing.T, snap *fleet.FleetSnapshot) {
+	t.Helper()
+	domains, behind := map[string]bool{}, 0
+	for _, s := range snap.Services {
+		domains[s.BusinessDomain] = true
+		if s.Origin != nil && s.Origin.GoldenPath != "" {
+			behind++
+		}
+	}
+	if behind < 10 {
+		t.Errorf("%d services behind a golden path, want the generated ones", behind)
+	}
+	if n := len(snap.Services); n < 85 {
+		t.Errorf("%d services, want about 90", n)
+	}
+	if n := len(domains); n < 17 {
+		t.Errorf("%d business domains, want about 18", n)
+	}
+	if n := len(snap.Clusters); n < 3 {
+		t.Errorf("%d clusters, want 3 or more", n)
+	}
+}
+
+// checkTeamWork: alice's team has errors to fix.
+func checkTeamWork(t *testing.T, h http.Handler) {
+	t.Helper()
+	var att dashboard.ProductAttentionList
+	if code := call(t, h, "GET", "/api/fleet/attention?scope=teams&teams=team:payments&limit=200", "", &att); code != 200 {
+		t.Fatalf("attention: %d", code)
+	}
+	errs := 0
+	for _, it := range att.Items {
+		if it.Severity == "error" {
+			errs++
+		}
+	}
+	if errs < 2 {
+		t.Errorf("team payments has %d errors to fix, want the two failing services", errs)
+	}
+}
+
+// checkInflight: changes stay moving, at a gate, held and waiting on alice as the demo ticks.
+func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
+	t.Helper()
+	var inf struct {
+		Moving, AtGate, Held, NeedYou int
+	}
+	for i := range 6 {
+		if code := call(t, h, "GET", "/api/delivery/inflight", "", &inf); code != 200 {
+			t.Fatalf("inflight: %d", code)
+		}
+		if inf.Moving == 0 || inf.AtGate < 4 || inf.Held < 1 || inf.NeedYou < 3 {
+			t.Fatalf("tick %d: inflight %+v", i, inf)
+		}
+		w.tick(time.Now())
+	}
+}
+
+// checkFeedAndWins: the feed pages, the team promoted in the last day and has wins.
+func checkFeedAndWins(t *testing.T, h http.Handler) {
+	t.Helper()
+	var feed dashboard.FeedAnswer
+	if code := call(t, h, "GET", "/api/fleet/feed?window=7d&pageSize=200", "", &feed); code != 200 {
+		t.Fatalf("feed: %d", code)
+	}
+	if feed.Total <= 31 {
+		t.Errorf("feed holds %d changes, want more than 31 so it pages", feed.Total)
+	}
+	var day dashboard.FeedAnswer
+	call(t, h, "GET", "/api/fleet/feed?window=24h&type=promotion&scope=teams&teams=team:payments", "", &day)
+	if day.Total == 0 {
+		t.Error("team payments promoted nothing in the last 24 hours")
+	}
+
+	var st struct {
+		Totals struct {
+			BreakingCaught struct{ Distinct int } `json:"breakingCaught"`
+			Gates          struct{ Clear int }    `json:"gates"`
+		} `json:"totals"`
+	}
+	since := time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
+	if code := call(t, h, "GET", "/api/stats?scope=teams&teams=team:payments&since="+since, "", &st); code != 200 {
+		t.Fatalf("stats: %d", code)
+	}
+	if st.Totals.BreakingCaught.Distinct == 0 || st.Totals.Gates.Clear == 0 {
+		t.Errorf("team payments' last day has no wins: %+v", st.Totals)
+	}
+}
+
+// checkOrgAudit: Audit events on services, sources and clusters.
+func checkOrgAudit(t *testing.T, q *fleet.Query) {
+	t.Helper()
+	rd, _ := demoAudit(time.Now(), auditServices(q), orgAudit(q)...)
+	for _, o := range []string{"payments-reconciler", "k8s-production", "teams-registry", "eu-prod"} {
+		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
+		if err != nil || p.Total == 0 {
+			t.Errorf("%s: %d audit events (%v)", o, p.Total, err)
+		}
+	}
+}

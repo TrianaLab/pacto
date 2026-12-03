@@ -19,3 +19,7 @@ export const DOC_PORT = Number(process.env.PW_DOC_PORT || 4323);
 
 /** DOC_ORIGIN is the absolute origin of the offline export server. */
 export const DOC_ORIGIN = `http://127.0.0.1:${DOC_PORT}`;
+
+/** The Vite dev server for the dev-only primitive kit (#/__kit, e2e/kit.spec.ts). */
+export const KIT_PORT = Number(process.env.PW_KIT_PORT || 4324);
+export const KIT_ORIGIN = `http://127.0.0.1:${KIT_PORT}`;

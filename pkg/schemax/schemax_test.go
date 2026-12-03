@@ -22,6 +22,17 @@ func TestProperties(t *testing.T) {
 			},
 		},
 		{
+			name: "required and description at each level",
+			path: "s.json",
+			data: `{"required":["host","db"],"properties":{"host":{"type":"string","description":"Where it listens"},"port":{"type":"integer"},"db":{"type":"object","required":["url"],"properties":{"url":{"type":"string"},"pool":{"type":"integer"}}}}}`,
+			want: []Property{
+				{Key: "db.pool", Value: "(any)", Type: "integer"},
+				{Key: "db.url", Value: "(any)", Type: "string", Required: true},
+				{Key: "host", Value: "(any)", Type: "string", Required: true, Description: "Where it listens"},
+				{Key: "port", Value: "(any)", Type: "integer"},
+			},
+		},
+		{
 			name: "keys are sorted",
 			path: "s.json",
 			data: `{"properties":{"zeta":{"type":"string"},"alpha":{"type":"string"}}}`,

@@ -4,6 +4,7 @@
  * closest value and both commands; Sign only with a fresh login and write, Save draft
  * otherwise; after a publish the reference, the signer, the commands and the zip.
  */
+import { listbox } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 
@@ -159,9 +160,12 @@ describe('CreateServicePanel', () => {
     expect(plan).toContain('0.1.0, contract only, nothing delivered');
     expect(plan).toContain('ghcr.io/acme/invoices');
     expect(plan).toContain(`pacto-create:${ID}`);
-    // The pinned reference lives in the mark's tip, never in a visible label.
-    expect(plan).toContain(`Pinned at ${REF}`);
-    expect(plan.replace(`Pinned at ${REF}`, '')).not.toContain('sha256:');
+    // The pinned reference lives in the mark's tip, its digest short (the whole one in the
+    // mark's title), never in a visible label.
+    const short = REF.replace(/(sha256:[0-9a-f]{7})[0-9a-f]+/, '$1');
+    expect(plan).toContain(`Pinned at ${short}`);
+    expect(plan.replace(`Pinned at ${short}`, '')).not.toContain('sha256:');
+    expect(tid('create-plan')!.querySelector('.prov-mark[title*="Pinned at"]')?.getAttribute('title')).toContain(REF);
     expect(text(tid('create-requested'))).toBe('');
     // The requested offering is drawn with its classes and bounds; the others are folded.
     const pg = q('[data-testid="create-offering"][data-offering="postgresql"]')!;
@@ -219,9 +223,7 @@ describe('CreateServicePanel', () => {
     const storage = pg.querySelector('[data-field="storageGi"] input') as HTMLInputElement;
     storage.value = '900';
     storage.dispatchEvent(new Event('input', { bubbles: true }));
-    const size = pg.querySelector('[data-field="size"] select') as HTMLSelectElement;
-    size.value = 'large';
-    size.dispatchEvent(new Event('change', { bubbles: true }));
+    listbox(pg.querySelector('[data-field="size"]')!, 'size').pick('large');
     type('create-env', 'prod');
     const envStorage = tid('create-per-env')!.querySelector('[data-field="storageGi"] input') as HTMLInputElement;
     envStorage.value = '200';

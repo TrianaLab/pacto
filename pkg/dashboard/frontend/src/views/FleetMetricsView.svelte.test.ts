@@ -3,6 +3,7 @@
  * the error state when the read fails, the no-records sentence, and never a number it
  * does not have.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { ApiError } from '../lib/api.ts';
@@ -10,7 +11,7 @@ import { ApiError } from '../lib/api.ts';
 const { statsFn, recordsFn } = vi.hoisted(() => ({ statsFn: vi.fn(), recordsFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
-  return { ...actual, api: { stats: (...a: unknown[]) => statsFn(...a), statsRecords: (...a: unknown[]) => recordsFn(...a) } };
+  return { ...actual, api: { stats: (...a: unknown[]) => statsFn(...a), statsRecords: (...a: unknown[]) => recordsFn(...a), fleetEntities: () => Promise.resolve({ entities: [] }) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -24,15 +25,23 @@ const answer = (extra: any = {}): any => ({
   environmentsBy: { owner: [], domain: [] }, leadTimeGroups: [], ...extra,
 });
 
-function mountView(props: Record<string, unknown> = {}) {
+function mountView({ window: w, ...props }: Record<string, unknown> = {}) {
+  // The window lives in the page store, which reads the URL.
+  if (w) { location.hash = `#/metrics?window=${w}`; window.dispatchEvent(new HashChangeEvent('hashchange')); }
   const target = document.createElement('div');
   document.body.appendChild(target);
   const component = mount(FleetMetricsView, { target, props: { capabilities: { fleet: true, stats: true }, refreshTick: 0, ...props } });
   return { target, done: () => { unmount(component); document.body.removeChild(target); } };
 }
 const body = (t: HTMLElement) => t.querySelector('.product-page') as HTMLElement;
+// Opens a Search / table view (#600 Decision 15): tables are behind it by default.
+const openTable = (root: Element) => { for (const b of Array.from(root.querySelectorAll('[data-table-toggle] > button[aria-expanded="false"]')) as HTMLButtonElement[]) b.click(); flushSync(); };
 
-beforeEach(() => { statsFn.mockReset(); recordsFn.mockReset(); });
+beforeEach(() => {
+  statsFn.mockReset(); recordsFn.mockReset();
+  // No window left in the URL (the page store) by an earlier test.
+  location.hash = ''; window.dispatchEvent(new HashChangeEvent('hashchange'));
+});
 
 describe('FleetMetricsView', () => {
   it('explains how to turn recording on, with no number, when the host has no stats repository', async () => {
@@ -134,10 +143,9 @@ describe('FleetMetricsView content', () => {
     const rolled = Array.from(panels[0].querySelectorAll('.hb-row')).find((r) => r.textContent?.includes('Rolled back')) as HTMLElement;
     expect(rolled.querySelector('.hb-value')?.textContent).toBe('unknown');
     expect(rolled.querySelector('.hb-fill.hatch')).not.toBeNull();
-    (health.querySelector('button.cc-toggle') as HTMLButtonElement).click();
-    flushSync();
+    openTable(health);
     const held = health.querySelector('table a[href*="metric=held"]') as HTMLAnchorElement;
-    expect(held.getAttribute('href')).toBe('#/metrics?metric=held&environment=staging');
+    expect(held.getAttribute('href')).toBe('#/metrics/runs?metric=held&environment=staging');
     expect(held.getAttribute('data-lists')).toBe('2');
     done();
   });
@@ -145,7 +153,10 @@ describe('FleetMetricsView content', () => {
   it('prints unresolved and ambiguous services as text, and pages services in the URL', async () => {
     statsFn.mockResolvedValue(populated());
     const { target, done } = mountView();
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-services"] tbody')).not.toBeNull());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-services-table"]')).not.toBeNull());
+    // The figure leads: the page's services by breaking changes caught, each a link.
+    expect(target.querySelector('[data-testid="metrics-services"] a.hb-inner')?.getAttribute('href')).toBe('#/fleet/services/payments');
+    openTable(target.querySelector('[data-testid="metrics-services"]')!);
     const rows = Array.from(target.querySelectorAll('[data-testid="metrics-service-row"]'));
     expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('#/fleet/services/payments');
     expect(rows[1].querySelector('a')).toBeNull();
@@ -167,75 +178,47 @@ describe('FleetMetricsView content', () => {
     done();
   });
 
-  it('lists the records behind a number with their links', async () => {
+  it('keeps the lens and the team filter when the window changes', async () => {
     statsFn.mockResolvedValue(populated());
-    recordsFn.mockResolvedValue({
-      asOf: '2026-11-15T10:00:00Z', window: { since: '2026-10-16T10:00:00Z', until: '2026-11-15T10:00:00Z' }, provenance: 'unsigned statistics',
-      recordsRead: 40, skipped: { malformed: 0, oversized: 0, unreadable: 0 }, truncated: '', hidden: { present: false }, completeness: 'complete', limitations: [],
-      total: 30,
-      items: [
-        { record: { id: 'a', kind: 'impact', service: 'payments', oldRevision: 'sha256:aaa', newRevision: 'sha256:bbb', gate: { verdict: 'blocked' }, recordedAt: '2026-11-10T10:00:00Z', version: '1', pactoVersion: '4' },
-          service: { label: 'payments', href: '/fleet/services/payments' }, oldRevision: { label: 'sha256:aaa', href: '/fleet/revisions/payments%40a' },
-          change: { label: 'change analysis', href: '/fleet/changes/payments?old=a&new=b' }, note: 'not in the current snapshot' },
-        { record: { id: 'b', kind: 'operation', type: 'promote', outcome: 'Held', service: 'payments', recordedAt: '2026-11-09T10:00:00Z', version: '1', pactoVersion: '4', environment: 'prod' },
-          stage: { namespace: 'team-a', name: 'prod-eu', environment: 'prod' } },
-      ],
-    });
-    const { target, done } = mountView({ metric: 'blocked', offset: '0' });
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-record"]')).not.toBeNull());
-    expect(recordsFn).toHaveBeenCalledWith(expect.objectContaining({ metric: 'blocked' }));
-    const panel = target.querySelector('[data-testid="metrics-records"]') as HTMLElement;
-    expect(panel.querySelector('h2')?.textContent).toBe('Records behind gates blocked');
-    const [gate, op] = Array.from(panel.querySelectorAll('[data-testid="metrics-record"]'));
-    expect(gate.querySelector('a[href="#/fleet/services/payments"]')).not.toBeNull();
-    expect(gate.querySelector('a[href="#/fleet/revisions/payments%40a"]')?.textContent).toBe('sha256:aaa');
-    // The new revision the snapshot does not hold is text.
-    expect(Array.from(gate.querySelectorAll('a')).some((a) => a.textContent === 'sha256:bbb')).toBe(false);
-    expect(gate.textContent).toContain('sha256:bbb');
-    expect(gate.querySelector('a[href^="#/fleet/changes/payments"]')?.textContent).toBe('Change analysis');
-    expect(op.querySelector('a[href*="/delivery/history"]')?.textContent).toBe('prod-eu');
-    expect(op.querySelector('a[href*="/delivery/environments"]')?.textContent).toBe('prod');
-    expect(panel.querySelector('[data-testid="metrics-records-pager"]')?.getAttribute('data-view-total')).toBe('30');
-    // The records panel comes before the services table, so its total is the first one.
-    expect(target.querySelector('[data-view-total]')?.getAttribute('data-testid')).toBe('metrics-records-pager');
+    location.hash = '#/metrics?lens=delivery&showing=team%3Aa'; window.dispatchEvent(new HashChangeEvent('hashchange'));
+    const { target, done } = mountView({ lens: 'delivery', showing: 'team:a' });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-window"] [data-listbox]')).not.toBeNull());
+    expect(statsFn).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'teams', teams: 'team:a' }));
+    const select = asSelect(target.querySelector('[data-testid="metrics-window"] [data-listbox]'));
+    expect(select.options.map((o) => o.value)).toEqual(['7d', '30d', '90d']);
+    select.value = '90d';
+    expect(location.hash).toBe('#/metrics?window=90d&lens=delivery&showing=team%3Aa');
+    location.hash = '';
     done();
   });
 
-  it('keeps the numbers and the open records on screen through a refresh, and says when one fails', async () => {
+  it('opens a column\'s run records: the gate under the pointer in the bucket it covers', async () => {
     statsFn.mockResolvedValue(populated());
-    recordsFn.mockResolvedValue({ asOf: '2026-11-15T10:00:00Z', window: { since: '2026-10-16T10:00:00Z', until: '2026-11-15T10:00:00Z' }, provenance: 'unsigned statistics',
-      recordsRead: 1, skipped: { malformed: 0, oversized: 0, unreadable: 0 }, truncated: '', hidden: { present: false }, completeness: 'complete', limitations: [], total: 1,
-      items: [{ record: { id: 'a', kind: 'impact', service: 'payments', gate: { verdict: 'blocked' }, recordedAt: '2026-11-10T10:00:00Z', version: '1', pactoVersion: '4' } }] });
-    const props = $state({ capabilities: { fleet: true, stats: true }, refreshTick: 0, metric: 'blocked' });
-    const target = document.createElement('div');
-    document.body.appendChild(target);
-    const component = mount(FleetMetricsView, { target, props });
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-record"]')).not.toBeNull());
-    let release = () => {};
-    recordsFn.mockReturnValueOnce(new Promise((r) => { release = () => r(undefined); }));
-    statsFn.mockRejectedValueOnce(new ApiError(503, 'registry down'));
-    props.refreshTick = 1;
-    flushSync();
-    // The poll in flight never collapses the records into a skeleton.
-    expect(target.querySelector('[data-testid="metrics-record"]')).not.toBeNull();
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-refresh-error"]')).not.toBeNull());
-    expect(target.querySelector('[data-testid="metrics-content"]')).not.toBeNull();
-    expect(target.querySelector('[data-testid="metrics-error"]')).toBeNull();
-    release();
-    unmount(component);
-    document.body.removeChild(target);
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(card(target, 'gates')).not.toBeNull());
+    const st = populated();
+    const i = st.buckets.findIndex((b: { metrics?: { gates: { blocked: number } } }) => (b.metrics?.gates.blocked ?? 0) > 0);
+    const hit = card(target, 'gates').querySelectorAll('.cc-hit')[i] as SVGRectElement;
+    // Enter (and a click above the column) opens its top segment; a click on a segment opens that one.
+    expect(hit.getAttribute('data-runs')).toMatch(/^#\/metrics\/runs\?metric=\w+&since=/);
+    const blocked = card(target, 'gates').querySelectorAll('.cc-col[data-series="blocked"]');
+    const seg = Array.from(blocked).find((p) => p.closest('svg') && Number(p.getAttribute('data-h')) > 0) as SVGPathElement;
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: Number(seg.getAttribute('data-y')) + Number(seg.getAttribute('data-h')) / 2 }));
+    expect(location.hash).toMatch(/^#\/metrics\/runs\?metric=blocked&since=/);
+    // The table view links every count to the same records.
+    openTable(card(target, 'gates'));
+    const link = card(target, 'gates').querySelector('table td a[href*="metric=blocked"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe(`#/metrics/runs?metric=blocked&since=${encodeURIComponent(st.buckets[i].since)}&until=${encodeURIComponent(st.buckets[i].until)}`);
+    location.hash = '';
+    done();
   });
 
-  it('keeps the records panel open when the window changes', async () => {
-    statsFn.mockResolvedValue(populated());
-    recordsFn.mockResolvedValue({ total: 0, items: [], limitations: [], hidden: { present: false }, skipped: {}, completeness: 'complete', asOf: '2026-11-15T10:00:00Z', provenance: 'unsigned statistics' });
-    const { target, done } = mountView({ metric: 'failed', environment: 'prod-eu' });
-    await vi.waitFor(() => expect(target.querySelector('select')).not.toBeNull());
-    const select = target.querySelector('select') as HTMLSelectElement;
-    select.value = '90d';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(location.hash).toBe('#/metrics?window=90d&metric=failed&environment=prod-eu');
-    location.hash = '';
+  it('shows the Cost lens as unknown until a cost source exists, never a number', async () => {
+    const { target, done } = mountView({ lens: 'cost' });
+    const cost = target.querySelector('[data-testid="metrics-cost"]') as HTMLElement;
+    expect(cost.textContent).toContain('Unknown');
+    expect(cost.textContent).not.toMatch(/\d/);
+    expect(statsFn).not.toHaveBeenCalled();
     done();
   });
 
@@ -245,7 +228,8 @@ describe('FleetMetricsView content', () => {
       { label: 'delivered', href: '/fleet/services/delivered', metrics: metrics({ changes: 0 }) },
     ] }));
     const { target, done } = mountView();
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-service-row"]')).not.toBeNull());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-services-table"]')).not.toBeNull());
+    openTable(target.querySelector('[data-testid="metrics-services"]')!);
     const [qualified, noCi] = Array.from(target.querySelectorAll('[data-testid="metrics-service-row"]'));
     const cell = qualified.querySelector('td[data-label="Consumers protected"]') as HTMLElement;
     expect(cell.textContent?.trim()).toBe('3 or more, 5 unknown');
@@ -276,7 +260,7 @@ describe('FleetMetricsView headline and weekly charts', () => {
     const breaking = section.querySelector('a[href*="metric=breaking"]') as HTMLAnchorElement;
     expect(breaking.textContent).toBe('7');
     expect(breaking.getAttribute('data-lists')).toBe('7');
-    expect(breaking.getAttribute('href')).toBe('#/metrics?window=7d&metric=breaking');
+    expect(breaking.getAttribute('href')).toBe('#/metrics/runs?window=7d&metric=breaking');
     const blocked = section.querySelector('a[href*="metric=blocked"]') as HTMLAnchorElement;
     expect(blocked.textContent).toBe('4');
     expect(blocked.getAttribute('data-lists')).toBe('4');
@@ -443,12 +427,12 @@ describe('FleetMetricsView headline and weekly charts', () => {
     await vi.waitFor(() => expect(card(target, 'stopped')).not.toBeNull());
     for (const id of ['stopped', 'gates', 'coverage']) {
       const c = card(target, id);
-      const btn = c.querySelector('button.cc-toggle') as HTMLButtonElement;
-      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      const btn = c.querySelector('[data-table-toggle] > button') as HTMLButtonElement;
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      expect(c.querySelector('table')).toBeNull();
       btn.click();
       flushSync();
-      expect(btn.getAttribute('aria-pressed')).toBe('true');
-      expect(btn.textContent?.trim()).toBe('Show as chart');
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
       const first = c.querySelector('table tbody tr') as HTMLElement;
       expect(first.querySelector('th')?.textContent).toBe('16 to 17 Oct (2 days)');
       expect(first.querySelector('td.cc-unk')?.textContent).toBe('no records');
@@ -477,7 +461,7 @@ describe('FleetMetricsView headline and weekly charts', () => {
     await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-hidden"]')).not.toBeNull());
     expect(target.querySelector('[data-testid="metrics-hidden"]')?.textContent).toBe('Some run records name services outside your view and are left out of every number.');
     expect(target.querySelector('[data-testid="metrics-coverage-trend"]')).toBeNull();
-    expect(card(target, 'coverage').querySelector('button.cc-toggle')).toBeNull();
+    expect(card(target, 'coverage').querySelector('[data-table-toggle]')).toBeNull();
     expect(target.querySelector('[data-testid="metrics-coverage-restricted"]')?.textContent).toContain('shown to people who can read every service');
     // 10 services, 3 unreadable, 2 not deployed: 5 deployed and 3 unknown beside it.
     const rows = Array.from(target.querySelectorAll('[data-testid="metrics-coverage-now"] .hb-row'));
@@ -625,7 +609,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
     expect(groupButtons(target).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true', 'true']);
     expect(card(target, 'health').querySelector('.nm')?.getAttribute('title')).toBe('env-000');
-    expect((card(target, 'health').querySelector('select[aria-label="Sort"], .mx-ctl select:last-of-type') as HTMLSelectElement).value).toBe('order');
+    expect((asSelect(card(target, 'health').querySelector('button[aria-label=\"Sort\"]'))).value).toBe('order');
     done();
   });
 
@@ -657,7 +641,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     expect(card(target, 'health').textContent).toContain('200 of 200 environments');
     expect(card(target, 'health').textContent).toContain('Group rows show the pooled rate of the group');
     expect(target.querySelector('[data-testid="metrics-depths"]')?.getAttribute('aria-label')).toBe('Filter by promotion depth');
-    expect(Array.from(card(target, 'health').querySelectorAll('select')).some((s) => Array.from(s.options).some((o) => o.value === 'owner'))).toBe(true);
+    expect(Array.from(card(target, 'health').querySelectorAll('[data-listbox]')).map(asSelect).some((s) => s.options.some((o) => o.value === 'owner'))).toBe(true);
     // An opened group shows its 10 worst, then pages by 20.
     groupButtons(target)[0].click();
     flushSync();
@@ -700,9 +684,8 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
       domain: [], attribution: { asOf: '2026-11-15T09:00:00Z', partial: false } } }));
     const { target, done } = mountView();
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
-    const select = Array.from(card(target, 'health').querySelectorAll('select')).find((s) => Array.from(s.options).some((o) => o.value === 'owner')) as HTMLSelectElement;
+    const select = Array.from(card(target, 'health').querySelectorAll('[data-listbox]')).map(asSelect).find((s) => s.options.some((o) => o.value === 'owner'))!;
     select.value = 'owner';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
     expect(groupButtons(target).map((b) => b.querySelector('bdi')?.textContent)).toEqual(['payments', 'No owner']);
     const words = Array.from(card(target, 'health').querySelectorAll('tbody tr:not(.rung) .visually-hidden')).map((e) => e.textContent);
@@ -719,7 +702,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
     const h = card(target, 'health');
     // Collapsed depth groups show their worst first whatever the order: no Sort that does nothing.
-    expect(Array.from(h.querySelectorAll('select')).some((s) => Array.from(s.options).some((o) => o.value === 'worst'))).toBe(false);
+    expect(Array.from(h.querySelectorAll('[data-listbox]')).map(asSelect).some((s) => s.options.some((o) => o.value === 'worst'))).toBe(false);
     groupButtons(target)[0].click(); flushSync();
     const more = (label: string) => Array.from(h.querySelectorAll('tr.more button')).find((b) => b.textContent === label) as HTMLButtonElement;
     more('Show all 40').click(); flushSync();
@@ -746,7 +729,7 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     const { target, done } = mountView();
     await vi.waitFor(() => expect(card(target, 'health').querySelector('.hm-scroll')).not.toBeNull());
     expect(target.querySelector('[data-testid="metrics-depths"]')).toBeNull();
-    const select = Array.from(card(target, 'health').querySelectorAll('select')).find((s) => Array.from(s.options).some((o) => o.value === 'owner')) as HTMLSelectElement | undefined;
+    const select = Array.from(card(target, 'health').querySelectorAll('[data-listbox]')).map(asSelect).find((s) => s.options.some((o) => o.value === 'owner'));
     expect(select).toBeUndefined();
     expect(groupButtons(target).map((b) => b.querySelector('bdi')?.textContent)).toEqual(['payments', 'checkout']);
     expect(card(target, 'lead').textContent).toContain('grouped by owner');
@@ -782,14 +765,12 @@ describe('FleetMetricsView delivery health and lead time at scale', () => {
     done();
   });
 
-  it('pages no environment chart through the URL: only the records and services pagers carry a total', async () => {
+  it('pages no environment chart through the URL: only the services pager carries a total', async () => {
     statsFn.mockResolvedValue(at(fleet(60, (i) => Math.floor(i / 15))));
-    recordsFn.mockResolvedValue({ total: 30, items: [{ record: { id: 'a', kind: 'impact', service: 'payments', recordedAt: '2026-11-10T10:00:00Z', version: '1', pactoVersion: '4' } }], limitations: [], hidden: { present: false }, skipped: {}, completeness: 'complete', asOf: '2026-11-15T10:00:00Z', provenance: 'unsigned statistics' });
-    const { target, done } = mountView({ metric: 'held' });
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-records-pager"]')).not.toBeNull());
-    for (const c of Array.from(target.querySelectorAll('button.cc-toggle')) as HTMLButtonElement[]) c.click();
-    flushSync();
-    expect(Array.from(target.querySelectorAll('[data-view-total]')).map((e) => e.getAttribute('data-testid'))).toEqual(['metrics-records-pager', 'metrics-services-pager']);
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="metrics-services-table"]')).not.toBeNull());
+    openTable(target);
+    expect(Array.from(target.querySelectorAll('[data-view-total]')).map((e) => e.getAttribute('data-testid'))).toEqual(['metrics-services-pager']);
     done();
   });
 });

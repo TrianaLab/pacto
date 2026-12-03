@@ -1,12 +1,17 @@
 <script>
   import { onMount } from 'svelte';
   import { finishNarrations } from './lib/narrate.ts';
-  import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl } from './lib/router.ts';
+  import { parseHash, legacyRedirectTarget, replaceHash, fleetOverviewUrl, interimTarget } from './lib/router.ts';
+  import { loadMe, scope } from './lib/scope.svelte.ts';
   import { syncFromHash } from './lib/filters.svelte.ts';
   import { toggleTheme } from './lib/theme.svelte.ts';
   import { initTooltipPlacement } from './lib/tooltips.ts';
   import { syncPageTitle } from './lib/pageTitle.ts';
   import { initScrollRestore } from './lib/scrollRestore.ts';
+  import { linkedHover } from './lib/linked.ts';
+  import { live, observe } from './lib/live.svelte.ts';
+  import { hashParam } from './lib/hashQuery.svelte.ts';
+  import UpdateBar from './components/UpdateBar.svelte';
   import { api } from './lib/api.ts';
   import { entityMiraURL } from './lib/mira.ts';
   import { createQueryOf } from './lib/createService.ts';
@@ -15,16 +20,14 @@
   import Person from './components/Person.svelte';
   import SignInScreen from './components/SignInScreen.svelte';
   import CappedList from './components/CappedList.svelte';
-  import Navbar from './Navbar.svelte';
+  import Topbar from './components/Topbar.svelte';
   import Sidebar from './components/Sidebar.svelte';
+  import StartHere from './components/StartHere.svelte';
   import { navGroups, attentionBadge } from './lib/nav.ts';
   import LazyView from './components/LazyView.svelte';
   import DeliveryUnavailable from './components/DeliveryUnavailable.svelte';
   import EmptyState from './components/EmptyState.svelte';
-  import CommandPalette from './CommandPalette.svelte';
   import EntitySearch from './EntitySearch.svelte';
-  import FleetOverview from './views/FleetOverview.svelte';
-  import FleetServicesView from './views/FleetServicesView.svelte';
   import LegacyEntityRedirect from './views/LegacyEntityRedirect.svelte';
 
   // The views that carry cytoscape, d3 and the charts load on first use.
@@ -34,27 +37,39 @@
   const loadDiffView = once(() => import('./views/DiffView.svelte'));
   const loadReadinessView = once(() => import('./views/ReadinessView.svelte'));
   const loadGraphView = once(() => import('./views/GraphView.svelte'));
+  // Home loads on first use too: its folds, pillars and table view kept the first download over its budget.
+  const loadFleetOverview = once(() => import('./views/FleetOverview.svelte'));
+  const loadMyWorkView = once(() => import('./views/MyWorkView.svelte'));
+  const loadFeedView = once(() => import('./views/FeedView.svelte'));
+  const loadRepositoryLensView = once(() => import('./views/RepositoryLensView.svelte'));
   const loadFleetEntityView = once(() => import('./views/FleetEntityView.svelte'));
   const loadChangeAnalysisView = once(() => import('./views/ChangeAnalysisView.svelte'));
   const loadOwnerDetailView = once(() => import('./views/OwnerDetailView.svelte'));
   const loadFleetGoldenPathsView = once(() => import('./views/FleetGoldenPathsView.svelte'));
-  const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadAuditView = once(() => import('./views/AuditView.svelte'));
+  const loadRunsView = once(() => import('./views/RunsView.svelte'));
+  const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
+  const loadBuildView = once(() => import('./views/BuildView.svelte'));
   const loadSettingsView = once(() => import('./views/SettingsView.svelte'));
+  const loadNotFoundView = once(() => import('./views/NotFoundView.svelte'));
+  const loadKeyboardHelp = once(() => import('./components/KeyboardHelp.svelte'));
+  const loadDrillOverlay = once(() => import('./components/drill/DrillOverlay.svelte'));
+  const loadCommandPalette = once(() => import('./CommandPalette.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
   const loadDeliveryEnvironmentsView = once(() => import('./views/DeliveryEnvironmentsView.svelte'));
   const loadDeliveryAutonomyView = once(() => import('./views/DeliveryAutonomyView.svelte'));
   const loadDeliveryChangeView = once(() => import('./views/DeliveryChangeView.svelte'));
   const loadDeliveryHistoryView = once(() => import('./views/DeliveryHistoryView.svelte'));
+  const loadStageView = once(() => import('./views/StageView.svelte'));
+  const loadClusterView = once(() => import('./views/ClusterView.svelte'));
+  const loadPersonView = once(() => import('./views/PersonView.svelte'));
   const loadDeliveryPublishView = once(() => import('./views/DeliveryPublishView.svelte'));
   // The two least visited fleet lists, loaded on first use to keep the first download in budget.
   const loadFleetSourcesView = once(() => import('./views/FleetSourcesView.svelte'));
   const loadFleetEntityListView = once(() => import('./views/FleetEntityListView.svelte'));
-  const loadFleetDomainsView = once(() => import('./views/FleetDomainsView.svelte'));
-  const loadFleetOwnersView = once(() => import('./views/FleetOwnersView.svelte'));
-  const loadRepositoryLensView = once(() => import('./views/RepositoryLensView.svelte'));
   // The legacy list views serve only the offline `pacto doc` export, never a Fleet host.
   const loadServiceListView = once(() => import('./views/ServiceListView.svelte'));
   const loadOwnersView = once(() => import('./views/OwnersView.svelte'));
@@ -67,11 +82,23 @@
   let autoReload = $state(true);
   let reloadTimer = $state(null);
   let refreshing = $state(false);
-  let refreshTick = $state(0);
+  // Views re-read when the live tick moves (lib/live.svelte.ts holds it while the reader reads).
+  const refreshTick = $derived(live.tick);
   let initialLoading = $state(true);
   let loadError = $state(null);
   let paletteOpen = $state(false);
   let searchOpen = $state(false);
+  let helpOpen = $state(false);
+  // The shortcuts dialog loads on its first "?" and stays mounted, so closing it returns focus.
+  let helpLoaded = $state(false);
+  $effect(() => { if (helpOpen) helpLoaded = true; });
+  // The palette loads on its first opening too, and stays mounted.
+  // The problem drill (?drill=) loads on its first use and stays mounted, so closing it
+  // gives focus back to the glyph that opened it.
+  let drillLoaded = $state(false);
+  $effect(() => { if (hashParam('drill')) drillLoaded = true; });
+  let paletteLoaded = $state(false);
+  $effect(() => { if (paletteOpen) paletteLoaded = true; });
   // Which optional capabilities the host serves, so the navbar never exposes a
   // capability the running host has not registered. null = not yet known (show
   // everything until the first probe resolves).
@@ -115,7 +142,8 @@
     syncFromHash();
   }
 
-  async function loadGlobal(forceRefresh = false) {
+  // asked: the reader pressed Refresh, so what is new lands whatever they are reading.
+  async function loadGlobal(forceRefresh = false, asked = forceRefresh) {
     // The poll fires on a fixed interval whether or not the previous pass has
     // returned. On a large fleet one pass outlives the 2s discovery interval, so
     // without this guard each slow pass stacks another concurrent pass on top of
@@ -170,7 +198,7 @@
       if (srcData) sourcesInfo = srcData.sources || [];
       discovering = srcData?.discovering || false;
       appVersion = health?.version || appVersion;
-      refreshTick++;
+      observe(overview?.meta?.snapshotId ?? '', overview?.meta?.asOf ?? '', asked);
 
       // Reconcile polling speed to the current discovery state: fast during
       // discovery, normal otherwise. Compare against the ACTIVE interval (not the
@@ -213,14 +241,6 @@
     return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
   }
 
-  // A6: the primary search affordance (the visible Search button and '/') opens the
-  // global fleet EntitySearch; Cmd/Ctrl-K opens the command palette. Only when fleet
-  // capability is EXPLICITLY false does the affordance fall back to the command
-  // palette rather than opening a dead fleet search. While capability is still
-  // unprobed (null) we open fleet search optimistically (the common case; it fails
-  // gracefully), so the shortcut is never dead-on-arrival on a fleet host.
-  const fleetSearch = $derived(capabilities?.fleet !== false);
-
   // Host class for the dual-UI boundary (Part 1). A Fleet-capable host serves the
   // product IA and redirects legacy routes to it; a non-Fleet host (the offline `pacto
   // doc` export) serves the legacy UI as its ONLY UI. `null` = capabilities not yet
@@ -231,22 +251,32 @@
 
   // On a Fleet-capable host, canonicalize a legacy URL that has a product equivalent to
   // its canonical product route -- a replace (no history push), so Back never bounces
-  // and a reload stays on the product URL. Static 1:1 routes and the catch-all legacy
-  // list (incl. unknown hashes) redirect here; name-bearing legacy detail URLs are
+  // and a reload stays on the product URL. Static 1:1 routes and the legacy list
+  // redirect here (an unknown hash opens the not-found view); name-bearing legacy detail URLs are
   // migrated by LegacyEntityRedirect, which resolves the name through the Product API.
   $effect(() => {
     const _ = route; // re-run on every navigation
     if (capabilities?.fleet !== true) return;
-    const target = legacyRedirectTarget(location.hash);
+    // Who is looking decides what Home shows by default (their teams, else everything); read once.
+    loadMe();
+    // An empty URL and the old #/me open Home, which starts by role (amendment 26g).
+    if (location.hash === '' || location.hash === '#' || route.view === 'me') {
+      replaceHash(fleetOverviewUrl());
+      return;
+    }
+    const target = legacyRedirectTarget(location.hash) ?? interimTarget(route);
     if (target) { replaceHash(target); return; }
     if (route.view === 'list') replaceHash(fleetOverviewUrl());
   });
 
+  // A4: the search box, '/' and Cmd/Ctrl-K all open the command palette; the palette's
+  // first row opens the entity search.
   function openSearch() {
-    if (fleetSearch) searchOpen = true;
-    else paletteOpen = true;
+    paletteOpen = true;
   }
 
+  // "g then m" goes Home showing your teams (the role default), "g then o" Home showing everything.
+  let gAt = 0;
   function handlePaletteKeydown(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
       // Never stack the palette over the open Search overlay; the
@@ -254,11 +284,15 @@
       if (searchOpen) return;
       e.preventDefault();
       paletteOpen = !paletteOpen;
-    } else if (e.key === '/' && !isTypingTarget(e) && !paletteOpen && !searchOpen) {
-      // '/' is the discovery shortcut for the primary search affordance; Cmd/Ctrl-K
-      // stays the command palette.
-      e.preventDefault();
-      openSearch();
+      return;
+    }
+    if (isTypingTarget(e) || paletteOpen || searchOpen || helpOpen || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (e.key === '/') { e.preventDefault(); openSearch(); return; }
+    if (e.key === '?') { e.preventDefault(); helpOpen = true; return; }
+    if (e.key === 'g') { gAt = Date.now(); return; }
+    if (Date.now() - gAt < 1200 && (e.key === 'm' || e.key === 'o')) {
+      gAt = 0;
+      location.hash = e.key === 'o' ? `${fleetOverviewUrl()}?showing=all` : fleetOverviewUrl();
     }
   }
 
@@ -269,16 +303,20 @@
     else if (id === 'theme') toggleTheme();
     else if (id === 'refresh') loadGlobal(true);
     else if (id === 'autoreload') toggleAutoReload();
+    else if (id === 'help') helpOpen = true;
+    else if (id === 'agents') window.dispatchEvent(new CustomEvent('pacto:agents'));
   }
 
   let mainEl = $state(null);
 
   // A host whose state changes outside the UI (the browser demo, when its
   // simulated promoter moves or the reader switches person) dispatches
-  // pacto:refresh so every view reads again now, not at the next poll.
-  function onHostRefresh() {
+  // pacto:refresh so every view reads again now, not at the next poll. A host that
+  // acts for the reader (detail.apply, as the bar's Apply does) lands it wherever they read.
+  function onHostRefresh(e) {
     loadSession();
-    loadGlobal(true);
+    loadMe(true);
+    loadGlobal(true, e?.detail?.apply === true);
   }
 
   onMount(() => {
@@ -333,7 +371,7 @@
      hash router owns the URL: it moves focus to the page, never the location. -->
 <button type="button" class="skip-link" onclick={() => mainEl?.focus()}>Skip to content</button>
 {#if auth.loaded && !gated}
-<Navbar
+<Topbar
   {services}
   {sourcesInfo}
   {capabilities}
@@ -346,13 +384,12 @@
   onRefresh={() => loadGlobal(true)}
   onToggleAutoReload={toggleAutoReload}
   onToggleTheme={toggleTheme}
-  {fleetSearch}
   onOpenSearch={openSearch}
   attentionTotal={navAttention}
   sourceCounts={navSourceCounts}
 />
 
-<CommandPalette
+{#if paletteLoaded}<LazyView load={loadCommandPalette}
   open={paletteOpen}
   {services}
   fleet={fleetHost}
@@ -360,9 +397,11 @@
   blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
-/>
+/>{/if}
 
 <EntitySearch open={searchOpen} initial={searchInitial} onClose={() => { searchOpen = false; searchInitial = ''; }} />
+{#if helpLoaded}<LazyView load={loadKeyboardHelp} open={helpOpen} onClose={() => (helpOpen = false)} />{/if}
+{#if drillLoaded && fleetHost}<LazyView load={loadDrillOverlay} />{/if}
 
 {/if}
 
@@ -371,7 +410,7 @@
 <div class="shell">
 {#if auth.loaded && !gated && capabilities?.fleet !== false}
   <Sidebar groups={navGroups(capabilities)} view={route.view} entityKind={route.params.kind || ''}
-    attentionTotal={navAttention} sourceCounts={navSourceCounts} blocked={paletteOpen || searchOpen} />
+    attentionTotal={navAttention} sourceCounts={navSourceCounts} blocked={paletteOpen || searchOpen} portal={capabilities?.portal ?? null} />
 {/if}
 <div class="shell-col">
 {#if auth.loaded && !gated}
@@ -409,7 +448,10 @@
   {/if}
 {/snippet}
 
-<main class="container" tabindex="-1" bind:this={mainEl}>
+<!-- data-page: the page id the layout gate reads against PENDING_REDRAW (lib/pendingRedraw.ts). -->
+<main class="container" tabindex="-1" bind:this={mainEl} use:linkedHover data-page={route.view === 'fleet-entity' ? `fleet-entity:${route.params.kind}` : route.view}>
+  {#if !gated && fleetHost}<StartHere />{/if}
+  {#if !gated}<UpdateBar />{/if}
   {#if linkIgnored && !gated}
     <p class="t-body-2" role="status" data-testid="sign-in-link-ignored">The sign-in link was not used: you are already signed in{session?.user ? ` as ${personLabel(session.user)}` : ''}. Sign out to use it.</p>
   {/if}
@@ -477,50 +519,36 @@
     {:else}
       {@render migrating()}
     {/if}
-  {:else if route.view === 'fleet-overview'}
-    <FleetOverview params={route.params} {refreshTick} profile={capabilities?.installation?.profile?.value ?? []} />
-  {:else if route.view === 'fleet-services' && route.params.tab === 'repos'}
+  {:else if route.view === 'me' || interimTarget(route)}
+    <!-- Home scoped to me, or a page a later phase draws: the effect above opens its page. -->
+    {@render migrating()}
+  {:else if route.view === 'glossary'}
+    <LazyView load={loadGlossaryView} term={route.params.term || ''} />
+  {:else if route.view === 'build'}
+    <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
+  {:else if route.view === 'not-found'}
+    <LazyView load={loadNotFoundView} path={route.params.path || ''} />
+  {:else if route.view === 'repository'}
     <LazyView load={loadRepositoryLensView} rf={route.params.rf || ''} text={route.params.text || ''} ownerKey={route.params.ownerKey || ''}
       declaration={route.params.declaration || ''} offset={route.params.offset || ''} limit={route.params.limit || ''} {refreshTick} />
-  {:else if route.view === 'fleet-services'}
-    <FleetServicesView
-      text={route.params.text || ''}
-      owner={route.params.owner || ''}
-      ownerKey={route.params.ownerKey || ''}
-      ownership={route.params.ownership || ''}
-      gap={route.params.gap || ''}
-      status={route.params.status || ''}
-      domain={route.params.domain || ''}
-      businessDomain={route.params.businessDomain || ''}
-      capability={route.params.capability || ''}
-      offering={route.params.offering || ''}
-      consumes={route.params.consumes || ''}
-      createdFrom={route.params.createdFrom || ''}
-      declaration={route.params.declaration || ''}
-      group={route.params.group || ''}
-      phase={route.params.phase || ''}
-      cluster={route.params.cluster || ''}
-      offset={route.params.offset || ''}
-      limit={route.params.limit || ''}
-      sort={route.params.sort || ''}
-      {refreshTick}
-    />
-  {:else if route.view === 'fleet-owners'}
-    <LazyView load={loadFleetOwnersView} text={route.params.text || ''} offset={route.params.offset || ''}
-      limit={route.params.limit || ''} hasNonCompliant={route.params.hasNonCompliant || ''} businessDomain={route.params.businessDomain || ''}
-      sort={route.params.sort || ''} {refreshTick} />
-  {:else if route.view === 'fleet-domains'}
-    <LazyView load={loadFleetDomainsView} text={route.params.text || ''} offset={route.params.offset || ''}
-      limit={route.params.limit || ''} hasNonCompliant={route.params.hasNonCompliant || ''} ownerKey={route.params.ownerKey || ''}
-      sort={route.params.sort || ''} {refreshTick} />
+  {:else if route.view === 'fleet-overview'}
+    <!-- Home: the Showing filter decides between what needs a team and the whole fleet (amendment 26g). -->
+    {#if !route.params.showing && !scope.loaded}
+      {@render migrating()}
+    {:else if route.params.showing !== 'all'}
+      <!-- Showing your teams, other teams or (with no team named) the role default: what needs
+           you beside the map. Showing: Everything, chosen, leads with the platform (#600 P37b). -->
+      <LazyView load={loadMyWorkView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} stats={capabilities?.stats === true} />
+    {:else}
+      <LazyView load={loadFleetOverview} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} portal={capabilities?.portal ?? null}
+        stats={capabilities?.stats === true} installation={capabilities?.installation ?? null} />
+    {/if}
+  {:else if route.view === 'fleet-feed'}
+    <LazyView load={loadFeedView} params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-offerings'}
     <LazyView load={loadFleetOfferingsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''} lifecycle={route.params.lifecycle || ''} failed={route.params.failed || ''}
       inferred={route.params.inferred || ''} consumable={route.params.consumable || ''} sort={route.params.sort || ''} {refreshTick} />
-  {:else if route.view === 'fleet-externals'}
-    <LazyView load={loadFleetExternalsView} text={route.params.text || ''} klass={route.params.class || ''}
-      outsideContract={route.params.outsideContract || ''} offset={route.params.offset || ''} limit={route.params.limit || ''}
-      sort={route.params.sort || ''} {refreshTick} />
   {:else if route.view === 'fleet-golden-paths'}
     <LazyView load={loadFleetGoldenPathsView} text={route.params.text || ''} offset={route.params.offset || ''}
       limit={route.params.limit || ''}
@@ -531,10 +559,13 @@
   {:else if route.view === 'settings'}
     <LazyView load={loadSettingsView} q={route.params.q || ''} {capabilities} {refreshTick} />
   {:else if route.view === 'metrics'}
-    <LazyView load={loadFleetMetricsView} {capabilities} window={route.params.window || ''}
-      metric={route.params.metric || ''} environment={route.params.environment || ''}
-      offset={route.params.offset || ''} limit={route.params.limit || ''}
-      servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''} {refreshTick} />
+    <LazyView load={loadFleetMetricsView} {capabilities}
+      servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''}
+      lens={route.params.lens || ''} showing={route.params.showing} since={route.params.since || ''} until={route.params.until || ''} {refreshTick} />
+  {:else if route.view === 'audit'}
+    <LazyView load={loadAuditView} {capabilities} params={route.params} {refreshTick} />
+  {:else if route.view === 'metrics-runs'}
+    <LazyView load={loadRunsView} {capabilities} params={route.params} {refreshTick} />
   {:else if route.view === 'fleet-sources'}
     <LazyView load={loadFleetSourcesView}
       text={route.params.text || ''}
@@ -543,6 +574,7 @@
       offset={route.params.offset || ''}
       limit={route.params.limit || ''}
       sort={route.params.sort || ''}
+      focus={route.params.focus || ''}
       mcp={capabilities?.installation?.mcp}
       {refreshTick}
     />
@@ -556,6 +588,7 @@
       readiness={route.params.readiness || ''}
       environment={route.params.environment || ''}
       cluster={route.params.cluster || ''}
+      source={route.params.source || ''}
       offset={route.params.offset || ''}
       limit={route.params.limit || ''}
       sort={route.params.sort || ''}
@@ -563,16 +596,24 @@
     />
   {:else if route.view === 'fleet-entity'}
     {#key route.params.kind + '@@' + route.params.key}
-      <LazyView load={loadFleetEntityView} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
+      <LazyView load={loadFleetEntityView} stats={capabilities?.stats === true} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
         changesQuery={{ kind: route.params.changesKind || '', offset: route.params.changesOffset || '', limit: route.params.changesLimit || '', section: route.params.section || '' }} {refreshTick} {deliveryState} miraURL={entityMiraURL(capabilities)}
-        canDeclare={capabilities?.declare === true} declareQuery={{ open: route.params.declare === '1', signed: route.params.create === '1' ? '' : route.params.signed || '' }}
+        canDeclare={capabilities?.declare === true} portal={capabilities?.portal ?? null} declareQuery={{ open: route.params.declare === '1', signed: route.params.create === '1' ? '' : route.params.signed || '' }}
         createService={capabilities?.createService === true} portalCreateURL={capabilities?.portalCreateURL || ''} createQuery={createQueryOf(route.params)} />
     {/key}
+  {:else if route.view === 'fleet-person'}
+    {#key route.params.id}
+      <LazyView load={loadPersonView} id={route.params.id} {refreshTick} />
+    {/key}
+  {:else if route.view === 'fleet-cluster'}
+    {#key route.params.name}
+      <LazyView load={loadClusterView} name={route.params.name} {refreshTick} />
+    {/key}
   {:else if route.view === 'fleet'}
-    <LazyView load={loadGraphView} params={route.params} {refreshTick} />
+    <LazyView load={loadGraphView} params={route.params} {refreshTick} delivery={capabilities?.delivery === true} installation={capabilities?.installation ?? null} />
   {:else if route.view === 'changes'}
     {#key JSON.stringify(route.params)}
-      <LazyView load={loadChangeAnalysisView} params={route.params} {deliveryState} />
+      <LazyView load={loadChangeAnalysisView} params={route.params} {deliveryState} {refreshTick} />
     {/key}
   {:else if route.view.startsWith('delivery-')}
     <!-- Delivery: only where the cluster serves the delivery API and the dashboard
@@ -587,6 +628,10 @@
       {:else if route.view === 'delivery-change'}
         {#key route.params.namespace + '/' + route.params.name}
           <LazyView load={loadDeliveryChangeView} namespace={route.params.namespace} name={route.params.name} {refreshTick} miraURL={capabilities.miraURL || ''} />
+        {/key}
+      {:else if route.view === 'delivery-stage'}
+        {#key route.params.namespace + '/' + route.params.name}
+          <LazyView load={loadStageView} namespace={route.params.namespace} name={route.params.name} {refreshTick} miraURL={capabilities.miraURL || ''} />
         {/key}
       {:else if route.view === 'delivery-history'}
         <LazyView load={loadDeliveryHistoryView} {...route.params} {refreshTick} miraURL={capabilities.miraURL || ''} />
@@ -623,7 +668,7 @@
     {/if}
   {:else}
     <!-- Catch-all legacy list: the only UI on a non-Fleet host; a Fleet host redirects
-         it (and any unknown hash) to the operational overview via the effect. -->
+         it to the operational overview via the effect. -->
     {#if legacyHost}
       <LazyView load={loadServiceListView} {services} {sourcesInfo} {discovering} {initialLoading} {loadError} onRetry={() => loadGlobal(true)} />
     {:else}

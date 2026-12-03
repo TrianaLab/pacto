@@ -1,13 +1,16 @@
 <script>
   import { api } from '../lib/api.ts';
+  import { plainIds } from '../lib/format.ts';
   import { rangeRows, draftLine, draftMark, signUrl, signReturn, moved, completenessLine, claimId, claimFieldError, offeringFieldError, openPaths, isTemplateKey } from '../lib/declare.ts';
   import { formatCount } from '../lib/format.ts';
   import { hostSignsIn, signIn } from '../lib/session.svelte.ts';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Combobox from '../lib/primitives/Combobox.svelte';
+  import Copyable from './Copyable.svelte';
   import FieldProvenanceRow from './FieldProvenanceRow.svelte';
   import Fold from './Fold.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import ConfirmAction from './ConfirmAction.svelte';
 
   // Declare an inferred service: what pacto block plan service --start workload:<name> would publish, read with the
   // person's own cluster credentials, and what they can do with it here. Essentials
@@ -205,6 +208,17 @@
     load({ fromDraft: draft || undefined });
   }
 
+  // Publishing signs a record as the person: it confirms the plan, then waits out the
+  // undo window in ConfirmAction. A refusal or a moved plan closes the dialog and
+  // shows here, beside the Sign link it brings back.
+  let confirming = $state(false);
+  async function publish() {
+    await send('sign');
+    if (!result || result.draft) { confirming = false; return {}; }
+    return { identity: signing?.identity, record: result.tag };
+  }
+  const publishPlan = $derived(p ? [`Publishes ${p.version}${claim ? ` of ${name.trim() || claimedName}` : ''}.`, ...(accept.length ? [`Accepts the ranges of ${accept.join(', ')}.`] : [])] : []);
+
   async function send(mode) {
     if (busy || loading) return;
     reset();
@@ -238,8 +252,7 @@
     <form class="dp-claim" onsubmit={planClaim} novalidate data-testid="claim-fields">
       <label class="dp-field"><span>Owner team</span><input class="input" bind:value={owner} required maxlength="253" autocomplete="off" aria-invalid={claimTouched && claimError.field === 'owner' ? 'true' : undefined} aria-describedby="dp-claim-error" data-testid="claim-owner" /></label>
       <label class="dp-field"><span>Service name <span class="t-meta">(optional)</span></span><input class="input" bind:value={name} maxlength="63" autocomplete="off" placeholder={claimedName || claim.split('/').pop()} aria-invalid={claimTouched && claimError.field === 'name' ? 'true' : undefined} aria-describedby="dp-claim-error" data-testid="claim-name" /></label>
-      <label class="dp-field"><span>Offering <span class="t-meta">(optional)</span></span><input class="input" bind:this={offeringEl} bind:value={claimOffering} maxlength="63" autocomplete="off" list="dp-offerings" placeholder={offeringFocus.startsWith('propose') ? 'A new offering name' : 'An offering of the fleet'} aria-invalid={claimTouched && claimError.field === 'offering' ? 'true' : undefined} aria-describedby="dp-claim-error" data-testid="claim-offering" /></label>
-      <datalist id="dp-offerings">{#each offerings as o (o.key)}<option value={o.key}>{o.label && o.label !== o.key ? o.label : ''}</option>{/each}</datalist>
+      <label class="dp-field"><span>Offering <span class="t-meta">(optional)</span></span><Combobox bind:input={offeringEl} bind:value={claimOffering} options={offerings.map((o) => ({ value: o.key, label: o.label }))} maxlength={63} placeholder={offeringFocus.startsWith('propose') ? 'A new offering name' : 'An offering of the fleet'} invalid={claimTouched && claimError.field === 'offering'} describedby="dp-claim-error" testid="claim-offering" /></label>
       <button type="submit" class="btn btn-sm" aria-disabled={loading ? 'true' : undefined} data-testid="claim-plan">Show the plan</button>
       <p class="t-meta dp-p" id="dp-claim-error" role={claimTouched && claimError.message ? 'alert' : undefined}>{claimTouched ? claimError.message : ''}</p>
       {#if otherTeam}<p class="t-meta dp-p" data-testid="claim-offering-draft"><bdi>{otherTeam}</bdi> provides <bdi>{claimOffering.trim()}</bdi>, so the claim is saved as a draft that a person of <bdi>{otherTeam}</bdi> accepts.</p>{/if}
@@ -271,8 +284,8 @@
         <p class="t-body-2 dp-p" data-testid="declare-draft-plan">Accepting <bdi>{draft.tag}</bdi>. <button type="button" class="dp-link" onclick={leaveDraft}>Back to a new declaration</button></p>
       {/if}
       <dl class="dp-facts">
-        <div><dt>Version</dt><dd><bdi>{p.version}</bdi>{#if p.unchanged} (nothing changed since {p.unchanged}, so nothing is written){/if}</dd></div>
-        {#if p.deploy}<div><dt>Deploy</dt><dd><bdi title={p.deploy}>{p.deploy}</bdi></dd></div>{/if}
+        <div><dt>Version</dt><dd><bdi title={p.version}>{plainIds(p.version)}</bdi>{#if p.unchanged} (nothing changed since {p.unchanged}, so nothing is written){/if}</dd></div>
+        {#if p.deploy}<div><dt>Deploy</dt><dd><bdi title={p.deploy}>{plainIds(p.deploy)}</bdi></dd></div>{/if}
         <div><dt>Signer</dt><dd data-testid="declare-signer">{#if signs}You, <bdi title={signing.identity}>{signing.identity}</bdi>, after you sign in again{:else if done}You, <bdi title={signing.identity}>{signing.identity}</bdi>{:else}You do not sign here{#if noSign}: <bdi>{noSign}</bdi>{/if}{/if}</dd></div>
         {#if p.owner}<div><dt>Owner</dt><dd><bdi title={p.owner}>{p.owner}</bdi></dd></div>{/if}
       </dl>
@@ -285,7 +298,7 @@
         </dl>
       {/if}
       {#if completeness}<p class="t-meta dp-p" data-testid="declare-completeness">{completeness}</p>{/if}
-      {#each p.notes ?? [] as n, i (i)}<p class="t-meta dp-p">{n}</p>{/each}
+      {#each p.notes ?? [] as n, i (i)}<p class="t-meta dp-p" title={n}>{plainIds(n)}</p>{/each}
       {#if p.policyNote}<p class="t-meta dp-p">{p.policyNote}</p>{/if}
       {#if draft && (p.unbacked?.length || p.unbackedUnchecked)}
         <div class="dp-unbacked" data-testid="declare-unbacked">
@@ -302,7 +315,7 @@
         <div class="dp-actions">
           {#if backSigned && writes}
             <p class="dp-p" data-testid="declare-signed-return">Signed in again as <bdi>{signing.identity}</bdi>.</p>
-            <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => send('sign')}>Publish {p.version}</button>
+            <button type="button" class="btn btn-sm btn-primary" aria-disabled={busy ? 'true' : undefined} onclick={() => { if (!busy) confirming = true; }}>Publish {p.version}</button>
           {:else if signHref}
             <a class="btn btn-sm btn-primary" href={signHref} onclick={startSign} data-testid="declare-sign"><span class="dp-nowrap">Sign as</span> <bdi class="dp-id">{signing.identity}</bdi></a>
           {/if}
@@ -316,21 +329,23 @@
           {/if}
         </div>
       {/if}
+      {#if p}<ConfirmAction open={confirming} kind={claim ? 'claim' : 'declare'} onClose={() => { confirming = false; }} send={publish}
+        plan={publishPlan} why={signing?.identity ? `You sign it as ${signing.identity}.` : ''} />{/if}
       {#if result}
         <p class="dp-p" role="status" data-testid="declare-result">
           {#if result.draft}Saved <bdi>{result.tag}</bdi>. {claim ? 'A default approver accepts it' : offering ? 'A person who may update its source object accepts it' : template ? 'A person who may update pactos in the installation namespace accepts it' : 'A person who may update the workload accepts it'} from the drafts below or with the command.{:else}Published <bdi>{result.tag}</bdi>{#if result.signed}, signed by you as <bdi>{signing.identity}</bdi>{/if}.{/if}
         </p>
-        {#if result.draft && result.command}<div class="dp-command" data-testid="declare-accept-command"><span class="t-meta">Accept it with</span> <CopyableIdentifier value={result.command} label="command" /></div>{/if}
+        {#if result.draft && result.command}<div class="dp-command" data-testid="declare-accept-command"><span class="t-meta">Accept it with</span> <Copyable value={result.command} label="command" /></div>{/if}
       {/if}
       {#if refusal}
         <RefusalNotice error={refusal} />
       {/if}
     {/if}
     {#if answer.command}
-      <div class="dp-command" data-testid="declare-command"><span class="t-meta">Or run</span> <CopyableIdentifier value={answer.command} label="command" /></div>
+      <div class="dp-command" data-testid="declare-command"><span class="t-meta">Or run</span> <Copyable value={answer.command} label="command" /></div>
     {/if}
     {#if answer.prCli}
-      <div class="dp-command" data-testid="declare-pr-cli"><span class="t-meta">Open a pull request with your own Git token from your machine:</span> <CopyableIdentifier value={answer.prCli} label="pull request command" /></div>
+      <div class="dp-command" data-testid="declare-pr-cli"><span class="t-meta">Open a pull request with your own Git token from your machine:</span> <Copyable value={answer.prCli} label="pull request command" /></div>
     {/if}
     {#if p}
       <Fold title="pacto.yaml" level={3} meta={p.contract?.truncated ? 'truncated' : ''} testid="declare-contract">

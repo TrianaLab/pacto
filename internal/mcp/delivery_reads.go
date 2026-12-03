@@ -55,6 +55,19 @@ func page(more map[string]property) map[string]property {
 	return more
 }
 
+// showingParams is the Showing filter Delivery's Now page takes, as Home
+// and Metrics take it (dashboard.ShowingInput).
+var showingParams = map[string]property{
+	"scope": {Type: "string", Enum: []string{"me", "teams", "fleet"}, Description: "Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers"},
+	"teams": {Type: "string", Description: "With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"},
+}
+
+// withShowing is params with the Showing filter.
+func withShowing(params map[string]property) map[string]property {
+	maps.Copy(params, showingParams)
+	return params
+}
+
 // deliveryReadTools mirror the dashboard's delivery read routes one to one
 // (TestDeliveryReadToolsMirrorRouteParams holds them to the OpenAPI document).
 var deliveryReadTools = []deliveryRead{
@@ -66,7 +79,7 @@ var deliveryReadTools = []deliveryRead{
 		"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them. " +
 		"When the promoter proposes rungs for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm " +
 		"command a person runs to confirm it; canConfirm counts the caller's groups, while the promoter counts only a grant to the person's own user.",
-		params: map[string]property{
+		params: withShowing(map[string]property{
 			"held":        {Type: "integer", Description: "Where the page of held changes starts"},
 			"frozen":      {Type: "integer", Description: "Where the page of frozen Stages starts"},
 			"errored":     {Type: "integer", Description: "Where the page of Errored changes starts"},
@@ -78,14 +91,14 @@ var deliveryReadTools = []deliveryRead{
 			"service": {Type: "string", Description: "Keep only the Stages of the service with exactly this name and the changes on them; it narrows byEnvironment too, " +
 				"and a change on a Stage the caller cannot read is left out"},
 			"domain": {Type: "string", Description: readDomainDoc},
-		}},
+		})},
 	{route: "environments", description: "Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. " +
 		"With service it also says, per Stage, which actions the caller may take and why, including freeze and undo, and, on a hub, which members a promote is placed on and what each did with the newest request. " +
 		"Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed or hand-written) " +
 		"and its placement (namespace, provenance, evidence and who confirmed it), read from the Stage's annotations, which anyone who may edit the Stage can write. " +
 		"The environments with no Stage are listed with the reason; those the caller may not read are only counted, and with unplacedUnreadable that count is " +
 		"installation-wide, never narrowed by the filters.",
-		params: page(map[string]property{
+		params: page(withShowing(map[string]property{
 			"environment": {Type: "string", Description: "Keep only the services with a Stage in this environment, and only those Stages"},
 			"tier": {Type: "string", Enum: []string{"dev", "test", "prod"}, Description: "Keep only the services with a Stage in an environment whose name says this tier " +
 				"(inferred from the name, never an order), and only those Stages"},
@@ -95,17 +108,17 @@ var deliveryReadTools = []deliveryRead{
 			"domain":  {Type: "string", Description: readDomainDoc},
 			"except": {Type: "array", Items: "string", Description: "Leave out the Stages in these environments (repeat the parameter), and the services left with none: " +
 				"the figure's folded station lists every environment but the ones it draws"},
-		})},
+		}))},
 	{route: "autonomy", description: "How many of the services Pacto has seen have a contract, how many promotions in each Stage's window no person asked for " +
 		"or approved, each Stage's level with the next level Pacto proposes and its newest would-have decision, and the blockers with a fix " +
 		"to copy. It only reads: a level moves through a proposed and approved operation.",
-		params: page(map[string]property{
+		params: page(withShowing(map[string]property{
 			"blockers": {Type: "integer", Description: "Where the page of blockers starts; limit and q apply to it too"},
 			"level": {Type: "string", Enum: []string{"observe", "advise", "auto-nonbreaking", "autonomous", "none"},
 				Description: "Keep only the Stages at this level; none keeps those that report no level the ladder knows. It narrows the Stages, never byLevel or the blockers"},
 			"service": {Type: "string", Description: "Keep only the Stages of the service with exactly this name; it narrows byLevel too, never the blockers or promotionsWithoutPerson"},
 			"domain":  {Type: "string", Description: readDomainDoc},
-		})},
+		}))},
 	{route: "published", description: "Per service the caller can see Stages of: the versions its Stages know, whether Flux or the registry watch verified their signature and which Stages run or verified each.",
 		params: page(map[string]property{
 			"service": {Type: "string", Description: "Keep only the versions of the service with exactly this name; it narrows counts too"},

@@ -17,6 +17,14 @@ const DEMO = !!process.env.PW_DELIVERY_DEMO;
 const OP = process.env.PW_CHANGE ?? 'payments-3-0-0';
 const CHANGE = `/#/delivery/changes/prod/${OP}`;
 const T = 30_000;
+
+// openTable opens one Stage's Search / table view: every column of its changes sits
+// behind it (#600 D1), the timeline leads.
+async function openTable(page: Page) {
+  const b = page.getByRole('button', { name: /Search \/ table view/ }).first();
+  await expect(b).toBeVisible({ timeout: T });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
 // The team examples/story says is asked about payments 3.0.0 after B6.
 const ASKED = process.env.PW_ASKED ?? 'orders';
 
@@ -39,9 +47,18 @@ async function dexLogin(page: Page, user: string): Promise<void> {
 // one more press.
 async function decide(page: Page, choice: string, note: string, user = 'carol'): Promise<void> {
   const panel = page.getByTestId('decision-panel');
+  const dialog = page.getByTestId('confirm-action');
+  // Each answer confirms its plan in a dialog, waits ten seconds you can undo, then ends
+  // on the signed receipt; closing it lets the page say the decision was recorded.
+  const confirm = async () => {
+    await dialog.getByTestId('confirm-go').click({ timeout: T });
+    await expect(dialog.getByTestId('confirm-receipt').or(page.getByTestId('fresh-login'))).toBeVisible({ timeout: T });
+    if (await dialog.getByTestId('confirm-receipt').isVisible()) await dialog.getByRole('button', { name: 'Close' }).click();
+  };
   await expect(panel.getByRole('button', { name: choice })).toBeVisible({ timeout: T });
   await panel.getByLabel('Note (kept with the decision)').fill(note);
   await panel.getByRole('button', { name: choice }).click();
+  await confirm();
   const recorded = page.getByTestId('decision-recorded');
   const fresh = page.getByTestId('fresh-login');
   await expect(recorded.or(fresh)).toBeVisible({ timeout: T });
@@ -50,6 +67,7 @@ async function decide(page: Page, choice: string, note: string, user = 'carol'):
     await dexLogin(page, user);
     await expect(page.getByTestId('decision-kept')).toContainText(`Your choice was ${choice}`, { timeout: T });
     await panel.getByRole('button', { name: choice }).click();
+    await confirm();
   }
   await expect(recorded).toContainText('recorded as', { timeout: T });
 }
@@ -95,7 +113,7 @@ test('B7: alice is not on the asked team and gets no buttons', async ({ page }) 
 
 test('B7: carol finds the change in her inbox and approves it', async ({ page }) => {
   await signIn(page, 'carol', '/#/delivery/inbox');
-  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { level: 1, name: 'Delivery' })).toBeVisible({ timeout: T });
   const held = page.getByTestId('inbox-held');
   await expect(held).toContainText('payments', { timeout: T });
   await axe(page, 'inbox');
@@ -131,6 +149,7 @@ test('History: the payments prod steps read back from signed records that verify
   await signIn(page, 'carol', '/#/delivery/history?namespace=prod&stage=payments');
   const prod = page.getByRole('region', { name: 'History of prod/payments' });
   await expect(prod.getByTestId('history-source')).toContainText('From signed records', { timeout: T });
+  await openTable(page);
   await expect(prod.getByRole('row').filter({ has: page.locator('td[data-label="Record"] button') }).first()).toBeVisible();
   await axe(page, 'history');
 });
@@ -143,6 +162,7 @@ let carolChanges = 0;
 test('History: carol reads the impact verdict prod/payments recorded and the revision of each version', async ({ page }) => {
   await signIn(page, 'carol', '/#/delivery/history?namespace=prod&stage=payments');
   const prod = page.getByRole('region', { name: 'History of prod/payments' });
+  await openTable(page);
   await expect(prod.getByTestId('history-impact').first()).toContainText('Impact recorded', { timeout: T });
   const rev = prod.locator('td[data-label="Version"] a[href^="#/fleet/revisions/"]').first();
   await expect(rev).toBeVisible();
@@ -183,10 +203,11 @@ test('Metrics: a signed-in reader sees the story\'s records', async ({ page }) =
   await expect(content).toBeVisible({ timeout: T });
   await expect(content.getByTestId('stats-strip').first()).toContainText(/[1-9][\d,]* records? read/);
   await expect(page.getByTestId('metrics-hidden')).toHaveCount(0);
+  await page.getByTestId('metrics-services').getByRole('button', { name: /Search \/ table view/ }).click();
   await expect(page.getByTestId('metrics-service-row').filter({ hasText: 'payments' }).first()).toBeVisible();
   // Environments follow the promotion path: test feeds prod.
   const health = page.getByTestId('metrics-health');
-  await health.getByRole('button', { name: 'Show as table' }).click();
+  await health.getByRole('button', { name: /Search \/ table view/ }).click();
   const rows = health.locator('table tbody th');
   await expect(rows.first()).toBeVisible();
   const envs = (await rows.allInnerTexts()).map((s) => s.trim());

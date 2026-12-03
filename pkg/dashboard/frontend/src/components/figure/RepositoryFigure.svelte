@@ -16,9 +16,10 @@
   let { name, facts, owners, services, servicesTotal } = $props();
   const m = $derived(repositoryFigureModel(name, owners ?? [], services ?? [], servicesTotal ?? 0));
   const href = (/** @type {any} */ r) => (r.href ? hashForHref(r.href) : fleetEntityUrl(r.kind, r.key));
+  const KEY = [{ label: 'owns or publishes, read from a verified CI signature', tone: 'ok', line: 'obs' }, { label: 'named, but no verified publish', tone: 'neutral', line: 'proj' }];
 </script>
 
-<Figure id="repository" testid="repository-figure" question={`What does ${name} publish, and for whom?`} alt={m.alt} wires={m.wires}>
+<Figure id="repository" testid="repository-figure" question={`What does ${name} publish, and for whom?`} alt={m.alt} wires={m.wires} key={KEY}>
   {#snippet stage()}
     <div class="repofig">
       <div class="repofig-side repofig-own">

@@ -2,11 +2,13 @@
   // A refused action, said plainly: the dashboard's own words for the refusals
   // it knows, then the reason exactly as the server or the apiserver gave it.
   // A refusal the dashboard can name keeps the server's words one click away;
-  // one it cannot name shows them, since they are all the reader has. The next
+  // one it cannot name shows them, since they are all the reader has. Its catalog
+  // code (512-S7) sits beside the headline, so a reader can look it up. The next
   // step comes first, copyable when it is a pacto command and plain words otherwise; path: message, the closest valid value and the MCP tool sit
   // under Details. onScreen is a command the host already shows, so the notice
   // does not repeat it.
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
+  import AgentPrompt from './AgentPrompt.svelte';
   import { isCommand } from '../lib/delivery.ts';
 
   let { error, onScreen = '' } = $props();
@@ -47,9 +49,9 @@
 {/snippet}
 
 <div class="rn" role="alert" data-testid="refusal" data-code={code}>
-  <p class="rn-head"><strong>{headline}</strong></p>
+  <p class="rn-head"><strong>{headline}</strong>{#if code}{' '}<code class="rn-code" data-testid="refusal-code" title="The refusal's code in the catalog">{code}</code>{/if}</p>
   {#if next && next !== onScreen}
-    <p class="rn-next t-body-2" data-testid="refusal-next">Next: {#if isCommand(next)}<CopyableIdentifier value={next} label="next command" />{:else}<bdi class="rn-wrap">{next}</bdi>{/if}</p>
+    <p class="rn-next t-body-2" data-testid="refusal-next">Next: {#if isCommand(next)}<Copyable value={next} label="next command" />{:else}<bdi class="rn-wrap">{next}</bdi>{/if} <AgentPrompt goal={`${headline} Resolve ${code || 'this refusal'}`} cli={isCommand(next) ? next : ''} tool={mcp} codes={code ? [code] : []} /></p>
   {/if}
   {#if !known}{@render where()}{/if}
   {#if known || closest || mcp}
@@ -68,4 +70,5 @@
   .rn-detail, .rn-wrap { overflow-wrap: anywhere; }
   .rn-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
   .rn-more > summary { min-height: 0; color: inherit; }
+  .rn-code { font-size: var(--text-xs); overflow-wrap: anywhere; }
 </style>

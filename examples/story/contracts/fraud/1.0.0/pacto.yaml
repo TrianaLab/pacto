@@ -1,12 +1,13 @@
-# The contract for plain/fraud: what pacto init --owner risk
+# The contract for plain/fraud: what pacto init --owner risk --domain risk
 # --no-transparency-log writes there (story_test.go checks it; the story signs
 # offline), plus a summary added by hand. It declares no
 # dependencies, because fraud calls nobody. It publishes only from plain/fraud,
 # where its build inputs (Dockerfile, k8s/*.yaml) are.
-pactoVersion: "2.1"
+pactoVersion: "2.4"
 service:
   name: fraud
   version: 1.0.0
+  domain: risk
   owner:
     team: risk
 workload: service

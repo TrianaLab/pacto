@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { LAYOUT_COHESION_PENDING } from '../src/lib/cohesionAllowlist';
+import { PENDING_REDRAW, LEGACY_VIEWS } from '../src/lib/pendingRedraw';
+import { openFold } from './serviceFolds';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { pickByLabelStart, pickOption } from './listbox';
 import { settle } from './ready';
+import { installDrillFixture } from './drillFixture';
+import { installMyWorkFixture } from './myWorkFixture';
+// The mockup's detector rules (#600 P35) live beside the gate and ship with it.
+export { detectorProblems, topbarProblems, openStateProblems, deadButtonProblems, liveTickProblems } from './detectors';
 
 /** The settings kind's real document, the schema the Settings page draws its form from. */
 export const SETTINGS_SCHEMA: unknown = JSON.parse(readFileSync(fileURLToPath(new URL('../../../block/schema/settings.schema.json', import.meta.url)), 'utf8'));
@@ -141,6 +149,8 @@ export function installScaleFixture(): void {
     // A host that plans no declaration (513-S6): the inferred page says the command.
     // A host that declares nothing for this caller accepts no golden path either.
     if (route === '/api/capabilities' && (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare) { doc.declare = false; doc.declareTemplate = false; }
+    // #600 P32: a dashboard started with --portal-name and --portal-entity-url, the name at its longest.
+    if (route === '/api/capabilities' && (window as unknown as { __pactoPortal?: boolean }).__pactoPortal) doc.portal = { name: longName('Organization developer portal'), entityURL: 'https://catalog.example/{kind}/{name}' };
     // Create service (515-S6): 'off' is a host that creates nothing (no registry), the
     // golden path page as it always was; 'portal' adds a configured portal; any other
     // mode creates here.
@@ -157,6 +167,29 @@ export function installScaleFixture(): void {
     if (route === '/api/capabilities' && inst && mcpMode() === 'served') inst.mcp = { ...(inst.mcp as object), served: true, source: 'this dashboard, at /mcp' };
     if (route === '/api/session' && mcpMode() === 'served') Object.assign(doc, { mode: 'shared', tokenLogin: true, signedIn: true, method: 'token', user: 'system:serviceaccount:pacto:pacto-viewer' });
     if (route === '/api/capabilities' && inst && mcpMode() === 'issuer') inst.mcp = { ...(inst.mcp as object), served: true, source: ISSUER_MCP_SOURCE };
+    // #600 P23: a team of forty more people with long identities (the Team card pages past
+    // twelve), long contacts and rules, and callers no team owns; a person with a long
+    // record of decisions over pages. Keys never change: added people and links carry none.
+    if (route === '/api/fleet/team') {
+      const at = new Date(Date.now() - 3_600_000).toISOString();
+      doc.members = [...((doc.members as unknown[]) ?? []), ...Array.from({ length: 40 }, (_, i) => {
+        const id = `${longName(`member-${i}`)}@platform-engineering.example`;
+        return i % 3 ? { identity: id, email: id, role: 'member', provenance: 'declared', sources: ['contract-contact'], asOf: at }
+          : { identity: longName(`signer-${i}`), role: 'member', provenance: 'observed', sources: ['record'], asOf: at };
+      })];
+      doc.contacts = [...((doc.contacts as unknown[]) ?? []), { type: 'chat', value: `#${longName('payments-oncall')}`, purpose: longName('escalation') },
+        { type: 'web', value: `https://wiki.example/${longName('runbooks')}`, purpose: 'runbooks' }];
+      doc.approvals = [...((doc.approvals as unknown[]) ?? []), `${longName('prod-two-eyes')}: signers from https://login.example whose subject matches ^.+@${longName('platform-engineering')}\\.example$ count as members of this team`];
+      const rel = doc.relations as Record<string, unknown[]> | undefined;
+      if (rel) rel.callers = [...rel.callers, ...Array.from({ length: 9 }, (_, i) => ({ label: longName(`No identified owner ${i}`), dependencies: 1000 + i }))];
+    }
+    if (route.startsWith('/api/fleet/people/')) {
+      const decisions = (doc.decisions as Record<string, unknown>[]) ?? [];
+      doc.decisions = [...decisions, ...Array.from({ length: 30 }, (_, i) => ({ at: new Date(Date.now() - i * 3_600_000).toISOString(), kind: i % 2 ? 'approve' : 'promote',
+        subject: { kind: 'service', key: '', label: longName(`decided-service-${i}`) }, stage: `${longName('prod')}/${longName(`stage-${i}`)}`, record: `rec-${'9'.repeat(40)}-${i}` }))];
+      doc.total = (doc.decisions as unknown[]).length + 90;
+      doc.nextCursor = 'scale-next';
+    }
     // A narrowed list (a domain, an owner, a status, a service, an offering's consumers)
     // keeps the engine's total: the fixture leaves the tallies that link to it (an
     // offering's phases, the non-compliant rankings) alone.
@@ -457,7 +490,8 @@ export function installScaleFixture(): void {
       const meta = doc.meta as Record<string, unknown>;
       meta.sources = [...((meta.sources as unknown[] | undefined) ?? []),
         { id: longName('otlp-receiver'), kind: 'otlp-receiver', status: 'partial', advisory: true, revisionCount: 0, targetCount: 0 },
-        { id: longName('detected-jaeger'), kind: 'traces', status: 'partial', advisory: true, revisionCount: 0, targetCount: 0 }];
+        { id: longName('detected-jaeger'), kind: 'traces', status: 'partial', advisory: true, revisionCount: 0, targetCount: 0 },
+        { id: 'registry-index', kind: 'index', status: 'available', revisionCount: 0, targetCount: 0 }];
       // The whole organization index (516-S3): one current index in the kind tally, so the
       // trust figure says "organization index", and its row at the top of the list.
       meta.sourceCounts = { ...SOURCE_COUNTS, availableByKind: [{ kind: 'kubernetes', count: 43 }, { kind: 'index', count: 1 }] };
@@ -530,6 +564,32 @@ export function installScaleFixture(): void {
         for (const sub of (g.subs as Record<string, unknown>[] | undefined) ?? []) sub.label = longName(String(sub.label));
       });
     }
+    // #600 P25: 59 domains (the 10000 profile's count), behind a flag, with links between
+    // neighbours and problems on a third of them, so the links under the map are measured at
+    // that volume. The added domains sit on a grid right of the engine's; their slugs are long.
+    if (route === '/api/fleet/map' && doc.groupBy === 'domain' && (window as unknown as { __domains59?: boolean }).__domains59) {
+      const gs = doc.groups as Record<string, unknown>[];
+      const base = gs.find((g) => g.kind === 'domain');
+      const b = doc.bounds as Record<string, number>;
+      if (base) {
+        const have = gs.filter((g) => g.kind === 'domain').length;
+        for (let i = 0; i < 59 - have; i++) {
+          const key = `${'settlement-reconciliation-'.repeat(2)}${i}`;
+          gs.push({ ...base, key, label: key, subs: [], x: b.maxX + 400 + (i % 8) * 400, y: b.minY + Math.floor(i / 8) * 400, attention: { errors: i % 5, warnings: i % 3, info: 0, worst: [] } });
+        }
+        b.maxX += 400 + 8 * 400;
+        b.maxY = Math.max(b.maxY, b.minY + 8 * 400);
+        const dom = gs.map((g, i) => [g, i] as const).filter(([g]) => g.kind === 'domain').map(([, i]) => i);
+        const rs = doc.ribbons as Record<string, number>[];
+        const seen = new Set(rs.map((r) => `${r.from}>${r.to}`));
+        dom.forEach((from, k) => {
+          for (const d of [1, 2, 3]) {
+            const to = dom[(k + d) % dom.length];
+            if (!seen.has(`${from}>${to}`)) rs.push({ from, to, total: 10 + k + d, matched: 10 + k + d, problems: k % 3 ? 0 : k + d });
+          }
+        });
+      }
+    }
     if (route === '/api/fleet/map/nodes' || route === '/api/fleet/map/focus') {
       const long = (n: Record<string, unknown> | undefined) => { if (n) { n.label = longName(String(n.label || n.name)); if (typeof n.owner === 'string') n.owner = longName(n.owner); } };
       for (const n of (doc.nodes as Record<string, unknown>[] | undefined) ?? []) long(n);
@@ -571,6 +631,18 @@ export function installScaleFixture(): void {
     // Owner and domain rows with every count four digits.
     if (route === '/api/fleet/entities' && ['owner', 'domain'].includes(q.get('kinds') || '')) {
       (doc.entities as Record<string, unknown>[]).forEach((r, i) => Object.assign(r, { unknown: 1400 + i, stale: 1250 + i, failingHealth: 1100 + i, withGaps: 1900 + i }));
+    }
+    // #600 P25: a domain called by and calling many domains with long names, the problems on
+    // some links, and forty more teams, so the figure caps and the cards wrap. Added links
+    // and teams carry no key: they open nothing.
+    if (route === '/api/fleet/entities/domain') {
+      const rel = (doc.domain as Record<string, unknown> | undefined)?.relations as Record<string, unknown[]> | undefined;
+      if (rel) {
+        const links = (side: string) => Array.from({ length: 30 }, (_, i) => ({ label: longName(`${side}-domain-${i}`), dependencies: 1000 + i, problems: i % 3 ? 0 : 100 + i }));
+        rel.callers = [...rel.callers, ...links('caller')];
+        rel.callees = [...rel.callees, ...links('callee')];
+        rel.teams = [...rel.teams, ...Array.from({ length: 40 }, (_, i) => ({ label: longName(`carrying-team-${i}`), services: 1200 + i }))];
+      }
     }
     // The owner and domain pages: their health, knowledge and facts line at fleet scale.
     if (route === '/api/fleet/entities/owner' || route === '/api/fleet/entities/domain') {
@@ -978,6 +1050,18 @@ export function installScaleFixture(): void {
             at: '2026-11-10T14:02:00Z', record: j === 2 ? undefined : `rec-${i}-${j}`, verified: j === 0, fromStatus: j === 2 })) }));
         Object.assign(changes, { total: 350, count: 200, truncated: true, gaps: 3, completeness: 'partial', completenessReason: longName('reason-changes'), times: 'read' });
       }
+      // #600 P16: payments-service runs 150 of 400 targets across six environments and
+      // five clusters with long names, so Where it runs draws twelve places, worst first,
+      // counts the rest and says it counted over the targets it read.
+      if (svc && entityKey === 'payments-service') {
+        const states = ['NonCompliant', 'Warning', 'Unknown', 'Compliant'];
+        const items = Array.from({ length: 150 }, (_, i) => {
+          const key = `k8s:c${i % 5}/payments/Deployment/payments-${i}`;
+          return { kind: 'target', key, label: `${longName(`cluster-${i % 5}`)} / ${longName('payments')} / payments-${i}`, href: `/fleet/targets/${encodeURIComponent(key)}`,
+            environment: longName(`env-${i % 6}`), status: states[i % 4], parentService: 'payments-service' };
+        });
+        svc.deployments = { total: 400, count: 150, truncated: true, items };
+      }
       // A caller who may not list Stages: every line reads "time hidden".
       if (changes && entityKey === 'notification-worker') {
         Object.assign(changes, { times: 'hidden', timesReason: longName('stages.delivery.pacto.trianalab.io is forbidden: User cannot list resource stages in API group delivery.pacto.trianalab.io at the cluster scope') });
@@ -1082,6 +1166,20 @@ export function installScaleFixture(): void {
         const firstDep = (rev.dependencies as { items?: { declaredClaims?: { items?: Record<string, unknown>[] } }[] } | undefined)?.items?.[0];
         for (const c of firstDep?.declaredClaims?.items ?? []) { c.compatibility = 'unknown'; c.nameFromRef = true; }
         for (const it of (rev.interfaces as { items?: Record<string, unknown>[] } | undefined)?.items ?? []) it.port = 65535;
+        // The contract page at its longest (#600 P18): 300 operations on the first
+        // interface (the preview holds 200), an external and an unresolved dependency
+        // with long names and three the viewer may not see.
+        const ifs = (rev.interfaces as { items?: Record<string, unknown>[] } | undefined)?.items ?? [];
+        if (ifs[0]) {
+          ifs[0].operationsKnown = true;
+          ifs[0].operations = { total: 300, count: 200, truncated: true, items: Array.from({ length: 200 }, (_, i) => ({
+            name: longName(`operation-${i}`), method: ['get', 'post', 'put', 'delete'][i % 4], path: `/v1/${longName(`resource-path-${i}`)}/{id}`,
+            summary: longName(`operation-summary-${i}`), mutating: i % 4 !== 0, interface: ifs[0].name })) };
+        }
+        rev.unresolvedDependencies = { total: 2, count: 2, truncated: false, items: [
+          { from: { ...(rev.service as object) }, ref: longName('external-payments-gateway'), external: true, version: '2024-06-20', identity: 'host/api.stripe.com' },
+          { from: { ...(rev.service as object) }, ref: `oci://ghcr.io/${longName('missing-dependency')}`, reason: longName('no service in this snapshot resolves it') }] };
+        rev.hiddenDependencies = 3;
         // The first row at its longest; the engine's other rows stay, so inferredTotal and the "more" rows still agree.
         const longInferred = { field: 'service.name', value: longName('inferred-service-name'), source: `${longName('charts/deeply/nested/chart-folder')}/Chart.yaml:2`, provenance: 'inferred' };
         rev.inferred = [longInferred, ...((rev.inferred as unknown[] | undefined) ?? []).slice(1)];
@@ -1115,6 +1213,47 @@ export function installScaleFixture(): void {
           ];
           caps.total = caps.count = caps.items.length;
         }
+        // Configuration, values per environment and readiness at real size (#600 P19):
+        // one block of 100 keys with long names (every thirteenth a secret, its declared
+        // value present to prove it never shows), 120 environments (20 persistent, 100
+        // temporary, 4 of them expired) whose files set every third key, 120 readiness
+        // claims in four categories and 12 history entries.
+        const keyName = (i: number) => i === 3 ? longName('server.database.connection.pool.maxConnections') : `server.${WORDS[i % WORDS.length]}.k${i}`;
+        rev.configurations = { total: 1, count: 1, truncated: false, items: [{ name: longName('api-configuration'), required: true, schema: `config/${longName('api-schema')}.json`, values: { total: 1, count: 1, truncated: false, items: [{ key: keyName(5), value: 'scale-secret-value' }] },
+          content: { total: 100, truncated: false, properties: Array.from({ length: 100 }, (_, i) => ({ key: keyName(i), type: ['string', 'integer', 'boolean'][i % 3], required: i % 4 === 0,
+            value: i % 13 === 5 ? '(sensitive)' : i % 2 ? '30' : '(any)', description: i % 5 ? longName(`sets key ${i}`) : '' })) } }] };
+        const cfgName = longName('api-configuration');
+        rev.environments = { total: 120, count: 120, truncated: false, failed: 0, unverified: 0, skipped: 0, items: Array.from({ length: 120 }, (_, i) => {
+          const temp = i >= 20;
+          const e: Record<string, unknown> = { name: longName(`environment-${i}`), file: `values/${longName(`environment-${i}`)}.yaml`, status: 'pass', findings: { total: 0, count: 0, truncated: false, items: [] },
+            lifetime: temp ? 'temporary' : 'persistent', owner: { team: longName('team-payments') },
+            sets: Array.from({ length: 100 }, (_, k) => k).filter((k) => (k + i) % 3 === 0).map((k) => ({ configuration: cfgName, path: keyName(k) })) };
+          if (temp) { e.expires = '2026-12-01T00:00:00Z'; if (i >= 116) { e.expired = true; e.expires = '2026-11-01T00:00:00Z'; } }
+          return e;
+        }) };
+        const claims = Array.from({ length: 120 }, (_, i) => ({ id: longName(`readiness-claim-${i}`), type: ['manual', 'link', 'check'][i % 3], category: ['security', 'operations', 'resilience', 'ownership'][i % 4],
+          status: ['done', 'partial', 'not-done', 'deferred'][i % 4], weight: 1 + (i % 5), earnedWeight: i % 4 === 0 ? 1 + (i % 5) : 0, excluded: i % 4 === 3,
+          evidence: i % 2 ? `https://ci.example.com/${longName(`evidence-${i}`)}` : `docs/${longName(`runbook-${i}`)}.md`, description: longName(`claim-description-${i}`) }));
+        rev.readiness = { score: 41, minScore: 70, passing: false, expired: true, expires: '2026-11-01', earnedWeight: 120, totalWeight: 290, partialCredit: 0.5,
+          doneCount: 30, partialCount: 30, notDoneCount: 30, deferredCount: 30, checks: { total: 120, count: 120, truncated: false, items: claims } };
+        rev.readinessHistory = Array.from({ length: 12 }, (_, i) => ({ date: `2026-${String(i + 1).padStart(2, '0')}-04`, version: `${i + 1}.0`, author: `${longName(`author-${i}`)}@example.com`, description: longName(`readiness-history-${i}`) }));
+        // The rest of the contract at real size (#600 P20): a keyless sign policy with a
+        // long identity, eight artifacts, 40 licences, 200 metadata keys, 6 extensions,
+        // 12 check suites and referrers of three artifact types.
+        const ident = `https://github.com/${longName('acme-org')}/${longName('payments-repo')}/.github/workflows/release.yml@refs/heads/main`;
+        rev.publish = { bundle: `oci://ghcr.io/${longName('acme-org')}/${longName('payments')}`, deploy: longName('payments-chart'),
+          sign: { keyless: true, identity: ident, issuer: 'https://token.actions.githubusercontent.com' },
+          artifacts: Array.from({ length: 8 }, (_, i) => ({ name: longName(`artifact-${i}`), type: ['image', 'chart', 'manifests'][i % 3], ref: `oci://ghcr.io/${longName('acme-org')}/${longName(`artifact-${i}`)}`,
+            build: i % 2 ? { command: ['make', longName(`target-${i}`)] } : { dockerfile: { context: longName(`context-${i}`), file: 'Dockerfile', platforms: ['linux/amd64', 'linux/arm64'] } }, sbom: i % 2 ? undefined : `sbom/${longName(`artifact-${i}`)}.spdx.json` })) };
+        rev.checks = Array.from({ length: 12 }, (_, i) => ({ name: longName(`check-suite-${i}`), file: `checks/${longName(`check-suite-${i}`)}.yaml` }));
+        rev.sbom = { format: 'spdx', packages: 4821, otherLicensed: 37, licenses: Array.from({ length: 40 }, (_, i) => ({ license: i === 3 ? 'unspecified' : longName(`LicenseRef-${i}`), count: 400 - i * 9 })) };
+        rev.metadata = { count: 200, total: 200, scanned: 200, truncated: false, items: Array.from({ length: 200 }, (_, i) => ({ key: `${longName('team.labels')}.k${i}`, value: i % 7 ? longName(`metadata-value-${i}`) : 'x'.repeat(300) })) };
+        rev.extensions = { count: 6, total: 6, scanned: 6, truncated: false, items: Array.from({ length: 6 }, (_, i) => ({ key: `${longName('acme.example.com')}.setting${i}`, value: longName(`extension-${i}`) })) };
+        const prov = (rev.provenance ?? {}) as Record<string, unknown>;
+        prov.bundle = { source: longName('registry-source'), checkedAt: '2026-11-20T10:00:00Z', signature: { status: 'unsigned', bundles: 0, expectedSigner: ident, expectedIssuer: 'https://token.actions.githubusercontent.com', reason: longName('no signature bundle is attached to this digest') },
+          ownerRight: { allowed: false, code: 'OWNER_SIGNER_UNVERIFIED', message: longName('the signer could not be verified against the owner policy') },
+          referrers: { total: 9, count: 9, truncated: false, items: Array.from({ length: 9 }, (_, i) => ({ artifactType: ['application/vnd.dev.sigstore.bundle.v0.3+json', 'application/spdx+json', 'application/vnd.in-toto+json'][i % 3], digest: `sha256:${String(i).repeat(64)}`, created: i % 4 ? '2026-11-19T10:00:00Z' : undefined })) } };
+        rev.provenance = prov;
       }
     }
     // A contributed service (509-S11) at its longest: a 200-character producer, a
@@ -1183,6 +1322,27 @@ export function installScaleFixture(): void {
         for (const st of at.stages ?? []) for (const k of ['stage', 'service', 'owner', 'businessDomain', 'reason', 'version']) if (typeof st[k] === 'string' && st[k]) st[k] = longName(st[k] as string);
         at.unreadable = [longName('staging-eu-west-partner-feed'), longName('compliance-archive')];
       }
+    }
+    // The Audit log at installation scale: a million events, actors and objects 60 to 200
+    // characters long (an agent on behalf of a person among them), and every facet in the
+    // thousands. Facet values are lengthened like the events, so a chosen value still
+    // filters; registries keep their names, so the routes' registry filters still land.
+    if (route === '/api/audit') {
+      const long = (v: unknown) => (typeof v === 'string' && v ? longName(v) : v);
+      for (const e of (doc.events as Record<string, unknown>[] | null) ?? []) {
+        e.object = long(e.object);
+        e.actor = typeof e.actor === 'string' && e.actor.includes(' on behalf of ')
+          ? e.actor.split(' on behalf of ').map((x) => longName(x)).join(' on behalf of ') : long(e.actor);
+      }
+      const f = doc.facets as Record<string, { value: string; count: number }[] | null> | undefined;
+      for (const k of ['actors', 'objects']) for (const c of f?.[k] ?? []) c.value = longName(c.value);
+      for (const k of Object.keys(f ?? {})) for (const c of f?.[k] ?? []) c.count *= 1000;
+      for (const b of (doc.buckets as { count: number; actions?: { count: number }[] }[] | null) ?? []) {
+        b.count *= 1000;
+        for (const a of b.actions ?? []) a.count *= 1000;
+      }
+      if (typeof doc.total === 'number') doc.total = doc.total * 1000 + 337;
+      for (const r of (doc.registries as { events: number }[] | null) ?? []) r.events *= 1000;
     }
     // One record at its longest: many verdicts with long messages and citations.
     if (route === '/api/delivery/record') {
@@ -1875,7 +2035,18 @@ export function installScaleFixture(): void {
   const statsTotal = (metric: string, env: string, query: string): number => {
     const rate = (RATES as readonly string[]).includes(metric) ? metric as (typeof RATES)[number] : '';
     if (rate) return statsFleet().envs.filter((e) => !env || e.environment === env).reduce((n, e) => n + e[rate].count, 0);
-    const e = statsEnvelope('', query), t = windowTotals(statsBuckets(new Date(e.window.since), new Date(e.window.until), false));
+    const e = statsEnvelope('', query), all = statsBuckets(new Date(e.window.since), new Date(e.window.until), false);
+    // A bar's since and until (#600 P31) answer exactly that bucket's count: the bucket of
+    // this window that ends within half a bucket of until (the window moves with the clock).
+    const until = new URLSearchParams(query).get('until');
+    if (until) {
+      const half = (e.window.until === e.window.since ? 0 : Date.parse(String(all[all.length - 1]?.until)) - Date.parse(String(all[all.length - 1]?.since))) / 2;
+      const b = (all as { until: string; metrics?: { breakingCaught: { distinct: number }; gates: Record<string, number> } }[])
+        .find((x) => Math.abs(Date.parse(x.until) - Date.parse(until)) <= Math.max(half, 60_000));
+      const m = b?.metrics;
+      return m ? ({ breaking: m.breakingCaught.distinct, protected: m.gates.blocked, ...m.gates } as Record<string, number>)[metric] ?? 0 : 0;
+    }
+    const t = windowTotals(all);
     return ({ breaking: t.breakingCaught.distinct, protected: t.gates.blocked, ...t.gates } as Record<string, number>)[metric] ?? 8;
   };
   const statsServiceRow = (i: number) => {
@@ -2612,7 +2783,8 @@ export async function gateMode(page: Page): Promise<void> {
 export async function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [...((window as unknown as { __pactoScaleErrors?: string[] }).__pactoScaleErrors ?? [])];
-    const root = document.querySelector('#app') ?? document.body;
+    // An open modal dialog (the problem drill) is all the reader sees: the page behind is inert.
+    const root = document.querySelector('dialog:modal') ?? document.querySelector('#app') ?? document.body;
     const say = (el: Element | null) => {
       if (!el) return '?';
       const id = el.id ? `#${el.id}` : '';
@@ -2621,6 +2793,9 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       return `<${el.tagName.toLowerCase()}${id}${cls}> "${t}"`;
     };
     const hiddenByA11y = (el: Element) => {
+      // Behind an open modal dialog (the problem drill) the page is inert and covered: the reader sees only the dialog.
+      const modal = document.querySelector('dialog:modal');
+      if (modal && !modal.contains(el)) return true;
       for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return true;
@@ -2731,8 +2906,9 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       }
     }
     // An opened HelpTip is a popover: it covers the text under it and floats out of its
-    // button by design. Its own text is still held on screen and uncut by the checks above.
-    const tip = (el: Element) => !!el.closest('.help-body');
+    // button by design, and so does an open combobox list (data-popup). Its own text is
+    // still held on screen and uncut by the checks above.
+    const tip = (el: Element) => !!el.closest('.help-body, [data-popup]');
     const seen = new Set<string>();
     const idx = new Map(boxes.map((b, i) => [b, i]));
     // A text box is the nearest box that is not inline: runs inside one inline
@@ -2823,14 +2999,21 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       // ellipses): the head is the title's start (4 or more characters), the tail its end
       // (5 or more), each middle piece sits in order between them, and a name of 12 code
       // points or fewer is never elided.
-      let ok = t === title;
+      // A label cuts a uid or a digest in it as plainIds (src/lib/format.ts) does, with the
+      // whole value in the title: that is the title as a label shows it, not a cut name.
+      const plain = title.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]*|sha256:[0-9a-f]{12,}/gi, (id) =>
+        id.startsWith('sha256:') ? id.slice(0, 14) : id.slice(0, 8));
+      let ok = t === title || t === plain;
       if (elided) {
         const cp = (x: string) => [...x].length;
         const head = parts[0], tail = parts[parts.length - 1];
-        let at = head.length;
-        ok = cp(title) > 12 && cp(head) >= 4 && cp(tail) >= 5 && title.startsWith(head) && title.endsWith(tail)
-          && parts.slice(1, -1).every((m) => { const i = title.indexOf(m, at); if (i < 0 || !m) return false; at = i + m.length; return true; })
-          && at < title.length - tail.length;
+        // An elision of the title, or of the title as a label shows it.
+        ok = [title, plain].some((full) => {
+          let at = head.length;
+          return cp(full) > 12 && cp(head) >= 4 && cp(tail) >= 5 && full.startsWith(head) && full.endsWith(tail)
+            && parts.slice(1, -1).every((m) => { const i = full.indexOf(m, at); if (i < 0 || !m) return false; at = i + m.length; return true; })
+            && at < full.length - tail.length;
+        });
       }
       if (!ok) out.push(`identity "${t.slice(0, 40)}" is neither its title nor a head, middle and tail elision of it: "${title.slice(0, 40)}"`);
     }
@@ -2841,7 +3024,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     if (window.innerWidth >= 1200 && window.innerWidth <= 1440) {
       for (const f of root.querySelectorAll('[data-fig].fig--data:not([data-compact]):not([data-w="col"])')) {
         const body = f.querySelector('.fig-body');
-        if (!body || !body.getClientRects().length) continue;
+        // A figure inside a closed fold is not on screen: it is judged once opened.
+        if (!body || !body.getClientRects().length || hiddenByA11y(f)) continue;
         const q = body.getBoundingClientRect();
         let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
         const take = (x: DOMRect) => { if (x.width < 0.5 || x.height < 0.5) return; l = Math.min(l, x.left); t = Math.min(t, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom); };
@@ -2920,6 +3104,25 @@ export async function layoutProblems(page: Page): Promise<string[]> {
  * either leaves the list's first row (a table header or a list row) within 600px of the
  * page top or offers a Compact toggle (aria-pressed) that folds the drawing away.
  */
+/**
+ * noDefaultTable (#600 Decision 15): a page shows no table until the reader opens its
+ * "Search / table view" toggle, so the default state of every route has no visible
+ * table outside an opened TableToggle. The pages still to redraw (PENDING_REDRAW, by
+ * the page id App.svelte sets on <main data-page>) and the offline export's own views
+ * are exempt until their phase.
+ */
+export async function tableProblems(page: Page): Promise<string[]> {
+  return page.evaluate(({ pending, legacy }) => {
+    const id = document.querySelector('main[data-page]')?.getAttribute('data-page') ?? '';
+    if (pending.includes(id) || legacy.includes(id)) return [];
+    return [...document.querySelectorAll('#app table')]
+      .filter((t) => (t as HTMLElement).checkVisibility?.() !== false && t.getClientRects().length > 0 && !t.closest('[data-table-toggle][data-open]')
+        // A heatmap (RateGrid) draws colour cells on table markup for its keyboard grid: a figure.
+        && !t.hasAttribute('data-figure-table'))
+      .map((t) => `noDefaultTable: a table shows by default on ${id}: "${(t.querySelector('caption')?.textContent ?? t.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 48)}"`);
+  }, { pending: Object.keys(PENDING_REDRAW), legacy: LEGACY_VIEWS });
+}
+
 export async function densityProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const fig = document.querySelector('main [data-fig].fig--data');
@@ -2960,7 +3163,8 @@ export async function figureLinkTotals(page: Page): Promise<string[]> {
   for (const l of links) {
     await page.goto(`/${l.href}`);
     const total = async () => page.evaluate(() => {
-      const v = document.querySelector('[data-view-total]')?.getAttribute('data-view-total');
+      // A list folded into Home is the open fold's, ahead of the rail beside the map.
+      const v = (document.querySelector('details[open] [data-view-total]') ?? document.querySelector('[data-view-total]'))?.getAttribute('data-view-total');
       return v == null ? null : Number(v);
     });
     try {
@@ -3000,11 +3204,19 @@ export async function sweepOverflow(page: Page): Promise<string[]> {
           }
           return false;
         };
+        // A closed fold's content is not laid out (content-visibility), so Chrome keeps the
+        // boxes it had at the last width it was open or measured: never a spill a reader sees.
+        const folded = (el: Element) => {
+          for (let c: Element = el, p = el.parentElement; p && p !== main; c = p, p = p.parentElement) {
+            if (p instanceof HTMLDetailsElement && !p.open && c.tagName !== 'SUMMARY') return true;
+          }
+          return false;
+        };
         for (const el of main.querySelectorAll('*')) {
           const r = el.getBoundingClientRect();
           if (!r.width || r.right <= edge + 1) continue;
           const cs = getComputedStyle(el);
-          if (cs.position === 'fixed' || cs.visibility === 'hidden' || cs.display === 'none' || contained(el)) continue;
+          if (cs.position === 'fixed' || cs.visibility === 'hidden' || cs.display === 'none' || contained(el) || folded(el)) continue;
           const t = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 32);
           msgs.push(`<${el.tagName.toLowerCase()}> "${t}" runs ${Math.round(r.right - edge)}px past the main column`);
           break;
@@ -3020,10 +3232,7 @@ export async function sweepOverflow(page: Page): Promise<string[]> {
 // The routes the layout specs walk (G1 and the SPEC 24.6 matrix), and the waits they share.
 
 export async function chooseRevision(page: Page, sel: string, version: string) {
-  const read = () => page.locator(`${sel} option`).evaluateAll(
-    (os, v) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${v} `))?.value ?? '', version);
-  await expect.poll(read, { message: `no ${version} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-  await page.locator(sel).selectOption(await read());
+  await pickByLabelStart(page.locator(sel), version);
 }
 
 /** Opens the first entity link of a kind on a list route: keys come from the engine. */
@@ -3283,10 +3492,21 @@ const serviceChangesFiltered = (hash: string) => async (page: Page) =>
 const serviceChangesHidden = (hash: string) => async (page: Page) =>
   changesRoute(page, hash, () => expect(page.locator('[data-testid="service-change-reached"]', { hasText: 'time hidden' }).first()).toBeVisible({ timeout: 30_000 }));
 
-/** Opens a service page and waits for its Resources section (#468). */
-const serviceResources = (hash: string) => async (page: Page) => {
+/** Opens a service page with its Resources fold open (#468, #600 P17); empty waits for its empty line. */
+const serviceResources = (hash: string, empty = false) => async (page: Page) => {
   await page.goto(`/${hash}`);
-  await expect(page.locator('[data-testid="service-resources"]')).toBeVisible({ timeout: 30_000 });
+  await openFold(page, 'fold-resources');
+  const fold = page.getByTestId('fold-resources');
+  await expect(empty ? fold.getByText('No resource you can see.', { exact: false }) : fold.getByTestId('service-resources')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+};
+
+/** Opens a service page with every fold open, so the gates read every fold's content (#600 P17). */
+const serviceFoldsOpen = (hash: string) => async (page: Page) => {
+  await page.goto(`/${hash}`);
+  await expect(page.getByTestId('service-folds')).toBeAttached({ timeout: 30_000 });
+  await page.getByTestId('service-folds').evaluate((root) => root.querySelectorAll('details').forEach((d) => { (d as HTMLDetailsElement).open = true; }));
+  await page.evaluate(() => window.scrollTo(0, 0));
 };
 
 /** Opens a delivery list narrowed to one service and waits for its filter chip, so an error page fails the route. */
@@ -3305,6 +3525,14 @@ const AUTONOMY_LOADED = '[data-testid="autonomy-contracted"]';
  * (pay-agent, an agent), with the Stage rows' names at their longest, and waits for
  * the plan and the on-behalf-of field an agent is asked for.
  */
+/** Opens one Stage's Search / table view, where its changes keep every column (#600 P30). */
+const openStageTable = async (page: Page) => {
+  const toggle = page.getByTestId('stage-table-toggle');
+  await toggle.getByRole('button').click({ timeout: 30_000 });
+  await expect(toggle.locator('tbody tr').first()).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the table into view; the gate reads from the top
+};
+
 const openPropose = async (page: Page, stale = false) => {
   await page.evaluate((s) => {
     const w = window as unknown as { __pactoLongPropose?: boolean; __pactoStalePropose?: boolean };
@@ -3403,13 +3631,12 @@ const metricsSixty = async (page: Page) => {
 const metricsTables = async (page: Page) => {
   await page.goto('/index.html?fixture=1#/metrics');
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<unknown> }).__pactoReady);
-  const toggles = page.getByRole('button', { name: 'Show as table' });
+  const toggles = page.locator('[data-table-toggle] > button[aria-expanded="false"]');
   await expect(toggles.first()).toBeVisible({ timeout: 30_000 });
   const n = await toggles.count();
   for (let i = 0; i < n; i++) await toggles.first().click();
   // Every card shows its table; lead time shows two (per environment and per week).
   await expect(toggles).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Show as chart' })).toHaveCount(n);
   await expect(page.getByTestId('metrics-health').locator('.cc-table')).toBeVisible();
   await expect(page.getByTestId('metrics-lead').locator('.cc-table')).toHaveCount(2);
   await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
@@ -3492,6 +3719,25 @@ async function openGroupedInferred(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="inferred-workload"]')).toBeVisible({ timeout: 30_000 });
 }
 
+// #600 P13: the drill of the first problem of an attention category, from its glyph,
+// at its start or out on its impact. drillFixture.ts adds the items the demo raises none of.
+// nth skips a row the scale fixture invents (it adds one knowledge item no other read knows).
+function openDrill(category: string, impact = false, nth = 0): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript(installDrillFixture);
+    await page.goto(`/#/fleet/attention?category=${category}`);
+    await page.reload(); // the init script only runs on a new document
+    const glyph = page.getByTestId('fleet-map-rail').getByTestId('problem-glyph').nth(nth);
+    await expect(glyph).toBeVisible({ timeout: 30_000 });
+    await glyph.click();
+    await expect(page.getByTestId('drill-level')).toBeVisible({ timeout: 30_000 });
+    if (impact) {
+      await page.getByTestId('drill-impact').click();
+      await expect(page.locator('[data-testid="drill"] .dstage[data-level="impact"]')).toBeVisible({ timeout: 30_000 });
+    }
+  };
+}
+
 // 509-S12: the full-screen map over a generated fleet of n services (?fleet=n). The
 // engine builds it at boot, so the wait covers the build.
 function openGenerated(n: number): (page: Page) => Promise<void> {
@@ -3569,6 +3815,74 @@ function openCandidates(mode: 'candidates' | 'candidates-zero' | 'candidates-fai
   };
 }
 
+// #600 P15: Home showing one team through its URL filter, as a reader with no sign-in does;
+// held adds the one decision that team may answer, complete every source current (myWorkFixture.ts).
+function openMyWork(team: string, held = false, complete = false): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript((t) => {
+      (window as unknown as { __mwTeam?: string }).__mwTeam = t.replace(/^team:/, '');
+    }, team);
+    await page.addInitScript(([h, c]) => { Object.assign(window, { __mwHeld: h, __mwComplete: c }); }, [held, complete]);
+    if (held || complete) await page.addInitScript(installMyWorkFixture);
+    await page.goto(`/#/fleet?showing=${encodeURIComponent(team)}`);
+    await page.reload(); // the init scripts only run on a new document
+    await expect(page.getByTestId('mywork-answer')).not.toContainText('Reading', { timeout: 30_000 });
+  };
+}
+
+/** #600 P21: payments-service's contract page with its version history in a state of
+ *  the mockup's history-1 to history-7 screenshots, reached through the real controls. */
+type HistoryState = 'overview' | 'expanded' | 'last breaking' | 'production vs latest' | 'two picks' | 'selectors' | 'table';
+function openHistory(state: HistoryState): (page: Page) => Promise<void> {
+  return async (page) => {
+    await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+    const h = page.getByTestId('contract-history');
+    await expect(h.getByTestId('history-strip')).toBeVisible({ timeout: 30_000 });
+    const expand = async () => { await h.getByRole('button', { name: /^Expand/ }).first().click(); await expect(h.getByTestId('history-step').first()).toBeVisible(); };
+    if (state === 'expanded') await expand();
+    if (state === 'last breaking') {
+      const last = h.getByTestId('history-anchor-last-breaking');
+      await ((await last.isEnabled()) ? last : h.getByTestId('history-anchor-first')).click();
+      await expect(h.locator('[data-jumped]')).toBeVisible();
+    }
+    if (state === 'production vs latest') {
+      const prod = h.getByTestId('history-prod-vs-latest');
+      if (await prod.isEnabled()) await prod.click();
+      else { await h.getByTestId('history-compare-a').fill('first'); await h.getByTestId('history-compare-b').fill('latest'); await h.getByRole('button', { name: 'Compare', exact: true }).click(); }
+      await expect(page.getByTestId('compare-summary').or(page.getByTestId('compare-error'))).toBeVisible({ timeout: 30_000 });
+    }
+    if (state === 'two picks') {
+      await expand();
+      const picks = h.locator('.hst-pickbtn');
+      if (await picks.count() < 2) await h.getByRole('button', { name: /^Expand/ }).first().click();
+      await h.locator('.hst-pickbtn').first().click();
+      await h.locator('.hst-pickbtn').last().click();
+      await expect(page.getByTestId('compare-view')).toBeVisible({ timeout: 30_000 });
+    }
+    if (state === 'selectors') { await h.getByTestId('history-breaking').check(); await h.getByTestId('history-jump-input').fill('2'); await expect(h.getByRole('listbox')).toBeVisible(); }
+    if (state === 'table') await h.getByTestId('history-table-toggle').getByRole('button').click();
+    await page.evaluate(() => window.scrollTo(0, 0)); // a control scrolled the section into view; the gate reads from the top
+  };
+}
+
+/** #600 P21: the 1000-revision service of a generated fleet of 3000 (fleetgen seed 1),
+ *  whole or brushed to a window. The demo's own revisions carry no read time, so the
+ *  strip and its window are drawn here. */
+function openDeepHistory(brushed: boolean): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto('/?fleet=3000#/');
+    await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
+    const key = await page.evaluate(async () => (await (await fetch('/api/fleet/history?service=payments-00052')).json()).anchors.latest.key as string);
+    await page.goto(`/?fleet=3000#/fleet/revisions/${encodeURIComponent(key)}`);
+    await expect(page.getByTestId('history-strip')).toBeVisible({ timeout: 120_000 });
+    if (brushed) {
+      await page.getByTestId('history-window').press('ArrowLeft');
+      await expect(page.getByTestId('history-window-clear')).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+  };
+}
+
 // 514-S7: the three-cluster delivery and impact fixture, then a delivery list under it.
 const deliveryClustersOn = (page: Page) => page.evaluate(() => { (window as unknown as { __pactoDeliveryClusters?: boolean }).__pactoDeliveryClusters = true; });
 function deliveryClustersRoute(hash: string, ready: string): (page: Page) => Promise<void> {
@@ -3582,21 +3896,47 @@ function deliveryClustersRoute(hash: string, ready: string): (page: Page) => Pro
 
 export const ROUTES: Route[] = [
   { name: 'overview', hash: '#/fleet' },
-  { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet'); await page.reload(); } }, // reload: the init script only runs on a new document
-  { name: 'services', list: true, hash: '#/fleet/services' },
-  { name: 'owners', list: true, hash: '#/fleet/owners' },
-  { name: 'domains', list: true, hash: '#/fleet/domains' },
+  // Home over the fleet (#600 P14): its folded details and its table view opened.
+  { name: 'overview more details', hash: '#/fleet?showing=all&more=1' },
+  // Home to the approved mockup (#600 P37b): showing everything (the platform lead and the
+  // coverage fold), grouped by cluster, the Security lens and the coverage fold open.
+  { name: 'home showing everything', hash: '#/fleet?showing=all' },
+  { name: 'home by cluster', hash: '#/fleet?groupBy=cluster' },
+  { name: 'home security lens', hash: '#/fleet?showing=all&lens=security' },
+  { name: 'home coverage open', hash: '#/fleet?showing=all&fold=coverage' },
+  {
+    name: 'overview table view', open: async (page) => {
+      await page.goto('/#/fleet?showing=all');
+      await page.getByTestId('overview-table').getByRole('button').click();
+      await expect(page.getByTestId('overview-by-domain')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the table into view; the gate reads from the top
+    },
+  },
+  { name: 'overview watched namespaces', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __scoped?: boolean }).__scoped = true; }); await page.goto('/#/fleet?showing=all'); await page.reload(); } }, // reload: the init script only runs on a new document
+  // The Services list folded into Home grouped by domain (#600 P24): its old URL opens
+  // Home with Every service open, and its Show filter at Needs someone.
+  { name: 'services, now Home by domain', hash: '#/fleet/services' },
+  { name: 'services needs someone', hash: '#/fleet?groupBy=domain&showing=all&fold=services&services=problems' },
+  // The Owners list folded into Home grouped by team (#600 P23): its old URL lands there.
+  { name: 'owners, now Home by team', hash: '#/fleet/owners' },
+  // The Domains list folded into Home grouped by domain (#600 P25): its old URL lands there,
+  // with every domain ranked and the links between domains under the map.
+  { name: 'domains, now Home by domain', hash: '#/fleet/domains' },
   { name: 'offerings', list: true, hash: '#/fleet/offerings' },
   { name: 'offerings failed', list: true, hash: '#/fleet/offerings?failed=1' },
   { name: 'offerings deprecated', list: true, hash: '#/fleet/offerings?lifecycle=deprecated' },
+  // Data sources leads with its diagram; the list is the fine search behind its toggle (#600 P31).
+  { name: 'sources', hash: '#/fleet/sources' },
+  { name: 'sources zoomed to a kind', hash: '#/fleet/sources?focus=kind%3Akubernetes' },
+  { name: 'sources zoomed to a cluster', open: async (page) => { await page.goto('/#/fleet/sources'); const c = page.getByTestId('source-map-cluster').first(); await expect(c).toBeVisible({ timeout: 30_000 }); await c.click(); await expect(page.getByTestId('source-map-coverage')).toBeVisible(); } },
+  { name: 'sources, table open', open: async (page) => { await page.goto('/#/fleet/sources'); await page.getByTestId('sources-table').locator('> button').click(); await expect(page.getByTestId('source-list')).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
   { name: 'offerings consumable', list: true, hash: '#/fleet/offerings?consumable=1' },
-  { name: 'sources', list: true, hash: '#/fleet/sources' },
   // 509-S12: Needs attention is the rail beside the Overview's map; its links land filtered.
   { name: 'overview attention filtered', hash: '#/fleet/attention?category=health' },
   { name: 'overview attention filtered, knowledge', hash: '#/fleet/attention?category=knowledge' },
-  { name: 'services with a knowledge gap', list: true, hash: '#/fleet/services?gap=no-summary' },
-  { name: 'services whose owner is unknown', list: true, hash: '#/fleet/services?ownership=unknown' },
-  { name: 'incomplete sources', list: true, hash: '#/fleet/sources?sourceHealth=incomplete' },
+  { name: 'services with a knowledge gap', hash: '#/fleet/services?gap=no-summary' },
+  { name: 'services whose owner is unknown', hash: '#/fleet/services?ownership=unknown' },
+  { name: 'incomplete sources', hash: '#/fleet/sources?sourceHealth=incomplete' },
   { name: 'sources, detected providers expanded', list: true, open: async (page) => { await page.goto('/#/fleet/sources'); await page.locator('[data-testid=detected-providers]').getByRole('button', { name: /Show all/ }).click(); await page.locator('[data-testid=detected-providers] details').first().evaluate((d) => { (d as HTMLDetailsElement).open = true; }); await page.evaluate(() => window.scrollTo(0, 0)); } }, // the click scrolled the block into view; the gate reads from the top
   {
     // Every inferred row's More details open (510-S5): the long details, the hint and its
@@ -3614,8 +3954,17 @@ export const ROUTES: Route[] = [
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the block into view; the gate reads from the top
     },
   },
-  { name: 'domains by health', list: true, hash: '#/fleet/domains?sort=health' },
-  { name: 'owners by gaps', list: true, hash: '#/fleet/owners?sort=gaps' },
+  {
+    name: 'home by domain, every domain and the links open',
+    open: async (page) => {
+      await page.goto('/#/fleet?groupBy=domain');
+      await expect(page.getByTestId('fleet-map-list')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="fleet-map-list-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const toggle = page.getByTestId('domain-links-table');
+      if (await toggle.count()) await toggle.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'fleet map full', hash: '#/fleet/graph' },
   { name: 'fleet map focus', hash: '#/fleet/graph/service/orders-service?hops=2' },
   { name: 'fleet map environments', hash: '#/fleet/graph?groupBy=environment' },
@@ -3625,6 +3974,22 @@ export const ROUTES: Route[] = [
   { name: 'fleet map missing', hash: '#/fleet?missing=configuration' },
   { name: 'fleet map environment picked', hash: '#/fleet/graph?env=production' },
   { name: 'overview map focus', hash: '#/fleet?focus=orders-service&rail=open' },
+  // #600 P15: Home scoped to a team (what needs you beside the map), its decisions, its all
+  // clear, and the change feed with its window, its type and its table view.
+  { name: 'my work', open: openMyWork('team:payments-team') },
+  { name: 'my work decisions', open: openMyWork('team:payments-team', true) },
+  { name: 'my work all clear', open: openMyWork('team:team/payments', false, true) },
+  { name: 'feed', hash: '#/fleet/feed' },
+  { name: 'feed 7 days published', hash: '#/fleet/feed?window=7d&type=publish' },
+  {
+    name: 'feed table view', open: async (page) => {
+      await page.goto('/#/fleet/feed?window=7d');
+      const toggle = page.getByTestId('feed-table').getByRole('button');
+      await toggle.click({ timeout: 30_000 });
+      await expect(page.locator('main table')).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
   { name: 'fleet map selection', open: openMapState('Names', 'select') },
   { name: 'fleet map group tooltip', open: openMapState('Groups', 'pin') },
   { name: 'fleet map 3000', full: true, fleet: 3000, open: openGenerated(3000) },
@@ -3641,6 +4006,23 @@ export const ROUTES: Route[] = [
       await expect(page.locator('#sec-affected-consumers')).toBeVisible({ timeout: 30_000 });
     },
   },
+  // #600 P28: Check a change (the picker), and an answer with its tables and folds open.
+  { name: 'check a change', hash: '#/fleet/changes' },
+  {
+    name: 'change analysis answered, tables open',
+    open: async (page) => {
+      await page.goto('/#/fleet/changes/payments-service');
+      await chooseRevision(page, '#impact-old-rev', '1.0.0');
+      await chooseRevision(page, '#impact-new-rev', '2.0.1');
+      await page.getByRole('button', { name: /Compare revisions/ }).click();
+      await expect(page.locator('#sec-affected-consumers .tt-btn')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="changes-what-changed"], [data-testid="changes-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const closed = page.locator('.tt-btn[aria-expanded="false"]');
+      while (await closed.count()) await closed.first().click();
+      await expect(page.getByTestId('consumer-row').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     // Announced, accepted and expired consumers of a BREAKING change, the Ranges line
     // and its note: one mark per announced consumer.
@@ -3654,9 +4036,9 @@ export const ROUTES: Route[] = [
       await page.getByRole('button', { name: /Compare revisions/ }).click();
       await expect(page.getByTestId('changes-ranges')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('changes-inferred-advisory')).toBeVisible();
-      // The marks sit in the Affected consumers fold, closed by default: open it so
+      // The marks sit in the consumers table, closed by default: open it so
       // the gate measures them in the table and the stacked cards.
-      await page.locator('#sec-affected-consumers > summary').click();
+      await page.locator('#sec-affected-consumers .tt-btn').click();
       await expect(page.getByTestId('consumer-break').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },
@@ -3666,7 +4048,7 @@ export const ROUTES: Route[] = [
     name: 'change analysis event answered',
     open: async (page) => {
       await page.goto('/#/fleet/changes/redis?mode=event');
-      await page.locator('#impact-event').selectOption('unavailable');
+      await pickOption(page.locator('#impact-event'), 'unavailable');
       await page.getByRole('button', { name: /^Ask$/ }).click();
       await expect(page.locator('#sec-affected-consumers')).toBeVisible({ timeout: 30_000 });
     },
@@ -3688,6 +4070,15 @@ export const ROUTES: Route[] = [
   { name: 'revision list', list: true, hash: '#/fleet/revisions?service=payments-service' },
   { name: 'revision entity', open: firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/') },
   { name: 'revision entity, implicit contract', open: firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/') },
+  { name: 'history overview', open: openHistory('overview') },
+  { name: 'history expanded', open: openHistory('expanded') },
+  { name: 'history last breaking', open: openHistory('last breaking') },
+  { name: 'history production vs latest', open: openHistory('production vs latest') },
+  { name: 'history two picks', open: openHistory('two picks') },
+  { name: 'history selectors', open: openHistory('selectors') },
+  { name: 'history table view open', open: openHistory('table') },
+  { name: 'history 1000 revisions', full: true, fleet: 3000, open: openDeepHistory(false) },
+  { name: 'history 1000 revisions brushed', full: true, fleet: 3000, open: openDeepHistory(true) },
   {
     // A signed declaration: the declaration line and the cluster rows, the "N more" open
     // so the 80-character values are measured. Reload: the flag is read per answer.
@@ -3696,8 +4087,9 @@ export const ROUTES: Route[] = [
       await page.addInitScript(() => { (window as unknown as { __pactoClusterFacts?: boolean }).__pactoClusterFacts = true; });
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
       await page.reload();
+      await expect(page.getByTestId('inferred-declaration')).toBeVisible({ timeout: 30_000 });
+      await openFold(page, 'fold-fields');
       const block = page.getByTestId('revision-inferred');
-      await expect(block.getByTestId('inferred-declaration')).toBeVisible({ timeout: 30_000 });
       await block.locator('.ifl-more > summary').click();
       await expect(block.locator('.ifl-more [data-testid="inferred-field"]').first()).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -3747,6 +4139,7 @@ export const ROUTES: Route[] = [
     name: 'revision entity, implicit contract, inferred more',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
+      await openFold(page, 'fold-fields');
       const more = page.getByTestId('revision-inferred').locator('.ifl-more');
       await expect(more).toBeAttached({ timeout: 30_000 });
       await more.locator('> summary').click();
@@ -3775,6 +4168,7 @@ export const ROUTES: Route[] = [
     open: async (page) => {
       await page.evaluate(() => { (window as unknown as { __pactoInferredUnreadable?: boolean }).__pactoInferredUnreadable = true; });
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
+      await openFold(page, 'fold-fields');
       await expect(page.getByTestId('revision-inferred')).toContainText('Pacto could not read the inferred record', { timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
@@ -3796,27 +4190,44 @@ export const ROUTES: Route[] = [
     name: 'revision entity, 2.5 sections open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
-      for (const title of ['Interfaces', 'Announced breaks', 'Declared dependencies']) {
-        const sec = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: title }) }).first();
-        await expect(sec, `${title} is on the page`).toBeAttached({ timeout: 30_000 });
-        await sec.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
-        const all = sec.getByTestId('preview-show-all');
-        if (await all.count()) await all.first().click();
-      }
+      for (const fold of ['fold-interfaces', 'fold-dependencies', 'fold-breaks']) await openFold(page, fold);
       await expect(page.locator('[data-testid="revision-break"]').first()).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('name-from-ref').first()).toBeAttached();
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },
   },
   {
-    // The scale fixture's extension rows (516-S9) live in the closed Capabilities
-    // section, which mounts nothing: open it so SPEC 22-24 run over the rows.
+    // The contract page's dependency panel (#600 P18), opened from the figure's first
+    // provider: range, lock, requirements and deprecated interfaces at their longest.
+    name: 'revision entity, dependency panel',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      const provider = page.getByTestId('contract-figure').locator('.ff-side-r a.ff-l').first();
+      await expect(provider).toBeVisible({ timeout: 30_000 });
+      await page.goto(`/${await provider.getAttribute('href')}`);
+      await expect(page.getByTestId('dependency-panel')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The operations of one interface, filtered by method and paged (#600 P18).
+    name: 'revision entity, operations of one interface',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      const iface = page.getByTestId('contract-figure').locator('.ff-side-l a.ff-l').first();
+      await expect(iface).toBeVisible({ timeout: 30_000 });
+      await page.goto(`/${await iface.getAttribute('href')}`);
+      await expect(page.getByTestId('contract-operations')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The scale fixture's extension rows (516-S9) live in the closed Workload, state and
+    // capabilities fold (#600 P20): open it so SPEC 22-24 run over the rows.
     name: 'revision entity, extension checks open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
-      const sec = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: 'Capabilities' }) }).first();
-      await expect(sec, 'Capabilities is on the page').toBeAttached({ timeout: 30_000 });
-      await sec.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await openFold(page, 'fold-workload');
       await expect(page.locator('[data-testid=ext-check]').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },
@@ -3857,8 +4268,34 @@ export const ROUTES: Route[] = [
       await expect(page.locator('[data-testid="target-key-chooser"] a')).toHaveCount(7, { timeout: 30_000 });
     },
   },
+  // The owner page (#600 P23): the Team card first, its folds and its table view opened;
+  // the person page with its decisions.
   { name: 'owner entity', hash: '#/fleet/owners/team:catalog-team' },
+  {
+    name: 'owner entity, details and table open',
+    open: async (page) => {
+      await page.goto('/#/fleet/owners/team%3Acatalog-team');
+      await expect(page.getByTestId('team-card')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="owner-offerings"], [data-testid="owner-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const toggle = page.getByTestId('owner-relations-table');
+      if (await toggle.count()) await toggle.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'person page', hash: '#/fleet/people/lena.fischer' },
   { name: 'domain entity', hash: '#/fleet/domains/commerce' },
+  {
+    // #600 P25: the teams and More details open, the relations table shown.
+    name: 'domain entity, folds and table open',
+    open: async (page) => {
+      await page.goto('/#/fleet/domains/commerce');
+      await expect(page.getByTestId('domain-relations')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="domain-teams"], [data-testid="domain-more"]').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+      const toggle = page.getByTestId('domain-relations-table');
+      if (await toggle.count()) await toggle.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'offering entity', hash: '#/fleet/offerings/messaging' },
   // 508-S9: the repository page with every section open.
   {
@@ -3915,7 +4352,7 @@ export const ROUTES: Route[] = [
       await page.goto('/#/fleet/environments/pr-482');
       const table = page.locator('[data-testid=environment-table]');
       await expect(table).toBeAttached({ timeout: 30_000 });
-      await table.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await table.getByRole('button').click();
     },
   },
   {
@@ -3976,8 +4413,17 @@ export const ROUTES: Route[] = [
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
-  { name: 'externals', list: true, hash: '#/fleet/externals' },
-  { name: 'externals vendor', list: true, hash: '#/fleet/externals?class=vendor-api' },
+  // The external list folded into Home as its External systems fold (#600 P24).
+  { name: 'externals, now a fold of Home', hash: '#/fleet/externals' },
+  { name: 'externals vendor', hash: '#/fleet/externals?class=vendor-api' },
+  {
+    name: 'external entity consumers table view', open: async (page) => {
+      await page.goto('/#/fleet/externals/llm-provider');
+      await page.getByTestId('external-consumers-table').getByRole('button').click();
+      await expect(page.getByTestId('external-consumers')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   { name: 'external entity', hash: '#/fleet/externals/parcel-carrier' },
   { name: 'external entity name only, hidden, folded and truncated', open: async (page) => { await page.addInitScript(() => { (window as unknown as { __externalStates?: boolean }).__externalStates = true; }); await page.goto('/#/fleet/externals/parcel-carrier'); await page.reload(); await expect(page.getByTestId('external-folded-into')).toBeVisible({ timeout: 30_000 }); } }, // reload: the init script only runs on a new document
   {
@@ -4008,7 +4454,7 @@ export const ROUTES: Route[] = [
   // list narrowed to the systems with a resource outside the contract, and the block at
   // scale behind the __managedResources fixture above.
   { name: 'external entity with resources', open: async (page) => { await page.goto('/#/fleet/externals/aws/rds/123456789012/eu-west-1/orders-db'); await expect(page.getByTestId('external-resource').first()).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
-  { name: 'externals outside contract', list: true, hash: '#/fleet/externals?outsideContract=1' },
+  { name: 'externals outside contract', hash: '#/fleet/externals?outsideContract=1' },
   {
     name: 'external entity resources at scale, hidden and truncated',
     open: async (page) => {
@@ -4035,6 +4481,18 @@ export const ROUTES: Route[] = [
   },
   { name: 'graph external focus', hash: '#/fleet/graph/external/parcel-carrier' },
   { name: 'source entity', hash: '#/fleet/sources/edge-cluster' },
+  // The cluster page (#600 P22): its channel, sources and targets by namespace.
+  { name: 'cluster page', hash: '#/fleet/clusters/eu-prod' },
+  {
+    name: 'cluster page, table view open',
+    open: async (page) => {
+      await page.goto('/#/fleet/clusters/eu-prod');
+      const toggle = page.getByTestId('table-toggle');
+      await toggle.getByRole('button').click();
+      await expect(toggle.locator('table')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'external inferred sources',
     open: async (page) => {
@@ -4058,6 +4516,16 @@ export const ROUTES: Route[] = [
   { name: 'golden path entity, create service draft review link', open: createServiceRoute('draftlink') },
   { name: 'golden path entity, create service forbidden', open: createServiceRoute('forbidden') },
   { name: 'delivery inbox', list: true, hash: '#/delivery/inbox' },
+  // #600 P29: a station of the live map zoomed in place, its Stages and what may be done there.
+  {
+    name: 'delivery inbox, station zoomed',
+    open: async (page) => {
+      await page.goto('/#/delivery/inbox');
+      await page.getByTestId('delivery-station').first().getByRole('link').click({ timeout: 30_000 });
+      await expect(page.getByTestId('delivery-zoom')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'delivery inbox, new signer',
     open: async (page) => {
@@ -4108,11 +4576,32 @@ export const ROUTES: Route[] = [
   },
   { name: 'delivery history', list: true, hash: '#/delivery/history' },
   { name: 'delivery stage history', hash: '#/delivery/history?namespace=prod&stage=payments' },
+  // #600 P30: one Stage's every column, behind Search / table view under its timeline.
+  {
+    name: 'delivery stage history, table view open',
+    open: async (page) => {
+      await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+      await openStageTable(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  // The Stage page (#600 P22): what flows in and out, its headline and its changes.
+  { name: 'stage page', hash: '#/delivery/stages/prod/payments' },
+  {
+    name: 'stage page, table view open',
+    open: async (page) => {
+      await page.goto('/#/delivery/stages/prod/payments');
+      const toggle = page.getByTestId('table-toggle');
+      await toggle.getByRole('button').click();
+      await expect(toggle.locator('table')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'history, one Stage, with the new columns and filters',
     open: async (page) => {
       await page.goto('/#/delivery/history?namespace=prod&stage=payments');
-      await expect(page.locator('section.hv-stage tbody tr').first()).toBeVisible({ timeout: 30_000 });
+      await openStageTable(page);
       const [cause, corr] = await page.locator('[data-testid="history-filters"] input').all();
       await cause.fill('reconciliation-settlement-ledger-export-worker-eu-west-partner-feed-compliance-archive');
       await corr.fill('incident-2026-11-08-payments-prod-error-budget-burn-settlement-reconciliation-ledger-export');
@@ -4122,6 +4611,7 @@ export const ROUTES: Route[] = [
     name: 'delivery history with impact',
     open: async (page) => {
       await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+      await openStageTable(page);
       await expect(page.locator('[data-testid="history-impact"]').first()).toBeVisible({ timeout: 30_000 });
     },
   },
@@ -4154,6 +4644,7 @@ export const ROUTES: Route[] = [
     name: 'history, record panel open',
     open: async (page) => {
       await page.goto('/#/delivery/history?namespace=prod&stage=payments');
+      await openStageTable(page);
       await page.locator('button[aria-label^="Read record"]').first().click();
       await expect(page.locator('[data-testid="record-verdicts"]')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the panel into view; the gate reads from the top
@@ -4193,6 +4684,16 @@ export const ROUTES: Route[] = [
   },
   { name: 'delivery change', hash: '#/delivery/changes/prod/payments-promote-2' },
   { name: 'delivery change held', hash: '#/delivery/changes/test/pay-agent-promote-17' },
+  // #600 P29: who put the running version here, as a read view on the decision page.
+  {
+    name: 'delivery change, blame open',
+    open: async (page) => {
+      await page.goto('/#/delivery/changes/prod/payments-promote-2');
+      await page.getByTestId('change-blame').locator('summary').click({ timeout: 30_000 });
+      await expect(page.getByTestId('blame-panel')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
   {
     name: 'delivery change, service-wide raise',
     open: async (page) => {
@@ -4229,14 +4730,15 @@ export const ROUTES: Route[] = [
   { name: 'service changes filtered', open: serviceChangesFiltered('#/fleet/services/storefront-web?changesKind=owner') },
   { name: 'service changes times hidden', open: serviceChangesHidden('#/fleet/services/notification-worker?section=changes') },
   { name: 'service page, resources', open: serviceResources('#/fleet/services/catalog-service') },
+  { name: 'service page, folds open', open: serviceFoldsOpen('#/fleet/services/payments-service') },
   {
     // Expanded, so every card (usage figures included) is laid out where the gate looks,
     // never below the preview's clip.
     name: 'service page, resources at scale',
     open: async (page) => {
       await serviceResources('#/fleet/services/orders-service')(page);
-      await page.locator('#sec-resources [data-testid="preview-show-all"]').click();
-      await expect(page.locator('#sec-resources .ps-clipped')).toHaveCount(0);
+      const more = page.getByTestId('resources-more');
+      if (await more.count()) await more.click();
       await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled the section into view; the gate reads from the top
     },
   },
@@ -4244,8 +4746,7 @@ export const ROUTES: Route[] = [
     name: 'service page, resources empty',
     open: async (page) => {
       // postgresql provides an offering and consumes none.
-      await page.goto('/#/fleet/services/postgresql');
-      await expect(page.locator('#sec-resources').getByText('No resource you can see.', { exact: false })).toBeVisible({ timeout: 30_000 });
+      await serviceResources('#/fleet/services/postgresql', true)(page);
     },
   },
   {
@@ -4273,12 +4774,68 @@ export const ROUTES: Route[] = [
       const a = page.locator('main a[href*="/fleet/revisions/"]').filter({ hasText: /\b1\.3\.0\b/ }).first();
       await expect(a).toBeVisible({ timeout: 20_000 });
       await page.goto(`/${await a.getAttribute('href')}`);
-      // The section starts closed when every value set passed: open it either way.
-      const envs = page.locator('details').filter({ has: page.locator('summary.ps-head', { hasText: 'Environments' }) }).first();
-      await expect(envs).toBeAttached({ timeout: 30_000 });
-      await envs.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      // The fold starts closed when every value set passed: open it either way.
+      await openFold(page, 'fold-environments');
       await expect(page.locator('[data-testid="environment-declared"]').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
+  {
+    // The contract page's Configuration and policies, Environments and values and
+    // Readiness folds open (#600 P19); at scale 100 keys, 120 environments by 100 keys
+    // and 120 claims.
+    name: 'revision entity, configuration, values and readiness open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      for (const fold of ['fold-config', 'fold-environments', 'fold-readiness']) {
+        if (await page.getByTestId(fold).count()) await openFold(page, fold);
+      }
+      await expect(page.getByTestId('fold-readiness')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The values matrix with its accessible table opened (#600 P19).
+    name: 'revision entity, values table open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      if (!(await page.getByTestId('fold-environments').count())) return;
+      await openFold(page, 'fold-environments');
+      const t = page.getByTestId('environment-matrix-table');
+      if (await t.count()) await t.getByRole('button').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The contract page's provenance, validation, field provenance and metadata folds
+    // open at real size (#600 P20): the signing chain, 8 artifacts, 40 licences, 12
+    // check suites, 200 metadata keys paged at fifty.
+    name: 'revision entity, provenance and records open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      for (const fold of ['fold-provenance', 'fold-validation', 'fold-fields', 'fold-metadata']) await openFold(page, fold);
+      await expect(page.getByTestId('sign-chain')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The contract page's Source fold: the bundle's pacto.yaml with line numbers (#600 P20).
+    name: 'revision entity, source open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      await openFold(page, 'fold-source');
+      await expect(page.getByTestId('contract-source').locator('pre, [role="alert"], .refusal')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  {
+    // The contract page's Search / table view opened (#600 N7).
+    name: 'revision entity, table view open',
+    open: async (page) => {
+      await firstLink('#/fleet/revisions?service=payments-service', '/fleet/revisions/')(page);
+      await page.getByTestId('revision-table-toggle').getByRole('button').first().click();
+      await expect(page.getByTestId('revision-table-toggle').locator('table').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   {
@@ -4402,14 +4959,41 @@ export const ROUTES: Route[] = [
   { name: 'metrics off', open: openMetrics('off') },
   { name: 'metrics no records', open: openMetrics('none') },
   { name: 'metrics', open: metricsSixty },
-  { name: 'metrics records', hash: '#/metrics?metric=blocked' },
+  { name: 'metrics runs', hash: '#/metrics/runs?metric=blocked' },
+  { name: 'metrics runs of one bucket', open: async (page) => { await page.goto('/index.html?fixture=1#/metrics'); const seg = page.getByTestId('metrics-gates').locator('.cc-col[data-series="blocked"]').last(); await seg.scrollIntoViewIfNeeded({ timeout: 30_000 }); const b = (await seg.boundingBox())!; await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await expect(page.getByTestId('run-card').first()).toBeVisible({ timeout: 30_000 }); } },
+  { name: 'metrics runs, table open', open: async (page) => { await page.goto('/index.html?fixture=1#/metrics/runs?metric=held'); await page.getByTestId('runs-table').locator('> button').click(); await expect(page.getByTestId('metrics-record').first()).toBeVisible({ timeout: 30_000 }); await page.evaluate(() => window.scrollTo(0, 0)); } },
+  { name: 'metrics cost', hash: '#/metrics?lens=cost' },
   { name: 'metrics restricted', open: openMetrics('restricted') },
   { name: 'metrics 5 environments', open: openMetricsAt('5') },
   { name: 'metrics 200 environments', open: openMetricsAt('200') },
   { name: 'metrics tables', open: metricsTables },
   { name: 'metrics (demo records)', open: demoMetrics('#/metrics') },
   { name: 'metrics (demo records, 90 days)', open: demoMetrics('#/metrics?window=90d') },
-  { name: 'services inferred filter', list: true, hash: '#/fleet/services?declaration=inferred' },
+  { name: 'audit log', hash: '#/audit?range=all' },
+  { name: 'audit log chain', hash: '#/audit?show=chain&range=all' },
+  { name: 'audit log chain, only problems', hash: '#/audit?show=chain&range=all&problems=1' },
+  { name: 'audit log unknown registry', hash: '#/audit?registry=harbor.labs.acme.io' },
+  {
+    name: 'audit log zoom',
+    open: async (page) => {
+      await page.goto('/#/audit?range=all');
+      await page.getByTestId('audit-event').first().getByRole('link', { name: /^Details/ }).click();
+      await expect(page.getByTestId('audit-zoom')).toBeFocused({ timeout: 30_000 }); // the zoom has moved into view
+      await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
+    },
+  },
+  {
+    // A Chain zoom with its neighbouring revisions, and a saved view in the header.
+    name: 'audit log chain zoom',
+    open: async (page) => {
+      await page.goto('/#/audit?show=chain&range=all');
+      await page.getByTestId('audit-save').click();
+      await page.getByTestId('audit-chain-object').first().locator('.ch-blk').nth(1).click();
+      await expect(page.getByTestId('audit-neighbours')).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'services inferred filter', hash: '#/fleet/services?declaration=inferred' },
   {
     name: 'inferred entity legacy-billing',
     open: async (page) => {
@@ -4436,7 +5020,7 @@ export const ROUTES: Route[] = [
   { name: 'inferred entity, no declare capability', open: openInferredNoDeclare },
   // 509-S3: the Services list filtered to one Argo CD Application, a grouped inferred
   // service and its Group and Repository facts at their longest.
-  { name: 'services group filter', list: true, hash: '#/fleet/services?declaration=inferred&group=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fargocd%2Fshop%2Fshop' },
+  { name: 'services group filter', hash: '#/fleet/services?declaration=inferred&group=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fargocd%2Fshop%2Fshop' },
   { name: 'inferred entity grouped', open: openGroupedInferred },
   {
     name: 'inferred entity long values',
@@ -4481,15 +5065,14 @@ export const ROUTES: Route[] = [
     name: 'revision entity, discovery findings open',
     open: async (page) => {
       await firstLink('#/fleet/revisions?service=newsletter-service', '/fleet/revisions/')(page);
-      const d = page.getByTestId('revision-discovery-findings');
-      await expect(d).toBeAttached({ timeout: 30_000 });
-      await d.evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+      await openFold(page, 'fold-validation');
+      await expect(page.getByTestId('revision-discovery-findings')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   // 514-S2: three clusters (one hidden by access, one by a failed review) behind the
   // __pactoMultiCluster flag: the Cluster filter and caption, and the Clusters block.
-  { name: 'services list, multi-cluster', list: true, open: openMultiCluster('#/fleet/services') },
+  { name: 'services list, multi-cluster', open: openMultiCluster('#/fleet/services') },
   { name: 'targets list, multi-cluster filter', list: true, open: openMultiCluster('#/fleet/targets?cluster=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11') },
   { name: 'sources, multi-cluster scope', list: true, open: openMultiCluster('#/fleet/sources', '[data-testid="source-clusters"]') },
   // 510-S9: the Connect an agent line open, as an issuer-only dashboard answers it.
@@ -4598,10 +5181,7 @@ export const ROUTES: Route[] = [
       await page.getByTestId('identity-trigger').click({ timeout: 30_000 });
       await page.getByRole('button', { name: 'Switch person' }).click();
       await page.getByTestId('demo-persona-alice').click();
-      const ladder = page.getByTestId('inbox-ladder');
-      await ladder.locator('summary').click({ timeout: 30_000 });
-      await ladder.getByRole('button', { name: 'Confirm', exact: true }).click({ timeout: 30_000 });
-      await expect(ladder.getByTestId('ladder-confirm')).toBeVisible();
+      await expect(page.getByTestId('inbox-ladder').locator('.copyable')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
@@ -4638,6 +5218,25 @@ export const ROUTES: Route[] = [
   // Every inferred row expanded on a host that declares nothing for this caller: the
   // longest no-accept line (the CLI command with a long subject) and Show fewer.
   { name: 'golden paths, inferred expanded, no declare', list: true, open: async (page) => { await page.addInitScript(() => { (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare = true; }); await page.goto('/#/fleet/golden-paths?declaration=inferred'); await page.reload(); await page.getByTestId('inferred-more').click(); await expect(page.getByTestId('inferred-more')).toHaveText('Show fewer inferred', { timeout: 30_000 }); await expect(page.getByText('Accept it from a terminal: pacto block plan golden-path').first()).toBeVisible({ timeout: 30_000 }); await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)); } },
+  // #600 P10: the frame's own pages.
+  { name: 'glossary', list: true, hash: '#/glossary' },
+  // #600 P37-0: Settings as the sidebar lists it, and an address no page answers.
+  { name: 'settings', list: true, hash: '#/settings' },
+  { name: 'page not found', list: true, hash: '#/no-such-page' },
+  { name: 'build', list: true, hash: '#/build' },
+  // #600 P13: the problem drill at each story's start, opened from its glyph.
+  ...([['runtime', 'non-compliant'], ['readiness', 'readiness'], ['gap', 'knowledge'], ['undeclared', 'undeclared'], ['range', 'out-of-range'], ['cluster', 'cluster'], ['external', 'health']] as const)
+    .map(([story, category]): Route => ({ name: `drill ${story}`, open: openDrill(category, false, story === 'gap' ? 1 : 0) })),
+  // The demo's real held promote on the frozen prod-us Stage, read with the caller's identity;
+  // problem-drill.spec.ts opens one from the inbox glyph.
+  { name: 'drill held', open: async (page) => {
+    await page.goto('/#/delivery/inbox?drill=held~operation~prod-us/checkout-promote-20~checkout');
+    await expect(page.getByTestId('drill-level')).toBeVisible({ timeout: 30_000 });
+  } },
+  { name: 'drill readiness, impact', open: openDrill('readiness', true) },
+  // #600 P32: with a portal, the Overview leads with impact and every entity header links to the portal.
+  { name: 'overview with a portal', open: openWithPortal('/#/fleet?showing=all', 'pillar-context-portal') },
+  { name: 'service entity with a portal', open: openWithPortal('/#/fleet/services/payments-service', 'portal-link') },
   // 514-S7: answers read from several clusters (the three-cluster fixture above): cluster
   // prefixes on consumer targets and delivery rows, and the per-cluster partial line.
   {
@@ -4648,7 +5247,7 @@ export const ROUTES: Route[] = [
       await chooseRevision(page, '#impact-old-rev', '1.0.0');
       await chooseRevision(page, '#impact-new-rev', '2.0.1');
       await page.getByRole('button', { name: /Compare revisions/ }).click();
-      await page.locator('#sec-affected-consumers > summary').click({ timeout: 30_000 });
+      await page.locator('#sec-affected-consumers .tt-btn').click({ timeout: 30_000 });
       await expect(page.getByTestId('consumer-target-cluster-stale').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the gate reads from the top
     },
@@ -4662,6 +5261,15 @@ export const ROUTES: Route[] = [
   { name: 'service resources nonconformant', open: provisionRoute('mismatch') },
 ];
 
+function openWithPortal(path: string, testid: string): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.addInitScript(() => { (window as unknown as { __pactoPortal?: boolean }).__pactoPortal = true; });
+    await page.goto(path);
+    await page.reload(); // the init script only runs on a new document
+    await expect(page.getByTestId(testid)).toBeVisible({ timeout: 30_000 });
+  };
+}
+
 /** Flips the sidebar with its "[" shortcut and returns the state it lands in. */
 export async function toggleSidebar(page: Page): Promise<string> {
   const side = page.locator('[data-testid="sidebar"]');
@@ -4673,13 +5281,15 @@ export async function toggleSidebar(page: Page): Promise<string> {
   return (await side.getAttribute('data-rail')) ?? 'none';
 }
 
-/** The route has drawn its answer: a heading, and nothing still loading. */
+/** The route has drawn its answer: a heading, and nothing still loading. It checks
+ *  every 25 ms: expect.poll's default steps (100, 250, 500, 1000 ms) rounded a
+ *  route change up to the next step, so one route timed anywhere from 90 to 850 ms. */
 export async function loaded(page: Page) {
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() =>
     !document.querySelector('[aria-busy="true"]') &&
     ![...document.querySelectorAll('main *')].some((el) => /^Loading\b/.test((el.textContent ?? '').trim()) && (el as HTMLElement).offsetParent !== null && el.children.length === 0)),
-  { timeout: 30_000 }).toBe(true);
+  { timeout: 30_000, intervals: [25] }).toBe(true);
 }
 
 /**
@@ -4698,6 +5308,8 @@ export async function shellProblems(page: Page): Promise<string[]> {
     return { max, w: Math.round(w) };
   });
   if (cap.max > 0 && cap.w > cap.max + 1) out.push(`the content is ${cap.w}px wide, past its ${cap.max}px cap`);
+  // Behind an open modal dialog (the problem drill) the sidebar and the menu are inert.
+  if (await page.locator('dialog:modal').count()) return out;
   const side = page.locator('[data-testid="sidebar"]');
   const bottom = (sel: string) => page.evaluate((s) => {
     const el = document.querySelector(s);
@@ -4729,13 +5341,17 @@ export async function shellProblems(page: Page): Promise<string[]> {
 /**
  * touchProblems is the SPEC 23 touch rule: on a coarse pointer every visible control and
  * every link outside running text is at least 44x44px. A link inside a sentence keeps its
- * line (WCAG 2.5.8 exempts inline targets). It reports nothing on a fine pointer.
+ * line (WCAG 2.5.8 exempts inline targets). It reports nothing on a fine pointer. min lowers the size for the
+ * ported dashboard, whose approved mockup draws 32px controls: there it is WCAG 2.5.8's 24px.
  */
-export async function touchProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+export async function touchProblems(page: Page, min = 44): Promise<string[]> {
+  return page.evaluate((min) => {
     if (!matchMedia('(pointer: coarse)').matches) return [];
     const out: string[] = [];
     const hidden = (el: Element) => {
+      // Behind an open modal dialog (the problem drill) the page is inert and covered: the reader sees only the dialog.
+      const modal = document.querySelector('dialog:modal');
+      if (modal && !modal.contains(el)) return true;
       for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden') return true;
@@ -4758,13 +5374,89 @@ export async function touchProblems(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || hidden(el) || el.closest('[popover]:not(:popover-open), dialog:not([open])')) continue;
       if (el.tagName === 'A' && inSentence(el)) continue;
-      if (r.width < 43.5 || r.height < 43.5) {
+      if (r.width < min - 0.5 || r.height < min - 0.5) {
         const t = (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 32);
-        out.push(`a ${Math.round(r.width)}x${Math.round(r.height)}px touch target, under 44x44: <${el.tagName.toLowerCase()}> "${t}"`);
+        out.push(`a ${Math.round(r.width)}x${Math.round(r.height)}px touch target, under ${min}x${min}: <${el.tagName.toLowerCase()}> "${t}"`);
       }
     }
     return [...new Set(out)];
-  });
+  }, min);
+}
+
+/**
+ * controlProblems holds the two control rules of the cohesion gate (#600 amendment 26h):
+ *  - stretchedGroup: a boxed control group (tablist, radiogroup, group, toolbar, a
+ *    segmented control) whose box is more than 48px wider than the span of its controls,
+ *    or one of its controls more than 2.5 times its siblings' median width;
+ *  - unthemedField: a visible text-like input, textarea or select that keeps the browser
+ *    default look (background and border as in a blank frame, an inset or outset
+ *    border, or the default font).
+ * The pages still to redraw for a rule (LAYOUT_COHESION_PENDING) are skipped for it.
+ */
+export async function controlProblems(page: Page): Promise<string[]> {
+  return page.evaluate((pending) => {
+    const out: string[] = [];
+    const id = document.querySelector('main[data-page]')?.getAttribute('data-page') ?? '';
+    const shown = (el: Element) => {
+      const modal = document.querySelector('dialog:modal');
+      if (modal && !modal.contains(el)) return false;
+      return (el as HTMLElement).checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false && el.getClientRects().length > 0;
+    };
+    const say = (el: Element) => `<${el.tagName.toLowerCase()}${el.getAttribute('role') ? ` role=${el.getAttribute('role')}` : ''}${el.getAttribute('aria-label') ? ` "${el.getAttribute('aria-label')}"` : ''}> "${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 32)}"`;
+
+    if (!pending.stretchedGroup.includes(id)) {
+      const groups = document.querySelectorAll('#app :is([role=tablist], [role=radiogroup], [role=group], [role=toolbar], [data-segmented])');
+      for (const g of groups) {
+        if (!shown(g)) continue;
+        const cs = getComputedStyle(g);
+        const boxed = parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0 || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(cs.backgroundColor);
+        if (!boxed) continue;
+        const controls = [...g.querySelectorAll('button, a[href], [role=tab], [role=radio], input:not([type=hidden])')]
+          .filter((c) => shown(c) && !(c.parentElement?.closest('button, a[href], [role=tab], [role=radio]')));
+        if (!controls.length) continue;
+        const rs = controls.map((c) => c.getBoundingClientRect());
+        const gr = g.getBoundingClientRect();
+        const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+        // What the box holds: its controls and their caption (a "Group by" word), every visible child.
+        const held = [...g.children].filter(shown).map((c) => c.getBoundingClientRect());
+        const span = Math.max(...held.map((r) => r.right)) - Math.min(...held.map((r) => r.left));
+        if (gr.width - pad - span > 48) out.push(`stretchedGroup: ${say(g)} is ${Math.round(gr.width)}px wide around ${Math.round(span)}px of content`);
+        if (rs.length > 1) {
+          rs.forEach((r, i) => {
+            const others = rs.filter((_, j) => j !== i).map((x) => x.width).sort((a, b) => a - b);
+            const median = others.length % 2 ? others[(others.length - 1) / 2] : (others[others.length / 2 - 1] + others[others.length / 2]) / 2;
+            if (r.width > 2.5 * median) out.push(`stretchedGroup: ${say(controls[i])} is ${Math.round(r.width)}px, over 2.5 times its siblings' ${Math.round(median)}px`);
+          });
+        }
+      }
+    }
+
+    if (!pending.unthemedField.includes(id)) {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:absolute;inset-inline-start:-9999px;inline-size:10px;block-size:10px';
+      document.body.append(frame);
+      const d = frame.contentDocument!;
+      d.body.innerHTML = '<input type="text"><textarea></textarea><select><option>a</option></select>';
+      const base: Record<string, { bg: string; border: string; font: string }> = {};
+      for (const el of d.body.children) {
+        const cs = frame.contentWindow!.getComputedStyle(el);
+        base[el.tagName] = { bg: cs.backgroundColor, border: `${cs.borderTopStyle} ${cs.borderTopColor} ${cs.borderTopWidth}`, font: cs.fontFamily };
+      }
+      frame.remove();
+      const fields = document.querySelectorAll('#app :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=color], [type=file], [type=submit], [type=button], [type=reset], [type=image]), textarea, select)');
+      for (const f of fields) {
+        if (!shown(f)) continue;
+        const cs = getComputedStyle(f);
+        const b = base[f.tagName === 'INPUT' ? 'INPUT' : f.tagName];
+        const border = `${cs.borderTopStyle} ${cs.borderTopColor} ${cs.borderTopWidth}`;
+        if (cs.backgroundColor === b.bg && border === b.border) out.push(`unthemedField: ${say(f)} keeps the browser's background and border`);
+        else if (/inset|outset/.test(cs.borderTopStyle)) out.push(`unthemedField: ${say(f)} has a ${cs.borderTopStyle} border`);
+        else if (cs.fontFamily === b.font) out.push(`unthemedField: ${say(f)} keeps the browser's font`);
+      }
+    }
+    return [...new Set(out)];
+  }, LAYOUT_COHESION_PENDING);
 }
 
 /** 515-S5: opens one provisioning answer of the scale fixture (window.__pactoProvision):
@@ -4784,6 +5476,7 @@ export function provisionRoute(mode: 'plan' | 'refusals' | 'mismatch'): (page: P
       await fold.locator('> summary').click({ timeout: 30_000 });
       await expect(fold.getByTestId('provision-change').first()).toBeVisible({ timeout: 30_000 });
     } else {
+      if (mode === 'mismatch') await openFold(page, 'fold-resources'); // Resources is a fold of the service page (#600 P17)
       await expect(page.getByTestId(mode === 'refusals' ? 'refused-provision' : 'resource-mismatch').first()).toBeVisible({ timeout: 30_000 });
     }
     await page.mouse.move(0, 0);

@@ -5,7 +5,10 @@
   import { deliveryChangeUrl } from '../lib/router.ts';
   import { typeLabel, predictionLabel, shortDigest, sentence, timeLabel, outcomeTone, isProvision } from '../lib/delivery.ts';
   import VerdictList from './VerdictList.svelte';
+  import DigestText from './DigestText.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import { hold, UNDO_MS } from '../lib/actions.ts';
   import ProvisionChanges from './ProvisionChanges.svelte';
 
   // Plan first, then propose. The plan says what the promoter would do; the
@@ -13,7 +16,9 @@
   // refused with a fresh plan instead of acting on a stale one.
   // `preview` is a plan already made (the Why card's): shown, never proposed from here.
   // `correlation` prefills the ticket or incident id, sent on propose only.
-  let { request, toVersion = '', miraURL = '', onClose = undefined, preview = null, correlation = '' } = $props();
+  // Propose is the confirm under the plan just read; the request then waits in the
+  // browser for the undo window (#600 Decision 14) and nothing leaves before it ends.
+  let { request, toVersion = '', miraURL = '', onClose = undefined, preview = null, correlation = '', holdMs = UNDO_MS } = $props();
 
   // The bound fields a person types after the plan: when the server proves
   // one of them alone explains a PlanStale, nothing else moved.
@@ -46,8 +51,24 @@
     });
   }
 
-  async function propose(e) {
+  let holding = $state(0);
+  let timer = null;
+  let panelEl = $state(null);
+  const focusOn = (id) => queueMicrotask(() => panelEl?.querySelector(`[data-testid="${id}"]`)?.focus());
+  $effect(() => () => timer?.cancel());
+  function confirm(e) {
     e.preventDefault();
+    timer = hold(() => { timer = null; holding = 0; propose(); }, (left) => { holding = left; }, holdMs);
+    focusOn('propose-undo');
+  }
+  function undo() {
+    timer?.cancel();
+    timer = null;
+    holding = 0;
+    focusOn('propose-go');
+  }
+
+  async function propose() {
     busy = true;
     refusal = null;
     moved = false;
@@ -77,12 +98,12 @@
   }
 
   function onKeydown(e) {
-    if (e.key === 'Escape') { e.preventDefault(); onClose?.(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (holding) undo(); else onClose?.(); }
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="pp" aria-labelledby={preview ? undefined : 'pp-title'} onkeydown={onKeydown} data-testid="propose-panel" aria-label={preview ? 'The planned promote' : undefined}>
+<section class="pp" bind:this={panelEl} aria-labelledby={preview ? undefined : 'pp-title'} onkeydown={onKeydown} data-testid="propose-panel" aria-label={preview ? `The planned ${typeLabel(request.type).toLowerCase()}` : undefined}>
   <h3 id={preview ? undefined : 'pp-title'} class="t-subsection-title" tabindex="-1" bind:this={headingEl}>
     {typeLabel(request.type)} <bdi title={request.namespace}>{request.namespace}</bdi>/<bdi title={request.stage}>{request.stage}</bdi>{#if request.to}: <bdi title={toVersion || request.to}>{toVersion || shortDigest(request.to)}</bdi>{/if}
   </h3>
@@ -104,7 +125,7 @@
     {#if plan.order?.moveFirst?.length || plan.order?.unknown?.length}
       <div data-testid="plan-order"><p class="t-body-2"><strong>What must move first</strong></p>
         <ul class="pp-list t-body-2">
-          {#each plan.order.moveFirst ?? [] as m, i (i)}<li><bdi>{m.message}</bdi></li>{/each}
+          {#each plan.order.moveFirst ?? [] as m, i (i)}<li><bdi><DigestText text={m.message} /></bdi></li>{/each}
           {#each plan.order.unknown ?? [] as u, i (i)}<li class="pp-unknown">Not known: <bdi>{u}</bdi></li>{/each}
         </ul></div>
     {/if}
@@ -122,7 +143,7 @@
     {/if}
     <VerdictList verdicts={plan.verdicts ?? []} {miraURL} provision={isProvision(request.type)} testid="plan-verdicts" />
     {#if !preview}
-    <form class="pp-form" onsubmit={propose}>
+    <form class="pp-form" onsubmit={confirm}>
       <label class="pp-field">
         <span>Why (kept with the change)</span>
         <input class="input" type="text" bind:value={reason} maxlength="500" />
@@ -137,15 +158,22 @@
         <span>Ticket or incident id (optional)</span>
         <input class="input" type="text" bind:value={correlationId} maxlength="128" pattern="[ -~]*" autocomplete="off" data-testid="pp-correlation" />
       </label>
-      <div class="pp-btns">
-        <button type="submit" class="btn btn-primary" disabled={busy}>{busy ? 'Proposing…' : `Propose ${typeLabel(request.type).toLowerCase()}`}</button>
-        <button type="button" class="btn" onclick={() => onClose?.()}>Cancel</button>
-      </div>
+      {#if holding}
+        <div class="pp-btns" role="status" data-testid="propose-hold">
+          <span>Sending in {holding} s</span>
+          <Button variant="primary" onclick={undo} data-testid="propose-undo">Undo</Button>
+        </div>
+      {:else}
+        <div class="pp-btns">
+          <Button type="submit" variant="primary" disabled={busy} data-testid="propose-go">{busy ? 'Proposing…' : `Propose ${typeLabel(request.type).toLowerCase()}`}</Button>
+          <Button onclick={() => onClose?.()}>Cancel</Button>
+        </div>
+      {/if}
     </form>
     {/if}
   {/if}
   {#if refusal}<RefusalNotice error={refusal} />{/if}
-  {#if planError}<button type="button" class="btn btn-sm" onclick={() => onClose?.()}>Close</button>{/if}
+  {#if planError}<Button size="sm" onclick={() => onClose?.()}>Close</Button>{/if}
 </section>
 
 <style>
@@ -157,7 +185,7 @@
   .pp-list { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-4); overflow-wrap: anywhere; }
   .pp-unknown { color: var(--c-text-2); }
   .pp-form { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .pp-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); color: var(--c-text-2); }
+  .pp-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); color: var(--c-text-2); }
   .pp-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-  @media (pointer: coarse) { .pp-form .input, .pp-btns .btn { min-block-size: 44px; } }
+  @media (pointer: coarse) { .pp-form .input, .pp-btns :global(.btn) { min-block-size: 44px; } }
 </style>

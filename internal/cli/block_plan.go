@@ -87,9 +87,9 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file")
 	f.BoolVar(&a.req.Orphan, "orphan", false, "with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it")
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
-	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
+	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; with workload:, the catalog whose owner and domain the declaration proposes; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
-	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
+	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared, or service.owner or service.domain for the owner and domain its team label or catalog proposes; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
 	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more")
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
@@ -439,6 +439,9 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 			return app.BlockCaller{}, err
 		}
 	}
+	if req.Proposed, err = workloadProposals(ctx, svc, req, c); err != nil {
+		return app.BlockCaller{}, err
+	}
 	if c.Kind == block.KindGoldenPath && c.Start.Name() == "inferred" && req.Registry != "" {
 		subject := "template:" + c.Start.Inferred.Repo
 		if req.Template, err = svc.InferredTemplate(ctx, req.BackstageURL, os.Getenv(backstageTokenEnv), subject); err != nil {
@@ -536,6 +539,17 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 		bc.Map = &block.PlatformMap{} // none published: no ladder step references the gate
 	}
 	return err
+}
+
+// workloadProposals are, for a workload start with --backstage-url, the
+// owner and domain the catalog reports for the workload: the fields its
+// declaration proposes.
+func workloadProposals(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change) ([]app.ProposedField, error) {
+	if c.Start.Name() != "workload" || req.BackstageURL == "" {
+		return nil, nil
+	}
+	_, name := path.Split(*c.Start.Workload)
+	return svc.CatalogProposals(ctx, req.BackstageURL, os.Getenv(backstageTokenEnv), name)
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template

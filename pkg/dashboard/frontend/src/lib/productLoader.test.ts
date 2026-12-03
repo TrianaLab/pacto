@@ -21,6 +21,23 @@ function deferred<T>(): Deferred<T> {
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
 describe('createProductLoader', () => {
+  it('a refresh that brings an equal answer keeps the same object, and a changed one keeps its unchanged parts', async () => {
+    let answer = { meta: { asOf: 't1' }, items: [{ id: 'a' }, { id: 'b' }] };
+    const loader = createProductLoader(() => Promise.resolve(JSON.parse(JSON.stringify(answer))));
+    loader.sync('a');
+    await flush();
+    const first = loader.data!;
+    loader.refresh();
+    await flush();
+    expect(loader.data).toBe(first);
+    answer = { meta: { asOf: 't2' }, items: [{ id: 'a' }, { id: 'c' }] };
+    loader.refresh();
+    await flush();
+    expect(loader.data).not.toBe(first);
+    expect(loader.data!.items[0]).toBe(first.items[0]);
+    expect(loader.data!.items[1]).toEqual({ id: 'c' });
+  });
+
   it('issues exactly ONE logical initial request across a repeated key', () => {
     const fetcher = vi.fn(() => deferred<string>().promise);
     const loader = createProductLoader(fetcher);

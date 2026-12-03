@@ -1,4 +1,5 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -24,6 +25,7 @@
   import { isTemplateKey } from '../lib/declare.ts';
   import { loadOriginFigure } from '../lib/lazyFigures.ts';
   import CreateServicePanel from '../components/CreateServicePanel.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
 
   // The Golden paths list: /api/fleet/entities?kinds=service&template=only, with search,
   // order and paging in the URL. A golden path is a service whose contract declares
@@ -155,7 +157,7 @@
 
   <div class="gp-filters">
     <form class="gp-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder="Search golden paths..." aria-label="Search golden paths" />
+      <SearchField bind:value={textDraft} placeholder="Search golden paths..." label="Search golden paths" />
       <button type="submit" class="btn">Search</button>
     </form>
     {#if declaration || inferredList}
@@ -189,11 +191,10 @@
     <div id="gp-create">
       {#if showCreate && pickedRef}
         <section class="gp-accept" aria-label="Create service" data-testid="golden-path-create-service">
-          <label class="gp-pick"><span>Golden path</span>
-            <select class="input" value={pickedRef.key} onchange={(e) => (picked = e.currentTarget.value)} data-testid="create-service-path">
-              {#each creatable as r (r.key)}<option value={r.key}>{r.label}{r.version ? ` ${r.version}` : ''}</option>{/each}
-            </select>
-          </label>
+          <div class="gp-pick"><span>Golden path</span>
+            <Listbox label="Golden path" testid="create-service-path" value={pickedRef.key} onchange={(v) => (picked = v)}
+              options={creatable.map((r) => ({ value: r.key, label: `${r.label}${r.version ? ` ${r.version}` : ''}` }))} />
+          </div>
           {#key pickedRef.key}<CreateServicePanel pathKey={pickedRef.key} pathName={pickedRef.label} pathVersion={pickedRef.version ?? ''} canCreate {portalCreateURL} />{/key}
         </section>
       {/if}
@@ -308,7 +309,7 @@
   .gp-name :global(.entity-identity .ei-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gp-filters { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
   .gp-search { display: flex; gap: var(--sp-2); max-width: 420px; flex: 1 1 220px; min-width: 220px; }
-  .gp-search .input { flex: 1; min-width: 0; }
+  .gp-search :global(.input) { flex: 1; min-width: 0; }
   .gp-search .btn { flex: none; }
   .gp-create-toggle { display: flex; justify-content: flex-end; }
   .gp-empty { padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--c-text-2); }
@@ -323,17 +324,16 @@
   .gp-iname a { color: inherit; }
   .gp-noready { display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-1); }
   .gp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
-  .gp-actions a { color: var(--c-accent); }
+  .gp-actions a { color: var(--c-accent); display: inline-flex; align-items: center; min-block-size: 24px; }
   .gp-why { overflow-wrap: anywhere; white-space: normal; }
   .gp-more { align-self: flex-start; }
   .gp-partial p { margin: 0; overflow-wrap: anywhere; }
   .gp-partial ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-4); overflow-wrap: anywhere; }
   .gp-accept { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); min-width: 0; }
   .gp-accept-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
-  .gp-pick { display: flex; flex-direction: column; gap: 2px; max-inline-size: 40ch; min-inline-size: 0; }
+  .gp-pick { display: flex; flex-direction: column; gap: var(--sp-1); max-inline-size: 40ch; min-inline-size: 0; }
   .gp-accept-head h2 { margin: 0; overflow-wrap: anywhere; min-width: 0; }
   @media (pointer: coarse) {
     .gp-actions a, .gp-iname a, .gp-partial summary { display: inline-flex; align-items: center; min-block-size: 44px; }
-    .gp-pick .input { min-block-size: 44px; }
   }
 </style>

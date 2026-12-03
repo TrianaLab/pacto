@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
 import { revisionGraphUrl } from './graphFocus';
 
 // Responsive acceptance: at narrow widths no product route requires
@@ -14,11 +15,11 @@ const WIDTHS = [320, 375, 1280];
 // service detail (the same component), so service detail exercises the entity-page layout.
 const ROUTES: Array<{ hash: string; ready: (p: Page) => Promise<unknown> }> = [
   { hash: '#/fleet', ready: (p) => expect(p.getByTestId('fleet-map-summary')).toBeVisible({ timeout: 20_000 }) },
-  { hash: '#/fleet/services', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: 20_000 }) },
+  { hash: '#/fleet/services', ready: (p) => expect(p.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/attention', ready: (p) => expect(p.getByTestId('fleet-map-rail')).toBeVisible({ timeout: 20_000 }) },
-  { hash: '#/fleet/owners', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Owners' })).toBeVisible({ timeout: 20_000 }) },
+  { hash: '#/fleet/owners/team%3Acatalog-team', ready: (p) => expect(p.getByTestId('team-card')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/sources', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: 20_000 }) },
-  { hash: '#/fleet/changes/payments-service', ready: (p) => expect(p.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 }) },
+  { hash: '#/fleet/changes/payments-service', ready: (p) => expect(p.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/services/payments-service', ready: (p) => expect(p.locator('.ev-body')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/graph', ready: (p) => expect(p.getByTestId('fleet-map-summary')).toBeVisible({ timeout: 20_000 }) },
   { hash: '#/fleet/graph/service/payments-service', ready: (p) => expect(p.getByTestId('fleet-map-focus')).toBeVisible({ timeout: 20_000 }) },
@@ -89,7 +90,7 @@ for (const w of WIDTHS) {
 
     test('the mobile navigation menu opens within the body', async ({ page }) => {
       await page.goto('/#/fleet');
-      await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
       const hamburger = page.getByRole('button', { name: 'Menu' });
       if (await hamburger.isVisible()) {
         await hamburger.click();
@@ -99,14 +100,11 @@ for (const w of WIDTHS) {
 
     test('Change analysis with populated selectors and results stays within the body', async ({ page }) => {
       await page.goto('/#/fleet/changes/payments-service');
-      await expect(page.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: 20_000 });
       // The pickers read "1.0.0 · <short digest>": pick by version.
       for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
         // The options arrive with the revision list: wait for the one named.
-        const read = () => page.locator(`${sel} option`).evaluateAll(
-          (os, ver) => (os as HTMLOptionElement[]).find((o) => (o.textContent ?? '').startsWith(`${ver} `))?.value ?? '', v);
-        await expect.poll(read, { message: `no ${v} revision in ${sel}`, timeout: 20_000 }).not.toBe('');
-        await page.locator(sel).selectOption(await read());
+        await pickByLabelStart(page.locator(sel), v);
       }
       await page.getByRole('button', { name: /Compare revisions/ }).click();
       await expect(page.getByText('breaking', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
@@ -124,7 +122,7 @@ for (const w of [390, 800, 1024, 1280]) {
   test(`every navbar control is within the window @${w}px`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 800 });
     await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 });
     const outside = await page.evaluate(() => {
       const bad: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>('.navbar a, .navbar button')) {
@@ -145,7 +143,7 @@ test('copy and chip-remove buttons stay within the window @390px', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   const long = 'a-very-long-filter-value-that-keeps-going-well-past-the-edge-of-a-phone';
   await page.goto(`/#/fleet/services?text=${long}&domain=${long}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: 20_000 });
   await page.goto('/#/fleet/services/payments-service');
   await expect(page.locator('.ev-body')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('entity-identifier').locator('summary').click();

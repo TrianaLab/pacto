@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { listboxValue, pickOption } from '../e2e/listbox';
 import type { Locator, Page } from '@playwright/test';
 import {
   fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET,
@@ -65,6 +66,14 @@ async function openDisclosure(scope: Page | Locator, testid: string): Promise<Lo
 
 // expandSection opens a collapsible PreviewSection. A non-collapsible one is already
 // open, so this is a no-op there.
+// openFold opens one fold of the service page (#600 P17) by its test id.
+async function openFold(page: Page, testid: string) {
+  const fold = page.getByTestId(testid);
+  await expect(fold).toBeAttached();
+  if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open))) await fold.locator(':scope > summary').click();
+  await expect(fold).toHaveJSProperty('open', true);
+}
+
 async function expandSection(sec: Locator, title: string) {
   if (await sec.evaluate((el) => el.tagName === 'DETAILS' && !(el as HTMLDetailsElement).open)) {
     await sec.getByRole('heading', { name: title, exact: true }).click();
@@ -97,8 +106,9 @@ function revisionLabel(service: string, version: string): string {
 
 // A — the overview states where its knowledge came from, and routes to the sources.
 test('A: the overview reports every live data source and its health', async ({ page }) => {
-  await page.goto('/#/fleet');
-  await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible();
+  // The data sources band sits in Home's More details when Home shows everything, both opened through the URL.
+  await page.goto('/#/fleet?showing=all&more=1');
+  await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible();
 
   // The fleet is seeded, so the overview must never claim there is nothing to track:
   // that is the one knowledge posture the fixture rules out.
@@ -123,6 +133,7 @@ test('A: the overview reports every live data source and its health', async ({ p
 
   await band.getByRole('link', { name: 'View all data sources' }).click();
   await expect(page).toHaveURL(/#\/fleet\/sources/);
+  await page.getByTestId('sources-table').locator('> button').click();
   await expect(page.getByTestId('source-tally')).toBeVisible();
   const list = page.getByTestId('source-list');
   for (const id of [fixture.ociSource, fixture.observationSource, fixture.evidenceSource]) {
@@ -136,7 +147,7 @@ test('A: the overview reports every live data source and its health', async ({ p
 // B — inventory to a service, and the service states its reconciled dependency.
 test('B: services search reaches orders, which reconciles its checkout dependency', async ({ page }) => {
   await page.goto('/#/fleet/services');
-  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible();
 
   await page.getByTestId('svc-search').fill(fixture.ordersName);
   await page.getByTestId('svc-search').press('Enter');
@@ -148,7 +159,8 @@ test('B: services search reaches orders, which reconciles its checkout dependenc
     .click();
 
   await expectEntityPage(page, 'Service', fixture.ordersName, fixture.ordersService);
-  await expect(page.getByRole('region', { name: 'Operational summary' })).toBeVisible();
+  await openFold(page, 'fold-summary');
+  await openFold(page, 'fold-dependencies');
 
   // The declared dependency and the observed traffic are the same edge here, and the
   // backend already said so: the page must show that verdict, not recompute it.
@@ -171,6 +183,7 @@ test('C: the orders revision carries real OCI content identity and its declarati
   // The revision itself is the same either way, and so is every assertion below: what
   // a revision IS comes out of its OCI content, not out of anything running it.
   const from = surfaceProvides(CAPABILITY_OPERATIONAL_TARGET) ? 'Revisions in use' : 'All revisions';
+  if (from === 'All revisions') await openFold(page, 'fold-changes');
   const list = section(page, from);
   await expandSection(list, from);
   await list
@@ -185,16 +198,17 @@ test('C: the orders revision carries real OCI content identity and its declarati
   );
   await expect(page.getByText('Retrievable content')).toBeVisible();
 
+  // The digest heads the page (About this contract); the full refs fold under Content references.
+  await expect(copyValue(page.getByTestId('revision-head'), 'Digest')).toHaveText(/^sha256:[0-9a-f]{64}$/);
   const identity = await openDisclosure(page, 'revision-identity');
-  await expect(copyValue(identity, 'Digest')).toHaveText(/^sha256:[0-9a-f]{64}$/);
   // The resolved ref is pinned to the digest under the registry the fixture published
   // to: this content is addressable again, not a name that may move.
   await expect(copyValue(identity, 'Resolved ref')).toHaveText(
     new RegExp(`^oci://${escapeRe(fixture.domain)}/${escapeRe(fixture.ordersName)}@sha256:[0-9a-f]{64}$`),
   );
 
-  const declared = section(page, 'Declared dependencies');
-  await expandSection(declared, 'Declared dependencies'); // folded under the one-line answer
+  await openFold(page, 'fold-dependencies');
+  const declared = page.getByTestId('fold-dependencies');
   const dep = declared.getByRole('listitem').filter({ hasText: fixture.checkoutName });
   await expect(dep).toHaveCount(1);
   await expect(factValue(dep, 'Ref')).toHaveText(`oci://${fixture.domain}/${fixture.checkoutName}`);
@@ -279,6 +293,7 @@ test('E: the operational graph focuses orders on the map with its matched edge',
 // identity and its own health, distinct from the snapshot's completeness.
 test('F: the managed observation source has its own page, kind and health', async ({ page }) => {
   await page.goto('/#/fleet/sources');
+  await page.getByTestId('sources-table').locator('> button').click();
   const search = page.getByRole('searchbox', { name: 'Search data sources' });
   await search.fill(fixture.observationSource);
   await search.press('Enter');
@@ -307,6 +322,7 @@ test('F: the managed observation source has its own page, kind and health', asyn
 // G — a real semantic change between two published revisions, and who it reaches.
 test('G: change analysis compares the two published checkout revisions', async ({ page }) => {
   await page.goto(entityUrl('service', fixture.checkoutService));
+  await openFold(page, 'fold-changes');
   const all = section(page, 'All revisions');
   await expandSection(all, 'All revisions'); // collapsed while B is published but not running
   await all.getByRole('listitem').filter({ hasText: fixture.checkoutVersionB }).first().getByRole('link').click();
@@ -316,9 +332,9 @@ test('G: change analysis compares the two published checkout revisions', async (
 
   // The action carries this revision over as the LATER side; the earlier side is chosen
   // by canonical key, so the comparison is of content, not of a version string.
-  await page.getByRole('link', { name: 'Compare revisions' }).click();
-  await expect(page.getByLabel('Later revision')).toHaveValue(fixture.checkoutRevisionB);
-  await page.getByLabel('Earlier revision').selectOption(fixture.checkoutRevisionA);
+  await page.getByRole('link', { name: 'Check a change' }).click();
+  await expect.poll(() => listboxValue(page.getByLabel('To', { exact: true }))).toBe(fixture.checkoutRevisionB);
+  await pickOption(page.getByLabel('From', { exact: true }), fixture.checkoutRevisionA);
   await page.getByRole('button', { name: 'Compare revisions' }).click();
 
   const changed = page.getByTestId('changes-what-changed');
@@ -326,8 +342,7 @@ test('G: change analysis compares the two published checkout revisions', async (
   await expect(page.getByTestId('changes-counts')).toContainText(/[1-9]\d* breaking/);
 
   const affects = page.getByTestId('changes-what-it-affects');
-  await expect(affects.getByRole('heading', { name: /^Affected consumers/ })).toBeVisible();
-  await page.getByTestId('changes-consumers').locator('summary').click();
+  await page.getByTestId('changes-consumers').locator('.tt-btn').click();
   await expect(affects.getByRole('row').filter({ hasText: fixture.ordersName })).toHaveCount(1);
 });
 
@@ -355,6 +370,6 @@ test('I: delivery stays out of sight without sign-in', async ({ page }) => {
   await page.goto('/#/delivery/inbox');
   await expect(page.getByTestId('delivery-unavailable')).toBeVisible();
   const primary = page.getByRole('navigation', { name: 'Primary' });
-  await expect(primary.getByRole('link', { name: 'Overview', exact: true })).toBeVisible();
+  await expect(primary.getByRole('link', { name: /^Home/ })).toBeVisible();
   await expect(primary.getByRole('link', { name: 'Delivery' })).toHaveCount(0);
 });

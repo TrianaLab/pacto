@@ -2,7 +2,9 @@
   import IdentityBadge from './IdentityBadge.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
   import { publisherSourceLabel } from '../lib/publisherSource.ts';
-  import { abbreviateDigests, formatCount } from '../lib/format.ts';
+  import CardList from './CardList.svelte';
+  import Copyable from './Copyable.svelte';
+  import { formatCount } from '../lib/format.ts';
   import { formatDate } from '../lib/dateFormat.ts';
   import { signatureState } from '../lib/distributions.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
@@ -45,18 +47,12 @@
     {#if sig?.reason}<p class="bp-reason tone-{reasonTone}" data-testid="bundle-reason">{sig.reason}</p>{/if}
     {#if bundle.referrersUnavailable}<p class="bp-note">Referrers unavailable: {bundle.referrersUnavailable}</p>{/if}
     {#if (refs.items ?? []).length}
-      <table class="kv-table">
-        <thead><tr><th scope="col">Artifact type</th><th scope="col">Digest</th><th scope="col">Created</th></tr></thead>
-        <tbody>
-          {#each refs.items as r, i (`${r.digest}:${i}`)}
-            <tr>
-              <td>{r.artifactType}</td>
-              <td title={r.digest}>{abbreviateDigests(r.digest)}</td>
-              <td>{r.created ? formatDate(r.created) : 'Created unknown'}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      <!-- The OCI referrers as cards, grouped by artifact type (#600 P20). -->
+      <CardList items={refs.items} key={(r) => r.digest} group={(r) => r.artifactType} label="OCI referrers" noun="referrers" testid="bundle-referrers">
+        {#snippet card(r)}
+          <div class="bp-card"><Copyable value={r.digest} /><span class="bp-note">{r.created ? `Created ${formatDate(r.created)}` : 'Created unknown'}</span></div>
+        {/snippet}
+      </CardList>
       {#if refs.truncated}<p class="bp-note">Showing {formatCount(refs.count)} of {formatCount(refs.total)} referrers.</p>{/if}
     {:else if !bundle.referrersUnavailable}
       <p class="bp-note">No referrers are attached to this revision.</p>
@@ -69,6 +65,7 @@
   .bp { display: flex; flex-direction: column; gap: var(--sp-2); }
   .bp-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
   .bp-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
+  .bp-card { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .bp-v { overflow-wrap: anywhere; min-width: 0; }
   .bp-muted { color: var(--c-text-3); }
   .bp-note { margin: 0; font-size: var(--text-sm); color: var(--c-text-3); overflow-wrap: anywhere; }

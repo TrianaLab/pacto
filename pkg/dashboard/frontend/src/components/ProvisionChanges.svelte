@@ -34,8 +34,8 @@
   .pc { container-type: inline-size; min-inline-size: 0; }
   .pc > summary { gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; }
   .pc-list { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
-  .pc-row { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
-  .pc-link { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); color: inherit; text-decoration: none; min-block-size: 24px; min-inline-size: 0; }
+  .pc-row { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
+  .pc-link { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); color: inherit; text-decoration: none; min-block-size: 24px; min-inline-size: 0; }
   .pc-link:hover .pc-where, .pc-link:focus-visible .pc-where { color: var(--c-accent); text-decoration: underline; }
   .pc-action { min-inline-size: 7ch; }
   .pc-hot .pc-action { color: var(--c-warn); }

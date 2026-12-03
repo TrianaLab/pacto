@@ -156,7 +156,7 @@ func TestMapByDomainDefault(t *testing.T) {
 
 func TestMapInvalidGroupBy(t *testing.T) {
 	var iq *InvalidQueryError
-	if _, err := defaultMapFleet(t).Map(MapQuery{GroupBy: "cluster"}); !errors.As(err, &iq) || iq.Field != "groupBy" {
+	if _, err := defaultMapFleet(t).Map(MapQuery{GroupBy: "planet"}); !errors.As(err, &iq) || iq.Field != "groupBy" {
 		t.Errorf("err %v", err)
 	}
 }
@@ -192,8 +192,40 @@ func TestMapByTeamFlatUnder40(t *testing.T) {
 	for _, tk := range nodom.Targets {
 		q.snap.Targets[tk].domainKnown = false
 	}
-	m = mustMap(t, q, MapQuery{GroupBy: MapGroupByTeam})
+	// A new query over the changed snapshot: the first one kept its answer.
+	m = mustMap(t, NewQuery(q.base), MapQuery{GroupBy: MapGroupByTeam})
 	checkView(t, m, UnknownBusinessDomain, groupView{MapKindUnknown, "Owner unknown", 2, 1, 0, counts(1, 0, 1, 0)})
+}
+
+func TestMapByCluster(t *testing.T) {
+	q := defaultMapFleet(t)
+	set := func(service string, cluster, name func(env string) string) {
+		for _, tk := range q.snap.Services[NewServiceKey(service)].Targets {
+			tg := q.snap.Targets[tk]
+			tg.Cluster, tg.ClusterName = cluster(tg.Environment), name(tg.Environment)
+		}
+	}
+	is := func(v string) func(string) string { return func(string) string { return v } }
+	set("orders", is("uid-a"), is("eu-prod"))
+	set("payments", func(env string) string { return map[string]string{"prod": "uid-a", "staging": "uid-b"}[env] }, is(""))
+	set("ledger", is("uid-b"), is(""))
+	set("nodom", is(""), is(""))
+	m := mustMap(t, NewQuery(q.base), MapQuery{GroupBy: MapGroupByCluster})
+	if m.GroupBy != MapGroupByCluster {
+		t.Fatalf("groupBy %s", m.GroupBy)
+	}
+	for key, want := range map[string]MapGroup{
+		"uid-a":               {Kind: MapKindCluster, Label: "eu-prod", Services: 1},
+		"uid-b":               {Kind: MapKindCluster, Label: "Unnamed cluster", Services: 1},
+		mapKeySeveral:         {Kind: MapKindOther, Label: "Several clusters", Services: 1},
+		UnknownBusinessDomain: {Kind: MapKindUnknown, Label: "Cluster unknown", Services: 2}, // nodom and the inferred cart
+		NoBusinessDomain:      {Kind: MapKindNone, Label: "No visible target", Services: 1},
+	} {
+		g := groupOf(m, key)
+		if g == nil || g.Kind != want.Kind || g.Label != want.Label || want.Services > 0 && g.Services != want.Services {
+			t.Errorf("group %s = %+v, want %+v", key, g, want)
+		}
+	}
 }
 
 func TestMapByTeamNestsPast40(t *testing.T) {
@@ -746,5 +778,68 @@ func TestMapSkipsWhatItCannotPlace(t *testing.T) {
 	b.environmentRibbons(rs, &mapEdge{pairs: []envPair{{from: "x", to: "y"}}}, false)
 	if len(rs) != 0 {
 		t.Errorf("ribbons %+v", rs)
+	}
+}
+
+// TestMapBuiltOncePerQuery: the answer of a grouping, an environment order
+// and an audience is built once and shared, never cloned; each caller gets
+// its own top level and Meta, so a scope or limitation one caller adds never
+// leaks into the next answer. Another order, another audience or an invalid
+// grouping is never served from it.
+func TestMapBuiltOncePerQuery(t *testing.T) {
+	q := defaultMapFleet(t)
+	a := mustMap(t, q, MapQuery{})
+	want := mustJSON(t, a)
+	a.Meta.Scope, a.Meta.Limitations, a.Totals.Services = &ViewScope{Scope: "me"}, append(a.Meta.Limitations, Limitation{Code: "X"}), -1
+	b := mustMap(t, q, MapQuery{GroupBy: MapGroupByDomain})
+	if mustJSON(t, b) != want {
+		t.Fatal("a caller's change leaked into the next answer")
+	}
+	if len(b.Groups) == 0 || &a.Groups[0] != &b.Groups[0] {
+		t.Fatal("the kept answer is copied below its top level")
+	}
+	order := func(prod int) *FleetMap {
+		return mustMap(t, q, MapQuery{GroupBy: MapGroupByEnvironment, EnvironmentOrder: map[string]int{"staging": 1, "prod": prod}})
+	}
+	if x, y := groupOf(order(0), "prod"), groupOf(order(2), "prod"); *x.Depth != 0 || *y.Depth != 1 {
+		t.Errorf("another environment order reads its own answer: prod at %d and %d", *x.Depth, *y.Depth)
+	}
+	aud := &Audience{OwnerKeys: []string{"team:a"}}
+	if x := mustMap(t, q, MapQuery{Audience: aud}); x.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services {
+		t.Error("an audience reads the whole-fleet answer")
+	}
+	if x, y := mustMap(t, q, MapQuery{Audience: aud}), mustMap(t, q, MapQuery{Audience: &Audience{OwnerKeys: []string{"team:a"}}}); len(x.Groups) > 0 && &x.Groups[0] != &y.Groups[0] {
+		t.Error("one audience is built twice")
+	}
+	if p := mustMap(t, q, MapQuery{Audience: &Audience{Person: &Person{Login: "nobody"}}}); p.Totals.Services == mustMap(t, q, MapQuery{}).Totals.Services && p.Totals.Services != 0 {
+		t.Error("a person reads the whole-fleet answer")
+	}
+	if _, err := q.Map(MapQuery{GroupBy: "planet"}); err == nil {
+		t.Error("an invalid grouping answers")
+	}
+	n := 0
+	q.maps.Range(func(any, any) bool { n++; return true })
+	if n != 5 {
+		t.Errorf("%d kept answers, want 5 (two orders, the fleet, a team and a person)", n)
+	}
+}
+
+// TestPrecomputeKeepsFirstPaint: Precompute builds the whole-fleet map and
+// the overview once; each Overview caller gets its own top level and
+// attention items, so one caller's rewrite never reaches the next.
+func TestPrecomputeKeepsFirstPaint(t *testing.T) {
+	q := defaultMapFleet(t)
+	q.Precompute()
+	if _, ok := q.maps.Load(mapKey(MapQuery{GroupBy: MapGroupByDomain})); !ok {
+		t.Fatal("the domain map is not kept")
+	}
+	a := q.Overview()
+	if len(a.Attention.Items) == 0 {
+		t.Fatal("the fixture needs an attention item")
+	}
+	code := a.Attention.Items[0].Code
+	a.Attention.Items[0].Code, a.Summary.Services = "REWRITTEN", -1
+	if b := q.Overview(); b.Attention.Items[0].Code != code || b.Summary.Services < 0 {
+		t.Errorf("a caller's rewrite leaked: %s %d", b.Attention.Items[0].Code, b.Summary.Services)
 	}
 }

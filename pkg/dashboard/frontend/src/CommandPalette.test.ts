@@ -158,3 +158,32 @@ describe('CommandPalette — keyboard nav and focus trap', () => {
     unmount(component);
   });
 });
+
+describe('CommandPalette — entities on a Fleet host', () => {
+  afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); document.body.innerHTML = ''; location.hash = ''; });
+
+  it('finds entities as you type, marks the match, and keeps what you opened as a recent', async () => {
+    const { api } = await import('./lib/api');
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({
+      entities: [{ kind: 'service', key: 'payments-api', label: 'payments-api', href: '/fleet/services/payments-api' }],
+      total: 1,
+    } as never);
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const c = mount(CommandPalette, { target, props: { open: true, fleet: true, services: [], onClose: () => {}, onAction: () => {} } });
+    await new Promise((r) => setTimeout(r, 10)); // the palette resets its text as it opens
+    const input = target.querySelector('.cp-input-row input') as HTMLInputElement;
+    input.value = 'pay';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect([...target.querySelectorAll('.cp-group-label')].map((g) => g.textContent)).toContain('Found'));
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ text: 'pay' }));
+    expect([...target.querySelectorAll('.cp-group-label')].map((g) => g.textContent)).toContain('Found');
+    const row = [...target.querySelectorAll('.cp-item')].find((b) => b.textContent?.includes('payments-api')) as HTMLButtonElement;
+    expect(row.querySelector('mark')?.textContent).toBe('pay');
+    expect(row.querySelector('svg.kind-glyph')).toBeTruthy();
+    row.click();
+    expect(location.hash).toBe('#/fleet/services/payments-api');
+    expect(JSON.parse(localStorage.getItem('pacto.recents') || '[]').map((r: { label: string }) => r.label)).toEqual(['payments-api']);
+    unmount(c);
+  });
+});

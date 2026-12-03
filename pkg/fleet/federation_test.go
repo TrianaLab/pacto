@@ -135,7 +135,7 @@ func TestInstallationsNone(t *testing.T) {
 	if err != nil || len(snap.Installations[0].Services) != MaxFederatedServices || !snap.Installations[0].Truncated {
 		t.Fatalf("%v", err)
 	}
-	if worse(CompletenessPartial, CompletenessComplete) != CompletenessPartial {
+	if worseCompleteness(CompletenessPartial, CompletenessComplete) != CompletenessPartial {
 		t.Fatal("partial is worse")
 	}
 }

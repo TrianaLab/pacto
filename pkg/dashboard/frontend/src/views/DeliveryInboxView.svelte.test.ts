@@ -16,6 +16,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       ...sessionApi(() => fns.session(), actual.ApiError), deliveryInbox: (...a: unknown[]) => fns.inbox(...a),
       deliveryEnvironments: (...a: unknown[]) => fns.environments(...a), deliveryHistory: (...a: unknown[]) => fns.history(...a),
       deliveryBlame: (...a: unknown[]) => fns.blame(...a), deliveryRefusals: () => Promise.resolve({ asOf: '', recorded: false, completeness: 'partial', refusals: [] }),
+      fleetEntities: () => Promise.resolve({ entities: [], truncated: true }), fleetFeed: () => Promise.resolve({ events: [] }),
     },
   };
 });
@@ -53,6 +54,7 @@ const text = (t: Element) => t.textContent?.replace(/\s+/g, ' ') ?? '';
 
 beforeEach(() => {
   for (const f of Object.values(fns)) f.mockReset();
+  fns.environments.mockResolvedValue({ ...listing, environments: [] });
   auth.data = null; auth.error = null; auth.loaded = false;
   fns.session.mockResolvedValue({ mode: 'shared', login: true, signedIn: true, csrf: 'c', caller: { user: 'https://idp#carol', class: 'human', groups: ['team-checkout'], authTime: '1792560000' }, teamNarrowing: true });
 });
@@ -114,7 +116,7 @@ describe('Stages and history across clusters', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [h, { ...h, cluster: US }] });
     let r = render(DeliveryHistoryView);
     await settle();
-    const links = [...r.target.querySelectorAll('[data-testid="history-stage-row"] th a')];
+    const links = [...r.target.querySelectorAll('[data-testid="history-stage-row"] a.hv-card-name')];
     expect(links.map((a) => text(a))).toEqual(['eu-prod / pay', 'us-prod / pay']);
     expect(links[1].getAttribute('href')).toBe(`#/delivery/history?namespace=prod&stage=pay&cluster=${US}`);
     r.destroy();
@@ -128,5 +130,35 @@ describe('Stages and history across clusters', () => {
     await settle();
     expect(fns.blame).toHaveBeenCalledWith('prod', 'pay', '', US);
     r.destroy();
+  });
+});
+
+describe('paused Stages in the inbox (511-S7)', () => {
+  const row = { namespace: 'staging', stage: 'payments', service: 'payments', environment: 'staging', pointer: D1, verified: true, failed: false, frozen: false, autoHold: false, held: 0, actions: [],
+    state: 'paused', paused: { reason: 'PromoterNotSeen', message: 'promoter not seen for 6 minutes', asOf: '2026-11-24T09:34:00Z' } };
+  it('folds the paused Stages with why each is paused and links to all of them past the preview', async () => {
+    fns.inbox.mockResolvedValue({ asOf: listing.asOf, completeness: 'complete', frozen: [], errored: [], held: [] });
+    fns.environments.mockImplementation((q: { state?: string }) => Promise.resolve(q.state === 'paused'
+      ? { asOf: listing.asOf, completeness: 'complete', environments: [row], counts: { paused: 7 } }
+      : { asOf: listing.asOf, completeness: 'complete', environments: [] }));
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    const fold = target.querySelector('[data-testid="inbox-paused-section"]') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(text(fold.querySelector('summary')!)).toContain('Paused Stages 7');
+    const a = fold.querySelector('[data-testid="inbox-paused"] a') as HTMLAnchorElement;
+    expect(text(a)).toBe('payments in staging paused');
+    expect(a.getAttribute('href')).toBe('#/delivery/stages/staging/payments');
+    expect(text(fold.querySelector('[data-testid="paused-why"]')!)).toMatch(/^Promoter not seen for 6 minutes\. \(asOf /);
+    expect(fold.querySelector('[data-testid="inbox-paused-all"]')?.getAttribute('href')).toBe('#/delivery/environments?state=paused');
+    expect(target.querySelector('[data-testid="inbox-calm"]')).toBeNull();
+    destroy();
+  });
+  it('shows no paused fold when no Stage is paused', async () => {
+    fns.inbox.mockResolvedValue({ asOf: listing.asOf, completeness: 'complete', frozen: [], errored: [], held: [] });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    expect(target.querySelector('[data-testid="inbox-paused-section"]')).toBeNull();
+    destroy();
   });
 });

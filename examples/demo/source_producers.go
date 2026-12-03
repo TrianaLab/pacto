@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
@@ -66,10 +68,10 @@ func demoPostgresOffering(producers []block.Block) block.Block {
 		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
 }
 
-// demoBlocks is the tab's block registry: the producers, then postgresql.
-type demoBlocks []block.Block
+// producerBlocks is the tab's block registry: the producers, then postgresql.
+type producerBlocks []block.Block
 
-func (r demoBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, error) {
+func (r producerBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, error) {
 	for _, b := range r {
 		if b.Ref.Repo == ref.Repo && b.Ref.Digest == ref.Digest {
 			return b, nil
@@ -78,7 +80,7 @@ func (r demoBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, erro
 	return block.Block{}, fmt.Errorf("%w: %s", block.ErrNotFound, ref)
 }
 
-func (r demoBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+func (r producerBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	start, _ := strconv.Atoi(q.Cursor)
 	var page block.ListPage
 	for i := start; i < len(r); i++ {
@@ -90,7 +92,7 @@ func (r demoBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, 
 	return page, nil
 }
 
-func (r demoBlocks) Head(_ context.Context, repo string) (string, error) {
+func (r producerBlocks) Head(_ context.Context, repo string) (string, error) {
 	for _, b := range r {
 		if b.Ref.Repo == repo {
 			return b.Ref.Digest, nil
@@ -99,18 +101,48 @@ func (r demoBlocks) Head(_ context.Context, repo string) (string, error) {
 	return "", nil
 }
 
-func (demoBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
+}
 
-// demoBlockKernel reads the tab's block registry with the members'
+// demoBlockKernel is the tab's block kernel: demoBlocks' offering planner
+// and fleet bundles behind the producer registry, with the members'
 // producer inventory: the hub holds both producers' packages, eu-prod none.
-func demoBlockKernel() *block.Kernel {
+func demoBlockKernel(byRef map[string]*contract.Bundle) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := append(demoBlocks(producers), demoPostgresOffering(producers))
+	reg := tabBlocks{own: append(producerBlocks(producers), demoPostgresOffering(producers))}
+	if byRef != nil {
+		reg.fleet = embedBlocks(byRef)
+	}
 	held := func(name, version string) block.InstalledProducer {
 		return block.InstalledProducer{Name: name, Digest: makerDigest(name + " " + version), Health: "Healthy"}
 	}
 	inventory := map[string][]block.InstalledProducer{"production": {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
-	return block.NewKernel(block.Options{Registry: reg, Facts: func(context.Context) block.Facts {
-		return block.Facts{Read: true, Producers: inventory}
-	}})
+	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}},
+		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory} }})
 }
+
+// tabBlocks reads the producer registry first, then the fleet's bundles by
+// their pinned reference.
+type tabBlocks struct {
+	own   producerBlocks
+	fleet embedBlocks
+}
+
+func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, error) {
+	b, err := r.own.Resolve(ctx, ref)
+	if errors.Is(err, block.ErrNotFound) && r.fleet != nil {
+		return r.fleet.Resolve(ctx, ref)
+	}
+	return b, err
+}
+
+func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	return r.own.List(ctx, q)
+}
+
+func (r tabBlocks) Head(ctx context.Context, repo string) (string, error) {
+	return r.own.Head(ctx, repo)
+}
+
+func (tabBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }

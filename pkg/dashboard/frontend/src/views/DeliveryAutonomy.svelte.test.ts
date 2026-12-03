@@ -19,6 +19,8 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   };
 });
 
+// No undo window here: ProposePanel's own test holds the ten seconds.
+vi.mock('../lib/actions.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/actions.ts')>()), UNDO_MS: 0 }));
 import { ApiError } from '../lib/api.ts';
 import { session as auth, loadSession } from '../lib/session.svelte.ts';
 import { deliveryAutonomyUrl } from '../lib/router.ts';
@@ -88,7 +90,7 @@ describe('path to autonomy', () => {
     fns.autonomy.mockResolvedValue({ ...page, stages: [{ ...page.stages[0], raisedWith: 'payments-ramp-0123456789' }, page.stages[1]] });
     const { target, destroy } = render(DeliveryAutonomyView);
     await settle();
-    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] tbody tr')];
+    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] > li')];
     expect(text(rows[0].querySelector('[data-testid="raised-with"]')!)).toBe("Raised together with payments' service-wide raise, payments-ramp-0123456789.");
     expect(rows[1].querySelector('[data-testid="raised-with"]')).toBeNull();
     destroy();
@@ -112,10 +114,10 @@ describe('path to autonomy', () => {
     expect(text(target.querySelector('[data-testid="autonomy-promotions"]')!)).toContain('last 20 operations per environment');
     // The page answers first: what stands in the way and what can move up now.
     expect(text(target.querySelector('[data-testid="page-answer"]')!)).toContain('3 blockers stand in the way. 1 Stage can move up now.');
-    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] tbody tr')];
+    const rows = [...target.querySelectorAll('[data-testid="autonomy-stages"] li.au-stage')];
     expect(text(rows[0])).toContain('Advise');
     expect(text(rows[0])).toContain('Pacto proposes Auto non-breaking: 10 verified promotions, no incident.');
-    expect(text(rows[1])).toContain('1 blocker below.');
+    expect(text(rows[1])).toContain('1 blocker above.');
     expect(text(rows[1])).not.toContain('Nothing to propose yet');
     expect(text(rows[1].querySelector('[data-testid="would-have"]')!)).toBe('Pacto would have chosen to hold for team-checkout.');
     // A level says what it means behind its (?), not under every row.
@@ -190,7 +192,7 @@ describe('path to autonomy', () => {
     // Propose opens its plan in a row under the Stage it is for.
     (target.querySelector('button[aria-label^="Propose"]') as HTMLButtonElement).click();
     await settle();
-    expect(target.querySelector('[data-testid="propose-panel"]')?.closest('tr.au-plan-row')).not.toBeNull();
+    expect(target.querySelector('[data-testid="propose-panel"]')?.closest('li.au-stage .au-plan')).not.toBeNull();
     destroy();
   });
 

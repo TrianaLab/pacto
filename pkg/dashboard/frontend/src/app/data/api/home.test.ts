@@ -1,0 +1,170 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { api, type FeedAnswer } from '../../../lib/api.ts';
+import { resetCore } from '../core.ts';
+import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
+import { palette } from '../../ui.svelte.ts';
+import { scope } from '../../kit/scope.ts';
+
+const ev = (i: number): NonNullable<FeedAnswer['events']>[number] => ({ at: `2026-11-22T09:${String(59 - (i % 60)).padStart(2, '0')}:00Z`, type: 'publish', text: `svc-${i} 1.0.${i} published`, entity: { key: `service:svc-${i}`, kind: 'service', href: `/fleet/services/svc-${i}` } as never, source: 'snapshot' });
+const page = (from: number, n: number, next?: string): FeedAnswer => ({ meta: { asOf: '2026-11-22T09:40:00Z', completeness: 'partial' } as never, window: '24h', since: '2026-11-21T09:40:00Z', complete: false, counts: { publish: 250 }, events: Array.from({ length: n }, (_, i) => ev(from + i)), total: 250, hidden: 2, nextCursor: next });
+
+describe('home data: the change feed', () => {
+  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
+
+  it('fills the rows, counts, hidden count, asOf and completeness the feed builder reads', async () => {
+    vi.spyOn(api, 'fleetFeed').mockResolvedValue(page(0, 30));
+    const f = await feedPage('24h', '', 1, 30);
+    expect(f.rows).toHaveLength(30);
+    expect(f.rows[0]).toMatchObject({ type: 'publish', text: 'svc-0 1.0.0 published', href: '#/services/svc-0' });
+    expect(f).toMatchObject({ total: 250, hidden: 2, complete: false, asOf: '2026-11-22T09:40:00Z', completeness: 'partial', counts: { publish: 250 } });
+  });
+
+  it('reads further pages by cursor only as far as the page asked for, once per snapshot', async () => {
+    const spy = vi.spyOn(api, 'fleetFeed').mockImplementation(async (q) => (q?.cursor ? page(200, 50) : page(0, 200, 'c1')));
+    expect((await feedPage('24h', '', 1, 30)).rows).toHaveLength(200);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await feedPage('24h', '', 8, 30)).rows).toHaveLength(250);
+    expect(spy).toHaveBeenCalledTimes(2);
+    await feedPage('24h', '', 8, 30);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks the server for the scope of the address', () => {
+    expect(scopeQuery()).toEqual({});
+    scope.teams = ['payments', 'ana'];
+    scope.keys = ['team:payments', 'dri:ana'];
+    location.hash = '#/feed';
+    expect(scopeQuery()).toEqual({});
+    // chosen teams go out as owner keys, a key of the reader's own kept as it is
+    location.hash = '#/?show=ana,orders,inst:eu';
+    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'dri:ana,team:orders' });
+    // the mockup's "me" is the reader's first team, never the API's me (only what names the person)
+    location.hash = '#/';
+    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'team:payments' });
+    // the map lens shares ?show=; expected is no team
+    location.hash = '#/?show=expected';
+    expect(scopeQuery()).toEqual({ scope: 'teams', teams: 'team:payments' });
+  });
+
+  it('maps the API hrefs onto the mockup scheme and leaves an entity with no page without a link', () => {
+    expect(hrefOf('/fleet/owners/team-a')).toBe('#/owners/team-a');
+    expect(hrefOf('/fleet/revisions/x')).toBe('#/fleet/revisions/x');
+    expect(hrefOf(undefined)).toBe('');
+  });
+});
+
+describe('home data: sections', () => {
+  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/'; vi.restoreAllMocks(); });
+
+  it('answers null for every section a host does not serve, never zero', async () => {
+    for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null });
+  });
+
+  it('asks again for Now and what is in flight on every read, as they move without a new snapshot', async () => {
+    const inf = vi.spyOn(api, 'deliveryInflight').mockResolvedValue({ moving: 1 } as never);
+    const feed = vi.spyOn(api, 'fleetFeed').mockResolvedValue({ events: [] } as never);
+    for (const k of ['stats', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    await homeExtra('2026-11-22T09:40:00Z');
+    await homeExtra('2026-11-22T09:40:00Z');
+    expect(inf).toHaveBeenCalledTimes(2);
+    expect(feed).toHaveBeenCalledTimes(2);
+  });
+
+  it('labels a decision by its operation type, never by how a change ended', () => {
+    expect(decisionAction('delivery.pacto.trianalab.io/promote')).toBe('Confirm placement');
+    expect(decisionAction('delivery.pacto.trianalab.io/trust')).toBe('Approve');
+    expect(decisionAction('delivery.pacto.trianalab.io/autonomy-ramp')).toBe('Approve');
+  });
+
+  it('counts only what the run records answer as wins', () => {
+    expect(winsOf(undefined)).toEqual([]);
+    const w = winsOf({ changes: 9, breakingCaught: { distinct: 2, runs: 3 }, gates: { clear: 0, blocked: 1, unverified: 0 }, consumersProtected: { count: 0, unknown: 4 } });
+    expect(w.map((x) => x.t)).toEqual(['2 breaking changes stopped at the gate before production']);
+  });
+
+  it('keys one problem per service and dimension, worst first in the drill', () => {
+    const it = (category: string, severity: string, code: string) => ({ category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;
+    const items = [it('non-compliant', 'error', 'A'), it('non-compliant', 'warning', 'B'), it('health', 'info', 'C')];
+    expect(problemsOf(items).map((p) => [p.pk, p.sev])).toEqual([['checks:orders:runtime', 'err']]);
+    expect(drillItems('checks:orders:runtime', items)?.items).toHaveLength(2);
+    expect(drillItems('held:orders', items)).toBeNull();
+    expect(drillItems('gap:orders', items)).toMatchObject({ svc: 'orders', dim: 'knowledge', label: 'Contract complete', items: [] });
+  });
+
+  it('opens the bare range alias of the mockup on the first dependency outside its range, and reads its callers by service key', async () => {
+    const range = { category: 'out-of-range', severity: 'warning', code: 'DEPENDENCY_RANGE_UNSATISFIED', summary: 's', label: 'billing depends on ledger', service: 'billing', reason: '', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
+    expect(drillItems('range', [range])).toMatchObject({ svc: 'billing', dim: 'deps', items: [range] });
+    expect(drillItems('range', [])).toBeNull();
+    const spy = vi.spyOn(api, 'fleetNeighborhood').mockResolvedValue({ edges: [] } as never);
+    await drillNeighborhood('billing');
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', key: 'billing' }));
+  });
+});
+
+describe('home data: the palette index', () => {
+  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
+
+  it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
+    installPalette(200);
+    palette.query('o'); palette.query('or'); palette.query('ord');
+    await vi.advanceTimersByTimeAsync(250);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
+    expect(palette.items.map((x) => [x.k, x.t, x.h])).toEqual([['Action', 'Approve', 'approve'], ['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    vi.useRealTimers();
+  });
+});
+
+describe('home data: Accept range', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('plans with the server, then signs the reviewed plan by its intent digest', async () => {
+    vi.spyOn(api, 'fleetAccept').mockResolvedValue({ command: 'pacto accept orders', plan: { intentDigest: 'sha256:abc', service: 'orders', version: '1.2.0', subject: 's', whoMayAccept: 'the owner', ranges: [{ field: 'dependencies[0].compatibility', value: '^1.0', proposed: '^2.0' }] } } as never);
+    const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
+    const p = await acceptPlan('accept:range:orders');
+    expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
+    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: 'Signed record rec-1' });
+    expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
+  });
+
+  it('shows a refusal with its code and the command that does it instead', async () => {
+    vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
+    expect((await acceptPlan('accept:range:orders'))?.plan[0]).toBe('Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.');
+    expect(await acceptPlan('approve:x')).toBeNull();
+  });
+});
+
+describe('home data: the teams list and the List fold', () => {
+  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
+  const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, worst: [] }, subs }) as never;
+
+  it('ranks teams by errors from the map tallies and counts the unowned services', () => {
+    const map = { groups: [g('a', 'team', 3, 0, 1), g('b', 'team', 5, 2), g('(unowned)', 'unowned', 4)] } as never;
+    expect(teamRows(map, (c) => c).map((r) => [r.k, r.err])).toEqual([['b', 2], ['a', 0]]);
+    expect(unownedOf(map)).toBe(4);
+  });
+
+  it('says unknown, never zero, for teams nested in a domain the map tallies only as a whole', () => {
+    const map = { nested: true, groups: [g('pay', 'domain', 9, 3, 0, [{ key: 'checkout', services: 9 }])] } as never;
+    expect(teamRows(map, (c) => c)).toEqual([{ k: 'checkout', n: 9, err: null, warn: null, dom: 'pay', worst: '' }]);
+  });
+
+  it('reads one page of services for the fine search with the text and the offset', async () => {
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 120, entities: [{ key: 'service:pay', kind: 'service', label: 'pay', href: '/fleet/services/pay', status: 'NonCompliant', owner: 'payments' }] } as never);
+    const r = await listPage('pa', 2);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], text: 'pa', offset: 50, limit: 50 }));
+    expect(r).toEqual({ total: 120, rows: [{ name: 'pay', href: '#/services/pay', status: 'err', inferred: false, team: 'payments', domain: '' }] });
+  });
+
+  it('narrows the fine search to your team as viewScope, never as the target scope', async () => {
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [] } as never);
+    scope.teams = ['payments']; scope.keys = ['team:payments'];
+    location.hash = '#/';
+    await listPage('', 1);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ viewScope: 'teams', teams: 'team:payments' }));
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('scope');
+    scope.teams = []; scope.keys = [];
+  });
+});

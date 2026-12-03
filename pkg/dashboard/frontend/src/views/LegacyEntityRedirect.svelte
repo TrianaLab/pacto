@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, ApiError, SchemaCompatibilityError } from '../lib/api.ts';
   import { boundedMatches, NAME_LOOKUP_LIMIT } from '../lib/entityResolve.ts';
-  import { replaceHash, hashForHref, fleetServicesUrl, fleetOwnersUrl } from '../lib/router.ts';
+  import { replaceHash, hashForHref, fleetServicesUrl, fleetTeamsUrl } from '../lib/router.ts';
   import EntityLink from '../components/EntityLink.svelte';
 
   // Migrates a legacy name-bearing URL (#/services/:name, #/services/:name/versions/:version,
@@ -29,7 +29,7 @@
   // is honest about whether it is the service name or the requested version.
   let scope = $state('service'); // 'service' | 'version'
 
-  const listHref = $derived(kind === 'owner' ? fleetOwnersUrl() : fleetServicesUrl());
+  const listHref = $derived(kind === 'owner' ? fleetTeamsUrl() : fleetServicesUrl());
   const kindLabel = $derived(kind === 'owner' ? 'owner' : 'service');
 
   // Match on the exact display label (the legacy name) or an exact key, never a fuzzy

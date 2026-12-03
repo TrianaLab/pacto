@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { listbox } from '../testkit.svelte.ts';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 // @ts-expect-error — Svelte components have no declaration files
 import Pager from './Pager.svelte';
@@ -56,10 +57,9 @@ describe('Pager', () => {
     input.dispatchEvent(new Event('input'));
     (input.form as HTMLFormElement).requestSubmit();
     expect(location.hash).toBe(href(150, 25));
-    const size = b.querySelector('[data-testid="pager-size"]') as HTMLSelectElement;
-    expect([...size.options].map((o) => o.value)).toEqual(['25', '50', '100']);
-    size.value = '100';
-    size.dispatchEvent(new Event('change', { bubbles: true }));
+    const size = listbox(b.querySelector('[data-testid="pager-size"]')!, 'Per page');
+    expect(size.options().map((o) => o.value)).toEqual(['25', '50', '100']);
+    size.pick('100');
     expect(location.hash).toBe(href(0, 100));
   });
 });

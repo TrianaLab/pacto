@@ -47,7 +47,7 @@ describe('FieldProvenanceFold', () => {
     const t = render({ fields: fields() });
     expect(fold(t).tagName).toBe('DETAILS');
     expect(fold(t).open).toBe(false);
-    expect(t.querySelector('.fold-title')?.textContent).toBe('Where the values come from');
+    expect(t.querySelector('.fold-title')?.textContent).toBe('Contract completeness');
     expect(t.querySelector('.fold-meta')?.textContent).toBe('2 declared, 1 accepted, 1 attested, 1 inferred');
     const t2 = render({ fields: fields([rows[0], rows[4]]) });
     expect(t2.querySelector('.fold-meta')?.textContent).toBe('1 declared, 1 inferred');
@@ -150,8 +150,8 @@ describe('FieldProvenanceFold', () => {
     open(t);
     const row = t.querySelector('.fpf-row') as HTMLElement;
     const tip = row.querySelector('.prov-tip')?.textContent ?? '';
-    expect(tip).toBe(fieldProvenanceText({ ...rows[0], source }));
-    expect(tip).toContain(source);
+    expect(tip).toBe(fieldProvenanceText({ ...rows[0], source }).replace(/(sha256:[0-9a-f]{7})[0-9a-f]{5,}/g, '$1'));
+    expect(row.querySelector('.prov-mark')?.getAttribute('title')).toContain(source);
     const value = row.querySelector('bdi.fpf-value') as HTMLElement;
     expect(value.textContent).toBe(owner);
     expect(value.getAttribute('title')).toBe(owner);

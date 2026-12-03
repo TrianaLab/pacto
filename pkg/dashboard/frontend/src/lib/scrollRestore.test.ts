@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { initScrollRestore, type ScrollHost } from './scrollRestore.ts';
+import { initScrollRestore, overlayOnly, type ScrollHost } from './scrollRestore.ts';
 
 // A window stand-in with a settable page height and a real little session history,
 // so "the content has not arrived yet" and "this entry has been visited before" are
@@ -117,6 +117,20 @@ describe('scrollRestore', () => {
     host.push('#/b');
 
     expect(host.scrollY).toBe(0);
+    stop();
+  });
+
+  it('leaves the page where it is when only an overlay over it opens, steps or closes', () => {
+    const host = makeHost('#/fleet?x=1');
+    const stop = initScrollRestore(host);
+    host.height = 2000;
+    host.scrollTo(0, 800);
+
+    host.push('#/fleet?x=1&drill=a');
+    host.push('#/fleet?x=1&drill=a&dp=fleet');
+    host.push('#/fleet?x=1');
+    expect(host.scrollY).toBe(800);
+    expect(overlayOnly('#/a?drill=b', '#/b')).toBe(false);
     stop();
   });
 

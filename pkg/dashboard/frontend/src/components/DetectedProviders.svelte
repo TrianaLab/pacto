@@ -1,16 +1,17 @@
 <script>
+  import Button from '../lib/primitives/Button.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { sourceHealthLabel, sourceHealthTone } from '../lib/entityLabels.ts';
   import { fleetEntityUrl, fleetSourcesUrl } from '../lib/router.ts';
   import { cap } from '../lib/cap.svelte.ts';
-  import { formatCount } from '../lib/format.ts';
+  import { formatCount, plainIds } from '../lib/format.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import { hashParam, setHashParams } from '../lib/hashQuery.svelte.ts';
   import ShowAll from './ShowAll.svelte';
   import ProvenanceMark from './ProvenanceMark.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import StaleRefreshNotice from './StaleRefreshNotice.svelte';
 
   // What Pacto found in the clusters it reads (509-S2): per row the provider, the
@@ -67,7 +68,7 @@
     {/if}
   </div>
   {#if !loader.data && loader.error}
-    <p class="t-meta" role="alert">Could not load the detected providers. <button type="button" class="btn btn-sm" onclick={() => loader.refresh()}>Retry</button></p>
+    <p class="t-meta" role="alert">Could not load the detected providers. <Button size="sm" onclick={() => loader.refresh()}>Retry</Button></p>
   {:else if !loader.data}
     <div class="skeleton skeleton-line" aria-hidden="true"></div>
     <div class="skeleton skeleton-line" aria-hidden="true"></div>
@@ -96,8 +97,8 @@
                 <details class="disclosure dp-why">
                   <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>More details</summary>
                   {#if why(r)}<ul class="t-meta">{#each r.limitations as l}<li>{l.message}</li>{/each}</ul>{/if}
-                  {#if r.details?.length}<ul class="t-meta">{#each r.details as d}<li><bdi>{d}</bdi></li>{/each}</ul>{/if}
-                  {#if r.hint}<p class="dp-hint t-meta">Proposal to review: <CopyableIdentifier value={r.hint} label="proposal" /></p>{/if}
+                  {#if r.details?.length}<ul class="t-meta">{#each r.details as d}<li title={d}><bdi>{plainIds(d)}</bdi></li>{/each}</ul>{/if}
+                  {#if r.hint}<p class="dp-hint t-meta">Proposal to review: <Copyable value={r.hint} label="proposal" /></p>{/if}
                 </details>
               {/if}
             {:else if why(r)}
@@ -135,7 +136,7 @@
   .dp-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; }
   @media (pointer: coarse) { .dp-toggle { min-block-size: 44px; } }
   /* Inferred rows read quieter than what a source reported directly. */
-  .dp-inferred .dp-name { font-weight: 500; }
+  .dp-inferred .dp-name { font-weight: var(--weight-medium); }
   .dp-inferred .dp-evidence, .dp-inferred .dp-used { color: var(--c-text-3); }
   .dp-hint { margin: var(--sp-1) 0 0; overflow-wrap: anywhere; }
   .dp { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
@@ -153,11 +154,11 @@
   }
   /* The name keeps at least 12ch: past that the cluster wraps under it rather than
      crowding it out, and either truncates only at the full line width. */
-  .dp-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-inline-size: 0; font-weight: 600; }
-  .dp-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--tone-c, var(--c-neutral)); align-self: center; }
-  .dp-status { flex: none; color: var(--tone-c, var(--c-text-3)); font-weight: 500; font-size: var(--text-sm); }
+  .dp-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-inline-size: 0; font-weight: var(--weight-semibold); }
+  .dp-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-pill); background: var(--tone-c, var(--c-neutral)); align-self: center; }
+  .dp-status { flex: none; color: var(--tone-c, var(--c-text-3)); font-weight: var(--weight-medium); font-size: var(--text-sm); }
   .dp-name > .dp-trunc { flex: 1 1 12ch; }
-  .dp-cluster { flex: 0 1 auto; max-inline-size: 100%; color: var(--c-text-3); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dp-cluster { flex: 0 1 auto; max-inline-size: 100%; color: var(--c-text-3); font-weight: var(--weight-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dp-trunc { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dp-evidence { color: var(--c-text-2); }
   .dp-used { color: var(--c-text-2); font-size: var(--text-sm); overflow-wrap: anywhere; min-inline-size: 0; }
@@ -167,7 +168,7 @@
   .dp-why ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-4); overflow-wrap: anywhere; }
   /* Muted like .t-meta, which the list does not carry: the standalone "+N more" link
      must keep the 44px touch target that .t-meta exempts. */
-  .dp-unread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); color: var(--c-text-3); }
+  .dp-unread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-xs); color: var(--c-text-3); }
   .dp-unread li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tone-ok { --tone-c: var(--c-ok); }
   .tone-warn { --tone-c: var(--c-warn); }

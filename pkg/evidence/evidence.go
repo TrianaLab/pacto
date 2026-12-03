@@ -286,8 +286,10 @@ func BoundProvisionReason(text string) string {
 }
 
 // mismatchPath is one mismatch entry: a dot path with optional indexes, so a
-// value (after a colon, an equals sign or a space) never fits.
-var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,253}$`)
+// value (after a colon, an equals sign or a space) never fits, of at most 253 bytes.
+// The length is checked in code: a {1,253} repeat compiles to about 500 instructions, which overflows a WebKit
+// worker's call stack at package init and stops the WASM demo loading (pkg/contract TestPatternsStayShallow).
+var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]+$`)
 
 // credentialURL matches a URL with userinfo, such as postgres://user:password@host.
 var credentialURL = regexp.MustCompile(`://[^/@]*@`)
@@ -350,7 +352,7 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return err
 	}
 	for _, m := range p.Mismatches {
-		if !mismatchPath.MatchString(m) {
+		if len(m) > 253 || !mismatchPath.MatchString(m) {
 			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
 		}
 	}

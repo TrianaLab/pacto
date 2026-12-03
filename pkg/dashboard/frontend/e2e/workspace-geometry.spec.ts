@@ -131,7 +131,7 @@ test.describe('page scaffold geometry on desktop', () => {
       ['Services list', '#/fleet/services'],
       ['Service detail', `#/fleet/services/${e(k.service)}`],
       ['Revision detail', `#/fleet/revisions/${e(k.revision)}`],
-      ['Owners list', '#/fleet/owners'],
+      ['Person', '#/fleet/people/lena.fischer'],
       ['Data sources list', '#/fleet/sources'],
       ['Needs attention (beside the Overview map)', '#/fleet/attention'],
       ['Fleet map', '#/fleet/graph'],

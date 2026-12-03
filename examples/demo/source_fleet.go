@@ -133,6 +133,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 				byRef[ref] = entry.bundle
 			}
 		}
+		withFetchDates(out)
 		return out
 	}
 	col.Revisions = revisions(src, demoRegistry)
@@ -173,6 +174,13 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		byRef[c.ResolvedRef] = c.Bundle
 	}
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
+	// The organization's registry: the teams around the narrative (source_org.go).
+	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(byRef, orgRefs)
+	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
 
 	// One more registry, the payments story's own domain: the contracts the
 	// simulated delivery's Stages run (source_story_fleet.go), so each Stage row
@@ -214,7 +222,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub cluster, named from its kubeconfig context; with its members every
 	// key is cluster-qualified, and a published 3-part href still names one target.
 	takeover, takenOver := demoTakeover(demoNow())
-	targets, inferred := append(demoTargets(src), takeover), append(demoInferredServices(), handedOver)
+	targets, inferred := append(append(demoTargets(src), takeover), orgTargets()...), append(demoInferredServices(), handedOver)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -239,7 +247,12 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		// so this edge joins the inferred legacy-billing below: attention shows
 		// an uncontracted caller of payments-service that links to it. Its
 		// kernel egress names fulfillment-service's SFTP partner.
-		Observed: append(append([]fleet.ObservedEdge{{From: "k8s:shop/Deployment/legacy-billing", To: "payments-service", Count: 9}},
+		Observed: append(append([]fleet.ObservedEdge{{From: "k8s:shop/Deployment/legacy-billing", To: "payments-service", Count: 9},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "orders-service", Count: 6},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "fraud-service", Count: 4},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "auth-service", Count: 3},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "postgresql", Count: 12},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "loyalty-service", Count: 2}},
 			demoInferredEdges(demoNow())...), demoKernelEgressEdges()...),
 	})
 	// The cluster's workload reader: workloads no contract describes show as
@@ -321,7 +334,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub's approved members (source_clusters.go), each one cluster of its own,
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
-	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
+	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
 		append(traceSources, append(append(demoMemberSources(), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(demoCostSources(), demoFederationSources()...)...)...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
@@ -384,7 +397,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing"}),
 			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps

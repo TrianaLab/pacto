@@ -43,6 +43,11 @@ test('a person confirms a new signer from the inbox, and the Published view then
   await expect(panel).toContainText(`Pacto pins ${HOTFIX} for the service prod/audit-log delivers. Nothing moves`, { timeout: T });
   await expect(panel).not.toContainText('Approve shipping');
   await panel.getByRole('button', { name: 'Confirm this signer', exact: true }).click({ timeout: T });
+  // A signed decision confirms its plan first, then says it cannot be undone (#600 P29).
+  const dialog = page.getByTestId('confirm-action');
+  await dialog.getByTestId('confirm-go').click({ timeout: T });
+  await expect(dialog.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: T });
+  await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('decision-recorded')).toBeVisible({ timeout: T });
 
   await page.goto('/#/delivery/inbox');
@@ -51,6 +56,8 @@ test('a person confirms a new signer from the inbox, and the Published view then
 
   await page.goto('/#/delivery/publish?service=audit-log');
   await expect(page.getByTestId('published-publisher')).toHaveText(/^Accepted by pin/, { timeout: T });
+  // #600 P30: no table by default.
+  await expect(page.locator('main table')).toHaveCount(0);
 });
 
 test('the newest payments-service revision says which check accepted its signer', async ({ page }) => {

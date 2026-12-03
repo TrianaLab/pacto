@@ -47,7 +47,8 @@ describe('MemberPlacement', () => {
     expect(mark.getAttribute('aria-label')).toBe('Where billing runs in production across members');
     const tip = t.querySelector('[data-testid="member-placement-source"] .prov-tip') as HTMLElement;
     expect(tip.textContent).toContain('From a signed placement rule');
-    expect(tip.textContent).toContain(POLICY);
+    expect(tip.textContent).toContain(POLICY.slice(0, 14));
+    expect(t.querySelector('[data-testid="member-placement-source"] .prov-mark')?.getAttribute('title')).toContain(POLICY);
     expect(text(block(t).querySelector('summary')!)).toBe('Members: 2 members in 1 environment');
   });
 
@@ -160,7 +161,7 @@ describe('MemberPlacement', () => {
     expect(tip.textContent).toContain('Proposed from advertised environments');
     const btn = [...t.querySelectorAll('button')].find((b) => b.textContent === 'Confirm placement') as HTMLButtonElement;
     btn.click(); flushSync();
-    (t.querySelector('button[aria-label="Copy command"]') as HTMLButtonElement).click();
+    (t.querySelector('button[aria-label^="Copy command: "]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(NEXT));
   });
 

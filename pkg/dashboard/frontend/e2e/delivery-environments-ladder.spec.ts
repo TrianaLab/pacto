@@ -19,9 +19,7 @@ async function switchTo(page: Page, who: 'pay-agent' | 'alice' | 'carol') {
 async function inbox(page: Page) {
   await page.goto('/#/delivery/inbox');
   await expect(page.getByTestId('demo-delivery-start')).toBeVisible({ timeout: T });
-  const ladder = page.getByTestId('inbox-ladder');
-  await expect(ladder).toBeVisible({ timeout: T });
-  return ladder;
+  await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
 }
 
 async function audit(page: Page, what: string) {
@@ -30,17 +28,31 @@ async function audit(page: Page, what: string) {
   expect(r.violations, `${what}: ${JSON.stringify(r.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })))}`).toEqual([]);
 }
 
-test('the inbox offers the installation ladder with its sources and the exact command', async ({ page }) => {
+test('the map draws the installation ladder with its sources, and asks a person who may confirm with the exact command', async ({ page }) => {
   await inbox(page);
+  const station = (name: string) => page.getByTestId('delivery-station').filter({ has: page.getByRole('link', { name: `${name}: zoom in` }) });
+  // The chart's chain and the confirmed leaf are stations; perf is proposed, muted and dashed.
+  await expect(station('preview')).toHaveAttribute('title', 'confirmed by a person, namespaces *-preview, 2 found', { timeout: T });
+  await expect(station('perf')).toHaveAttribute('title', 'proposed from namespaces *-perf, 3 found');
+  await expect(station('perf')).toHaveClass(/dl-inf/);
+  // The default persona is an agent: it is asked nothing.
+  await expect(page.getByTestId('inbox-ladder')).toHaveCount(0);
   await switchTo(page, 'alice');
   const ladder = page.getByTestId('inbox-ladder');
-  await expect(ladder.locator('summary')).toContainText('Installation ladder: test → prod (from the chart) + preview + perf proposed', { timeout: T });
-  await ladder.locator('summary').click();
-  await expect(ladder).toContainText('preview: confirmed by a person, namespaces *-preview, 2 found');
-  await expect(ladder.getByTestId('ladder-rung')).toHaveText('perf: inferred from namespaces *-perf, 3 found');
-  await ladder.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await expect(ladder.getByTestId('ladder-confirm')).toContainText(/pacto delivery ladder confirm --proposal sha256:[0-9a-f]{64}/);
+  await expect(ladder).toContainText('Confirm perf as an environment', { timeout: T });
+  await expect(ladder.getByTestId('ladder-proposed')).toContainText('Proposed from namespaces *-perf, 3 found');
+  await expect(ladder).toContainText(/pacto delivery ladder confirm --proposal sha256:[0-9a-f]{64}/);
   await audit(page, 'inbox, installation ladder');
+});
+
+test('a zoomed station opens its Stages, each service along its own path as a card', async ({ page }) => {
+  await inbox(page);
+  await page.getByRole('link', { name: 'prod: zoom in' }).click();
+  await page.getByTestId('zoom-all-stages').click({ timeout: T });
+  await expect(page).toHaveURL(/#\/delivery\/environments\?environment=prod/);
+  await expect(page.getByTestId('env-row-payments')).toBeVisible({ timeout: T });
+  await expect(page.locator('main table')).toHaveCount(0);
+  await audit(page, 'environments of prod, opened from the map');
 });
 
 test('an environment row says where it runs and who confirmed it in its tooltip', async ({ page }) => {
@@ -69,14 +81,6 @@ test('an unplaced environment says why in the collapsed details', async ({ page 
     // An unknown placement (Helm owns the workload) says why: never a bare colon.
     'fraud in preview (namespace fraud): owned by Helm (release fraud, release annotations): Pacto does not add another applier']);
   await audit(page, 'environments, unplaced open');
-});
-
-test('a person without confirm rights sees no Confirm', async ({ page }) => {
-  // The default persona is the pay-agent: an agent proposes, people decide.
-  const ladder = await inbox(page);
-  await ladder.locator('summary').click();
-  await expect(ladder.getByTestId('ladder-rung')).toBeVisible();
-  await expect(ladder.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
 });
 
 // amendDemo rewrites one answer of the demo's in-browser server: 'hidden' is a reader
@@ -123,17 +127,17 @@ test('an inbox where only the ladder proposal waits says so', async ({ page }) =
 
 test('a ladder read in part offers no Confirm and says why', async ({ page }) => {
   await page.addInitScript(amendDemo, 'ladder-unread');
-  const ladder = await inbox(page);
+  await inbox(page);
   await switchTo(page, 'alice');
-  await ladder.locator('summary').click({ timeout: T });
-  await expect(ladder.getByTestId('ladder-unread')).toHaveText('Pacto read the ladder records in part (the ladder records: 503), so nobody can confirm until it reads them.');
-  await expect(ladder.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
+  const ladder = page.getByTestId('inbox-ladder');
+  await expect(ladder.getByTestId('ladder-unread')).toHaveText('Pacto read the ladder records in part (the ladder records: 503), so nobody can confirm until it reads them.', { timeout: T });
+  await expect(ladder).not.toContainText('pacto delivery ladder confirm');
 });
 
 test("receipts' service-wide raise waits in the inbox as one item with its Stages collapsed", async ({ page }) => {
   await inbox(page);
   await switchTo(page, 'alice');
-  const title = page.getByRole('link', { name: 'Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?' });
+  const title = page.locator('a.dl-title', { hasText: 'Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?' });
   await expect(title).toBeVisible({ timeout: T });
   const stages = page.getByTestId('ramp-stages');
   await expect(stages).toHaveCount(1);
@@ -142,6 +146,8 @@ test("receipts' service-wide raise waits in the inbox as one item with its Stage
   await stages.locator('summary').click();
   await expect(stages.getByText('test/receipts')).toBeVisible();
   await audit(page, 'inbox, service-wide raise');
+  // Approve stays in place with words for a raise (the approved mockup's ramp item); the title still opens the page.
+  await expect(page.getByRole('button', { name: 'Approve: raise receipts to automatic promotion on 1 Stage' })).toBeVisible();
   // Decide opens the change page, which asks about the service, not its anchor.
   await title.click();
   await expect(page.locator('.page-hd-sub')).toHaveText('Raise receipts service-wide (1 Stage) waits for a person.', { timeout: T });

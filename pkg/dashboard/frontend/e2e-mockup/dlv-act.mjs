@@ -1,0 +1,48 @@
+import * as ENV from './env.mjs';
+// Delivery map acting: Approve -> confirm -> the payments chip moves from the gate into the next environment; Undo restores; no undo keeps it.
+const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const NM = ENV.NM;
+const { chromium } = await import(NM + 'playwright/index.mjs');
+const BASE = ENV.PAGE + '?live=0' + (process.env.ORG ? '&org=' + process.env.ORG : '');
+const b = await chromium.launch(); const fails = []; const ok = (c, w) => { console.log((c ? 'ok   ' : 'FAIL ') + w); if (!c) fails.push(w); };
+// On the real build (REAL=1) the cases are the demo's (examples/demo/source_delivery.go agentRegions): alice of team payments
+// approves pay-agent 1.0.0 into prod-eu and holds it out of prod-us; both wait at the gate out of test, on every org.
+const X = ENV.REAL
+  ? { tok: 'pay-agent@1.0.0', env: 'prod-eu', approve: 'approve:prod-eu/pay-agent-promote-21', dec: 'pay-agent-promote-21', hold: 'hold:prod-us/pay-agent-promote-22', holdTok: 'pay-agent@1.0.0', holdEnv: 'prod-us', user: 'alice@example.com', you: /You approved pay-agent 1\.0\.0/, hist: /pay-agent 1\.0\.0 (→|to) prod-eu/ }
+  : { tok: 'payments@3.4.1', env: '', approve: 'approve:raise-payments', dec: 'raise-payments', hold: 'hold:promote-billing', holdTok: 'billing@1.5.0', holdEnv: '', user: 'alice@acme.io', you: /You approved automatic/, hist: /You approved automatic .+ for payments/ };
+const NEXT = ENV.REAL ? X.env : process.env.ORG === 'large' ? 'integration' : process.env.ORG === 'flat' ? 'g-us' : 'staging';
+await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widths in parallel */
+  const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900);
+  // the chip of X.tok (on the real build the one whose environment is X.env: one version can wait at two gates)
+  const state = () => p.evaluate(([X]) => { const envOf = (t) => t?.closest('[data-env]')?.dataset.env || t?.closest('.lm-c')?.nextElementSibling?.dataset.env || ''; const t = [...document.querySelectorAll(`[data-tok="${X.tok}"]`)].find((e) => !X.env || envOf(e) === X.env); return { nu: +(document.querySelector('#nu-n')?.textContent || 0), nav: +document.querySelector('#nav-inbox').textContent, st: t ? [...t.classList].find((c) => /^tk-/.test(c)) : '', at: t ? (t.closest('.lm-c, .lm-port, .lm-park') ? 'gate' : 'env') : '', env: envOf(t), hist: document.querySelector('#dl-hist li')?.textContent || '', histAll: document.querySelector('#dl-hist')?.textContent || '', card: !!document.querySelector(`.nu [data-act="${X.approve}"]`), hs: document.documentElement.scrollWidth > document.documentElement.clientWidth }; }, [X]);
+  const s0 = await state(); const N0 = ENV.REAL ? 5 : 4; /* the demo: two pay-agent promotes, the receipts raise, audit-log's signer and the perf proposal */ ok(s0.nu === N0 && s0.nav === N0 && s0.st === 'tk-waiting' && s0.card, `${w} initial: 4 need you, payments waiting (${s0.at} of ${s0.env})`);
+  ok(process.env.ORG === 'flat' ? s0.at === 'env' : s0.at === 'gate' && s0.env === NEXT, `${w} payments parks at the gate into ${NEXT}`);
+  const approve = async () => { await p.click(`.nu [data-act="${X.approve}"]`); await p.waitForTimeout(250); const dlg = await p.textContent('#dlg-root .dlg'); ok(/Consumers/.test(dlg) && /Readiness gate/.test(dlg) && /Signer/.test(dlg) && /What will happen/.test(dlg), `${w} dialog shows plan, consumers, readiness gate, signer${/Readiness gate/.test(dlg) ? '' : ' — ' + dlg.slice(0, 300)}`); await p.click('#dlg-root [data-confirm]'); await p.waitForTimeout(700); };
+  await approve();
+  const s1 = await state(); ok(s1.nu === N0 - 1 && s1.nav === N0 - 1, `${w} after confirm: needs you ${s1.nu}, nav ${s1.nav}`); ok(s1.st === 'tk-running' && s1.at === 'env' && s1.env === NEXT, `${w} payments chip moved into ${s1.env} and runs`);
+  ok(X.you.test(s1.hist), `${w} Just now gained the entry`); ok(!s1.card, `${w} row left Needs you`); ok(!s1.hs, `${w} no horizontal scroll`);
+  ok(await p.isVisible('#toast [data-undo]'), `${w} undo toast visible`); ok(await p.evaluate(([w, n, X]) => (w < 700 && n !== 'FLAT' ? document.activeElement?.dataset?.mst === n : document.activeElement?.dataset?.tok === X.tok), [w, process.env.ORG === 'flat' ? 'FLAT' : NEXT, X]), `${w} focus on the moved chip (on phones its environment in the list)`);
+  await p.click('#toast [data-undo]'); await p.waitForTimeout(600);
+  const s2 = await state(); ok(s2.nu === N0 && s2.nav === N0 && s2.st === 'tk-waiting' && !/You approved/.test(s2.hist) && s2.card, `${w} undo restored count, chip at the gate, history`);
+  await approve(); await p.waitForTimeout(10600);
+  ok(new RegExp('Signed as ' + X.user).test(await p.textContent('#toast')), `${w} signed after the undo window`);
+  // on the real build the signed change goes on through the promoter (moving, verifying, then off the map once concluded), never back to the gate;
+  // Just now lists it among its lines, since the demo's own promoter may record a newer change in the same minute
+  const s3 = await state(); ok(s3.nu === N0 - 1 && (s3.st === 'tk-running' || ENV.REAL && ['tk-moving', ''].includes(s3.st)) && (ENV.REAL ? X.hist.test(s3.histAll) : /You approved/.test(s3.hist)), `${w} no undo: change stays (${s3.nu} need you, chip ${s3.st || 'gone'}, Just now: ${s3.histAll.slice(0, 120)})`);
+  // the chip's panel shows autonomy and the next step up
+  if (w < 700 && process.env.ORG !== 'flat') { await p.goto(BASE + '#/delivery?focus=env:' + NEXT); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); } await p.locator(`[data-tok="${X.tok}"]:visible`).first().click(); await p.waitForTimeout(300); const pd = await p.textContent('#dlg-root .dlg'); ok(process.env.ORG === 'flat' ? !/On its own/.test(pd) : /On its own/.test(pd) && /Next step up|As far as it goes/.test(pd), `${w} chip panel: autonomy track and next step`); await p.keyboard.press('Escape');
+  await p.goto(BASE + '#/delivery/history'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(500); ok(X.hist.test(await p.textContent('#app')), `${w} History tab lists it`);
+  await p.goto(BASE + '#/delivery/decisions/' + X.dec); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(500); if (ENV.REAL) await p.waitForFunction(() => /Done at/.test(document.querySelector('#app')?.textContent || ''), null, { timeout: 20000 }).catch(() => {}); /* the demo's promoter concludes it a few steps after the signature, and the page reads each step */ const dp = await p.textContent('#app'); ok(/Done at/.test(dp), `${w} decision page shows done${/Done at/.test(dp) ? '' : ' — ' + dp.slice(0, 200)}`);
+  // Hold path on billing: the chip turns into a hold marker with a short reason
+  await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(600); await p.click(`.nu [data-act="${X.hold}"]`); await p.waitForTimeout(250); await p.click('#dlg-root [data-confirm]'); await p.waitForTimeout(600);
+  ok(await p.evaluate(([X]) => { const t = [...document.querySelectorAll(`[data-tok="${X.holdTok}"]`)].find((e) => !X.holdEnv || (e.closest('[data-env]')?.dataset.env || e.closest('.lm-c')?.nextElementSibling?.dataset.env) === X.holdEnv); return t?.classList.contains('tk-held') && /held by you/.test(t.textContent); }, [X]), `${w} hold turns billing into a hold marker`);
+  // gate glyph opens its rule and where it is set
+  if (w < 700 && process.env.ORG !== 'flat') { await p.goto(BASE + '#/delivery?focus=env:' + NEXT); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); } if (ENV.REAL && process.env.ORG === 'flat') ok(!(await p.locator('.lm-g:visible').count()), `${w} flat: no promotion step, so no gate glyph`); /* the demo's flat profile drops every promotion order */
+  else { await p.locator('.lm-g:visible').first().click(); await p.waitForTimeout(250); ok(/Set in/.test(await p.textContent('#dlg-root .dlg')), `${w} gate opens its rule and where it is set`); await p.keyboard.press('Escape'); }
+  // reduced motion: the same states, no animation running
+  const rp = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }); await memServe(c); return c; })()).newPage(); await rp.goto(BASE + '#/delivery'); await ENV.loaded(rp).catch(() => {}); await rp.waitForTimeout(700);
+  ok(await rp.evaluate((n) => document.querySelectorAll('[data-tok]').length >= n && document.getAnimations().filter((a) => a.playState === 'running').length === 0, ENV.REAL ? 3 : 4), `${w} reduced motion: chips shown, nothing animates`);
+  ok(errs.length === 0, `${w} no page errors ${errs.join('|')}`);
+}));
+console.log(fails.length ? `FAILS ${fails.length}` : 'ALL PASS'); await b.close();

@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -45,3 +47,28 @@ func TestDemoAcceptMatchesApp(t *testing.T) {
 type emptyRegistry struct{ publish.Registry }
 
 func (emptyRegistry) Tags(context.Context, string) ([]string, error) { return nil, nil }
+
+// TestDemoBlockWriterPlansAndRefusesThePublish: Build's create flow plans an
+// inferred offering in the tab through the block routes, and a publish of the
+// reviewed plan answers that the tab signs nothing; a moved plan is stale.
+func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
+	w := demoBlockWriter{demoBlocks(nil)}
+	var r *http.Request // the tab's handler records no request
+	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
+	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
+	p, _, err := w.Plan(r, nil, c)
+	if err != nil || p.IntentDigest == "" || !strings.Contains(string(p.Declarations), "name: xbucket") {
+		t.Fatalf("plan: %v %+v", err, p)
+	}
+	// the declaration is written at the schema's current pactoVersion, never a literal
+	if want := "pactoVersion: \"" + contract.Current() + "\""; !strings.Contains(string(p.Declarations), want) {
+		t.Errorf("plan declares no %s: %s", want, p.Declarations)
+	}
+	codeOf := func(err error) refusal.Code { x, _ := refusal.As(err); return x.Code }
+	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: "sha256:old"}); codeOf(err) != refusal.PlanStale {
+		t.Errorf("a moved plan: %v", err)
+	}
+	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}); codeOf(err) != refusal.PersonSigningUnavailable {
+		t.Errorf("publish: %v", err)
+	}
+}

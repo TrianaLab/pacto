@@ -73,10 +73,10 @@ it. Its blockers add `hand-written-stage`, `not-guarded`, `readiness` and
 | `incident` | A failure or rollback in the window | Wait for N clean changes |
 | `partial-graph` | The newest plan could not see the whole graph | Fix the missing sources |
 
-The dashboard's **Autonomy** tab groups the blockers by kind across every Stage:
+The dashboard's **Path to autonomy** page, opened from the Delivery map, groups the blockers by kind across every Stage:
 
-![The Autonomy tab in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](assets/screenshots/dashboard-autonomy-light.png#only-light)
-![The Autonomy tab in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](assets/screenshots/dashboard-autonomy-dark.png#only-dark)
+![The Path to autonomy page in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](assets/screenshots/dashboard-autonomy-light.png#only-light)
+![The Path to autonomy page in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](assets/screenshots/dashboard-autonomy-dark.png#only-dark)
 
 ## Changing the level
 

@@ -27,6 +27,9 @@ describe('ExternalEntity consumers', () => {
     const c = mount(ExternalEntity, { target, props: { detail } });
     flushSync();
     cleanup = () => { unmount(c); target.remove(); };
+    // The table sits behind its Search / table view toggle (#600 Decision 15).
+    (target.querySelector('[data-testid="external-consumers-table"] button') as HTMLButtonElement).click();
+    flushSync();
     const uses = [...target.querySelectorAll('[data-testid="external-consumer-use"]')].map((e) => e.textContent?.trim());
     expect(uses).toEqual(['required', 'observed only', 'inferred only']);
   });
@@ -148,7 +151,8 @@ describe('ExternalEntity inferred contract', () => {
     expect(line.querySelector('.xe-change-words')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Changed 0.0.1 → 0.0.2 (2 hours ago)');
     expect(line.querySelector('button[aria-label="About this change"]')).toBeTruthy();
     const tip = line.querySelector('[role="note"]')?.textContent ?? '';
-    expect(tip).toContain(`OpenAPI oci://registry.example/vendor/stripe-openapi@sha256:${'a'.repeat(64)} → oci://registry.example/vendor/stripe-openapi@sha256:${'b'.repeat(64)}`);
+    expect(tip).toContain('OpenAPI oci://registry.example/vendor/stripe-openapi@sha256:aaaaaaa → oci://registry.example/vendor/stripe-openapi@sha256:bbbbbbb');
+    expect(line.querySelector('.prov-mark')?.getAttribute('title')).toContain(`stripe-openapi@sha256:${'a'.repeat(64)}`);
     expect(tip).toContain('added clients stripe-go/77');
     expect(tip).toContain('removed clients stripe-go/76');
   });

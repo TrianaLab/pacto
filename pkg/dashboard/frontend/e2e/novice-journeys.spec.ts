@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickByLabelStart } from './listbox';
+import { openCoverage } from './home';
 
 // The first-time-user acceptance suite for the product-coherence migration, run in a
 // real browser against the built WASM demo (real Svelte bundle + the real dashboard API
@@ -25,13 +27,13 @@ async function expectNoLegacyScreen(page: Page) {
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 async function openPaymentsService(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
   // By canonical key, not by label: the demo publishes same-named services in two
   // domains, so a visible name is not an identity.
   await page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first().click();
@@ -45,14 +47,14 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   test('J1: the app opens on operational state with exactly the primary destinations', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
-    await expect(page.getByRole('heading', { level: 1, name: 'Is anything wrong?' })).toBeVisible({ timeout: T });
-    // The question in the title is answered in one line straight under it.
-    await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: T });
+    // What needs attention is answered in one line under Now live and What Pacto did for you.
+    await expect(page.getByTestId('mywork-answer')).toBeVisible({ timeout: T });
     const nav = page.getByRole('navigation', { name: 'Primary' }).first();
-    // The sidebar's groups (SPEC 20): Overview (Needs attention is the list beside its map), then Organization,
-    // Change and delivery, and System.
-    // Names, not text: the count and the source health are descriptions.
-    const names = ['Overview', 'Services', 'Owners', 'Domains', 'Offerings', 'Golden paths', 'Change analysis', 'Delivery', 'Metrics', 'Operational graph', 'Data sources'];
+    // The sidebar (amendments 2026-11-25l and m): Home (Needs attention is the list beside its map),
+    // Build, Offerings, Delivery and Metrics, then Data sources at the bottom.
+    // Names, not text: Home and Data sources carry their units in the name (A15).
+    const names = [/^Home( ?, .+)?$/, 'Build', 'Offerings', 'Delivery', 'Metrics', /^Data sources( ?, .+)?$/];
     await expect(nav.getByRole('link')).toHaveCount(names.length);
     for (const [i, name] of names.entries()) await expect(nav.getByRole('link').nth(i)).toHaveAccessibleName(name);
     await expectNoLegacyScreen(page);
@@ -60,13 +62,11 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
 
   // J2. "What is wrong right now?" Triage is reachable in one click and its reasons are
   // written in words, not in the backend's enum slugs.
-  test('J2: attention triage is one click away and its categories are plain language', async ({ page }) => {
+  test('J2: attention triage is in view on Home and its categories are plain language', async ({ page }) => {
     await boot(page);
     await page.goto('/#/fleet');
-    await page.getByRole('link', { name: /need attention/ }).click();
-    await expect(page).toHaveURL(/#\/fleet\/attention/, { timeout: T });
-    // The list beside the Overview's map names each item's category in words; the raw
-    // wire values stay in the URL.
+    // The list beside Home's map names each item's category in words; the raw wire
+    // values stay in the URL.
     await expect(page.getByTestId('fleet-map-rail')).toBeVisible({ timeout: T });
     // allTextContents does not retry: wait for the rail's items before reading them.
     const items = page.getByTestId('fleet-map-rail-item').locator('.ritem-c');
@@ -95,11 +95,15 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await expectNoLegacyScreen(page);
   });
 
-  // J4. "What is out there?" Inventory from the primary nav, navigable to an entity.
-  test('J4: the inventory is reachable from the nav and a row opens a real entity', async ({ page }) => {
+  // J4. "What is out there?" Inventory from the palette (Home hosts it), navigable to an entity.
+  test('J4: the inventory is reachable from the palette and a row opens a real entity', async ({ page }) => {
     await boot(page);
-    await page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Services' }).click();
-    await expect(page).toHaveURL(/#\/fleet\/services/, { timeout: T });
+    await page.keyboard.press('/');
+    await page.locator('.cp-panel input').fill('Services');
+    // The entity matches arrive after the views and move them down: wait, then click.
+    await expect(page.locator('.cp-panel [role="option"]').filter({ hasText: / service$/ }).first()).toBeVisible({ timeout: T });
+    await page.getByRole('option', { name: /^Services/ }).click();
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services/, { timeout: T });
     await page.locator('.sv-item a.entity-link').first().click();
     await expect(page).toHaveURL(/#\/fleet\/services\//, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: /^Service: / })).toBeVisible({ timeout: T });
@@ -180,11 +184,11 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await expectNoLegacyScreen(page);
   });
 
-  // J9. "Will this dump the whole estate on me?" The graph tab opens on the whole fleet
-  // drawn by group, from the server's aggregates, so it is calm and never a hairball.
-  test('J9: the graph opens on the whole fleet by group, never a hairball', async ({ page }) => {
+  // J9. "Will this dump the whole estate on me?" Home opens on the whole fleet drawn by
+  // group, from the server's aggregates, so it is calm and never a hairball.
+  test('J9: Home opens on the whole fleet by group, never a hairball', async ({ page }) => {
     await boot(page);
-    await page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Operational Graph' }).click();
+    await page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ }).click();
     await expect(page).toHaveURL(/#\/fleet(\/graph)?$/, { timeout: T });
     await expect(page.getByTestId('fleet-map-summary')).toBeVisible({ timeout: T });
     // The level follows density: the demo's few dozen services fit at Services, a
@@ -200,15 +204,14 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   test('J10: comparing revisions answers both halves in one workspace, shareably', async ({ page }) => {
     await boot(page);
     await openPaymentsService(page);
-    await page.getByRole('link', { name: 'Compare revisions' }).click();
+    await page.getByRole('link', { name: 'Check a change' }).click();
     await expect(page).toHaveURL(/#\/fleet\/changes\//, { timeout: T });
-    await expect(page.getByRole('heading', { level: 1, name: 'Change analysis' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: /· Changes$/ })).toBeVisible({ timeout: T });
     // The pickers read "1.0.0 · <short digest>": pick by version. The options load
     // after the heading, so wait for the one wanted: a snapshot taken too early found
     // none, and selecting the empty value then waited out the whole test timeout.
     for (const [sel, v] of [['#impact-old-rev', '1.0.0'], ['#impact-new-rev', '2.0.1']]) {
-      const option = page.locator(`${sel} option`).filter({ hasText: new RegExp(`^${v.replaceAll('.', '\\.')} `) }).first();
-      await page.locator(sel).selectOption((await option.getAttribute('value', { timeout: T })) ?? '');
+      await pickByLabelStart(page.locator(sel), v, T);
     }
     await page.getByRole('button', { name: /Compare revisions/ }).click();
     await expect(page.getByTestId('changes-what-changed')).toBeVisible({ timeout: T });
@@ -227,13 +230,16 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   // than as a healthy zero.
   test('J11: data sources are named as such and explain that degraded is not zero', async ({ page }) => {
     await boot(page);
-    await page.goto('/#/fleet');
-    await page.getByRole('link', { name: /View all data sources/ }).click();
+    await page.goto('/#/fleet?showing=all');
+    // Home's sources tile names them and opens the inventory.
+    await openCoverage(page);
+    await page.getByTestId('figure-sources').getByRole('link', { name: 'Data sources', exact: true }).click();
     await expect(page).toHaveURL(/#\/fleet\/sources$/, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: T });
     const body = await page.locator('main').innerText();
     expect(body).not.toMatch(/collector/i);
     expect(body).toMatch(/incomplete/i);
+    await page.getByTestId('sources-table').locator('> button').click();
     await page.locator('.lv-item a.entity-link').first().click();
     await expect(page.getByRole('heading', { level: 1, name: /^Data source: / })).toBeVisible({ timeout: T });
     await expectNoLegacyScreen(page);
@@ -245,9 +251,9 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
     await boot(page);
     for (const [legacy, expected] of [
       ['/#/', /#\/fleet$/],
-      ['/#/services', /#\/fleet\/services$/],
+      ['/#/services', /#\/fleet\?groupBy=domain&showing=all&fold=services$/],
       ['/#/graph', /#\/fleet\/graph$/],
-      ['/#/owners', /#\/fleet\/owners$/],
+      ['/#/owners', /#\/fleet\?groupBy=team$/],
       // Readiness is a property of a contract revision, so the legacy screen's URL
       // canonicalizes onto the revision inventory that carries the readiness figure.
       ['/#/readiness', /#\/fleet\/revisions$/],

@@ -42,6 +42,10 @@ type EntityFilter struct {
 	// OwnerKey and Owner compose (both must hold) rather than overriding each other:
 	// they are two different questions, and a consumer that asks both means both.
 	OwnerKey string
+	// Audience narrows to the services of a person or of some owners (see
+	// [Audience]): a service, its revisions and targets, the owners named and
+	// the domains of those services. Every other kind is left out.
+	Audience *Audience
 	// Domain is the exact registry path (see ServiceRecord.Domain).
 	Domain string
 	// BusinessDomain is the exact business domain of the SERVICE an entity belongs
@@ -150,6 +154,12 @@ type EntityFilter struct {
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
 	// resource no offering produced (see resourceContract).
 	OutsideContract bool
+	// NeedsSomeone keeps the declared SERVICES that need a person: non-compliant
+	// or with an invalid contract, or with no owner or disputed owners.
+	NeedsSomeone bool
+	// Linked keeps the SERVICES with a workload the operator linked to their
+	// published contract with no Pacto (a target carrying [ObservedLink]).
+	Linked bool
 	// Repository keeps the REPOSITORY with this URL or key and the SERVICES
 	// and REVISIONS it attests or that name it.
 	Repository string
@@ -504,6 +514,12 @@ type crossKind struct {
 	// EntityFilter.Cluster and the revisions a target there runs.
 	clusterServices  map[ServiceKey]bool
 	clusterRevisions map[RevisionKey]bool
+	// linkedServices are the services with a target the operator linked with no Pacto.
+	linkedServices map[ServiceKey]bool
+	// audience is the services of EntityFilter.Audience and audienceDomains
+	// their domains.
+	audience        serviceSet
+	audienceDomains map[string]bool
 }
 
 func (q *Query) crossKindSets(f EntityFilter) crossKind {
@@ -513,7 +529,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 		x.ownersInDomain = map[string]bool{}
 		for k, s := range q.snap.Services {
 			if !s.Template && q.serviceInBusinessDomain(string(k), f.BusinessDomain) {
-				for _, o := range q.ownerClaimsOf(s).keys {
+				for o := range q.ownerClaimsOf(s).keys() {
 					x.ownersInDomain[o] = true
 				}
 			}
@@ -527,10 +543,24 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 			}
 		}
 	}
+	q.targetSets(f, &x)
+	x.audience, x.audienceDomains = q.audienceDomains(f.Audience)
+	return x
+}
+
+// targetSets fills the sets the cluster and linked filters read off the targets.
+func (q *Query) targetSets(f EntityFilter, x *crossKind) {
 	if f.Cluster != "" {
 		x.clusterServices, x.clusterRevisions = q.clusterMembers(f.Cluster)
 	}
-	return x
+	if f.Linked {
+		x.linkedServices = map[ServiceKey]bool{}
+		for _, t := range q.snap.Targets {
+			if t.Link != nil {
+				x.linkedServices[t.ServiceKey] = true
+			}
+		}
+	}
 }
 
 // entityLimitations are the limitations a filter derives at query time: a
@@ -770,6 +800,8 @@ func validateFilterCombos(f EntityFilter) error {
 		{"lifecycle", f.Lifecycle, []EntityKind{KindService, KindOffering}},
 		{"class", f.Class, []EntityKind{KindExternal}},
 		{"outsideContract", boolValue(f.OutsideContract), []EntityKind{KindExternal}},
+		{"needsSomeone", boolValue(f.NeedsSomeone), []EntityKind{KindService}},
+		{"linked", boolValue(f.Linked), []EntityKind{KindService}},
 		{"repository", f.Repository, []EntityKind{KindService, KindRevision, KindRepository}},
 		{"caller", f.Caller, []EntityKind{KindRepository}},
 		{"plan", f.Plan, []EntityKind{KindRepository}},
@@ -993,7 +1025,7 @@ func (q *Query) ownerListRefs() []EntityRef {
 			continue // a golden path is no service of its owner's estate, nor an inferred one
 		}
 		claims := q.ownerClaimsOf(s)
-		for _, k := range claims.keys {
+		for k := range claims.keys() {
 			if r := rows[k]; r != nil {
 				r.Services++
 			}
@@ -1060,13 +1092,20 @@ func (q *Query) owners() []string {
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 	return matchScalarFields(r, f) &&
 		q.matchEntityTextOrClass(r, f) &&
-		(f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
-		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
+		q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
-		q.matchServiceState(r, f) &&
+		q.matchServiceState(r, f, x) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
 		q.matchGoldenPath(r, f) && declarationMatches(f.Declaration, r) && groupMatches(f.Group, r) &&
 		q.matchOrganization(r, f, x) && q.matchRepositoryFields(r, f)
+}
+
+// matchOwnership applies the owner search, the exact owner key and the
+// scope's audience.
+func (q *Query) matchOwnership(r EntityRef, f EntityFilter, x crossKind) bool {
+	return (f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
+		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
+		q.entityInAudience(r, f.Audience, x)
 }
 
 // matchEntityTextOrClass applies the text filter: an external system also matches by a
@@ -1213,9 +1252,25 @@ func (q *Query) serviceCapabilities(s *ServiceRecord) []string {
 }
 
 // matchServiceState applies the ownership and knowledge-gap filters.
-func (q *Query) matchServiceState(r EntityRef, f EntityFilter) bool {
+func (q *Query) matchServiceState(r EntityRef, f EntityFilter, x crossKind) bool {
 	return (f.Ownership == "" || q.matchOwnershipState(r, f.Ownership)) &&
-		(f.Gap == "" || q.matchGap(r, f.Gap))
+		(f.Gap == "" || q.matchGap(r, f.Gap)) &&
+		(!f.NeedsSomeone || q.needsSomeone(r)) &&
+		(!f.Linked || r.Kind == KindService && x.linkedServices[ServiceKey(r.Key)])
+}
+
+// needsSomeone reports whether a declared SERVICE needs a person: it breaks its
+// contract, its contract is invalid, or it has no owner or disputed owners. An
+// unknown state is no reason by itself: unknown is never counted as a problem.
+func (q *Query) needsSomeone(r EntityRef) bool {
+	if r.Kind != KindService || r.Declaration == DeclarationInferred {
+		return false
+	}
+	if r.Status == StatusNonCompliant || r.Status == StatusInvalid {
+		return true
+	}
+	b, _ := q.ownershipBucket(q.snap.Services[ServiceKey(r.Key)])
+	return b == OwnershipUnowned || b == OwnershipConflicting
 }
 
 // matchOwnershipState reports whether a SERVICE reference is in the requested
@@ -1412,6 +1467,36 @@ func (q *Query) entityOwnedByKey(r EntityRef, key string, x crossKind) bool {
 	}
 }
 
+// audienceDomains are a's services and the business domains of those that
+// are no golden path; nil for no audience.
+func (q *Query) audienceDomains(a *Audience) (serviceSet, map[string]bool) {
+	if a == nil {
+		return nil, nil
+	}
+	set, domains := q.audienceServices(a), map[string]bool{}
+	for k := range set {
+		if s := q.snap.Services[k]; !s.Template && s.BusinessDomain != "" {
+			domains[s.BusinessDomain] = true
+		}
+	}
+	return set, domains
+}
+
+// entityInAudience reports whether r belongs to a (see [EntityFilter.Audience]).
+func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
+	switch {
+	case a == nil:
+		return true
+	case r.Kind == KindService:
+		return x.audience[ServiceKey(r.Key)]
+	case r.Kind == KindRevision || r.Kind == KindTarget:
+		return x.audience[ServiceKey(r.ParentService)]
+	case r.Kind == KindOwner:
+		return slices.Contains(a.OwnerKeys, r.Key)
+	}
+	return r.Kind == KindDomain && x.audienceDomains[r.Key]
+}
+
 // entityFromSource reports whether the referenced entity was contributed by the
 // named source. An owner is derived, not sourced, and never matches. As in
 // [entityOwnedBy], every reference maps to a real record.
@@ -1436,17 +1521,19 @@ func (q *Query) entityFromSource(r EntityRef, source string) bool {
 // Revisions of one service go newest version first (see siblingRevisions): their
 // key ends in a content digest, and digest order is no order a reader can use.
 func sortEntityRefs(refs []EntityRef) {
-	sort.SliceStable(refs, func(i, j int) bool {
-		a, b := refs[i], refs[j]
+	// The generic sort moves the refs without reflection, and needs no stable merge:
+	// a kind and key name one entity. A source's page sorts every service, revision
+	// and target of a large fleet.
+	slices.SortFunc(refs, func(a, b EntityRef) int {
 		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
+			return cmp.Compare(a.Kind, b.Kind)
 		}
 		if a.Kind == KindRevision && a.ParentService == b.ParentService {
 			if c := semver.Compare(a.Version, b.Version); c != 0 {
-				return c > 0
+				return -c
 			}
 		}
-		return a.Key < b.Key
+		return cmp.Compare(a.Key, b.Key)
 	})
 }
 

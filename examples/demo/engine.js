@@ -22,8 +22,10 @@
 var query = new URLSearchParams(self.location.search);
 self.__pactoFleet = query.get("fleet") || "";
 self.__pactoCluster = query.get("cluster") || "";
+self.__pactoOrg = query.get("org") || ""; // ?org=large or flat: the delivery profile (source_delivery_org.go)
 query.delete("fleet");
 query.delete("cluster");
+query.delete("org");
 var v = query.toString() ? "?" + query.toString() : "";
 importScripts("wasm_exec.js" + v);
 

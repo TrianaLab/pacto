@@ -1,7 +1,7 @@
 <script>
   import IdentityBadge from './IdentityBadge.svelte';
   import SeverityBadge from './SeverityBadge.svelte';
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import CappedList from './CappedList.svelte';
   import { formatCount } from '../lib/format.ts';
   import { fleetEntityUrl } from '../lib/router.ts';
@@ -36,13 +36,19 @@
         <IdentityBadge label={badge.label} tone={badge.tone} />
         <!-- An environment an offering produces: one discreet mark to its environment page. -->
         {#if env.offering}<a class="env-from" href={fleetEntityUrl('environment', env.name)} title={`Produced by offering ${env.offering}`} data-testid="environment-from-offering">from offering</a>{/if}
-        {#if env.file}<span class="env-file"><span class="env-k">File</span><CopyableIdentifier value={env.file} label="values file" /></span>{:else}<span class="env-nofile" title="This environment declares no values file, so each configuration runs on its defaults">No values file</span>{/if}
+        {#if env.file}<span class="env-file"><span class="env-k">File</span><Copyable value={env.file} label="values file" /></span>{:else}<span class="env-nofile" title="This environment declares no values file, so each configuration runs on its defaults">No values file</span>{/if}
       </div>
       <p class="env-decl" data-testid="environment-declared">
         <IdentityBadge label={life.label} tone={life.tone} title={life.title} />
-        {#if expiry}<span class:env-expired={env.expired}>{expiry}</span>{/if}
+        {#if expiry}<span class:env-expired={env.expired}>{#if env.expired}<span aria-hidden="true">▲ </span>{/if}{expiry}</span>{/if}
         <span>{ownerLabel(env.owner)}</span>
       </p>
+      {#if env.owner?.contacts?.length}
+        <!-- The environment owner's declared contact points: metadata, copied, never an identity. -->
+        <ul class="env-contacts" aria-label={`Contacts of ${env.name}`}>
+          {#each env.owner.contacts as c, ci (`${c.type}:${c.value}:${ci}`)}<li><span class="env-k">{c.type || 'contact'}</span><Copyable value={c.value} />{#if c.purpose}<span class="env-note">{c.purpose}</span>{/if}</li>{/each}
+        </ul>
+      {/if}
       {#if env.status === 'skip' && env.reason}
         <p class="env-note">Not checked: {env.reason}.</p>
       {/if}
@@ -77,6 +83,8 @@
   .env-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .env-decl { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; min-width: 0; }
   .env-expired { color: var(--c-warn); }
+  .env-contacts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .env-contacts li { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; min-width: 0; }
   .env-note { margin: 0; font-size: var(--text-sm); color: var(--c-text-3); overflow-wrap: anywhere; }
   .env :global(.cl) { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
   .env-f { display: flex; gap: var(--sp-2); align-items: flex-start; min-width: 0; }

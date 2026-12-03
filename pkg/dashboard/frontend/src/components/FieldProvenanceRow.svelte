@@ -1,5 +1,6 @@
 <script>
   import ProvenanceMark from './ProvenanceMark.svelte';
+  import ProvenanceLetter from './ProvenanceLetter.svelte';
 
   // One field row with its one provenance mark: the label, the value and a discreet
   // mark whose tip says where the value comes from. FieldProvenanceFold and the
@@ -7,12 +8,13 @@
   // before the label (the Declare panel's accept checkbox); inferred rows are muted.
   // Rows sit inside a <dl> whose container query lays them out (see .fpf-row).
   let { label = '', value = '', mark = '', provenance = '', inferred = false, control = undefined } = $props();
+
 </script>
 
 <div class="fpf-row" class:fpf-inferred={inferred} data-provenance={provenance || undefined}>
   <!-- With a control the label wraps it, so the whole label toggles it (a touch target wider than the box). -->
   <dt>{#if control}<label class="fpf-control">{@render control()}<bdi title={label}>{label}</bdi></label>{:else}<bdi title={label}>{label}</bdi>{/if}</dt>
-  <dd><bdi class="fpf-value" title={value}>{value}</bdi> <ProvenanceMark label={`Where ${label} comes from`} text={mark} /></dd>
+  <dd><ProvenanceLetter {provenance} /><bdi class="fpf-value" title={value}>{value}</bdi> <ProvenanceMark label={`Where ${label} comes from`} text={mark} /></dd>
 </div>
 
 <style>

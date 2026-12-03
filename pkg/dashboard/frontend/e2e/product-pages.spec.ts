@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { listboxValue, pickOption } from './listbox';
 
 // Browser E2E for the product pages against the built WASM demo (real Svelte
 // bundle + the dashboard API compiled to wasm, serving the product endpoints). These
@@ -15,14 +16,14 @@ const T = 20_000;
 
 async function boot(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Operational Graph' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
 // Open a service page for a service that has deployments and revisions.
 async function openPaymentsService(page: Page) {
   // Narrowed by name: the story's services push it off the list's first page.
   await page.goto('/#/fleet/services?text=payments-service');
-  await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
+  await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
   // By canonical key, not by label: the demo publishes same-named services in two
   // domains, so a visible name is not an identity.
   const row = page.locator('.sv-item a.entity-link[href$="/fleet/services/payments-service"]').first();
@@ -36,34 +37,35 @@ async function openPaymentsService(page: Page) {
 }
 
 test.describe('WASM demo — product pages', () => {
-  test('L1/L22: Navbar Services and the canonical EntryPointServices href both open /fleet/services', async ({ page }) => {
+  test('L1/L22: the palette Services and the canonical EntryPointServices href both open /fleet/services', async ({ page }) => {
     await boot(page);
-    // Wait for capabilities to resolve so the Services nav points at the product list
-    // (a fleet-capable host); before that it is the legacy list.
-    const servicesLink = page.getByRole('link', { name: 'Services' }).first();
-    await expect(servicesLink).toHaveAttribute('href', '#/fleet/services', { timeout: T });
-    await servicesLink.click();
-    await expect(page).toHaveURL(/#\/fleet\/services/);
-    await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
+    // Home hosts the services list (amendment 2026-11-25i): the palette names it.
+    await page.keyboard.press('/');
+    await page.locator('.cp-panel input').fill('Services');
+    // The entity matches arrive after the views and move them down: wait, then click.
+    await expect(page.locator('.cp-panel [role="option"]').filter({ hasText: / service$/ }).first()).toBeVisible({ timeout: T });
+    await page.getByRole('option', { name: /^Services/ }).click();
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain&showing=all&fold=services/);
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
     // The backend emits /fleet/services for EntryPointServices; the router resolves it.
     await page.goto('/#/fleet/services');
-    await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
     await expect(page.locator('.sv-item').first()).toBeVisible({ timeout: T });
   });
 
   test('L3/L20: a service filter survives reload and browser back restores it', async ({ page }) => {
     await boot(page);
     await page.goto('/#/fleet/services');
-    await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { name: 'List', exact: true })).toBeVisible({ timeout: T });
     // Apply a compliance-status filter; it lives in the URL.
-    await page.getByLabel('Filter by compliance status').selectOption('Compliant');
+    await pickOption(page.getByLabel('Filter by compliance status'), 'Compliant');
     await expect(page).toHaveURL(/status=Compliant/, { timeout: T });
     await page.reload();
     await expect(page).toHaveURL(/status=Compliant/, { timeout: T });
-    await expect(page.getByLabel('Filter by compliance status')).toHaveValue('Compliant');
+    await expect.poll(() => listboxValue(page.getByLabel('Filter by compliance status'))).toBe('Compliant');
     // Navigate away then back: the filtered list is restored.
     await page.goto('/#/fleet');
-    await expect(page.getByRole('heading', { name: 'Is anything wrong?' })).toBeVisible({ timeout: T });
+    await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: T });
     await page.goBack();
     await expect(page).toHaveURL(/status=Compliant/, { timeout: T });
   });
@@ -106,6 +108,39 @@ test.describe('WASM demo — product pages', () => {
     await expect(page).toHaveURL(/#\/fleet\/services\//);
   });
 
+  // #600 P18: every primary action and card of the contract page changes the route.
+  test('L12b: the contract page opens a dependency panel, an interface\'s operations and its targets', async ({ page }) => {
+    await boot(page);
+    await openPaymentsService(page);
+    await page.locator('a.entity-link[href*="/fleet/revisions/"]').first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Revision: / })).toBeVisible({ timeout: T });
+    const fig = page.getByTestId('contract-figure');
+    await expect(fig.getByRole('heading', { name: /offer, and what does it need\?$/ })).toBeVisible({ timeout: T });
+    // A provider node opens its dependency panel on this page.
+    const provider = fig.locator('.ff-side-r a.ff-l').first();
+    await provider.click();
+    await expect(page).toHaveURL(/[?&]dep=/);
+    const panel = page.getByTestId('dependency-panel');
+    await expect(panel).toBeVisible({ timeout: T });
+    await expect(panel).toContainText('Range');
+    await panel.getByTestId('dependency-panel-close').click();
+    await expect(page).not.toHaveURL(/[?&]dep=/);
+    await expect(panel).toHaveCount(0);
+    // An interface node opens the Interfaces fold filtered to its operations.
+    const iface = fig.locator('.ff-side-l a.ff-l').first();
+    if (await iface.count()) {
+      await iface.click();
+      await expect(page).toHaveURL(/[?&]iface=/);
+      await expect(page.getByTestId('fold-interfaces')).toHaveAttribute('open', '');
+    }
+    // A Running here card opens its target page.
+    const card = page.getByTestId('revision-running').locator('a.entity-link[href*="/fleet/targets/"]').first();
+    if (await card.count()) {
+      await card.click();
+      await expect(page).toHaveURL(/#\/fleet\/targets\//);
+    }
+  });
+
   test('L14/L15: a target shows revision-match certainty and content retrievability independently', async ({ page }) => {
     await boot(page);
     await openPaymentsService(page);
@@ -122,19 +157,19 @@ test.describe('WASM demo — product pages', () => {
 
   test('L17: an owner navigates to one of its services', async ({ page }) => {
     await boot(page);
+    // The Owners list is Home grouped by team (#600 P23): its team list opens the owner.
     await page.goto('/#/fleet/owners');
-    // Exact: the ownership summary's own heading starts with "Ownership", which a
-    // substring name match reads as this page's title too.
-    await expect(page.getByRole('heading', { name: 'Owners', exact: true })).toBeVisible({ timeout: T });
-    const owner = page.locator('[data-testid="owner-list"] a.entity-link').first();
+    await expect(page).toHaveURL(/groupBy=team/, { timeout: T });
+    const list = page.getByTestId('team-list');
+    await list.locator('summary').click();
+    const owner = list.locator('a.tl-name').first();
     await expect(owner).toBeVisible({ timeout: T });
     await owner.click();
     await expect(page).toHaveURL(/#\/fleet\/owners\//);
-    const svc = page.locator('a.entity-link[href*="/fleet/services/"]').first();
-    if (await svc.count()) {
-      await svc.click();
-      await expect(page).toHaveURL(/#\/fleet\/services\//);
-    }
+    const svc = page.locator('[data-testid="owner-service-list"] a.oe-svc').first();
+    await expect(svc).toBeVisible({ timeout: T });
+    await svc.click();
+    await expect(page).toHaveURL(/#\/fleet\/services\//);
   });
 
   test('L18: a source navigates to a contributed entity', async ({ page }) => {
@@ -143,6 +178,7 @@ test.describe('WASM demo — product pages', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Data sources' })).toBeVisible({ timeout: T });
     // The "local" source contributes the bundle services/revisions; open it (not the
     // partial edge-cluster source, which contributes nothing here).
+    await page.getByTestId('sources-table').locator('> button').click();
     const local = page.locator('.lv-item a.entity-link', { hasText: 'local' }).first();
     await expect(local).toBeVisible({ timeout: T });
     await local.click();
@@ -154,13 +190,14 @@ test.describe('WASM demo — product pages', () => {
     await expect(page).toHaveURL(/#\/fleet\/(services|revisions|targets)\//);
   });
 
-  test('L19: entity breadcrumbs navigate (service page -> Domains list)', async ({ page }) => {
+  test('L19: entity breadcrumbs navigate (service page -> Home grouped by domain)', async ({ page }) => {
     await boot(page);
     await openPaymentsService(page);
-    // The breadcrumb trail is Overview > Domains > payments > <service>; clicking Domains returns.
+    // The breadcrumb trail is Overview > Domains > payments > <service>; the Domains list is
+    // gone, so clicking Domains lands on Home grouped by domain.
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Domains' }).click();
-    await expect(page).toHaveURL(/#\/fleet\/domains$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Domains' })).toBeVisible({ timeout: T });
+    await expect(page).toHaveURL(/#\/fleet\?groupBy=domain$/);
+    await expect(page.getByTestId('fleet-map-list').getByRole('heading', { name: 'Domains by attention' })).toBeVisible({ timeout: T });
   });
 
   // Progressive disclosure hides the expert identifier by DEFAULT; it must not remove it.

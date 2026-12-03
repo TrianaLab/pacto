@@ -1,0 +1,49 @@
+import * as ENV from './env.mjs';
+// Copy paths after the single-path pass: one prompt button per item opens the prompt; Agents (top bar) is the one home for connecting.
+const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
+const NM = ENV.NM;
+const { chromium } = await import(NM + 'playwright/index.mjs');
+const BASE = ENV.PAGE + '?live=0';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); await memServe(ctx); const p = await ctx.newPage();
+const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(8000);
+const g0 = p.goto.bind(p); p.goto = async (u) => { for (let i = 0; ; i++) { try { return await g0(u, { timeout: 20000 }); } catch (e) { if (i === 3 || !/ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 400)); } } }; /* retry a connection reset only */
+const clip = () => p.evaluate(() => navigator.clipboard.readText()); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m); const fails = { push: (m) => ok(false, m) };
+const crash = (e) => ok(false, 'crashed: ' + e.message.split('\n')[0] + ' ' + ((e.message.match(/waiting for (.*)/) || [])[1] || ''));
+const isPrompt = (t, w) => ok(!/mcpServers|https?:\/\/pacto\.acme\.io\/mcp|pacto mcp --dashboard|"url"/.test(t) && /## Goal/.test(t) && /## Must not/.test(t), 'task prompt, no connect config: ' + w);
+const isConn = (t, w) => ok(!/## Goal|## Must not|## Evidence|Use the Pacto MCP tools/.test(t), 'no task text in connect copy: ' + w);
+const viaDrawer = async (sel, w) => { await p.click(sel); await p.waitForTimeout(300); isPrompt(await p.inputValue('#ap-ta'), w + ' drawer'); await p.click('[data-ap-copyta]'); await p.waitForTimeout(200); isPrompt(await clip(), w + ' copy'); };
+try { await p.goto(BASE + '#/services/invoices'); await p.waitForTimeout(900);
+ok(!(await p.$('.prob-row [data-ap]')), 'no second copy button on a row'); ok((await p.$$('.prob-row .ap button')).length === (await p.$$('.prob-row')).length, 'one prompt button per row');
+await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
+await viaDrawer('.apall', 'fixall');
+await p.click('.dlg [data-connect]'); await p.waitForTimeout(300); ok(await p.isVisible('#cn-body'), 'drawer -> connect');
+await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); let t = await clip(); isConn(t, 'json'); ok(t.includes('mcpServers') && t.includes('"url": "https://pacto.acme.io/mcp"'), 'connect json names mcpServers and the url');
+await p.click('[data-cnscope="authoring"]'); await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); t = await clip(); isConn(t, 'json'); ok(t.includes('/mcp?scope=authoring'), 'scope narrowing in the connect json ' + (t.includes('/mcp?scope=authoring') ? '' : t)); ok(!(await p.locator('#cn-cli').count()), 'no CLI line without real flags'); await p.keyboard.press('Escape');
+ok(!(await p.$('.side-connect')), 'no sidebar connect link'); ok(!(await p.$('#app [data-agents]')), 'no footer agents button');
+await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer('.nu [data-ap-prev]', 'decision'); await p.keyboard.press('Escape');
+await p.keyboard.press('Control+k'); await p.fill('#sq', 'agent prompt for this page'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); isPrompt(await clip(), 'palette page');
+await p.keyboard.press('Control+k'); await p.fill('#sq', 'fix all in scope'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(500); isPrompt(await clip(), 'palette scope');
+await p.keyboard.press('Control+k'); await p.fill('#sq', 'connect one'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok(await p.isVisible('.agt'), 'palette -> Agents'); await p.keyboard.press('Escape');
+await p.evaluate(() => document.querySelector('.nu a').focus()); await p.keyboard.press('a'); await p.waitForTimeout(200); isPrompt(await clip(), 'key a');
+await p.click('#connect-btn'); await p.waitForTimeout(200); ok(await p.isVisible('.agt'), 'topbar agents'); await p.click('.dlg [data-connect]'); await p.waitForTimeout(200); ok(await p.isVisible('#cn-body'), 'agents -> connect'); await p.keyboard.press('Escape');
+} catch (e) { crash(e); }
+try { await p.goto(BASE + '#/build/new?goal=offer&use=cache&step=4'); await p.waitForTimeout(800); /* the retired wizard had its own Copy YAML; the create flow's YAML copy is Code */
+await p.click('.code-btn'); await p.waitForTimeout(300); await p.click('[data-codecopy]'); await p.waitForTimeout(200); { const t = await clip(); ok(/apiVersion/.test(t) && t.includes('kind: Offering') && !/## Goal/.test(t), 'create flow: Code copies the declaration YAML, no task text'); } await p.keyboard.press('Escape');
+await viaDrawer('#app [data-ap-prev] >> nth=0', 'create flow step'); await p.keyboard.press('Escape');
+await p.keyboard.press('?'); await p.waitForTimeout(200); ok(!(await p.$('.dlg [data-connect]')), 'keys dialog has no connect'); await p.keyboard.press('Escape');
+await p.goto(BASE + '#/sources'); await p.waitForTimeout(800); ok(!(await p.$('#connect')), 'no connect card on Data sources');
+await p.goto(BASE + '#/glossary'); await p.waitForTimeout(500); ok((await p.textContent('#app')).includes('Connect your agent to Pacto once'), 'glossary prompt entry');
+await p.goto(BASE + '#/me'); await p.waitForTimeout(1500); await viaDrawer('#me-queue .mq-top [data-ap-prev]', 'my work');
+} catch (e) { crash(e); }
+
+// Set up panels: each Copy copies only its command, for the chosen provider; the prompt button is a task prompt
+for (const r of ['#/offerings/dns-record', '#/build/new?goal=offer&use=certificate&step=1', '#/build/new?goal=offer&use=oidc-auth&step=1', '#/build/new?goal=offer&use=vcluster&step=1']) for (const prov of ['aws', 'gcp', 'azure', 'generic']) { try {
+  await p.goto(BASE + '&n=' + Math.random() + r); await p.waitForTimeout(600); { const adv = p.locator('details:has([data-setup]) > summary').first(); if (await adv.count() && !(await adv.evaluate((s) => s.parentElement.open))) await adv.click(); } /* in the create flow setup sits under "Advanced: how it's made" */ await p.click(`[data-setup] [data-su-prov="${prov}"]`); await p.waitForTimeout(150);
+  const cmds = await p.$$eval('[data-setup] .su-cmd pre', (x) => x.map((e) => e.textContent)); ok(cmds.length, `setup ${r} ${prov}: ${cmds.length} commands`);
+  if (prov !== 'generic') ok(!cmds.some((c) => /static/.test(c)), `setup ${r} ${prov}: no static key by default`); let cp = 0;
+  const btns = await p.$$('[data-setup] [data-su-copy]'); for (let i = 0; i < btns.length; i++) { await btns[i].click(); await p.waitForTimeout(80); const t = await clip(); if (t !== cmds[i] || /^\s*[#$]|\n/.test(t)) fails.push(`setup copy ${r} ${prov} #${i}: ${t.slice(0, 60)}`); else cp++; } ok(cp === btns.length && cp > 0, `setup ${r} ${prov}: each Copy copies only its command (${cp}/${btns.length})`);
+  await viaDrawer('[data-setup] [data-ap-prev]', 'setup ' + r + ' ' + prov); await p.keyboard.press('Escape');
+} catch (e) { crash(e); } }
+try { await p.goto(BASE + '&n=1#/offerings/dns-record'); await p.waitForTimeout(500); await p.click('[data-setup] [data-su-prov="aws"]'); await p.check('[data-su-static]'); await p.waitForTimeout(150); ok(/static/.test(await p.textContent('[data-setup] .su-cmd pre')), 'setup: the static key option shows the static command'); await p.uncheck('[data-su-static]'); } catch (e) { crash(e); }
+ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
+console.log(out.join('\n')); console.log(out.some((x) => x.startsWith('FAIL')) ? `V6 FAILS ${out.filter((x) => x.startsWith('FAIL')).length}` : 'v6 copy paths: ALL PASS'); await b.close(); process.exit(out.some((x) => x.startsWith('FAIL')) ? 1 : 0);

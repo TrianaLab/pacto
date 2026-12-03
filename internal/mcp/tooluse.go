@@ -24,6 +24,8 @@ var toolUse = map[string]string{
 		"Use pacto_publish_plan instead when the contract validates and you want what publishing it needs.",
 	"pacto_export": "Use it when you need what Pacto installed and governs as a chart a person can review, push and reinstall. " +
 		"Use pacto_fleet_clusters instead when you only need which member clusters joined.",
+	"pacto_fleet_audit": "Use it when you need what was stored in the registries, by whom, and whether its signature verifies. " +
+		"Use pacto_delivery_history instead when you need what happened on one Stage.",
 	"pacto_fleet_clusters": "Use it when you need the member clusters of this hub and why one is pending. " +
 		"Use pacto_fleet_entities instead when you need the services those clusters run.",
 	"pacto_delivery_autonomy": "Use it when you report how much delivery runs without a person and what blocks the next level. " +

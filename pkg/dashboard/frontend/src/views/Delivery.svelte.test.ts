@@ -3,6 +3,7 @@
  * a change with its decision (fresh sign-in, refusals, local mode), history and
  * published versions. `api` is mocked; the session store is the real one.
  */
+import { asSelect } from '../testkit.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { parse } from 'svelte/compiler';
 const fns = vi.hoisted(() => ({
   session: vi.fn(), inbox: vi.fn(), environments: vi.fn(), published: vi.fn(), history: vi.fn(),
   operation: vi.fn(), plan: vi.fn(), propose: vi.fn(), decide: vi.fn(), cancel: vi.fn(), signOut: vi.fn(),
-  blame: vi.fn(), undo: vi.fn(), refusals: vi.fn(), lifecycle: vi.fn(), record: vi.fn(),
+  blame: vi.fn(), undo: vi.fn(), refusals: vi.fn(), lifecycle: vi.fn(), record: vi.fn(), feed: vi.fn(),
 }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
@@ -26,9 +27,13 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       deliveryCancel: (...a: unknown[]) => fns.cancel(...a), signOut: () => fns.signOut(),
       deliveryBlame: (...a: unknown[]) => fns.blame(...a), deliveryUndo: (...a: unknown[]) => fns.undo(...a), deliveryRecord: (...a: unknown[]) => fns.record(...a),
       deliveryRefusals: () => fns.refusals(),
+      deliveryTrust: () => Promise.resolve({ services: [], page: { total: 0, offset: 0, limit: 20 }, ruleSource: 'none', asOf: '2026-11-25T10:00:00Z', completeness: 'complete' }),
+      fleetEntities: () => Promise.resolve({ entities: [], truncated: true }), fleetFeed: (...a: unknown[]) => fns.feed(...a),
     },
   };
 });
+// No undo window in these views' tests: ConfirmAction's and ProposePanel's own tests hold the ten seconds.
+vi.mock('../lib/actions.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/actions.ts')>()), UNDO_MS: 0 }));
 
 import { ApiError } from '../lib/api.ts';
 import { session as auth, loadSession } from '../lib/session.svelte.ts';
@@ -59,6 +64,12 @@ async function settle() {
   flushSync();
 }
 
+/** openTables opens every "Search / table view" on the page: a table sits only behind its toggle (#600 D1). */
+async function openTables(target: HTMLElement) {
+  for (const b of target.querySelectorAll<HTMLButtonElement>('[data-table-toggle] > button[aria-expanded="false"]')) b.click();
+  await settle();
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- component handle
 function render(C: any, props: Record<string, unknown> = {}) {
   // The app reads the session once at start; a view on its own reads it here.
@@ -67,6 +78,17 @@ function render(C: any, props: Record<string, unknown> = {}) {
   document.body.appendChild(target);
   const c = mount(C, { target, props });
   return { target, destroy: () => { unmount(c); target.remove(); } };
+}
+
+// Each answer confirms its plan first (ConfirmAction): press Confirm, then Close the
+// receipt so the page hears of the decision.
+async function confirmGo() {
+  const go = document.querySelector<HTMLButtonElement>('[data-testid="confirm-go"]');
+  if (!go) return;
+  go.click();
+  await settle();
+  const done = document.querySelector('[data-testid="confirm-action"][data-stage="done"]');
+  if (done) { [...done.querySelectorAll('button')].find((b) => b.textContent === 'Close')?.click(); await settle(); }
 }
 
 // jsdom's selector engine misreads an `&` inside an attribute value.
@@ -83,12 +105,32 @@ beforeEach(() => {
   auth.data = null; auth.error = null; auth.loaded = false;
   fns.session.mockResolvedValue(shared());
   fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: false, completeness: "partial", refusals: [] });
+  fns.environments.mockResolvedValue({ ...listing, environments: [], counts: { byEnvironment: [] } });
+  fns.feed.mockResolvedValue({ events: [] });
   sessionStorage.clear();
   location.hash = '#/delivery';
 });
 
 describe('inbox', () => {
-  it('shows one item for a service-wide raise with its Stages collapsed', async () => {
+  it('marks a held change that moves while the inbox is open, and only that one', async () => {
+    const op = (name: string, to: string) => ({ namespace: 'prod', name, stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to, phase: 'Held', decision: 'approve', owners: ['team-checkout'], consumers: ['checkout'] });
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [op('op1', D1), op('op2', D1)] });
+    const props = $state({ refreshTick: 0 });
+    const { target, destroy } = render(DeliveryInboxView, props);
+    await settle();
+    expect(target.querySelector('[data-testid="changed-since-open"]')).toBeNull();
+    // A promotion advances op1 while the reader has the inbox open.
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [op('op1', D2), op('op2', D1), op('op3', D1)] });
+    props.refreshTick = 1;
+    await settle();
+    const marks = [...target.querySelectorAll('[data-testid="changed-since-open"]')];
+    expect(marks).toHaveLength(1);
+    expect(marks[0].closest('li')?.querySelector('a[href="#/delivery/changes/prod/op1"]')).not.toBeNull();
+    expect(marks[0].textContent).toBe('Changed since you opened it');
+    destroy();
+  });
+
+  it('shows one item for a service-wide raise with its Stages collapsed, approved in place with words for a raise', async () => {
     fns.session.mockResolvedValue(shared({ caller: human(['team-payments']) }));
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
       held: [{ namespace: 'staging', name: 'payments-ramp-0123456789', stage: 'payments', service: 'payments', type: 'delivery.pacto.trianalab.io/autonomy-ramp',
@@ -106,7 +148,20 @@ describe('inbox', () => {
     expect(text(stages.querySelector('summary') as HTMLElement)).toContain('3 Stages raised together');
     expect([...stages.querySelectorAll('li bdi')].map((b) => b.textContent)).toEqual(['dev/payments', 'staging/payments']);
     expect(text(stages)).toContain('and 1 Stage you cannot see');
-    expect(it0.querySelector('a.dl-decide')!.getAttribute('aria-label')).toBe('Decide: Service-wide raise on staging/payments');
+    // A raise moves no version: its inline approve names the raise, never a version move.
+    fns.operation.mockResolvedValue({ actions: ['approve', 'reject'], operation: { status: { plan: { floor: { owners: ['team-payments'] } } } } });
+    fns.decide.mockResolvedValue({ approval: 'ramp-a1' });
+    const approve = it0.querySelector('[data-testid="inbox-approve"]') as HTMLButtonElement;
+    expect(approve.getAttribute('aria-label')).toBe('Approve: raise payments to automatic promotion on 3 Stages');
+    approve.click();
+    await settle();
+    const dlg = document.querySelector('[data-testid="confirm-action"]') as HTMLElement;
+    expect(text(dlg)).toContain('3 Stages stop asking a person; production keeps asking.');
+    expect(text(dlg)).toContain('No version moves now.');
+    expect(text(dlg)).not.toContain('undo it later with a rollback');
+    await confirmGo();
+    expect(fns.decide).toHaveBeenCalledWith('staging', 'payments-ramp-0123456789', 'approve', '');
+    expect(text(target.querySelector('[data-testid="inbox-decided"]') as HTMLElement)).toBe('Approved by you · signed ramp-a1');
     destroy();
   });
 
@@ -120,6 +175,67 @@ describe('inbox', () => {
     expect(text(target)).not.toContain('system:');
     destroy();
   });
+  it('approves a change that breaks nobody in place: the server says who may, ConfirmAction sends it, and the count follows', async () => {
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
+      held: [{ namespace: 'prod', name: 'op2', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', fromVersion: '1.0.0', toVersion: '1.1.0', to: D2, phase: 'Held', question: 'ship 1.1.0?', decision: 'approve', owners: ['team-checkout'] }] });
+    fns.operation.mockResolvedValue({ actions: ['approve', 'reject'], operation: { status: { plan: { floor: { owners: ['team-checkout'] } } } } });
+    fns.decide.mockResolvedValue({ approval: 'op2-a1' });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    expect(text(target.querySelector('.page-hd-count') as HTMLElement)).toBe('1 waiting for a decision');
+    const approve = target.querySelector('[data-testid="inbox-approve"]') as HTMLButtonElement;
+    expect(approve.getAttribute('aria-label')).toBe('Approve: 1.0.0 to 1.1.0 goes to prod/pay');
+    approve.click();
+    await settle();
+    expect(fns.operation).toHaveBeenCalledWith('prod', 'op2');
+    const dlg = document.querySelector('[data-testid="confirm-action"]') as HTMLElement;
+    expect(text(dlg)).toContain('The server lets you answer: the question names team-checkout.');
+    expect(fns.decide).not.toHaveBeenCalled();
+    await confirmGo();
+    expect(fns.decide).toHaveBeenCalledWith('prod', 'op2', 'approve', '');
+    expect(text(target.querySelector('[data-testid="inbox-decided"]') as HTMLElement)).toBe('Approved by you · signed op2-a1');
+    expect(text(target.querySelector('.page-hd-count') as HTMLElement)).toBe('0 waiting for a decision');
+    destroy();
+  });
+
+  it('opens the change page instead when the server offers no approve, and never inlines a breaking change', async () => {
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [],
+      held: [{ namespace: 'prod', name: 'op2', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D2, phase: 'Held', decision: 'approve', owners: ['team-checkout'] },
+        { namespace: 'prod', name: 'op3', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D2, phase: 'Held', decision: 'approve', owners: ['team-checkout'], consumers: ['checkout'] }] });
+    fns.operation.mockResolvedValue({ actions: ['cancel'], operation: {} });
+    const { target, destroy } = render(DeliveryInboxView);
+    await settle();
+    expect(target.querySelectorAll('[data-testid="inbox-approve"]')).toHaveLength(1);
+    (target.querySelector('[data-testid="inbox-approve"]') as HTMLButtonElement).click();
+    await settle();
+    expect(location.hash).toBe('#/delivery/changes/prod/op2');
+    expect(document.querySelector('[data-testid="confirm-action"]')).toBeNull();
+    destroy();
+  });
+
+  it('zooms a station in place: its Stages with what may be done there, and the way back to the map', async () => {
+    fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [], byEnvironment: [{ environment: 'prod', held: 0, frozen: 0, errored: 0, upstream: ['test'] }] });
+    fns.environments.mockImplementation((q: { environment?: string }) => Promise.resolve(q?.environment === 'prod'
+      ? { ...listing, page: { total: 1, offset: 0, limit: 24 }, environments: [{ namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', version: '2.0.0', offers: [{ action: 'freeze', available: true }] }] }
+      : { ...listing, environments: [], counts: { byEnvironment: [{ environment: 'test', stages: 2, verified: 2 }, { environment: 'prod', stages: 1, unverified: 1, upstream: ['test'] }] } }));
+    let r = render(DeliveryInboxView);
+    await settle();
+    const stations = [...r.target.querySelectorAll('[data-testid="delivery-station"]')].map((e) => text(e as HTMLElement).trim());
+    expect(stations).toEqual(['test 2 Stages ✓ 2 verified', 'prod 1 Stage ? 1 unverified']);
+    expect(linkTo(r.target, '#/delivery/inbox?focus=env%3Aprod')).toBeDefined();
+    r.destroy();
+    r = render(DeliveryInboxView, { focus: 'env:prod' });
+    await settle();
+    const zoom = r.target.querySelector('[data-testid="delivery-zoom"]') as HTMLElement;
+    expect(zoom.querySelector('h2')?.textContent).toBe('prod');
+    expect(text(zoom)).toContain('Promotes from test');
+    expect(text(zoom.querySelector('[data-testid="zoom-stages"]') as HTMLElement)).toContain('payments 2.0.0');
+    expect(zoom.querySelector('[data-testid="service-delivery-offer"]')).not.toBeNull();
+    expect(zoom.querySelector('[data-testid="zoom-out"]')?.getAttribute('href')).toBe('#/delivery/inbox');
+    expect(fns.inbox).toHaveBeenLastCalledWith(expect.objectContaining({ environment: 'prod' }));
+    r.destroy();
+  });
+
   it('shows each held change as one line, what breaks and for whom, and a Decide link', async () => {
     fns.inbox.mockResolvedValue({ ...listing, frozen: [{ namespace: 'prod', stage: 'pay', service: 'payments', environment: 'prod', frozenReason: 'Errored', verified: false, failed: false, frozen: true, autoHold: false, held: 0, actions: [] }],
       errored: [{ namespace: 'prod', name: 'e1', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', phase: 'Concluded', outcome: 'Errored' }],
@@ -378,11 +494,12 @@ describe('environments', () => {
     expect(text(board as HTMLElement)).not.toMatch(/pause|kept by a person/i);
     // The count names services and environments, never one as the other.
     expect(text(target)).toContain('1 service, 2 environments');
-    // The page and its tab name the rows Stages, as the glossary does; the URL keeps its old name.
+    // The page names the rows Stages, as the glossary does; it opens from the map of Now
+    // (amendment 2026-11-25d), so no tab is current and the trail leads back to Delivery.
     expect(text(target.querySelector('h1') as HTMLElement)).toBe('Stages');
-    const tab = target.querySelector('nav[aria-label="Delivery"] [aria-current="page"]')!;
-    expect(tab.textContent).toBe('Stages');
-    expect(tab.getAttribute('href')).toBe('#/delivery/environments');
+    expect(target.querySelector('nav[aria-label="Delivery"] [aria-current="page"]')).toBeNull();
+    expect([...target.querySelectorAll('nav[aria-label="Delivery"] a')].map((a) => a.textContent)).toEqual(['Now', 'History', 'Published']);
+    expect(target.querySelector('nav.crumbs a, [aria-label="Breadcrumb"] a')?.getAttribute('href')).toBe('#/delivery/inbox');
     // The page answers its question first: what failed or froze, and what waits.
     expect(text(target.querySelector('[data-testid="page-answer"]') as HTMLElement)).toContain('1 frozen. 1 Stage waits for a person.');
     expect(text(board as HTMLElement)).toContain('1 waiting');
@@ -397,8 +514,8 @@ describe('environments', () => {
     await settle();
     expect(fns.plan).toHaveBeenCalledWith({ namespace: 'prod', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D2, from: D1 });
     const panel = target.querySelector('[data-testid="propose-panel"]')!;
-    // The plan opens in a row under its service, not above the board.
-    expect(panel.closest('tr.ev-plan-row')).not.toBeNull();
+    // The plan opens inside its service's card, not above the board.
+    expect(panel.closest('[data-testid="env-row-payments"] .ev-plan')).not.toBeNull();
     expect(text(panel as HTMLElement)).toContain('It would wait for a person to decide.');
     expect(text(panel as HTMLElement)).toContain('Only team-checkout may answer it.');
     // Every propose flow shows what happens next, the board's included.
@@ -470,8 +587,8 @@ describe('environments', () => {
       environments: [row('payments', 'prod', 'pay-a'), row('payments', 'prod', 'pay-b')] });
     const { target, destroy } = render(DeliveryEnvironmentsView, { offset: '25', q: 'pay' });
     await settle();
-    // No shared columns (SPEC 21 r3): the header names no order, and the row holds only its own environments.
-    expect([...target.querySelectorAll('[data-testid="environments-board"] thead th')].map((t) => t.textContent)).toEqual(['Service', "Path as each service's Stages declare it"]);
+    // No shared columns (SPEC 21 r3) and no table: one card per service, holding only its own environments.
+    expect(target.querySelector('[data-testid="environments-board"] table, [data-testid="environments-board"] thead')).toBeNull();
     expect([...target.querySelectorAll('[data-testid="env-step"]')].map((e) => (e as HTMLElement).dataset.env)).toEqual(['prod']);
     expect(text(target)).toContain('400 services, 4 environments');
     // The answer counts every page, not the two rows shown.
@@ -529,9 +646,8 @@ describe('environments', () => {
     await settle();
     expect(target.querySelectorAll('[data-testid="shadow"]').length).toBe(8);
     // Picking an environment asks the server again, by URL.
-    const pick = target.querySelector('.ev-tools select') as HTMLSelectElement;
+    const pick = asSelect(target.querySelector('.ev-tools [data-listbox]'));
     pick.value = 'prod';
-    pick.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/environments?environment=prod');
     destroy();
     const narrowed = render(DeliveryEnvironmentsView, { environment: 'prod' });
@@ -575,9 +691,8 @@ describe('environments', () => {
     r = render(DeliveryEnvironmentsView);
     await settle();
     expect(text(r.target.querySelector('[data-testid="env-no-source"]') as HTMLElement)).toBe('Missing upstream: the Stage staging-us/s does not exist');
-    // SPEC 24.2: the board scrolls sideways, so it is a named region a keyboard can focus.
-    const region = r.target.querySelector('[data-testid="environments-board"]')!.parentElement!;
-    expect([region.getAttribute('role'), region.getAttribute('aria-label'), region.tabIndex]).toEqual(['region', 'Services by environment, each along its own promotion path', 0]);
+    // The cards wrap, so nothing scrolls sideways; the list is named for a screen reader.
+    expect(r.target.querySelector('[data-testid="environments-board"]')!.getAttribute('aria-label')).toBe('Services by environment, each along its own promotion path');
     r.destroy();
   });
 
@@ -597,17 +712,16 @@ describe('environments', () => {
     const { target, destroy } = render(DeliveryEnvironmentsView);
     await settle();
     const board = target.querySelector('[data-testid="environments-board"]') as HTMLElement;
-    expect(board.classList.contains('ev-strip')).toBe(true);
-    expect(board.style.minWidth).toBe('');
-    // No shared columns: the header names no order, and each row is its service's own path.
+    expect(board.querySelector('[role="toolbar"]')).not.toBeNull();
+    // No shared columns: each card is its service's own path.
     expect(board.querySelectorAll('[data-testid="env-column"]').length).toBe(0);
-    expect([...board.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Service', "Path as each service's Stages declare it", 'State in 8 environments']);
+    expect(board.querySelector('table')).toBeNull();
     // How to read the strip is one (?) away, not a sentence on the page.
     const legend = target.querySelector('[data-testid="environments-legend"]') as HTMLElement;
     expect(text(legend)).not.toContain('own path');
     (legend.querySelector('button[aria-label="About the paths"]') as HTMLButtonElement).click();
     flushSync();
-    expect(text(legend)).toContain("Each row is its service's own path, in the order its Stages declare their upstreams.");
+    expect(text(legend)).toContain("Each card is its service's own path, in the order its Stages declare their upstreams.");
     const pay = target.querySelector('[data-testid="env-row-payments"]') as HTMLElement;
     const dots = [...pay.querySelectorAll('button[data-testid="env-dot"]')] as HTMLButtonElement[];
     // dev feeds test and test feeds prod-eu, declared; the rest follow by name, unlinked.
@@ -659,14 +773,12 @@ describe('environments', () => {
     await settle();
     expect(target.querySelector('[data-testid="env-detail"]')).toBeNull();
     // Tier and environment filters ask the server, and clear each other.
-    const [tierPick, envPick] = [...target.querySelectorAll('.ev-tools select')] as HTMLSelectElement[];
+    const [tierPick, envPick] = [...target.querySelectorAll('.ev-tools [data-listbox]')].map(asSelect);
     expect([...tierPick.options].map((o) => o.value)).toEqual(['', 'dev', 'test', 'prod']);
     expect([...tierPick.options].map((o) => o.textContent)).toEqual(['Every tier', 'Named like dev', 'Named like test', 'Named like prod']);
     tierPick.value = 'prod';
-    tierPick.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/environments?tier=prod');
     envPick.value = 'qa';
-    envPick.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/environments?environment=qa');
     destroy();
     // A tier narrows the board to its environments: two fit as whole cells, each row in its own order.
@@ -787,16 +899,18 @@ describe('installation ladder (511-S5)', () => {
     destroy();
   });
 
-  it('the inbox shows the ladder proposal as one block above the figure', async () => {
+  it('draws the ladder proposal as a proposed station, and asks only a person who may confirm it', async () => {
     const digest = `sha256:${'5be1'.repeat(16)}`;
     fns.inbox.mockResolvedValue({ ...listing, frozen: [], errored: [], held: [],
       byEnvironment: [{ environment: 'staging', held: 1, frozen: 0, errored: 0 }],
       ladder: { declared: [{ name: 'staging', source: 'chart', provenance: 'declared' }], confirmed: [], proposal: [{ name: 'perf', source: 'namespaces *-perf, 3 found', provenance: 'inferred' }], proposalDigest: digest, canConfirm: false, command: `pacto delivery ladder confirm --proposal ${digest}` } });
     const { target, destroy } = render(DeliveryInboxView);
     await settle();
-    const blocks = target.querySelectorAll('[data-testid="inbox-ladder"]');
-    expect(blocks).toHaveLength(1);
-    expect([...blocks[0].querySelectorAll('button')].some((b) => b.textContent === 'Confirm')).toBe(false);
+    expect(target.querySelector('[data-testid="inbox-ladder"]')).toBeNull();
+    const perf = [...target.querySelectorAll('[data-testid="delivery-station"]')].find((e) => e.textContent!.includes('perf')) as HTMLElement;
+    expect(perf.classList.contains('dl-inf')).toBe(true);
+    expect(perf.getAttribute('title')).toBe('proposed from namespaces *-perf, 3 found');
+    expect(text(perf)).toContain('proposed');
     destroy();
   });
 
@@ -827,6 +941,9 @@ describe('installation ladder (511-S5)', () => {
     expect(text(target.querySelector('.page-hd-count') as HTMLElement)).toBe('1 waiting for a decision');
     expect(text(target.querySelector('[data-testid="inbox-answer"]') as HTMLElement)).toContain('The installation ladder proposal waits for you to confirm it.');
     expect(text(target.querySelector('[data-testid="inbox-empty"] h2') as HTMLElement)).toBe('Only the installation ladder waits on you');
+    const row = target.querySelector('[data-testid="inbox-ladder"]') as HTMLElement;
+    expect(text(row)).toContain('Confirm perf as an environment');
+    expect(text(row)).toContain(`pacto delivery ladder confirm --proposal ${digest}`);
     destroy();
   });
 });
@@ -1010,7 +1127,7 @@ describe('board offers and links (B2)', () => {
     const pay = target.querySelector('[data-testid="env-row-payments"]') as HTMLElement;
     expect(pay.querySelector('a.ev-version')?.getAttribute('href')).toBe('#/fleet/revisions/payments%40sha256%3Ac');
     expect(linkTo(pay, '#/delivery/history?namespace=prod&stage=pay')).toBeDefined();
-    expect(pay.querySelector('th a')?.getAttribute('href')).toBe('#/services/payments');
+    expect(pay.querySelector('a.ev-svc-name')?.getAttribute('href')).toBe('#/services/payments');
     expect(text(pay.querySelector('[data-testid="env-check"]') as HTMLElement)).toBe('Re-checked 2026-11-04 09:58 UTC, Unknown, stale: about an earlier version');
     destroy();
   });
@@ -1157,6 +1274,44 @@ describe('change detail', () => {
     named.destroy();
   });
 
+  it("keeps a provision plan's resource changes in a collapsed Provisioning list under the decision (515-S5)", async () => {
+    const op = heldOperation();
+    (op.operation.status.plan as Record<string, unknown>).provision = { environment: 'staging', changes: [
+      { action: 'create', configuration: 'cache', deletionPolicy: 'Delete', name: 'invoices-cache-staging', namespace: 'billing', offering: 'redis' },
+      { action: 'delete', configuration: 'database', deletionPolicy: 'Orphan', destructive: true, stateful: true, kind: 'XPostgreSQL', name: 'invoices-database-staging', namespace: 'billing', offering: 'postgresql' },
+    ] };
+    fns.operation.mockResolvedValue(op);
+    const r = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
+    await settle();
+    const fold = r.target.querySelector('[data-testid="provision-changes"]') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(text(fold.querySelector('summary') as HTMLElement)).toContain('Provisioning 2 resource changes in staging');
+    const rows = [...fold.querySelectorAll('[data-testid="provision-change"]')];
+    expect(text(rows[0] as HTMLElement)).toContain('billing/invoices-database-staging');
+    expect(text(rows[1] as HTMLElement)).toContain("set by the provider's adapter");
+    const panel = r.target.querySelector('[data-testid="decision-panel"]')!;
+    expect(panel.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    r.destroy();
+  });
+
+  it('says what the production readiness gate found among what the decision rests on (511-S7)', async () => {
+    const op = heldOperation();
+    const verdicts: Record<string, unknown>[] = [...op.operation.status.plan.verdicts,
+      { gate: 'pacto.readiness', phase: 'pre', result: 'Fail', message: 'readiness 62 is below minScore 70', citation: { code: 'READINESS_BELOW_MINIMUM' } }];
+    (op.operation.status.plan as Record<string, unknown>).verdicts = verdicts;
+    fns.operation.mockResolvedValue(op);
+    const r = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
+    await settle();
+    const rests = r.target.querySelector('[data-testid="change-rests-on"]') as HTMLElement;
+    expect(text(rests)).toContain('Production readiness: Fail, readiness 62 is below minScore 70.');
+    r.destroy();
+    fns.operation.mockResolvedValue(heldOperation());
+    const none = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
+    await settle();
+    expect(text(none.target.querySelector('[data-testid="change-rests-on"]') as HTMLElement)).not.toContain('Production readiness');
+    none.destroy();
+  });
+
   it('leads with the decision and folds the affected services, the checks and the details, opening the checks on a problem', async () => {
     const op = heldOperation();
     op.operation.status.plan.floor.consumers = ['a', 'b', 'c', 'd', 'e'];
@@ -1164,15 +1319,21 @@ describe('change detail', () => {
     let r = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
     await settle();
     const folds = [...r.target.querySelectorAll('details.fold')] as HTMLDetailsElement[];
-    expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['Affected services (5)', 'Checks', 'Details']);
+    expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['Affected services (5)', 'Checks', 'Who put the running version here', 'Details']);
     // The plan's one check ended Unknown: a problem, so the checks start open; the rest stay folded.
-    expect(folds.map((d) => d.open)).toEqual([false, true, false]);
+    expect(folds.map((d) => d.open)).toEqual([false, true, false, false]);
     expect(text(folds[1].querySelector('summary') as HTMLElement)).toContain('1 unknown');
-    // The decision comes before every fold.
+    // What the decision rests on comes first, then the decision, then every fold.
+    const rests = r.target.querySelector('[data-testid="change-rests-on"]') as HTMLElement;
+    expect(text(rests)).toContain('What Pacto predicted: It would wait for a person to decide.');
+    expect(text(rests)).toContain('5 services made a person necessary: a, b, c and 2 others.');
     const panel = r.target.querySelector('[data-testid="decision-panel"]')!;
+    expect(rests.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel.compareDocumentPosition(folds[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Blame is a read view: nothing is read until its fold opens.
+    expect(fns.blame).not.toHaveBeenCalled();
     // Cancelling a held change is a detail, not a second answer next to the decision.
-    expect(folds[2].querySelector('.cd-actions')).not.toBeNull();
+    expect(folds[3].querySelector('.cd-actions')).not.toBeNull();
     // "See all" opens the fold that lists them.
     (panel.querySelector('.dp-more') as HTMLButtonElement).click();
     expect(folds[0].open).toBe(true);
@@ -1317,6 +1478,7 @@ describe('change detail', () => {
     expect(predicted.querySelectorAll('.badge-ok').length).toBe(1);
     approve.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', 'orders 1.4 is ready for payments 3');
     destroy();
   });
@@ -1349,6 +1511,7 @@ describe('change detail', () => {
     expect(target.querySelector('[data-testid="decision-stale"]')).toBeNull();
     target.querySelector<HTMLButtonElement>('[data-testid="decide-approve"]')!.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', '');
     expect(target.querySelector('[data-testid="fresh-login"]')).toBeNull();
     destroy();
@@ -1389,6 +1552,7 @@ describe('change detail', () => {
       panel.querySelector('textarea')!.dispatchEvent(new Event('input'));
       (panel.querySelector('[data-testid="decide-reject"]') as HTMLButtonElement).click();
       await settle();
+      await confirmGo();
       // The server decides; its refusal opens the dialog, and nothing leaves the page on its own.
       expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'reject', 'checkout is ready');
       expect(assign).not.toHaveBeenCalled();
@@ -1407,6 +1571,7 @@ describe('change detail', () => {
       // Approving opens it again; its button names the choice and starts the fresh sign-in.
       (panel.querySelector('[data-testid="decide-approve"]') as HTMLButtonElement).click();
       await settle();
+      await confirmGo();
       const go = target.querySelector('[data-testid="fresh-login-go"]') as HTMLButtonElement;
       expect(go.textContent).toBe('Sign in again to approve');
       go.click();
@@ -1432,6 +1597,7 @@ describe('change detail', () => {
       await settle();
       (target.querySelector('[data-testid="decide-approve"]') as HTMLButtonElement).click();
       await settle();
+      await confirmGo();
       const dialog = target.querySelector('[data-testid="fresh-login"]') as HTMLDialogElement;
       expect(text(dialog)).toContain('Log in again at your identity provider (a cached or refreshed token keeps the old sign-in time), then paste the new token. Or decide from the command line:');
       expect(text(dialog)).toContain('pacto delivery approve -n prod op1 --decision approve');
@@ -1459,6 +1625,7 @@ describe('change detail', () => {
     expect((target.querySelector('[data-testid="decision-panel"] textarea') as HTMLTextAreaElement).value).toBe('kept note');
     target.querySelector<HTMLButtonElement>('[data-testid="decide-approve"]')!.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'approve', 'kept note');
     expect(text(target.querySelector('[data-testid="decision-recorded"]') as HTMLElement)).toContain('recorded as op1-abc');
     // The pressed button is gone: focus lands on what happened.
@@ -1488,6 +1655,7 @@ describe('change detail', () => {
     expect(text(target.querySelector('[data-testid="decision-consequences"]') as HTMLElement)).toContain('prod/pay rolls back to 1.0.0.');
     accept.click();
     await settle();
+    await confirmGo();
     expect(fns.decide).toHaveBeenCalledWith('prod', 'op1', 'accept-unknown', '');
     destroy();
   });
@@ -1513,7 +1681,7 @@ describe('change detail', () => {
     const { target, destroy } = render(DeliveryChangeView, { namespace: 'prod', name: 'op1' });
     await settle();
     expect(target.querySelector('[data-testid="decision-who"]')?.textContent).toBe('You can answer: you are in team-checkout.');
-    expect(target.querySelector('.dn-tab[aria-current="page"]')?.textContent).toBe('Inbox');
+    expect(target.querySelector('.dn-tab[aria-current="page"]')?.textContent).toBe('Now');
     destroy();
   });
 
@@ -1611,6 +1779,7 @@ describe('change detail', () => {
     await settle();
     r.target.querySelector<HTMLButtonElement>('[data-testid="decide-reject"]')!.click();
     await settle();
+    await confirmGo();
     const refusal = r.target.querySelector('[data-testid="refusal"]')!;
     expect(refusal.getAttribute('data-code')).toBe('NotYourTeam');
     expect(text(refusal as HTMLElement)).toContain('Only the team the question names may answer it.');
@@ -1635,9 +1804,11 @@ describe('change detail', () => {
       await settle();
       r.target.querySelector<HTMLButtonElement>('[data-testid="decide-reject"]')!.click();
       await settle();
+      await confirmGo();
       const refusal = r.target.querySelector('[data-testid="refusal"]')!;
       expect(refusal.getAttribute('data-code')).toBe(code);
-      expect(text(refusal.querySelector('.rn-head') as HTMLElement)).toBe(head);
+      expect(text(refusal.querySelector('.rn-head strong') as HTMLElement)).toBe(head);
+      expect(text(refusal.querySelector('[data-testid="refusal-code"]') as HTMLElement)).toBe(code);
       const more = refusal.querySelector('details') as HTMLDetailsElement;
       expect(more.open).toBe(false);
       expect(text(more)).toContain(msg);
@@ -1745,6 +1916,7 @@ describe('change detail', () => {
     await settle();
     r.target.querySelector<HTMLButtonElement>('[data-testid="decide-reject"]')!.click();
     await settle();
+    await confirmGo();
     expect(text(r.target.querySelector('[data-testid="refusal"]') as HTMLElement)).toContain('No team is declared, so only break-glass can override.');
     r.destroy();
   });
@@ -1851,6 +2023,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenCalledWith('prod', 'pay', { offset: undefined, limit: undefined, q: undefined });
     expect(text(target)).toContain('History of prod/pay');
     // The source's note is one (?) away; the source itself stays on the page.
@@ -1881,6 +2054,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const sources = [...target.querySelectorAll('[data-testid="history-source"]')].map((e) => e.textContent);
     // Two records could not be read or verified, so the line never says every signature verified.
     expect(sources).toEqual(['From signed records, partial.', 'From signed records, every signature verified, complete.',
@@ -1928,6 +2102,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect([...target.querySelectorAll('th')].map((t) => t.textContent)).toContain('Decided by');
     const decided = [...target.querySelectorAll('[data-testid="history-decided"]')].map((e) => text(e as HTMLElement));
     expect(decided).toEqual(['No person', 'Carol ⧉ Approve', '–', 'Waiting for a person', 'dave Reject']);
@@ -1947,6 +2122,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const cells = [...target.querySelectorAll('tbody td')];
     const when = cells.find((c) => c.getAttribute('data-label') === 'When') as HTMLElement;
     expect(text(when).trim()).toBe('Waiting since 2026-10-21 09:00 UTC');
@@ -1973,6 +2149,7 @@ describe('history and published', () => {
     fns.undo.mockReturnValue(new Promise(() => {}));
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', offset: '50', q: 'carol' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenCalledWith('prod', 'pay', { offset: 50, limit: undefined, q: 'carol' });
     const end = text(target.querySelector('[data-testid="history-end"]') as HTMLElement).trim();
     expect(end).toBe('Succeeded A person accepted the unknown carol accepted it');
@@ -2006,10 +2183,12 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, {});
     await settle();
-    const rows = [...target.querySelectorAll('[data-testid="history-stage-row"]')].map((r) => [...r.querySelectorAll('th, td')].map((c) => text(c as HTMLElement).trim()));
+    // One card per Stage (#600 P30): no table by default.
+    expect(target.querySelector('table')).toBeNull();
+    const rows = [...target.querySelectorAll('[data-testid="history-stage-row"]')].map((r) => [...r.children].map((c) => text(c as HTMLElement).replace(/\s+/g, ' ').trim()));
     expect(rows).toEqual([
-      ['pay in prod Signed records', '2.0.0Frozen', 'Promote 1.0.0 → 2.0.0', 'Succeeded', '2026-10-21 11:00 UTC', '40 changes 2 problems'],
-      ['pay in test Status, partial', 'Nothing yet', 'None kept', '', '', '0 changes'],
+      ['pay in prod Signed records', 'Runs 2.0.0 Frozen', 'Promote 1.0.0 → 2.0.0 Succeeded 2026-10-21 11:00 UTC', '40 changes 2 problems'],
+      ['pay in test Status, partial', 'Runs nothing yet', 'None kept', '0 changes'],
     ]);
     // No per-change table, no problem list and no Who put button: those live on the Stage's own history.
     expect(target.querySelector('[data-testid="history-problems"]')).toBeNull();
@@ -2046,7 +2225,7 @@ describe('history and published', () => {
     const groups = [...target.querySelectorAll('[data-testid="history-group"]')].map((g) => text(g as HTMLElement).replace(/\s+/g, ' ').trim());
     expect(groups).toEqual([`${ns}Signed records`]);
     const row = target.querySelector('[data-stage="' + ns + '/a"]') as HTMLElement;
-    expect(row.querySelector('.cell-clip.visually-hidden')?.textContent).toBe(`in ${ns}`);
+    expect(row.querySelector('.hv-card-head .visually-hidden')?.textContent).toBe(`in ${ns}`);
     expect(row.querySelector('[data-testid="history-source"]')?.classList.contains('visually-hidden')).toBe(true);
     const partial = target.querySelector('[data-stage="' + ns + '/c"] [data-testid="history-source"]') as HTMLElement;
     expect(partial.classList.contains('visually-hidden')).toBe(false);
@@ -2065,6 +2244,7 @@ describe('history and published', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'test', stage: 'pay' });
     await settle();
+    await openTables(target);
     // Where the Stage stands, not a claim that every signature verified next to a count of the ones that were not.
     expect(text(target.querySelector('[data-testid="page-answer"]') as HTMLElement)).toContain('At least 4 changes held, waiting for a person. The Stage is frozen.');
     expect(text(target.querySelector('[data-testid="history-source"]') as HTMLElement)).toBe('From signed records, partial.');
@@ -2104,6 +2284,7 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-02T00:00:00Z', until: '2026-11-03T00:00:00Z' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenCalledWith('prod', 'pay', expect.objectContaining({ since: '2026-11-02T00:00:00Z', until: '2026-11-03T00:00:00Z' }));
     const note = target.querySelector('[data-testid="history-window"]') as HTMLElement;
     expect(text(note)).toContain('Changes between 2026-11-02 00:00 UTC and 2026-11-03 00:00 UTC.');
@@ -2121,6 +2302,7 @@ describe('history and published', () => {
     r.destroy();
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-02T00:00:00Z' });
     await settle();
+    await openTables(r.target);
     expect(text(r.target)).toContain('No change in this window.');
     r.destroy();
   });
@@ -2134,6 +2316,7 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [h] });
     let r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(r.target);
     const cols = [...r.target.querySelectorAll('a.tl-n')].map((a) => a.getAttribute('href'));
     expect(cols[0]).toBe('#/delivery/history?namespace=prod&stage=pay&since=2026-11-08T00%3A00%3A00Z&until=2026-11-08T02%3A00%3A00Z&timed=1');
     // The window ends now, so its last column stays open at the end.
@@ -2143,11 +2326,13 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [{ ...h, problems: ['seq 41 concluded with no record'], unreadable: ['sha256:bad: not trusted here'] }] });
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(r.target);
     expect(text(r.target.querySelector('[data-testid="history-figure"] figcaption') as HTMLElement)).toContain('2 record problems are listed below and drawn in no column');
     r.destroy();
     fns.history.mockResolvedValue({ ...listing, histories: [h] });
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: at(2), until: at(4), timed: '1' });
     await settle();
+    await openTables(r.target);
     expect(fns.history).toHaveBeenLastCalledWith('prod', 'pay', expect.objectContaining({ since: at(2), until: at(4), timed: true }));
     expect(text(r.target.querySelector('[data-testid="history-window"]') as HTMLElement)).toContain('Changes with a time at or after 2026-11-08 02:00 UTC and before 2026-11-08 04:00 UTC.');
     r.destroy();
@@ -2173,6 +2358,7 @@ describe('history and published', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', service: 'pay' });
     await settle();
+    await openTables(target);
     expect(fns.history).toHaveBeenLastCalledWith('prod', 'pay', expect.not.objectContaining({ service: expect.anything() }));
     expect(target.querySelector('[data-testid="delivery-service-filter"]')).toBeNull();
     destroy();
@@ -2195,11 +2381,11 @@ describe('history and published', () => {
     ] }] });
     let r = render(DeliveryPublishView);
     await settle();
-    // One line per version: short digests with a copy button, and environments as a count.
-    const rows = [...r.target.querySelectorAll('li.pv-row')].map((li) => text(li as HTMLElement).trim());
+    // One card per version: environments as a count, then the whole digest and contract, copyable (audit N5).
+    const rows = [...r.target.querySelectorAll('li.pv-row')].map((li) => text(li as HTMLElement).replace(/\s+/g, ' ').trim());
     expect(rows).toEqual([
-      '2.0.0 222222222222 ⧉ Contract cccccccccccc ⧉ 2 environments, 1 running Lifecycle',
-      'Signature not known here 111111111111 ⧉ Contract oci://r/p:1.0 ⧉ 1 environment, 1 failed Lifecycle',
+      `2.0.0 2 environments, 1 running Lifecycle ${D2} ⧉ Contract oci://r/p@sha256:${'c'.repeat(64)} ⧉`,
+      `Signature not known here 1 environment, 1 failed Lifecycle ${D1} ⧉ Contract oci://r/p:1.0 ⧉`,
     ]);
     // The signature state is said once; only the version that differs carries a badge.
     expect(text(r.target.querySelector('[data-testid="published-signatures"]') as HTMLElement)).toBe('Signature checked on every version shown, except where marked.');
@@ -2222,7 +2408,7 @@ describe('history and published', () => {
     r = render(DeliveryPublishView);
     await settle();
     expect(text(r.target.querySelector('[data-testid="published-signatures"]') as HTMLElement)).toBe('Signature not known here for the versions shown, except where marked.');
-    expect([...r.target.querySelectorAll('.pv-sig .badge')].map((b) => [b.textContent, b.classList.contains('badge-warn')])).toEqual([['Not signed', true]]);
+    expect([...r.target.querySelectorAll('.pv-head .badge')].map((b) => [b.textContent, b.classList.contains('badge-warn')])).toEqual([['Not signed', true]]);
     r.destroy();
     fns.published.mockResolvedValue({ ...listing, services: [] });
     r = render(DeliveryPublishView);
@@ -2298,7 +2484,7 @@ describe('names, versions and one clear sentence', () => {
     await settle();
     expect(target.querySelector('a[href="#/delivery/changes/prod/op1"]')?.textContent?.trim()).toBe('Promote on prod/pay: 2.4.0 to 3.0.0');
     expect(target.querySelector('a[href="#/delivery/changes/prod/op2"]')?.textContent?.trim()).toBe('Promote on prod/pay: 3.0.0');
-    expect(text(target)).toContain('Promote to sha256:222222222222?');
+    expect(text(target)).toContain('Promote to sha256:2222222?');
     expect(text(target)).not.toContain('2'.repeat(64));
     destroy();
   });
@@ -2354,7 +2540,7 @@ describe('names, versions and one clear sentence', () => {
     expect(text(target)).toContain('From2.4.0 111111111111To3.0.0 222222222222');
     expect(text(target)).toContain('Reject by Dave Lee');
     expect(target.querySelector('.page-hd-sub')?.textContent).toBe('Promote pay in prod from 2.4.0 to 3.0.0 waits for a person.');
-    expect(text(target)).toContain('Ship sha256:222222222222?');
+    expect(text(target)).toContain('Ship sha256:2222222?');
     expect(text(target)).not.toContain('2'.repeat(64));
     destroy();
   });
@@ -2389,6 +2575,7 @@ describe('history blame and undo', () => {
       verdicts: [{ gate: 'pacto.diff', phase: 'pre', result: 'Pass' }], versions: { [D1]: '2.4.0', [D2]: '3.0.0' }, people: { 'https://idp#carol': 'Carol Diaz' } });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const prod = target.querySelector('section[aria-label="History of prod/pay"]') as HTMLElement;
     const rows = [...prod.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => text(td as HTMLElement).trim()));
     expect(rows[0].slice(1, 6)).toEqual(['2.4.0 → 3.0.0', 'Carol Diaz ⧉ Person', 'The person who asked', 'Succeeded', '2026-10-21 11:00 UTC']);
@@ -2409,7 +2596,7 @@ describe('history blame and undo', () => {
     expect(text(panel.querySelector('[data-testid="blame-change"]') as HTMLElement)).toContain('Promote by agents/pay-agent Agent (classification not recorded), for erin ⧉, from 2.4.0, finished 2026-10-21 11:00 UTC. Why: “ship the fix”.');
     expect(text(panel)).toContain('Approve by Carol Diaz ⧉');
     expect(text(panel.querySelector('[data-testid="blame-verdicts"]') as HTMLElement)).toContain('pacto.diff');
-    expect(text(panel.querySelector('[data-testid="blame-source"]') as HTMLElement).trim()).toBe('Read from its signed record. The newest change that moved the Stage to sha256:222222222222.');
+    expect(text(panel.querySelector('[data-testid="blame-source"]') as HTMLElement).trim()).toBe('Read from its signed record. The newest change that moved the Stage to sha256:2222222.');
     panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
     expect(target.querySelector('[data-testid="blame-panel"]')).toBeNull();
@@ -2428,6 +2615,7 @@ describe('history blame and undo', () => {
       approvals: [{ by: 'erin', decision: 'approve', operation: 'u' }] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const open = async () => {
       const sec = target.querySelector('section[aria-label="History of prod/pay"]') as HTMLElement;
       ([...sec.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Who put')) as HTMLButtonElement).click();
@@ -2450,6 +2638,7 @@ describe('history blame and undo', () => {
     fns.history.mockResolvedValue(history());
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const open = async (ns: string) => {
       const sec = target.querySelector(`section[aria-label="History of ${ns}/pay"]`) as HTMLElement;
       ([...sec.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Who put')) as HTMLButtonElement).click();
@@ -2485,6 +2674,7 @@ describe('history blame and undo', () => {
     fns.plan.mockResolvedValue({ intentDigest: 'sha256:i', type: 'delivery.pacto.trianalab.io/rollback', predicted: 'Proceeds' });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const undoBtn = target.querySelector('button[aria-label="Undo op1"]') as HTMLButtonElement;
     undoBtn.click();
     await settle();
@@ -2510,7 +2700,7 @@ describe('history blame and undo', () => {
     undoBtn.click();
     await settle();
     panel = target.querySelector('[data-testid="undo-panel"]') as HTMLElement;
-    expect(text(panel.querySelector('[data-testid="undo-note"]') as HTMLElement).trim()).toBe('Promote to 2.4.0. The Stage changed since, so going back to sha256:111111111111 is a promote.');
+    expect(text(panel.querySelector('[data-testid="undo-note"]') as HTMLElement).trim()).toBe('Promote to 2.4.0. The Stage changed since, so going back to sha256:1111111 is a promote.');
     ([...panel.querySelectorAll('button')].find((b) => b.textContent === 'Plan this promote') as HTMLButtonElement).click();
     await settle();
     expect(fns.plan).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'pay', type: 'delivery.pacto.trianalab.io/promote', to: D1 });
@@ -2567,7 +2757,7 @@ describe('refused publishes', () => {
     destroy();
   });
 
-  it("shows a refused row's code as a discreet mark and its next command", async () => {
+  it("shows a refused row's catalog code and its next command", async () => {
     fns.published.mockResolvedValue(pub);
     const cli = 'pacto publish --version 3.0.0 ' + 'x'.repeat(200);
     fns.refusals.mockResolvedValue({ asOf: listing.asOf, recorded: true, completeness: 'complete',
@@ -2576,9 +2766,7 @@ describe('refused publishes', () => {
     const { target, destroy } = render(DeliveryPublishView);
     await settle();
     const row = target.querySelector('[data-testid="refused-publishes"] li.pv-row') as HTMLElement;
-    const mark = row.querySelector('[data-testid="refused-head"] .prov-mark button') as HTMLElement;
-    expect(mark.getAttribute('aria-label')).toBe('Refusal code VersionBumpRequired');
-    expect(text(row.querySelector('[data-testid="refused-head"] .prov-tip') as HTMLElement)).toBe('VersionBumpRequired: see the refusal reference');
+    expect(text(row.querySelector('[data-testid="refused-code"]') as HTMLElement)).toBe('Code VersionBumpRequired');
     const next = row.querySelector('[data-testid="refused-next"]') as HTMLElement;
     expect(text(next)).toContain('Next:');
     expect(next.querySelector('.copyable')?.getAttribute('title')).toBe(cli);
@@ -2594,7 +2782,8 @@ describe('refused publishes', () => {
     const { target, destroy } = render(DeliveryPublishView);
     await settle();
     const next = target.querySelector('[data-testid="refused-next"]') as HTMLElement;
-    expect(text(next)).toBe(`Next: ${cli}`);
+    // The words, then the shared Agent prompt (#600 P37a): no command to copy.
+    expect(text(next).trim()).toBe(`Next: ${cli} Agent prompt`);
     expect(next.querySelector('.copyable')).toBeNull();
     destroy();
   });
@@ -2621,7 +2810,10 @@ describe('refused publishes', () => {
     expect(head.querySelector('.copyable')).toBeTruthy();
     // The record is a discreet mark: its id in the tooltip, copyable, never a line of its own.
     expect(row.querySelector('.copyable')?.getAttribute('title')).toBe('sha256:rec');
-    expect(row.querySelector('.copyable-value')).toBeNull();
+    expect(head.querySelector('.copyable-value')).toBeNull();
+    // Its code and, with no catalog Next, the command that reads the signed record (#600 P30).
+    expect(text(row.querySelector('[data-testid="refused-code"]') as HTMLElement)).toContain('Code RawInfraInArtifact');
+    expect(row.querySelector('[data-testid="refused-next"] .copyable-value')?.textContent).toBe(`pacto delivery record get sha256:rec --namespace prod --stage ${stage}`);
     destroy();
   });
 
@@ -2798,6 +2990,7 @@ describe('Unknown, proof, undo and autonomy', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect(text(target.querySelector('[data-testid="history-decided"]') as HTMLElement)).toBe('Not recorded');
     expect(text(target)).not.toContain('No person');
     expect(target.querySelector('[data-testid="history-autonomy"]')).toBeNull();
@@ -2813,6 +3006,7 @@ describe('Unknown, proof, undo and autonomy', () => {
     ] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const line = target.querySelector('[data-testid="history-autonomy"]') as HTMLElement;
     expect(text(line)).toContain('2 of 4 promotions needed no person; 1 waited only on an Unknown check');
     expect(text(line)).toContain('Counted from the changes shown here, and some histories are partial.');
@@ -2838,6 +3032,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [stageHistory()] });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const head = [...target.querySelectorAll('section.hv-stage thead th')].map((th) => th.textContent?.trim());
     expect(head).toEqual(['Change', 'Version', 'Asked by', 'Decided by', 'How it ended', 'When', 'Applied', 'Cause', 'Correlation', 'Record']);
     const cell = (row: number, label: string) => target.querySelectorAll('section.hv-stage tbody tr')[row].querySelector(`td[data-label="${label}"]`) as HTMLElement;
@@ -2884,11 +3079,11 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.history.mockResolvedValue({ ...listing, histories: [stageHistory()] });
     let r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', cause: 'x' });
     await settle();
-    let sel = r.target.querySelector('[data-testid="history-window-select"]') as HTMLSelectElement;
+    await openTables(r.target);
+    let sel = asSelect(r.target.querySelector('[data-testid="history-window-select"]'));
     expect(sel.value).toBe('all');
-    expect([...sel.options].map((o) => o.value)).toEqual(['24h', '7d', '30d', 'all']);
+    expect([...sel.options].map((o) => o.value)).toEqual(['1h', '24h', '7d', '30d', '90d', 'all', 'custom']);
     sel.value = '7d';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     const since = new URLSearchParams(location.hash.split('?')[1]).get('since') ?? '';
     expect(Math.abs(Date.now() - 7 * 864e5 - Date.parse(since))).toBeLessThan(5000);
     expect(location.hash).toContain('cause=x');
@@ -2896,10 +3091,10 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     // A timeline slice is a custom window; choosing a window clears its until and timed.
     r = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay', since: '2026-11-08T02:00:00Z', until: '2026-11-08T04:00:00Z', timed: '1' });
     await settle();
-    sel = r.target.querySelector('[data-testid="history-window-select"]') as HTMLSelectElement;
+    await openTables(r.target);
+    sel = asSelect(r.target.querySelector('[data-testid="history-window-select"]'));
     expect(sel.value).toBe('custom');
     sel.value = 'all';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(location.hash).toBe('#/delivery/history?namespace=prod&stage=pay');
     r.destroy();
   });
@@ -2910,6 +3105,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
     fns.undo.mockResolvedValue({ operation: 'prod/op2', kind: 'none', note: 'nothing to undo' });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     expect([...target.querySelectorAll('button[aria-label^="Undo"]')].map((b) => b.getAttribute('aria-label'))).toEqual(['Undo op2']);
     const reasons = [...target.querySelectorAll('[data-testid="history-undo-reason"]')];
     expect(reasons.map((x) => text(x as HTMLElement).trim())).toEqual(['No undo: your Kubernetes RBAC does not let you create Operations in prod']);
@@ -2946,6 +3142,7 @@ describe('history filters, columns, gated undo and records (B3)', () => {
       versions: { [D1]: '1.0.0', [D2]: '2.0.0' } });
     const { target, destroy } = render(DeliveryHistoryView, { namespace: 'prod', stage: 'pay' });
     await settle();
+    await openTables(target);
     const btn = target.querySelector(`button[aria-label="Read record ${REC}"]`) as HTMLButtonElement;
     btn.click();
     await settle();

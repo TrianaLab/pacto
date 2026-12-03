@@ -70,7 +70,7 @@ func (p *ProvenanceChecker) evidenceVerdict(ctx context.Context, path string, d 
 	if !vuln.IsEvidence(cmp.Or(d.ArtifactType, d.MediaType)) {
 		return ""
 	}
-	return p.checkFor(ctx, "evidence", contract.OCIScheme+path+"@"+d.Digest, service).Signature.Status
+	return p.checkFor(ctx, "evidence", contract.OCIScheme+path+"@"+d.Digest, service, nil).Signature.Status
 }
 
 // imagesOf is what bundleRef, the bundle of c, deploys: nothing when c
@@ -79,7 +79,7 @@ func (p *ProvenanceChecker) evidenceVerdict(ctx context.Context, path string, d 
 func (p *ProvenanceChecker) imagesOf(ctx context.Context, bundleRef string, c *contract.Contract, service delivery.ServiceRef) ([]vuln.ImageRef, error) {
 	repo, digest, _ := strings.Cut(contract.TrimOCIScheme(bundleRef), "@")
 	imgs, err := publish.TrustedImages(ctx, p.reg, c, repo, digest, func(record string) bool {
-		return p.checkFor(ctx, "evidence", contract.OCIScheme+repo+"@"+record, service).Signature.Status == fleet.SignatureVerified
+		return p.checkFor(ctx, "evidence", contract.OCIScheme+repo+"@"+record, service, nil).Signature.Status == fleet.SignatureVerified
 	})
 	return imageRefs(imgs), err
 }

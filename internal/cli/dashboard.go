@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -113,6 +114,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				return err
 			}
 			externalCatalog := v.GetString("dashboard.external-catalog")
+			portal := dashboard.Portal{Name: v.GetString("dashboard.portal-name"), EntityURL: v.GetString("dashboard.portal-entity-url")}
 			svc.OwnerPolicyPath = v.GetString("dashboard.owner-policy")
 			// Named contexts outside a pod replace the ambient one, as a source
 			// and as the sign-in cluster.
@@ -123,7 +125,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			badges := splitList(v.GetStringSlice("dashboard.badges"))
 			_, badgesErr := dashboard.ParseBadgeOptIn(badges)
 			if err := errors.Join(app.CheckExternalCatalogRef(externalCatalog), app.CheckDetectedRef(v.GetString("dashboard.detected")), dashboardIndexErr(v.GetString("dashboard.index")),
-				registryErr, signInErr, receiverErr, badgesErr); err != nil {
+				registryErr, signInErr, receiverErr, dashboard.CheckPortal(portal), badgesErr); err != nil {
 				return err
 			}
 
@@ -216,13 +218,20 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				AgentPrompt: pactomcp.PromptText,
 				Refresh:     mgr.Refresh,
 				MiraURL:     v.GetString("dashboard.mira-url"),
+				Portal:      dashboardPortal(portal),
 
 				InstallationConfig: svc.InstallationConfig(det.detected),
+				OwnerPolicy:        dashboardOwnerPolicy(svc.OwnerPolicyPath),
 
 				DeliveryNamespace: deliveryNarrowing(namespaces),
 				Badges:            badges,
 			}
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
+			checkpoints, err := auditCheckpoints(v)
+			if err != nil {
+				return err
+			}
+			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), append(slices.Clone(repos), auditRepositories(v)...), opts.StatsRegistry, provenanceVerdict(fopts.Provenance), checkpoints)
 			identity.options(&opts)
 			opts.Declare = declarer
 			opts.Blocks = d.blockKernel(svc)
@@ -259,6 +268,12 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().String("otlp-receiver", "", "address Collectors in the cluster export OTLP/HTTP JSON traces to, as http://HOST:PORT; Pacto maps spans to observed calls, keeps no span and serves nothing else there; empty turns it off (also PACTO_DASHBOARD_OTLP_RECEIVER)")
 	cmd.Flags().String("fingerprints", "", "a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers (also PACTO_DASHBOARD_FINGERPRINTS)")
 	cmd.Flags().String("cors-origin", "", "explicit cross-origin allowed to call the API (default: same-origin only)")
+	cmd.Flags().StringArray("audit-repositories", nil, "repositories the Audit log reads beside the oci:// sources and the stats repository, such as block, settings and catalog repositories, as <registry>/<path>; "+
+		"repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)")
+	cmd.Flags().String("audit-checkpoints", "", "repository the Audit log index keeps its signed checkpoints in, as <registry>/<path>, so a restart reads only what changed since the newest one; "+
+		"needs --audit-checkpoint-key and push access; empty walks every repository again on each start (also PACTO_DASHBOARD_AUDIT_CHECKPOINTS)")
+	cmd.Flags().String("audit-checkpoint-key", "", "the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto evidence keygen wrote "+
+		"(also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)")
 	cmd.Flags().StringArray("traces", nil, "OTLP/JSON trace file to fold observed dependencies from (repeatable; also PACTO_DASHBOARD_TRACES)")
 	cmd.Flags().StringArray("trace-source", nil, "named offline OTLP/JSON trace source as NAME=PATH, where NAME is its stable data-source identity (repeatable; also PACTO_DASHBOARD_TRACE_SOURCES)")
 	cmd.Flags().StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
@@ -297,6 +312,12 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().StringSlice("allowed-hosts", nil, "with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)")
 	cmd.Flags().String("review", reviewCluster, reviewUsage+" (also PACTO_DASHBOARD_REVIEW)")
 	cmd.Flags().String("mira-url", "", "Mira's address, to link health-check citations and open a service in Mira")
+	// The operator-managed dashboard takes no portal yet: the operator renders
+	// the dashboard's env from its own flags, so a chart value needs an
+	// operator flag and a PACTO_DASHBOARD_PORTAL_* passthrough first.
+	cmd.Flags().String("portal-name", "", "your organization's portal, named on every entity page as Open in <name>; needs --portal-entity-url (also PACTO_DASHBOARD_PORTAL_NAME)")
+	cmd.Flags().String("portal-entity-url", "", "the portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}, "+
+		"each filled URL-encoded; an unknown placeholder is refused at start (also PACTO_DASHBOARD_PORTAL_ENTITY_URL)")
 	// Not bound to viper, which also reads ./pacto.yaml, the contract.
 	cmd.Flags().String("stats-registry", "", "stats repository the Metrics page reads run records from (unsigned statistics; also PACTO_STATS_REGISTRY); "+
 		"a public repository is read anonymously, otherwise with the dashboard's registry credentials")
@@ -313,6 +334,9 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.context", cmd.Flags().Lookup("context"))
 	_ = v.BindPFlag("dashboard.cors-origin", cmd.Flags().Lookup("cors-origin"))
 	_ = v.BindPFlag("dashboard.traces", cmd.Flags().Lookup("traces"))
+	_ = v.BindPFlag("dashboard.audit-repositories", cmd.Flags().Lookup("audit-repositories"))
+	_ = v.BindPFlag("dashboard.audit-checkpoints", cmd.Flags().Lookup("audit-checkpoints"))
+	_ = v.BindPFlag("dashboard.audit-checkpoint-key", cmd.Flags().Lookup("audit-checkpoint-key"))
 	_ = v.BindPFlag("dashboard.trace-sources", cmd.Flags().Lookup("trace-source"))
 	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("mira-source"))
 	_ = v.BindPFlag("dashboard.backstage-url", cmd.Flags().Lookup("backstage-url"))
@@ -327,7 +351,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.index", cmd.Flags().Lookup("index"))
 	for _, f := range []string{"oidc-issuer-url", "oidc-client-id", "oidc-redirect-url", "oidc-display-name", "oidc-extra-scopes", "oidc-ca-file", "oidc-internal-issuer-url",
 		"oidc-username-claim", "oidc-username-prefix", "oidc-groups-claim", "oidc-groups-prefix",
-		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "allowed-hosts", "review", "mira-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
+		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "allowed-hosts", "review", "mira-url", "portal-name", "portal-entity-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
 		_ = v.BindPFlag("dashboard."+f, cmd.Flags().Lookup(f))
 	}
 	// A secret never goes on a command line, where any process can read it.
@@ -337,6 +361,14 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindEnv("evidence-source-url", "PACTO_EVIDENCE_SOURCE_URL")
 
 	return cmd
+}
+
+// dashboardPortal is the portal entity pages link to, nil when none is set.
+func dashboardPortal(p dashboard.Portal) *dashboard.Portal {
+	if p.EntityURL == "" {
+		return nil
+	}
+	return &p
 }
 
 // checkSourceURLs refuses a Mira or Backstage source the fleet would refuse.
@@ -623,19 +655,32 @@ func currentSnapshot(ctx context.Context, mgr *fleet.Manager) (*fleet.FleetSnaps
 	return snap, err
 }
 
-// currentQuery returns a query over the Manager's published snapshot, triggering
-// a coalesced first build if none exists yet.
-func currentQuery(ctx context.Context, mgr *fleet.Manager) (*fleet.Query, error) {
-	snap, err := currentSnapshot(ctx, mgr)
-	if err != nil {
-		return nil, err
-	}
-	return fleet.NewQuery(snap), nil
+// snapshotQuery is the query over one published snapshot.
+type snapshotQuery struct {
+	snap *fleet.FleetSnapshot
+	q    *fleet.Query
 }
 
-// managerFleetProvider serves the fleet query from a shared snapshot Manager.
+// managerFleetProvider serves the fleet query from a shared snapshot Manager,
+// triggering a coalesced first build if none exists yet. Every request over
+// the same snapshot reads one query, so what a query computes once (the
+// attention, the map's groups) is computed once per snapshot. A new snapshot
+// precomputes what the first paint reads (Query.Precompute).
 func managerFleetProvider(mgr *fleet.Manager) func(context.Context) (*fleet.Query, error) {
-	return func(ctx context.Context) (*fleet.Query, error) { return currentQuery(ctx, mgr) }
+	var last atomic.Pointer[snapshotQuery]
+	return func(ctx context.Context) (*fleet.Query, error) {
+		snap, err := currentSnapshot(ctx, mgr)
+		if err != nil {
+			return nil, err
+		}
+		if l := last.Load(); l != nil && l.snap == snap {
+			return l.q, nil
+		}
+		q := fleet.NewQuery(snap)
+		last.Store(&snapshotQuery{snap: snap, q: q})
+		go q.Precompute()
+		return q, nil
+	}
 }
 
 // managerPublished serves the published snapshot and never starts a build.
@@ -957,4 +1002,14 @@ func dashboardFleetOptions(dir string, repos []string, namespaces []string, obse
 		fopts.Discover = []string{det.registry}
 	}
 	return fopts
+}
+
+// dashboardOwnerPolicy reads the owner policy the dashboard mounts, nil when
+// it mounts none.
+// ponytail: only the mount; reading the policy from signed target snapshots needs a bundle repository the /api/me read has none of.
+func dashboardOwnerPolicy(path string) func(context.Context) (*delivery.OwnerPolicy, string) {
+	if path == "" {
+		return nil
+	}
+	return func(context.Context) (*delivery.OwnerPolicy, string) { return delivery.ReadOwnerPolicy(path) }
 }

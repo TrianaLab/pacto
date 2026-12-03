@@ -1,0 +1,260 @@
+// Entity pages: declare an inferred service, lifecycle actions, reading services, contracts, externals, owners,
+// targets, repositories and advisories (#600 M12b; use-cases.yaml UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER,
+// UC-SERVICE, UC-CONTRACT, UC-EXTERNAL, UC-OWNERS, UC-RUNTIME, UC-EVIDENCE, UC-REPO-BADGE, UC-SECURITY-LENS, UC-AUTHOR).
+import { test, expect, type Page } from '@playwright/test';
+import { open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act } from './lib';
+
+const SVC = 'payments-service';
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
+
+test.describe('UC-DECLARE', () => {
+  test('[UC-DECLARE] happy: an inferred service shows what Pacto saw and what a contract would say, with its drafts', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    await expect(view(page)).toContainText('What did Pacto see, and what would a contract say?');
+    await expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible();
+    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
+    await expect(ctl(page, 'Save draft')).toBeVisible();
+    await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible();
+    await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
+    await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();
+    // the catalog's owner and domain are proposed beside the ranges, each with its own Accept
+    for (const f of ['owner.team', 'service.domain']) await expect(view(page).getByRole('checkbox', { name: `Accept ${f}`, exact: true }), `Accept ${f}`).toBeVisible();
+  });
+  test('[UC-DECLARE] edge: declaring an unknown workload or accepting without the planned intent is refused', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    const a = await api(page, 'POST', '/api/fleet/declare', { serviceKey: 'k8s:no-such-e2e' });
+    expect(a.status >= 400 || /refus|not found|unknown/i.test(JSON.stringify(a.body)), JSON.stringify(a.body).slice(0, 200)).toBe(true);
+    const b = await api(page, 'POST', '/api/fleet/declare/accept', { serviceKey: 'k8s:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' });
+    expect(b.status).toBeGreaterThanOrEqual(400);
+  });
+  test('[UC-DECLARE] edge: an accepted catalog domain is declared, a field nobody proposes is refused', async ({ page }) => {
+    await open(page, '#/services/legacy-billing?declare=1');
+    const found = await api(page, 'GET', '/api/fleet/entities?text=legacy-billing&kinds=service');
+    const serviceKey = (found.body?.entities ?? []).find((e: { label?: string; key: string }) => e.label?.endsWith('/legacy-billing'))?.key;
+    expect(serviceKey, JSON.stringify(found.body).slice(0, 300)).toBeTruthy();
+    const none = await api(page, 'POST', '/api/fleet/declare', { serviceKey, accept: ['service.summary'] });
+    expect(JSON.stringify(none.body), 'a field nobody proposes is refused').toMatch(/RangeNotProposed/);
+    const plan = await api(page, 'POST', '/api/fleet/declare', { serviceKey, accept: ['service.domain'] });
+    const body = plan.body as { plan?: { contract?: { text?: string }; fields?: { field: string; accepted?: boolean }[] }; refusal?: unknown };
+    expect(body.refusal, JSON.stringify(body.refusal)).toBeUndefined();
+    expect(body.plan?.contract?.text).toContain('domain: billing');
+    expect(body.plan?.fields?.find((f) => f.field === 'service.domain')?.accepted).toBe(true);
+  });
+});
+
+test.describe('UC-SERVICE-LIFECYCLE', () => {
+  test('[UC-SERVICE-LIFECYCLE] happy: deprecating a service asks first, with its impact', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await act(page, 'Deprecate service');
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page)).toContainText(/consumer|depend|impact|affect|plan/i);
+  });
+  test('[UC-SERVICE-LIFECYCLE] edge: deleting a claim shows what it removes and can be cancelled', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await act(page, /^Delete claim/);
+    await expect(dialog(page), 'Delete claim opens its plan with the impact').toContainText(/Impact|deletionPolicy/);
+    await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
+test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
+  // the mockup's delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
+  test('[UC-SERVICE-LIFECYCLE] edge: a contract with two lifecycle actions shows both, and retiring a version asks first', async ({ page }) => {
+    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
+    const acts = view(page).locator('.ph-actions');
+    await expect(acts.locator('button.ph-del', { hasText: 'Deprecate service' })).toBeVisible();
+    await acts.locator('button.ph-del', { hasText: /^Retire version / }).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page), 'the retire names its consumers or that nothing uses it').toContainText(/Consumers|Nothing uses it/);
+    await expect(dialog(page).getByRole('button', { name: /^Agent prompt/ }), 'the retire hands over to an agent with the same plan').toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(acts.locator('button[aria-label^="Agent prompt: Retire version"][aria-label*="Deprecate service"]'), 'the row of lifecycle actions carries one Agent prompt').toBeVisible();
+  });
+  test('[UC-SERVICE-LIFECYCLE] happy: a contract with three or more lifecycle actions folds them under More actions', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    const more = view(page).locator('.ph-actions summary[aria-label="More actions"]');
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(view(page).locator('.ovm-l button', { hasText: 'Deprecate service' })).toBeVisible();
+  });
+});
+
+test.describe('UC-ASK-OWNER', () => {
+  test('[UC-ASK-OWNER] happy: a problem offers explain cause and a prompt to fix everything', async ({ page }) => {
+    await open(page, `#/owners/payments-team`);
+    await expect(view(page)).toContainText('Needs attention');
+    await btn(page, 'Explain cause').click();
+    await expect(dialog(page).or(view(page).locator('.drill, [data-drill]')).first()).toBeVisible();
+  });
+  test('[UC-ASK-OWNER] edge: message owner gives a real contact route, never a dead button', async ({ page }) => {
+    await open(page, `#/owners/payments-team`);
+    const m = btn(page, 'Message owner');
+    await expect(m).toBeVisible({ timeout: 3000 });
+    await expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
+  });
+});
+
+test.describe('UC-SERVICE', () => {
+  test('[UC-SERVICE] happy: a service shows its claims, what is around it, its audit log and cost', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await expect(title(page)).toContainText(SVC);
+    await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
+    await expect(view(page)).toContainText(/Audit log .*about/);
+    await expect(view(page)).toContainText(/Cost last \d+ days/);
+  });
+  test('[UC-SERVICE] edge: an unknown service is said so; the target page shows conformance', async ({ page }) => {
+    await unknownEntity(page, '#/services/no-such-service-e2e');
+    await draws(page, '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service');
+  });
+});
+
+test.describe('UC-CONTRACT', () => {
+  test('[UC-CONTRACT] happy: a contract, its history and a compare of two versions', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    await expect(view(page)).toContainText('How has this contract changed over time?');
+    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
+    await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
+  });
+  test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
+    await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
+    // every Pacto revision is a published bundle: its digest copies whole and the page never draws the mockup's held,
+    // unpublished release (Copy: not published), a state Pacto has no data for
+    await open(page, '#/services/shipping-rates/v/1.1.0');
+    await expect(view(page).getByRole('button', { name: /^Copy .*sha256:[0-9a-f]{64}$/ }).first(), 'the revision copies its full digest').toBeVisible({ timeout: 3000 });
+    await expect(view(page)).not.toContainText('not published');
+    await open(page, `#/services/${SVC}/contract`);
+    // the values matrix pages its keys inside the Environments and values fold; a pager lands on the page it names
+    await view(page).locator('details#c-envs > summary').click();
+    const next = view(page).getByRole('link', { name: 'keys ›', exact: true });
+    await expect(next).toBeVisible({ timeout: 3000 });
+    await next.click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/mkp=\d+/);
+    await expect(view(page).locator('details#c-envs'), 'the fold stays open on the page it names').toHaveAttribute('open', '');
+  });
+});
+
+test.describe('UC-CONTRACT sections', () => {
+  // the mockup's contract page: every section folds under a summary of what it holds, and the completeness list links each
+  // section to its fold; a figure Pacto cannot read says unknown, never a seeded value
+  for (const hash of [`#/services/${SVC}/contract`, '#/services/shipping-rates/v/2.0.0']) {
+    test(`[UC-CONTRACT] happy: ${hash} folds every section under its summary`, async ({ page }) => {
+      await open(page, hash);
+      const sum = (t: string) => view(page).locator('details.fold > summary').filter({ hasText: t }).first();
+      await expect(sum('Configuration and policies')).toContainText(/\d+ blocks · \d+ keys · \d+ secret refs · \d+ policies/);
+      await expect(sum('Validation and checks')).toContainText(/(valid|invalid) · \d+ checks · \d+ findings/);
+      await expect(sum('Workload, state and capabilities')).toContainText(/ declared · .+ observed · state /);
+      await expect(sum('What Pacto cannot see')).toContainText(/\d+ limitations?/);
+      await expect(sum('Provenance, signature and software inventory')).toContainText(/^Provenance, signature and software inventory(verified|unverified|unsigned|unknown) · /);
+      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges · \d+ breaks/);
+      await expect(sum('Field provenance')).toContainText(/\d+ fields · \d+ declared|unknown for this revision/);
+      await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);
+      await sum('Workload, state and capabilities').click();
+      await expect(view(page).locator('#c-runtime')).toContainText(/workload[\s\S]*declared[\s\S]*state/);
+      // every completeness row links to a fold of this page, the runtime section under the mockup's word workload
+      const links = view(page).locator('.rlist a');
+      expect(await links.allTextContents()).toEqual(expect.arrayContaining(['owner', 'domain', 'workload', 'interfaces', 'readiness']));
+      for (const h of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')!))) expect(await view(page).locator(h).count(), `${h} is a fold of the page`).toBe(1);
+    });
+  }
+});
+
+test.describe('UC-EXTERNAL', () => {
+  test('[UC-EXTERNAL] happy: an external shows who depends on it and who a change reaches', async ({ page }) => {
+    await open(page, '#/externals/stripe');
+    await expect(view(page)).toContainText('Who depends on stripe');
+    await open(page, '#/externals/stripe/changes');
+    await expect(view(page)).toContainText('Who does a change to stripe reach?');
+  });
+  test('[UC-EXTERNAL] edge: an unknown external is said so', async ({ page }) => {
+    await unknownEntity(page, '#/externals/no-such-external-e2e');
+  });
+});
+
+test.describe('UC-OWNERS', () => {
+  test('[UC-OWNERS] happy: a team, a person and a domain each show what they own', async ({ page }) => {
+    await open(page, '#/owners/payments-team'); await expect(view(page)).toContainText('Every service it owns');
+    await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
+    await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
+  });
+  test('[UC-OWNERS] edge: unknown team, person and domain are said so; the owned services page', async ({ page }) => {
+    await unknownEntity(page, '#/owners/no-such-team-e2e');
+    await unknownEntity(page, '#/people/no-such-person-e2e');
+    await unknownEntity(page, '#/domains/no-such-domain-e2e');
+    // a team with more services than one page holds pages them (Previous page, Next page)
+    await open(page, '#/owners/payments-team'); await pagesIfLong(page);
+  });
+  test('[UC-OWNERS] happy: the team\'s Offerings it uses summary names each offering its services use, with a link to each', async ({ page }) => {
+    // the mockup's summary names its own seeded offerings; the port draws the same "<offering> <n>" summary from the demo's
+    const fold = view(page).locator('details', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
+    await open(page, '#/owners/payments-team');
+    const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services$/, ' $1').trim());
+    expect(chips.length, 'the demo payments team uses at least one offering').toBeGreaterThan(0);
+    await expect(fold.locator('summary')).toContainText(chips.join(' · '));
+  });
+});
+
+test.describe('UC-RUNTIME', () => {
+  test('[UC-RUNTIME] happy: a target says whether what runs matches the contract', async ({ page }) => {
+    await open(page, '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service');
+    await expect(view(page)).toContainText('Does what runs match what the contract declares?');
+  });
+  test('[UC-RUNTIME] edge: an unknown target is said so', async ({ page }) => {
+    await unknownEntity(page, '#/targets/no-such-cluster/prod/Deployment/no-such-e2e');
+  });
+});
+
+test.describe('UC-EVIDENCE', () => {
+  test('[UC-EVIDENCE] happy: run records back a metric', async ({ page }) => {
+    await open(page, '#/metrics/runs?metric=leadTime');
+    await expect(view(page)).toContainText('Which runs make up this figure?');
+  });
+  test('[UC-EVIDENCE] edge: an unknown metric gives an honest answer and the runs page', async ({ page }) => {
+    await draws(page, '#/metrics/runs?metric=no-such-metric-e2e');
+    expect(await view(page).innerText()).not.toMatch(/NaN|undefined/);
+  });
+});
+
+test.describe('UC-REPO-BADGE', () => {
+  test('[UC-REPO-BADGE] happy: a repository shows what it publishes and its badges', async ({ page }) => {
+    await open(page, '#/repositories/github.com/trianalab/payments-service');
+    await expect(view(page)).toContainText('What does', { timeout: 3000 });
+    await known('D-14.4', async () => expect(btn(page, /Turn badges (off|on)/)).toBeVisible({ timeout: 3000 }));
+  });
+  test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
+    await unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e');
+  });
+});
+
+test.describe('UC-SECURITY-LENS', () => {
+  test('[UC-SECURITY-LENS] happy: the security lens drills to an advisory and who it affects', async ({ page }) => {
+    await open(page, '#/?show=all&lens=security');
+    await expect(view(page)).toContainText('Now live');
+    await open(page, '#/vulnerabilities/CVE-2026-48213');
+    await known('D-15.4', async () => expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 }));
+    await known('D-15.5', async () => expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 }));
+  });
+  test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
+    await known('D-15.9', async () => unknownEntity(page, '#/vulnerabilities/CVE-0000-00000'));
+  });
+});
+
+test.describe('UC-AUTHOR', () => {
+  test('[UC-AUTHOR] happy: the contract page offers its Code view and the CLI/MCP equivalents', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    await btn(page, /Code/).click();
+    await expect(dialog(page)).toContainText(/pacto/);
+  });
+  test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
+    await draws(page, '#/services/legacy-billing/contract');
+    await expect(view(page)).toContainText(/has no contract yet/);
+    await expect(ctl(page, 'Declare it')).toHaveAttribute('href', /legacy-billing\?declare=1/);
+  });
+});
+
+test('[UC-SERVICE] edge: the service changes page pages', async ({ page }) => {
+  await open(page, `#/services/${SVC}/changes`);
+  await expect(view(page)).toContainText(/Who does .* break/);
+  await pagesIfLong(page);
+});

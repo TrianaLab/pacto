@@ -1,11 +1,19 @@
 <script>
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
-  import { metricsUrl, hashForHref, deliveryEnvironmentsUrl, deliveryHistoryUrl } from '../lib/router.ts';
+  import { metricsUrl, hashForHref, fleetSourcesUrl } from '../lib/router.ts';
   import { formatCount, countOf } from '../lib/format.ts';
   import { navCount } from '../lib/nav.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
+  import { showingOf, showingQuery } from '../lib/scope.svelte.ts';
+  import TimeRange from '../lib/primitives/TimeRange.svelte';
+  import RangeSelector from '../lib/primitives/RangeSelector.svelte';
+  import ShowingChip from '../components/ShowingChip.svelte';
+  import SegFilter from '../components/SegFilter.svelte';
+  import TableToggle from '../components/TableToggle.svelte';
+  import Button from '../lib/primitives/Button.svelte';
   import { andList, placedByName } from '../lib/delivery.ts';
   import { fitIdents } from '../lib/elide.ts';
   import { durationText, HEAT } from '../lib/chart.ts';
@@ -14,13 +22,14 @@
     GROUP_TOP, GROUP_PAGE, LEAD_TOP, LEAD_PAGE,
     buckets, series, unknownReasons, headline, coverageSeries, tableRows, caption, noteLimitations,
     environments, depthFilter, groupBy, groupOptions, attributionLine, healthGroups, pooledFoot, cell,
-    smallMultipleDomain, healthMode, collapsedByDefault, leadRows, chainSummary, ladder, lastPage,
+    smallMultipleDomain, healthMode, collapsedByDefault, leadRows, chainSummary, ladder, lastPage, bucketRuns, windowEdges,
   } from '../lib/metrics.ts';
   import { matchOfCoverage } from '../lib/fleetHeadline.ts';
+  import { pageFilters } from '../lib/pageFilters.svelte.ts';
   import FleetFigures from '../components/FleetFigures.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
   import Select from '../components/Select.svelte';
   import Pager from '../components/Pager.svelte';
   import LimitationsList from '../components/LimitationsList.svelte';
@@ -39,8 +48,7 @@
   // the explainer, a failed read is an error, a window without records is a sentence.
   // Never a number the page does not have; every number leads to the records behind it.
   let {
-    capabilities = null, window: win = '', metric = '', environment = '', offset = '', limit = '',
-    servicesOffset = '', servicesLimit = '', depth = '', refreshTick = 0,
+    capabilities = null, servicesOffset = '', servicesLimit = '', depth = '', lens = '', showing = undefined, since = '', until = '', refreshTick = 0,
   } = $props();
 
   const GUIDE = 'https://pacto.run/latest/measure-what-pacto-does/';
@@ -48,37 +56,45 @@
   const CI_LINE = `export PACTO_STATS_REGISTRY=${REPO}`;
   const DASHBOARD_LINE = `pacto dashboard --stats-registry ${REPO}`;
   const STATS_LINE = `pacto stats --registry ${REPO}`;
-  const WINDOWS = [{ value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }];
+  const WINDOWS = ['7d', '30d', '90d'];
+  const LENSES = [{ value: 'delivery', label: 'Delivery' }, { value: 'cost', label: 'Cost' }];
   // An empty repository and a missing one say the same thing to the reader: nothing is
   // recorded yet.
   const NO_RECORDS = ['NO_RUN_RECORDS', 'RUN_RECORDS_REPOSITORY_NOT_FOUND'];
   const COVERAGE_RESTRICTED = 'Coverage history counts every service, so it is shown to people who can read every service.';
 
   const enabled = $derived(capabilities?.stats === true);
-  const w = $derived(WINDOWS.some((o) => o.value === win) ? win : '');
+  // The time window every figure on the page reads, from the page store.
+  const w = $derived(WINDOWS.includes(pageFilters.window) ? pageFilters.window : '');
+  // The Showing filter (amendment 26g): the server counts only the chosen teams' records.
+  const shown = $derived(showingOf(showing));
+  const sq = $derived(showingQuery(shown));
+  const cost = $derived(lens === 'cost');
+  // The range brushed on the window (URL since and until): the server narrows every
+  // figure to it. The strip's edges are the window's buckets as of the window's choice.
+  const at = $derived.by(() => { void w; return Date.now(); });
+  const edges = $derived(windowEdges(w || '30d', at));
+  const ms = (s) => { const t = Date.parse(s); return Number.isNaN(t) ? undefined : t; };
+  const brushed = $derived(since || until ? { since: since || undefined, until: until || undefined } : {});
   const int = (v) => Number.parseInt(v, 10) || undefined;
   const message = (e, fallback) => e?.message || fallback;
 
   // Both reads keep what is on screen while the next one loads (stale while revalidate): a
   // poll or a page turn never collapses the page, and a failed poll keeps the numbers and
   // says the refresh failed instead of blanking them.
-  const stats = createProductLoader(() => api.stats({ window: w || undefined, servicesOffset: int(servicesOffset), servicesLimit: int(servicesLimit) }));
-  const statsQuestion = $derived(`${w}@@${int(servicesOffset)}@@${int(servicesLimit)}`);
-  $effect(() => { if (enabled) stats.sync(`${statsQuestion}@@${refreshTick}`, statsQuestion, w); });
-  const statsAnswer = $derived(stats.answer(statsQuestion, w));
+  const stats = createProductLoader(() => api.stats({ window: w || undefined, ...brushed, servicesOffset: int(servicesOffset), servicesLimit: int(servicesLimit), ...sq }));
+  const statsQuestion = $derived(`${w}@@${since}@@${until}@@${int(servicesOffset)}@@${int(servicesLimit)}@@${sq.scope ?? ''}@@${sq.teams ?? ''}`);
+  const statsFamily = $derived(`${w}@@${since}@@${until}@@${sq.scope ?? ''}@@${sq.teams ?? ''}`);
+  $effect(() => { if (enabled && !cost) stats.sync(`${statsQuestion}@@${refreshTick}`, statsQuestion, statsFamily); });
+  const statsAnswer = $derived(stats.answer(statsQuestion, statsFamily));
   const data = $derived(statsAnswer.data);
   const error = $derived(stats.error && !data ? message(stats.error, 'Reading the stats repository failed.') : '');
   const refreshError = $derived(stats.error && data ? message(stats.error, 'Reading the stats repository failed.') : '');
   function retry() { stats.refresh(); }
 
-  // The records behind one number (?metric=), on the same URL as the number.
-  const records = createProductLoader(() => api.statsRecords({ window: w || undefined, metric, environment: environment || undefined, offset: int(offset), limit: int(limit) }));
-  const recQuestion = $derived(`${w}@@${metric}@@${environment}@@${int(offset)}@@${int(limit)}`);
-  const recFamily = $derived(`${w}@@${metric}@@${environment}`);
-  $effect(() => { if (enabled && metric) records.sync(`${recQuestion}@@${refreshTick}`, recQuestion, recFamily); });
-  const rec = $derived(records.answer(recQuestion, recFamily).data);
-  const recError = $derived(records.error && !rec ? message(records.error, 'Reading the records failed.') : '');
-  onDestroy(() => { stats.destroy(); records.destroy(); });
+  onDestroy(() => stats.destroy());
+  // Every bar opens the run records it counts: its metric in its bucket (#600 P31).
+  const runsOf = (i, key) => (data ? bucketRuns(data, i, key, w || undefined, showing) : null);
 
   // The explainer only for a window that is truly empty: when records were skipped, cut
   // off or are outside the reader's view, the page says that instead of "recording is off".
@@ -97,7 +113,7 @@
   // The promotion-depth filter (URL `depth`): a depth the answer has, or none.
   const depths = $derived(data ? depthFilter(data) : null);
   const d = $derived(depths?.depths.some((x) => String(x.depth) === depth) ? Number(depth) : null);
-  const head = $derived(data ? headline(data, { window: w, depth: d }) : null);
+  const head = $derived(data ? headline(data, { window: w, since, until, depth: d }) : null);
   // Runs by who acted: each class by its word, human labelled person; unknown is said
   // apart, never folded into person. A sub-line of the gates tile, no block of its own.
   const ACTORS = [['human', 'person'], ['agent', 'agent'], ['controller', 'controller'], ['breakGlass', 'break-glass'], ['unknown', 'unknown']];
@@ -115,7 +131,7 @@
   ];
   const gateSeries = $derived(data ? GATES.map((g) => ({ key: g.key, label: g.label, ...(g.texture ? { texture: g.texture } : { color: g.color }), values: series(data, g.key).values })) : []);
   const coverage = $derived(data ? coverageSeries(data) : null);
-  const opts = $derived({ window: w });
+  const opts = $derived({ window: w, since, until });
 
   const key = (g) => (g.texture ? { texture: g.texture } : { color: g.color });
   const stoppedTip = (i) => ({ title: bl[i].label, rows: [{ value: formatCount(breaking.values[i] ?? 0), label: 'Breaking changes caught', color: 'var(--chart-1)' }], foot: countOf(runs.values[i] ?? 0, 'run') });
@@ -212,26 +228,22 @@
   const setDepth = (v) => { leadPage = 0; go({ ...keep, depth: v == null ? '' : String(v) }); };
 
   const go = (q) => { location.hash = metricsUrl(q); };
-  const keep = $derived({ window: w, metric, environment, offset, limit, servicesOffset, servicesLimit, depth: d == null ? '' : String(d) });
+  const keep = $derived({ window: w, since, until, servicesOffset, servicesLimit, depth: d == null ? '' : String(d), lens, showing });
   const servicesHref = (o, l) => metricsUrl({ ...keep, servicesOffset: o ? String(o) : '', servicesLimit: l && l !== 25 ? String(l) : '' });
-  const recordsHref = (o, l) => metricsUrl({ ...keep, offset: o ? String(o) : '', limit: l && l !== 25 ? String(l) : '' });
-
-  function kindText(r) {
-    if (r.kind === 'operation') return [r.type || 'operation', r.outcome].filter(Boolean).join(', ');
-    if (r.gate?.verdict) return `${r.kind}, gate ${r.gate.verdict}`;
-    return [r.kind, r.classification].filter(Boolean).join(', ');
-  }
+  // The services figure: the page's rows by breaking changes caught, each opening its service.
+  const serviceBars = $derived((data?.services ?? []).filter((s) => !noCI(s.metrics)).slice(0, 8)
+    .map((s) => ({ label: s.label, value: s.metrics.breakingCaught.distinct, ...(s.href ? { href: hashForHref(s.href) } : {}) })));
 </script>
 
 <div class="product-page">
   {#snippet recordingLines()}
     <dl class="mx-lines">
       <dt class="t-meta">In CI, before pacto diff, impact and publish</dt>
-      <dd><CopyableIdentifier value={CI_LINE} label="CI line" /></dd>
+      <dd><Copyable value={CI_LINE} label="CI line" /></dd>
       <dt class="t-meta">Then start the dashboard</dt>
-      <dd><CopyableIdentifier value={DASHBOARD_LINE} label="dashboard command" /></dd>
+      <dd><Copyable value={DASHBOARD_LINE} label="dashboard command" /></dd>
       <dt class="t-meta">The same numbers in a terminal</dt>
-      <dd><CopyableIdentifier value={STATS_LINE} label="stats command" /></dd>
+      <dd><Copyable value={STATS_LINE} label="stats command" /></dd>
     </dl>
   {/snippet}
 
@@ -244,8 +256,28 @@
   {/snippet}
 
   <PageHeader title="Metrics" subtitle="What has Pacto done for us lately?" />
+  {#if enabled}<div class="mx-bar" data-testid="metrics-bar">
+    <SegFilter key="lens" label="Lens" options={LENSES} testid="metrics-lens" page="servicesOffset" />
+    <TimeRange label="Window" value={w || '30d'} fallback="30d" presets={WINDOWS} onchange={(v) => go({ ...keep, window: v, since: '', until: '', servicesOffset: '' })} testid="metrics-window" />
+    <ShowingChip {showing} />
+  </div>
+  {#if !cost}<div class="mx-range" data-testid="metrics-range">
+    <RangeSelector {edges} from={ms(since)} to={ms(until)} label="Range of the window"
+      onchange={(r) => go({ ...keep, since: r ? new Date(r.from).toISOString() : '', until: r ? new Date(r.to).toISOString() : '', servicesOffset: '' })}>
+      <div class="mx-strip" aria-hidden="true"></div>
+    </RangeSelector>
+    {#if since || until}<p class="t-meta">{formatDateTime(since || new Date(edges[0]).toISOString())} to {formatDateTime(until || new Date(at).toISOString())} <a href={metricsUrl({ ...keep, since: '', until: '' })} data-testid="metrics-range-reset">Whole window</a></p>{/if}
+  </div>{/if}{/if}
 
-  {#if capabilities === null}
+  {#if enabled && cost}
+    <!-- The Cost lens (amendment 2026-11-27l): cost comes from an OpenCost data source; until
+         one is connected every figure is Unknown, never an estimate. -->
+    <section class="mx-explainer" data-testid="metrics-cost" aria-labelledby="mx-cost-title">
+      <h2 id="mx-cost-title" class="t-section-title">Who spends what?</h2>
+      <p class="t-body"><span class="mx-unk"><span class="mx-hatch hatch" aria-hidden="true"></span>Unknown</span>: no cost data source is connected.</p>
+      <p class="t-body">Pacto reads allocation by team, service, offering and environment from OpenCost. Connect it in <a href={fleetSourcesUrl()}>Data sources</a> and this lens shows its figures, each with its source and as of time.</p>
+    </section>
+  {:else if capabilities === null}
     <EmptyState loading={true} />
   {:else if !enabled}
     <section class="mx-explainer" data-testid="metrics-off" aria-labelledby="mx-off-title">
@@ -272,7 +304,6 @@
     <section class="mx-content" data-testid="metrics-content" aria-label="Pacto outcomes">
       <div class="mx-prov-wrap" data-testid="metrics-prov">
         <div class="mx-prov">
-          <Select label="Window" value={w || '30d'} options={WINDOWS} onchange={(e) => go({ window: e.currentTarget.value, metric, environment, depth: keep.depth })} />
           <StatsStrip st={data} />
         </div>
         {#if limits.note}<p class="mx-note t-body-2" data-testid="metrics-note"><span class="mx-hatch hatch" aria-hidden="true"></span><span>{limits.note.message}</span></p>{/if}
@@ -285,74 +316,6 @@
       </div>
       {#if refreshError}<p role="alert" class="t-body-2" data-testid="metrics-refresh-error">Refreshing failed, so these numbers are from {formatDateTime(data.asOf)}: {refreshError}</p>{/if}
       {#if hidden}<p class="t-body-2 mx-hidden" data-testid="metrics-hidden">{hidden}</p>{/if}
-
-      {#if metric}
-        <section class="mx-records" data-testid="metrics-records" aria-labelledby="mx-rec-title">
-          <div class="mx-rec-head">
-            <h2 id="mx-rec-title" class="t-section-title">Records behind {METRIC_LABEL[metric] ?? metric}{#if environment}{' '}in <bdi title={environment}>{environment}</bdi>{/if}</h2>
-            <a href={metricsUrl({ window: w, servicesOffset, servicesLimit, depth: keep.depth })}>Close</a>
-          </div>
-          {#if recError}
-            <p role="alert" class="t-body-2">{recError}</p>
-          {:else if !rec}
-            <EmptyState loading={true} />
-          {:else}
-            <StatsStrip st={rec} />
-            {#if (rec.items ?? []).length === 0 && rec.total === 0}
-              <p class="t-body-2">No record you can see is behind this number in this window.</p>
-            {:else}
-              <div class="data-scroll cq-cards">
-                <table class="data-table mx-table">
-                  <caption class="visually-hidden">The run records behind {METRIC_LABEL[metric] ?? metric}, newest first</caption>
-                  <colgroup><col style="width: max(calc(12ch + 1.5rem), 16%)" /><col style="width: max(calc(10ch + 1.5rem), 14%)" /><col style="width: 22%" /><col style="width: 26%" /><col style="width: 22%" /></colgroup>
-                  <thead><tr><th scope="col">Recorded</th><th scope="col">Kind</th><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Stage</th></tr></thead>
-                  <tbody>
-                    {#each rec.items ?? [] as row (row.record.id)}
-                      {@const r = row.record}
-                      <tr data-testid="metrics-record">
-                        <td data-label="Recorded"><time datetime={r.recordedAt}>{formatDateTime(r.recordedAt)}</time></td>
-                        <td data-label="Kind">{kindText(r)}</td>
-                        <td data-label="Service">
-                          <div class="cell-stack">
-                            {#if row.service}<a class="cell-clip" href={hashForHref(row.service.href)} title={row.service.label}><bdi>{row.service.label}</bdi></a>
-                            {:else}<bdi class="cell-clip" title={r.service}>{r.service}</bdi>{/if}
-                            {#if row.note}<span class="t-meta">{row.note}</span>{/if}
-                          </div>
-                        </td>
-                        <td data-label="Change">
-                          <div class="cell-stack">
-                            {#if r.oldRevision || r.newRevision}
-                              <span class="mx-revs">
-                                {#each [[row.oldRevision, r.oldRevision], [row.newRevision, r.newRevision]] as [ln, digest], i (i)}
-                                  {#if i === 1}<span aria-hidden="true">→</span><span class="visually-hidden">to</span>{/if}
-                                  {#if !digest}<span class="t-meta">none</span>
-                                  {:else if ln}<a class="cell-clip" href={hashForHref(ln.href)} title={digest}>{digest}</a>
-                                  {:else}<span class="cell-clip" title={digest}>{digest}</span>{/if}
-                                {/each}
-                              </span>
-                            {/if}
-                            {#if row.change}<a href={hashForHref(row.change.href)}>Change analysis</a>{/if}
-                          </div>
-                        </td>
-                        <td data-label="Stage">
-                          {#if row.stage}
-                            <div class="cell-stack">
-                              <a class="cell-clip" href={deliveryHistoryUrl({ namespace: row.stage.namespace, stage: row.stage.name })} title={`${row.stage.namespace}/${row.stage.name}`}><bdi>{row.stage.name}</bdi></a>
-                              {#if row.stage.environment}<a class="cell-clip t-meta" href={deliveryEnvironmentsUrl({ environment: row.stage.environment })} title={row.stage.environment}><bdi>{row.stage.environment}</bdi></a>{/if}
-                            </div>
-                          {/if}
-                        </td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
-              <Pager page={{ total: rec.total, offset: int(offset) ?? 0, limit: int(limit) ?? 25 }} href={recordsHref} count={(rec.items ?? []).length}
-                label="Pages of records" noun="records" testid="metrics-records-pager" />
-            {/if}
-          {/if}
-        </section>
-      {/if}
 
       {#if depths}
         <div class="mx-chips" role="group" aria-label="Filter by promotion depth" data-testid="metrics-depths">
@@ -413,11 +376,11 @@
             <div class="mx-multiples">
               <div>
                 <p class="mx-mult-title">Breaking changes caught</p>
-                <ColumnChart buckets={bl} unknown={why} series={[{ key: 'breaking', label: 'Breaking changes caught', values: breaking.values }]} tipOf={stoppedTip} label={`Breaking changes caught per ${per}`} />
+                <ColumnChart buckets={bl} unknown={why} series={[{ key: 'breaking', label: 'Breaking changes caught', values: breaking.values }]} tipOf={stoppedTip} hrefOf={runsOf} label={`Breaking changes caught per ${per}`} />
               </div>
               <div>
                 <p class="mx-mult-title">Consumers protected</p>
-                <ColumnChart buckets={bl} unknown={why} caps={protectedS.caps} series={[{ key: 'protected', label: 'Consumers protected', values: protectedS.values }]} tipOf={protectedTip} label={`Consumers protected per ${per}`} />
+                <ColumnChart buckets={bl} unknown={why} caps={protectedS.caps} series={[{ key: 'protected', label: 'Consumers protected', values: protectedS.values }]} tipOf={protectedTip} hrefOf={runsOf} label={`Consumers protected per ${per}`} />
               </div>
             </div>
           {/snippet}
@@ -431,10 +394,10 @@
           {#snippet chart()}
             <div class="mx-keys">
               {#each GATES as g (g.key)}
-                <span class="mx-key"><i class:dots={g.texture} style:background={g.color} aria-hidden="true"></i><span aria-hidden="true">{g.icon}</span><span>{g.label}</span>{#if head && !head.gates.unknown}<b>{formatCount(head.gates[g.key])}</b>{/if}</span>
+                <span class="mx-key"><i class:dots={g.texture} style:--k={g.color} aria-hidden="true"></i><span aria-hidden="true">{g.icon}</span><span>{g.label}</span>{#if head && !head.gates.unknown}<b>{formatCount(head.gates[g.key])}</b>{/if}</span>
               {/each}
             </div>
-            <ColumnChart buckets={bl} unknown={why} series={gateSeries} tipOf={gatesTip} label={`Gate outcomes per ${per}`} />
+            <ColumnChart buckets={bl} unknown={why} series={gateSeries} tipOf={gatesTip} hrefOf={runsOf} label={`Gate outcomes per ${per}`} />
           {/snippet}
           {#snippet foot()}
             <div class="mx-keys"><span class="mx-key"><span class="mx-hatch hatch" aria-hidden="true"></span><span>pale band: no records in that {per}</span></span></div>
@@ -444,7 +407,7 @@
       </div>
 
       <ChartCard title="Delivery health by environment" question="Share of promotions in the window, in promotion order"
-        tables={envs.length ? tableRows(data, 'health', { window: w, depth: d, by: gb }) : []} testid="metrics-health">
+        tables={envs.length ? tableRows(data, 'health', { window: w, since, until, depth: d, by: gb }) : []} testid="metrics-health">
         {#snippet chart()}
           {#if envs.length === 0}
             <p class="t-body-2">No delivery operation is recorded in this window.</p>
@@ -466,7 +429,7 @@
             </div>
           {:else if grid}
             <div class="mx-ctl">
-              <input type="search" class="input" placeholder="Filter environments" aria-label="Filter environments" bind:value={query} oninput={() => { toggled = {}; }} />
+              <SearchField placeholder="Filter environments" label="Filter environments" bind:value={query} oninput={() => { toggled = {}; }} />
               {#if options.length > 1}
                 <Select label="Group by" value={gb} options={options.map((o) => ({ value: o, label: GROUP_WORD[o] }))} onchange={(e) => { groupSel = e.currentTarget.value; leadPage = 0; }} />
               {/if}
@@ -482,11 +445,11 @@
           {#if envs.length}
             <div class="mx-keys">
               {#if mode === 'multiples'}
-                <span class="mx-key"><i style:background="var(--c-info)" aria-hidden="true"></i><span>share of promotions</span></span>
+                <span class="mx-key"><i style:--k="var(--c-info)" aria-hidden="true"></i><span>share of promotions</span></span>
                 <span class="mx-key">Every panel shares one scale: a full bar is {pct(domain)}</span>
               {:else}
                 <span class="mx-key"><i class="zero" aria-hidden="true"></i><span>0%</span></span>
-                {#each BINS as b, i (b.label)}<span class="mx-key"><i style:background={`var(${HEAT[i]})`} aria-hidden="true"></i><span>{b.label}</span></span>{/each}
+                {#each BINS as b, i (b.label)}<span class="mx-key"><i style:--k={`var(${HEAT[i]})`} aria-hidden="true"></i><span>{b.label}</span></span>{/each}
               {/if}
               <span class="mx-key"><span class="mx-hatch hatch" aria-hidden="true"></span><span>unknown, nothing to count</span></span>
               {#if mode === 'grid' && collapsed}<span class="mx-key">Group rows show the pooled rate of the group</span>{/if}
@@ -498,7 +461,7 @@
 
       <div class="mx-grid2">
         <ChartCard title="Lead time by environment" question="Publish to promotion, dot at p50, line to p90"
-          tables={envs.length ? tableRows(data, 'lead', { window: w, depth: d, by: mode === 'grid' ? gb : 'depth' }) : []} testid="metrics-lead">
+          tables={envs.length ? tableRows(data, 'lead', { window: w, since, until, depth: d, by: mode === 'grid' ? gb : 'depth' }) : []} testid="metrics-lead">
           {#snippet chart()}
             {#if envs.length === 0}
               <p class="t-body-2">No delivery operation is recorded in this window.</p>
@@ -509,12 +472,12 @@
                 <div class="mx-pager" data-testid="metrics-lead-pager">
                   {#if !leadAll}
                     <span>The {formatCount(Math.min(LEAD_TOP, lead.total))} slowest p50 of {formatCount(lead.total)}{lead.total !== lead.envs ? ` rows across ${countOf(lead.envs, 'environment')}` : ''}, grouped by {GROUP_WORD[gb].toLowerCase()}</span>
-                    {#if lead.total > LEAD_TOP}<button type="button" class="btn btn-sm" onclick={() => { leadAll = true; leadPage = 0; }}>Show all {formatCount(lead.total)}</button>{/if}
+                    {#if lead.total > LEAD_TOP}<Button size="sm" onclick={() => { leadAll = true; leadPage = 0; }}>Show all {formatCount(lead.total)}</Button>{/if}
                   {:else}
-                    <button type="button" class="btn btn-sm" disabled={leadPage === 0} onclick={() => { leadPage -= 1; }}>Previous</button>
+                    <Button size="sm" disabled={leadPage === 0} onclick={() => { leadPage -= 1; }}>Previous</Button>
                     <span>{formatCount(lead.from)} to {formatCount(lead.to)} of {formatCount(lead.total)}</span>
-                    <button type="button" class="btn btn-sm" disabled={lead.to >= lead.total} onclick={() => { leadPage += 1; }}>Next</button>
-                    <button type="button" class="btn btn-sm" onclick={() => { leadAll = false; leadPage = 0; }}>Show the {LEAD_TOP} slowest</button>
+                    <Button size="sm" disabled={lead.to >= lead.total} onclick={() => { leadPage += 1; }}>Next</Button>
+                    <Button size="sm" onclick={() => { leadAll = false; leadPage = 0; }}>Show the {LEAD_TOP} slowest</Button>
                   {/if}
                 </div>
               {/if}
@@ -529,7 +492,7 @@
           {#snippet chart()}
             {#if coverage}
               <div class="mx-keys">
-                {#each coverage.series as c (c.key)}<span class="mx-key"><i class="line" style:background={c.color} aria-hidden="true"></i><span>{c.label}</span></span>{/each}
+                {#each coverage.series as c (c.key)}<span class="mx-key"><i class="line" style:--k={c.color} aria-hidden="true"></i><span>{c.label}</span></span>{/each}
                 <span class="mx-key"><span class="mx-hatch hatch" aria-hidden="true"></span><span>Pacto cannot judge, or no records</span></span>
               </div>
               <div data-testid="metrics-coverage-trend">
@@ -564,10 +527,12 @@
 
       <!-- A plain section, not a card: its URL pager needs the full column on a phone. -->
       <section aria-labelledby="mx-svc-title" data-testid="metrics-services">
-        <h2 id="mx-svc-title" class="mx-card-title">By service</h2>
+        <h2 id="mx-svc-title" class="mx-card-title">Which services had the most breaking changes caught?</h2>
         {#if (data.services ?? []).length === 0}
           <p class="t-body-2">No service has a counted change in this window.</p>
         {:else}
+          {#if serviceBars.length}<HorizontalBars title="Breaking changes caught" items={serviceBars} />{/if}
+          <TableToggle count={data.servicesTotal} open={!!(servicesOffset || servicesLimit)} testid="metrics-services-table">
           <div class="data-scroll">
             <table class="data-table mx-table">
               <caption class="visually-hidden">Numbers per service</caption>
@@ -599,9 +564,10 @@
               </tbody>
             </table>
           </div>
-        {/if}
         <Pager page={{ total: data.servicesTotal, offset: int(servicesOffset) ?? 0, limit: int(servicesLimit) ?? 25 }} href={servicesHref}
           count={(data.services ?? []).length} label="Pages of services" noun="services" testid="metrics-services-pager" />
+          </TableToggle>
+        {/if}
       </section>
       <ChartTip />
     </section>
@@ -623,8 +589,9 @@
   .mx-lims summary { min-height: var(--touch-min); }
   .mx-lims :global(.lim-list) { margin-top: var(--sp-2); }
   .mx-hidden { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-neutral); border-radius: var(--radius-sm); background: var(--c-neutral-bg); }
-  .mx-rec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
-  .mx-rec-head h2 { min-width: 0; overflow-wrap: anywhere; }
+  .mx-range { display: grid; gap: var(--sp-1); max-inline-size: 40rem; }
+  .mx-strip { block-size: var(--touch-min); border-radius: var(--radius-sm); background: var(--c-surface); border: 1px solid var(--c-border); }
+  .mx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); min-width: 0; }
   /* Headline tiles (#597): the number and its line on the left, the sparkline on the right. */
   .mx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30ch, 100%), 1fr)); gap: var(--sp-4); }
   .mx-tile {
@@ -633,11 +600,11 @@
   }
   .mx-tile-label {
     grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere;
-    font: 600 var(--text-base)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: 0.05em; color: var(--c-text-2);
+    font: var(--weight-semibold) var(--text-base)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: var(--role-label-tracking); color: var(--c-text-2);
   }
   /* A value wraps at its spaces in a narrow tile; its link is a full touch target. */
-  .mx-tile-value { grid-column: 1; min-width: 0; margin-top: var(--sp-1); overflow-wrap: anywhere; font: 700 2.4rem/1.1 var(--font-display); color: var(--c-text); }
-  .mx-tile-value small { margin-inline-start: var(--sp-1); font-size: var(--text-md); font-weight: 600; color: var(--c-text-2); }
+  .mx-tile-value { grid-column: 1; min-width: 0; margin-top: var(--sp-1); overflow-wrap: anywhere; font: var(--weight-bold) 2.4rem/1.1 var(--font-display); color: var(--c-text); }
+  .mx-tile-value small { margin-inline-start: var(--sp-1); font-size: var(--text-md); font-weight: var(--weight-semibold); color: var(--c-text-2); }
   /* The number reads as the number (text colour); a quiet underline says it opens its records. */
   .mx-tile-value a {
     display: inline-block; max-width: 100%; min-height: var(--touch-min); color: inherit;
@@ -651,15 +618,15 @@
   .mx-tile-fig.wide { grid-column: 1 / -1; grid-row: auto; margin-top: var(--sp-3); }
   .mx-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(46ch, 100%), 1fr)); gap: var(--sp-4); }
   .mx-multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24ch, 100%), 1fr)); gap: var(--sp-4) var(--sp-5); }
-  .mx-mult-title { margin: 0 0 var(--sp-1); font-size: var(--text-sm); font-weight: 600; color: var(--c-text); }
-  .mx-keys { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); font-size: var(--text-xs); color: var(--c-text-2); }
+  .mx-mult-title { margin: 0 0 var(--sp-1); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--c-text); }
+  .mx-keys { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--text-xs); color: var(--c-text-2); }
   .mx-key { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-  .mx-key i { flex: none; inline-size: 10px; block-size: 10px; border-radius: 2px; }
-  .mx-key i.dots { box-shadow: inset 0 0 0 1px var(--c-neutral); }
-  .mx-key i.line { inline-size: 14px; block-size: 2px; border-radius: 1px; }
-  .mx-key b { color: var(--c-text); font-weight: 600; }
-  .mx-card-title { font: italic 600 var(--text-md)/1.35 var(--font-display); }
-  .mx-key i.zero { background: var(--c-surface-raised); box-shadow: inset 0 0 0 1px var(--c-border); }
+  .mx-key i { flex: none; inline-size: 10px; block-size: 10px; border-radius: var(--radius-xs); background-color: var(--k); }
+  .mx-key i.dots { outline: 1px solid var(--c-neutral); outline-offset: -1px; }
+  .mx-key i.line { inline-size: 14px; block-size: 2px; border-radius: var(--radius-xs); }
+  .mx-key b { color: var(--c-text); font-weight: var(--weight-semibold); }
+  .mx-card-title { font: italic var(--weight-semibold) var(--text-md)/1.35 var(--font-display); }
+  .mx-key i.zero { background: var(--c-surface-raised); outline: 1px solid var(--c-border); outline-offset: -1px; }
   /* Promotion depth (#597): a row of chips, arrows between depths. */
   .mx-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
   .mx-chips-in { margin-inline-end: var(--sp-1); font-size: var(--text-sm); color: var(--c-text-2); }
@@ -667,23 +634,21 @@
     display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 34px; padding: 0 var(--sp-3); border: 1px solid var(--c-border);
     border-radius: var(--radius-pill); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer;
   }
-  .mx-chip b { font-weight: 600; font-size: var(--text-xs); color: var(--c-text-3); }
+  .mx-chip b { font-weight: var(--weight-semibold); font-size: var(--text-xs); color: var(--c-text-3); }
   .mx-chip[aria-pressed='true'] { color: var(--c-accent); border-color: var(--c-accent-border); background: var(--c-accent-bg); }
   .mx-arrow { color: var(--c-text-3); }
   .mx-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; font-size: var(--text-sm); color: var(--c-text-2); }
-  .mx-ctl input { flex: 1 1 22ch; min-width: 0; max-width: 36ch; }
+  .mx-ctl :global(.sf) { flex: 1 1 22ch; min-width: 0; max-width: 36ch; }
   .mx-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); color: var(--c-text-3); }
-  @media (pointer: coarse) { .mx-chip, .mx-pager button { min-height: 44px; } }
+  @media (pointer: coarse) { .mx-chip, .mx-pager :global(button) { min-height: 44px; } }
   /* The promotion strip of a small fleet: depths left to right, forks stacked. */
   .mx-ladder { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--c-text-3); }
   .mx-ladder li { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-  .mx-fork { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .mx-st { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; border: 1px solid var(--c-border); border-radius: var(--radius-pill); color: var(--c-text-2); background: var(--c-surface-raised); }
+  .mx-fork { display: inline-flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  .mx-st { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-pill); color: var(--c-text-2); background: var(--c-surface-raised); }
   .mx-envs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(28ch, 100%), 1fr)); gap: var(--sp-4) var(--sp-5); }
   .mx-env { min-width: 0; }
   .mx-env :global(.hb-title) { min-width: 0; overflow-wrap: anywhere; }
   .mx-unk { font-style: italic; color: var(--c-text-2); }
-  .mx-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); border-radius: 2px; vertical-align: middle; }
-  .mx-revs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; max-width: 100%; }
-  .mx-revs .cell-clip { max-width: 100%; }
+  .mx-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); border-radius: var(--radius-xs); vertical-align: middle; }
 </style>

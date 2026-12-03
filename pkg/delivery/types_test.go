@@ -270,7 +270,7 @@ func TestResolveRevision(t *testing.T) {
 		t.Fatalf("pull error: %+v", r)
 	}
 	reg := &fakeRegistry{ann: map[string]string{ContractAnnotation: ref}}
-	if r := ResolveRevision(ctx, reg, "r/a", dA); r.Bundle == nil || reg.pulled != "r/p@"+c1 {
+	if r := ResolveRevision(ctx, reg, "r/a", dA); r.Bundle == nil || reg.pulled != "r/p@"+c1 || r.Repository != "r/a" {
 		t.Fatalf("resolved: %+v pulled %q", r, reg.pulled)
 	}
 }

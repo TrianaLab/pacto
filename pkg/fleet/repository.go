@@ -382,7 +382,7 @@ func (q *Query) repositoryDetail(key string) (*EntityDetail, error) {
 func (q *Query) repositoryOwners(services []ServiceKey) []string {
 	owners := map[string]bool{}
 	for _, sk := range services {
-		for _, o := range q.ownerClaimsOf(q.snap.Services[sk]).keys {
+		for o := range q.ownerClaimsOf(q.snap.Services[sk]).keys() {
 			owners[o] = true
 		}
 	}

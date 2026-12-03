@@ -6,11 +6,15 @@
 
 import { formatDateTime, formatRelative } from './dateFormat.ts';
 import { serviceKeyName, type ReplacementRef } from './entityLabels.ts';
-import { shortDigest } from './format.ts';
+import { plainIds, shortDigest } from './format.ts';
 
 /** replacementLine is one replacement as fleet.Replacement.Line words, its age read
  *  against asOf: the same line pacto fleet get prints. */
 export function replacementLine(r: ReplacementRef, asOf?: string): string {
+  return plainIds(rawReplacementLine(r, asOf));
+}
+
+function rawReplacementLine(r: ReplacementRef, asOf?: string): string {
   const from = serviceKeyName(r.from);
   if (r.link === 'inferred-from') return `Declared by ${r.by || 'an unknown signer'} from inferred ${from} (revision ${r.revision || 'unknown'})`;
   const age = formatRelative(r.at, Date.parse(asOf ?? '') || Date.now());

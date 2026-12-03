@@ -21,8 +21,10 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/dashboard"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/member"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
@@ -315,6 +317,36 @@ func TestAddIntakeRefusals(t *testing.T) {
 	_, _, err := addPublishers(newFakeManager(), o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{})
 	if err == nil {
 		t.Fatal("an intake that cannot start stops the operator")
+	}
+}
+
+func TestDashboardCheckpointsEnsuresItsOwnKey(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
+	m := newFakeManager()
+	var cfg dashboard.Config
+	err := dashboardCheckpoints(m, &options{registry: "registry.example/acme/", enableDashboard: true}, "pacto", &cfg)
+	if err != nil || cfg.AuditCheckpoints != "registry.example/acme/pacto-audit-index" ||
+		cfg.AuditCheckpointKeySecret != "pacto-operator-audit-index-key" {
+		t.Fatalf("dashboardCheckpoints = %+v %v", cfg, err)
+	}
+	if _, err := installkey.Read(t.Context(), m.GetAPIReader(), "pacto", cfg.AuditCheckpointKeySecret); err != nil {
+		t.Fatalf("the checkpoint key Secret: %v", err)
+	}
+	for _, o := range []*options{{registry: "registry.example/acme"}, {enableDashboard: true}} {
+		var cfg dashboard.Config
+		if err := dashboardCheckpoints(newFakeManager(), o, "pacto", &cfg); cfg.AuditCheckpoints != "" || err != nil {
+			t.Fatalf("%+v: %+v %v", o, cfg, err)
+		}
+	}
+	on := &options{registry: "r.io/a", enableDashboard: true}
+	if err := dashboardCheckpoints(newFakeManager(), on, "", &dashboard.Config{}); err == nil {
+		t.Fatal("a key Secret outside a namespace was accepted")
+	}
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "")
+	cfg = dashboard.Config{}
+	_ = dashboardCheckpoints(newFakeManager(), on, "pacto", &cfg)
+	if cfg.AuditCheckpoints != "" {
+		t.Fatal("no Deployment name, no key Secret")
 	}
 }
 

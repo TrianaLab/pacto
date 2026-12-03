@@ -1,5 +1,5 @@
 <script>
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import { approveCommand, isDNSLabel } from '../lib/clusters.ts';
 
   // [Approve] on a pending member (514-S3): the dashboard never signs. It hands the
@@ -25,7 +25,7 @@
         <input class="input" type="text" bind:value={override} placeholder={name} spellcheck="false" autocomplete="off" aria-invalid={bad} aria-describedby={bad ? `${panelId}-bad` : undefined} />
       </label>
       {#if bad}<p class="ca-bad" id={`${panelId}-bad`}>A display name is a DNS label: lowercase letters, digits and hyphens, at most 63 characters.</p>{/if}
-      <CopyableIdentifier value={command} label="command" />
+      <Copyable value={command} label="command" />
       <p class="ca-text">Approving signs a record as you. Before you run it, check that the key matches the member's own snapshotKeyID (see Multi-cluster).</p>
     </div>
   {/if}

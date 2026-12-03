@@ -124,3 +124,18 @@ func TestSetServiceOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestSetServiceDomain(t *testing.T) {
+	t.Parallel()
+	got, err := SetServiceDomain([]byte("service:\n  name: a\n  version: 1.0.0\n"), "billing")
+	if err != nil || !strings.Contains(string(got), "domain: billing") {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	got, err = SetServiceDomain([]byte("service:\n  name: a\n  domain: old # kept\n"), "billing")
+	if err != nil || string(got) != "service:\n  name: a\n  domain: billing # kept\n" {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	if _, err := SetServiceDomain([]byte("name: a\n"), "billing"); err == nil {
+		t.Fatal("no service: want an error")
+	}
+}

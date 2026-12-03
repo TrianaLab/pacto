@@ -1,4 +1,6 @@
 <script>
+  import Listbox from '../lib/primitives/Listbox.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader, productListState } from '../lib/productLoader.svelte.ts';
@@ -32,7 +34,7 @@
   // Revisions are returned in the backend's canonical order. This view does not
   // re-sort them: the chronology is the engine's answer, and a client re-sort by key
   // is exactly the digest-ordered version list the redesign was fixing.
-  let { kind = 'revision', service = '', text = '', status = '', scope = '', readiness = '', environment = '', cluster = '', offset = '', limit = '', sort = '', refreshTick = 0 } = $props();
+  let { kind = 'revision', service = '', text = '', status = '', scope = '', readiness = '', environment = '', cluster = '', source = '', offset = '', limit = '', sort = '', refreshTick = 0 } = $props();
 
   const PAGE_SIZE = 25;
   const pageOffset = $derived(urlInt(offset));
@@ -44,7 +46,7 @@
   // The mirror case: only a target runs in an environment.
   const environmentFilter = $derived(isRevisions ? '' : environment);
   const clusterFilter = $derived(isRevisions ? '' : cluster);
-  const anyFilter = $derived(!!(text || status || scope || readinessFilter || environmentFilter || clusterFilter));
+  const anyFilter = $derived(!!(text || status || scope || readinessFilter || environmentFilter || clusterFilter || source));
   const plural = $derived(kind === 'target' ? 'operational targets' : 'contract revisions');
   // The page names the POPULATION, like every sibling list ("Services", "Owners",
   // "Data sources"). It used to take the singular entity kind from kindLabel, so a
@@ -68,6 +70,7 @@
     readiness: readinessFilter || undefined,
     environment: environmentFilter || undefined,
     cluster: clusterFilter || undefined,
+    source: source || undefined,
     // Unscoped, the revision list is the population the Overview counts, which
     // leaves golden paths out; a golden path's own page still lists its revisions.
     template: isRevisions && !service ? 'exclude' : undefined,
@@ -79,9 +82,9 @@
   // the filters and the page. refreshTick only re-asks it. Rows are retained across a
   // re-ask and never across a different question, so switching the scoped service can
   // never show one service's revisions under another's heading.
-  const queryIdentity = $derived(`${kind}@@${service}@@${text}@@${status}@@${scope}@@${readinessFilter}@@${environmentFilter}@@${clusterFilter}@@${pageOffset}@@${pageLimit}@@${sort}`);
+  const queryIdentity = $derived(`${kind}@@${service}@@${text}@@${status}@@${scope}@@${readinessFilter}@@${environmentFilter}@@${clusterFilter}@@${source}@@${pageOffset}@@${pageLimit}@@${sort}`);
   // listIdentity is the same question without its page: a page turn keeps the rows.
-  const listIdentity = $derived(`${kind}@@${service}@@${text}@@${status}@@${scope}@@${readinessFilter}@@${environmentFilter}@@${clusterFilter}@@${sort}`);
+  const listIdentity = $derived(`${kind}@@${service}@@${text}@@${status}@@${scope}@@${readinessFilter}@@${environmentFilter}@@${clusterFilter}@@${source}@@${sort}`);
   $effect(() => { loader.sync(`${queryIdentity}@@${refreshTick}`, queryIdentity, listIdentity); });
   onDestroy(() => loader.destroy());
   function load() { loader.refresh(); }
@@ -105,7 +108,7 @@
   function urlWith(patch, off = 0, lim = pageLimit) {
     return fleetEntityListUrl(kind, {
       service, text: patch.text ?? text, status: patch.status ?? status, scope: patch.scope ?? scope,
-      readiness: patch.readiness ?? readinessFilter, environment: patch.environment ?? environmentFilter, cluster: patch.cluster ?? clusterFilter, offset: off,
+      readiness: patch.readiness ?? readinessFilter, environment: patch.environment ?? environmentFilter, cluster: patch.cluster ?? clusterFilter, source: patch.source ?? source, offset: off,
       limit: limitParam(lim, limit, PAGE_SIZE), sort: (patch.sort ?? sort) || undefined,
     });
   }
@@ -118,6 +121,7 @@
     readinessFilter ? { key: 'readiness', label: 'Readiness', value: bucketLabel(READINESS_STATES, readinessFilter) } : null,
     environmentFilter ? { key: 'environment', label: 'Environment', value: environmentFilter } : null,
     clusterFilter ? { key: 'cluster', label: 'Cluster', value: clusterName(clusterFilter) } : null,
+    source ? { key: 'source', label: 'Data source', value: source } : null,
   ].filter(Boolean));
   function removeChip(key) { location.hash = urlWith({ [key]: '' }); }
   // The latest answer's clusters, kept while the next question loads so the filter stays put.
@@ -175,17 +179,15 @@
 
   <div class="lv-filters">
     <form class="lv-search" onsubmit={submitSearch} role="search">
-      <input class="input" type="search" bind:value={textDraft} placeholder={`Search ${plural}...`} aria-label={`Search ${plural}`} />
+      <SearchField bind:value={textDraft} placeholder={`Search ${plural}...`} label={`Search ${plural}`} />
       <button type="submit" class="btn">Search</button>
     </form>
     {#if isRevisions}
-      <label class="lv-field">
-        <span>Readiness</span>
-        <select value={readinessFilter} aria-label="Filter by declared readiness" onchange={(e) => { location.hash = urlWith({ readiness: e.currentTarget.value }); }}>
-          <option value="">Any assessment</option>
-          {#each READINESS_STATES as r}<option value={r.value}>{r.label}</option>{/each}
-        </select>
-      </label>
+      <span class="lv-field">
+        <span aria-hidden="true">Readiness</span>
+        <Listbox label="Filter by declared readiness" value={readinessFilter} onchange={(v) => { location.hash = urlWith({ readiness: v }); }}
+          options={[{ value: '', label: 'Any assessment' }, ...READINESS_STATES]} />
+      </span>
     {:else}
       <!-- Free text on purpose: environments are names a label carries, and there is no
            list of them to pick from. -->
@@ -264,6 +266,6 @@
   /* Same track rule as every other chart block in the product. */
   .lv-inv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--sp-4); }
   /* The input shrinks inside the form, so its Search button never spills out of it. */
-  .lv-search .input { flex: 1; min-width: 0; }
+  .lv-search :global(.input) { flex: 1; min-width: 0; }
   /* The list, the row and the pager are the shared .pl-* rules in styles/components.css. */
 </style>

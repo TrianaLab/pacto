@@ -108,7 +108,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="hm-scroll" tabindex="0" role="region" aria-label="Delivery health heatmap, scrolls in both directions">
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the cells hold the roving tabindex; keys are delegated here) -->
-    <table class="hm" bind:this={tableEl} style:--cols={columns.length} {onkeydown} {onfocusin}>
+    <table class="hm" data-figure-table bind:this={tableEl} style:--cols={columns.length} {onkeydown} {onfocusin}>
       <colgroup><col class="name" />{#each columns as c (c.key)}<col />{/each}</colgroup>
       <thead>
         <tr><th scope="col">{nameLabel}</th>{#each columns as c (c.key)}<th scope="col">{c.label}</th>{/each}</tr>

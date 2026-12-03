@@ -1,0 +1,93 @@
+# Dated waivers of the mockup-to-dashboard parity gate (#600 P37-0): one per gap of the
+# fidelity audit of 2026-11-29, each with the issue that owns it, the phase that closes
+# it and the day it expires.
+#
+# e2e/parity.spec.ts fails a route of e2e/parity-map.yaml that differs from the map
+# unless an unexpired waiver lists it, and fails a listed route that already matches
+# (delete it from the list). src/lib/parity.test.ts fails an expired waiver and holds
+# the ratchet: the number of waivers and of waived routes only goes down.
+#
+# The shared Agent prompt, Code drawer and Agents on this page landed with P37a; each
+# remaining gap's redraw places them where the map's actions name them on its routes.
+#
+# Keys: id, gap (what differs), owner (the issue), phase, expires (YYYY-MM-DD, the last
+# day it holds), routes (parity-map.yaml route ids).
+
+waivers:
+  - id: home-anatomy
+    gap: >-
+      P37b drew Home to the mockup; two map entries disagree with the demo. home-externals maps the mockup's
+      team-scoped #/?fold=externals to #/fleet?showing=all&fold=externals, which is Home showing everything
+      (the platform lead), so the map entry wants #/fleet?fold=externals. home-security's platform row sits at
+      763px because this spec dismisses the Start here strip the mockup was measured with (about 140px) and the
+      demo routes nothing to its reader, so its Waiting for you is one line
+    owner: '#600'
+    phase: P37b
+    expires: '2026-12-15'
+    routes: [home-security, home-externals]
+  - id: entity-anatomy
+    gap: >-
+      P37c drew the entity anatomy (one header action row with Agent prompt, More and Code; compact Needs
+      attention rows with Explain cause, Message owner and Agent prompt; What Pacto did for you; Infrastructure
+      claims and Cost on the service page; no contents rail, Identifier fold or isometric revision stack) and every
+      landmark these routes draw today. What still differs needs a capability or demo data this base lacks:
+      Deprecate service, Delete claim and Withdraw draft need a deletion plan (no pacto block plan --delete yet);
+      Rescan in CI, Save draft, Accept, Declare it and the inferred service's operations (Restart, Scale, Rotate
+      secret, Pause or Resume delivery, Roll back, Restore) have no write behind them; Previous page and Next page
+      are links named Previous and Next in the shared Pager, and the demo lists fewer than a page; the contract
+      page's key and environment pagers and Copy confidential or Copy not published are not drawn; the demo's
+      payments-team has nothing waiting (Approve, Details) and no placement to confirm; the target sits in
+      namespace prod, not billing; person ana is unknown to the demo; service changes answers what changed,
+      not who it breaks in every cluster; compare maps to Change analysis, which draws no contract landmarks
+    owner: '#600'
+    phase: P37c
+    expires: '2026-12-15'
+    routes: [service, service-inferred, service-declare, service-changes, contract, revision, compare, target, owner, person, source]
+  - id: delivery-metro-map
+    gap: Delivery is a card grid instead of the live metro map (no ladders, per-segment gates, moving changes or multi-ladder read)
+    owner: '#600'
+    phase: P37d
+    expires: '2026-12-15'
+    routes: [delivery, delivery-stages, delivery-autonomy, delivery-history, delivery-published, delivery-decision, stage]
+  - id: build-placeholder
+    gap: Build is a placeholder instead of the metro editor with the Blocks shelf and Visual or Code
+    owner: '#600'
+    phase: P37e
+    expires: '2026-12-15'
+    routes: [build, build-code]
+  - id: build-flows-unrouted
+    gap: The create flows, registry, environments, welcome and golden-path and offering create routes are not routed (they used to render Home; now the not-found view)
+    owner: '#600'
+    phase: P37e
+    expires: '2026-12-15'
+    routes: [build-new, build-goal-offer, build-registry, build-envs, welcome, offering-create, golden-path-create]
+  - id: offerings-catalog
+    gap: Offerings shows a table instead of the card grid, and offering and golden-path pages lack the mockup anatomy (a golden path has no page of its own)
+    owner: '#600'
+    phase: P37f
+    expires: '2026-12-15'
+    routes: [offerings, golden-paths, offering, offering-accept, golden-path]
+  - id: sources-metrics-audit
+    gap: Data sources, Metrics and the Audit log keep an older composition (no hub and spoke with tabs, no KPI row with four charts, no Agent prompt, Code or Referrers)
+    owner: '#600'
+    phase: P37g
+    expires: '2026-12-15'
+    routes: [sources, sources-connect, metrics, metrics-runs, audit, audit-chain]
+  - id: settings-page
+    gap: '#/settings is an "arrives with" page; the guided settings are 511-S9 P15'
+    owner: '#632'
+    phase: P37h
+    expires: '2026-12-31'
+    routes: [settings]
+  - id: vulnerability-page
+    gap: '#/vulnerabilities/<cve> is not routed (the not-found view); the page is 515-S15 P10'
+    owner: '#639'
+    phase: P37h
+    expires: '2026-12-31'
+    routes: [vulnerability]
+  - id: repository-page
+    gap: '#/repositories/<host>/<path> opens Home in its place (interimTarget); the page is 508-S9 or P33'
+    owner: '#631'
+    phase: P37i
+    expires: '2026-12-31'
+    routes: [repository]

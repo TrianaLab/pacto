@@ -8,7 +8,9 @@ import { mount, unmount, flushSync } from 'svelte';
 const { detailFn, versionsFn } = vi.hoisted(() => ({ detailFn: vi.fn(), versionsFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetVersions: (...a: unknown[]) => versionsFn(...a) } };
+  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetVersions: (...a: unknown[]) => versionsFn(...a),
+    // The page's Audit section asks too; it never answers here.
+    audit: () => new Promise(() => {}) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -107,7 +109,7 @@ describe('offering page', () => {
     expect(c.querySelector('pre.consume-snippet')?.getAttribute('tabindex')).toBe('0');
     expect(text(c)).toContain('Add this to your contract to consume shared-config from platform-app-config.');
     const btn = c.querySelector('button') as HTMLButtonElement;
-    expect(btn.getAttribute('aria-label')).toBe('Copy consume snippet');
+    expect(btn.getAttribute('aria-label')).toMatch(/^Copy consume snippet: /);
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     btn.click();
@@ -170,7 +172,7 @@ describe('offering page', () => {
   it('says how many providers a truncated list leaves out', async () => {
     const { target, done } = await render(detail({ providers: preview([provider('a')], { total: 30, count: 1, truncated: true }) }));
     expect(text(target)).toContain('+29 more providers');
-    expect(target.querySelector('a[href="#/fleet/services?offering=shared-config"]')).toBeTruthy();
+    expect(target.querySelector('a[href="#/fleet?groupBy=domain&showing=all&fold=services&offering=shared-config"]')).toBeTruthy();
     done();
   });
 
@@ -308,7 +310,7 @@ describe('offering page', () => {
     const many = Array.from({ length: 3 }, (_, i) => ({ offering: 'shared-config', consumer: ref('service', `c${i}`), provider: pa, via: 'dependency' }));
     const { target, done } = await render(detail({ consumers: preview(many, { total: 1000, truncated: true }), hiddenConsumers: 7 }));
     expect(text(target.querySelector('[data-testid="hidden-consumers"]'))).toBe('7 consumers you may not see');
-    const all = target.querySelector('a[href="#/fleet/services?consumes=shared-config"]');
+    const all = target.querySelector('a[href="#/fleet?groupBy=domain&showing=all&fold=services&consumes=shared-config"]');
     expect(all?.textContent).toBe('View all consumers');
     done();
   });

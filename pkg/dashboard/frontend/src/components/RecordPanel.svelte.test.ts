@@ -57,6 +57,11 @@ describe('RecordPanel', () => {
     expect(text(p)).toContain(': “ok”');
     expect(p.querySelectorAll('[data-testid="record-verdicts"] > li').length).toBe(2);
     expect(text(p.querySelector('[data-testid="record-note"]'))).toBe('Read from the signed record in the registry, verified with trust config sha256:t.');
+    // The rest folds under More details, so the change and its approvals lead.
+    const more = p.querySelector<HTMLDetailsElement>('[data-testid="record-more"]')!;
+    expect(more.open).toBe(false);
+    expect(text(more)).toContain('Stageprod/pay');
+    expect(text(more)).toContain('Read2026-11-11 10:00 UTC');
     (p.querySelector('button.btn') as HTMLButtonElement).click();
     expect(v.onClose).toHaveBeenCalled();
     v.destroy();

@@ -2,6 +2,7 @@
  * The fleet map component: keyboard, pointer drag and pinch, the touch-size
  * rule and the label hook, over a recording canvas (jsdom draws nothing).
  */
+import { listbox } from '../testkit.svelte.ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync } from 'node:fs';
@@ -57,8 +58,102 @@ describe('FleetMap', () => {
     expect(canvas.style.touchAction === '' || canvas.style.touchAction === 'none').toBe(true);
     expect([...target.querySelectorAll('[aria-label="Level of detail"] button')].map((b) => b.textContent)).toEqual(['Groups', 'Services', 'Names', 'Details']);
     expect(target.querySelector('[aria-current="step"]')?.textContent).toBe('Names');
-    expect(target.querySelector('[data-testid="fleet-map-live"]')?.textContent).toBe('Level 2, Names');
+    expect(target.querySelector('[data-testid="fleet-map-live"]')?.textContent).toBe('Level 2, Names: 2 domains; worst: Payments ✕2 ▲3.');
     expect(target.querySelector('nav[aria-label="Where you are"]')?.textContent).toContain('Whole fleet');
+  });
+
+  it('says the level in words and lists the groups worst first, each opening its page (A5)', async () => {
+    const { target } = await renderMap();
+    expect(target.querySelector('[data-testid="fleet-map-level"]')?.textContent).toBe('Level 2, Names: 2 domains; worst: Payments ✕2 ▲3.');
+    const list = target.querySelector('[data-testid="fleet-map-list"]') as HTMLElement;
+    expect(list.querySelector('h2')?.textContent).toBe('Domains by attention');
+    const rows = [...list.querySelectorAll(':scope > ol > li')];
+    expect(rows.map((r) => r.querySelector('a')?.getAttribute('href'))).toEqual(['#/fleet/domains/payments', '#/fleet/domains/checkout']);
+    // The glyphs are decoration; the words say the counts.
+    expect(rows[0].querySelector('.visually-hidden')?.textContent).toBe('2 errors, 3 warnings');
+    expect(rows[1].textContent).toContain('3 services');
+  });
+
+  it('grouped by domain, ranks every domain and lists the links between them with their problems (P25)', async () => {
+    const a = mapAnswer();
+    const g = a.groups![1];
+    a.groups = [...a.groups!, ...Array.from({ length: 8 }, (_, i) => ({ ...g, key: `d${i}`, label: `d${i}` })),
+      { ...g, key: '(external)', label: 'External systems', kind: 'external' as const }, { ...g, key: '(none)', label: 'No domain', kind: 'none' as const }];
+    a.ribbons = [{ from: 0, to: 1, total: 4, problems: 2 }, { from: 2, to: 0, total: 9 }, { from: 0, to: 10, total: 30 }, { from: 11, to: 0, total: 1, problems: 1 }] as FleetMapAnswer['ribbons'];
+    const { target } = await renderMap(a);
+    const list = target.querySelector('[data-testid="fleet-map-list"]') as HTMLElement;
+    // Seven ranked, the other three domains one disclosure away, never "on the map" only.
+    expect(list.querySelectorAll(':scope > ol > li')).toHaveLength(7);
+    const more = list.querySelector('[data-testid="fleet-map-list-more"]') as HTMLDetailsElement;
+    expect(more.querySelector('summary')?.textContent).toBe('5 more domains');
+    expect(more.querySelector('ol')?.getAttribute('start')).toBe('8');
+    expect(more.querySelectorAll('li')).toHaveLength(5);
+    const links = list.querySelector('[data-testid="domain-links"]') as HTMLElement;
+    // Links with problems: worst first, the count beside the arrow, the full words in the title,
+    // each opening the calling domain (or the called one when the caller has no page).
+    const chips = [...links.querySelectorAll('.dl-chips .dl-chip')];
+    expect(chips.map((c) => c.textContent)).toEqual(['✕Payments → Checkout, 2 with problems', '✕No domain → Payments, 1 with problems']);
+    expect(chips.map((c) => c.getAttribute('href'))).toEqual(['#/fleet/domains/payments', '#/fleet/domains/payments']);
+    expect(chips[0].getAttribute('title')).toBe('Payments → Checkout: 4 dependencies, 2 with problems');
+    // Strongest links: external systems are no domain and stay out.
+    const bars = [...links.querySelectorAll('.dl-bars li')];
+    expect(bars.map((b) => b.querySelector('.dl-name')?.getAttribute('title'))).toEqual(['d0 → Payments: 9 dependencies', 'Payments → Checkout: 4 dependencies, 2 with problems', 'No domain → Payments: 1 dependency, 1 with problems']);
+    expect(links.textContent).not.toContain('External systems');
+    // The table view lists every link.
+    expect(links.querySelector('[data-testid="domain-links-table"] .tt-n')?.textContent).toBe('3 rows');
+  });
+
+  it('grouped by team, the rest of the teams stay on the map and no domain link is drawn', async () => {
+    const a = mapAnswer('snap-1', { groupBy: 'team' });
+    a.groups = [...a.groups!, ...Array.from({ length: 8 }, (_, i) => ({ ...a.groups![1], key: `t${i}`, label: `t${i}`, kind: 'team' as const }))];
+    const { target } = await renderMap(a);
+    expect(target.querySelector('.fm-list-more')?.textContent).toBe('3 more on the map.');
+    expect(target.querySelector('[data-testid="domain-links"]')).toBeNull();
+  });
+
+  it('frames a group with no page of its own on the map, and names a team by its owner page', async () => {
+    const a = mapAnswer('snap-1', { groupBy: 'environment' });
+    a.groups = a.groups!.map((g) => ({ ...g, kind: 'environment' }));
+    const { target } = await renderMap(a);
+    expect(target.querySelector('[data-testid="fleet-map-list"] h2')?.textContent).toBe('Environments by attention');
+    const b = target.querySelector('[data-testid="fleet-map-list"] li button') as HTMLButtonElement;
+    expect(b.title).toBe('Payments');
+    const before = hooks().view();
+    b.click();
+    flushSync();
+    await hooks().idle();
+    // Framed: the camera moved onto the group.
+    expect(hooks().view()).not.toEqual(before);
+    done();
+    const t = mapAnswer('snap-1', { groupBy: 'team' });
+    t.groups = t.groups!.map((g) => ({ ...g, kind: 'team', key: `team:${g.key}` }));
+    const r = await renderMap(t);
+    expect(r.target.querySelector('[data-testid="fleet-map-list"] a')?.getAttribute('href')).toBe('#/fleet/owners/team%3Apayments');
+  });
+
+  it('lists the decisions waiting first in the rail where delivery is served', async () => {
+    const inbox = vi.spyOn(api, 'deliveryInbox').mockResolvedValue({
+      held: [{ namespace: 'billing', name: 'promote-1', stage: 'production', service: 'billing-api', question: 'Promote 2.0.0 to production? It breaks one consumer.', phase: 'Held', type: 'promote' }],
+      heldPage: { total: 5 },
+    } as never);
+    const { target } = await renderMap(mapAnswer(), { params: { rail: 'open' }, delivery: true } as never);
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="fleet-map-rail-decisions"]')).toBeTruthy());
+    const dec = target.querySelector('[data-testid="fleet-map-rail-decisions"]') as HTMLElement;
+    expect(inbox).toHaveBeenCalledWith({ limit: 3 });
+    expect(dec.querySelector('h3')?.textContent).toBe('Decisions (5)');
+    const a = dec.querySelector('li a') as HTMLAnchorElement;
+    expect(a.getAttribute('href')).toBe('#/delivery/changes/billing/promote-1');
+    expect(a.textContent).toContain('Promote 2.0.0 to production?');
+    expect(a.textContent).not.toContain('It breaks');
+    expect(dec.querySelector('a.rail-link')?.textContent).toBe('All 5 decisions');
+    expect(dec.querySelector('a.rail-link')?.getAttribute('href')).toBe('#/delivery/inbox');
+  });
+
+  it('asks for no decision without delivery', async () => {
+    const inbox = vi.spyOn(api, 'deliveryInbox');
+    const { target } = await renderMap(mapAnswer(), { params: { rail: 'open' } });
+    expect(inbox).not.toHaveBeenCalled();
+    expect(target.querySelector('[data-testid="fleet-map-rail-decisions"]')).toBeNull();
   });
 
   it('keyboard + - 0 and arrows', async () => {
@@ -150,12 +245,12 @@ describe('FleetMap', () => {
     const { target, map } = await renderMap(mapAnswer(), { onparams });
     expect(pressed(target, 'Group by')).toEqual(['Domain']);
     expect(pressed(target, 'Show')).toEqual(['Both']);
-    expect(target.querySelector('[data-testid="fleet-map-summary"]')?.textContent).toMatch(/^Showing 8 services and 3 dependencies, expected and observed, in 2 domains\. As of .+\.$/);
-    button(target, 'Owner team').click();
+    expect(target.querySelector('[data-testid="fleet-map-summary"]')?.textContent).toMatch(/^Showing 8 services and 3 dependencies, expected and observed, in 2 domains\. Level 2, Names: 2 domains; worst: Payments ✕2 ▲3\. As of .+\.$/);
+    button(target, 'Team').click();
     flushSync();
     expect(onparams).toHaveBeenLastCalledWith({ groupBy: 'team' });
     await vi.waitFor(() => expect(map).toHaveBeenLastCalledWith({ groupBy: 'team', environment: undefined }));
-    expect(pressed(target, 'Group by')).toEqual(['Owner team']);
+    expect(pressed(target, 'Group by')).toEqual(['Team']);
     button(target, 'Expected').click();
     flushSync();
     expect(onparams).toHaveBeenLastCalledWith({ lens: 'expected' });
@@ -208,15 +303,12 @@ describe('FleetMap', () => {
     });
     const onparams = vi.fn();
     const { target, map, store } = await renderMap(mapAnswer(), { onparams }, async (q) => (q.groupBy === 'environment' ? env : mapAnswer()));
-    const select = target.querySelector('.fm-env select') as HTMLSelectElement;
-    select.dispatchEvent(new FocusEvent('focus'));
+    const select = listbox(target.querySelector('.fm-env')!, 'Environment');
+    select.trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await vi.waitFor(() => expect(store.environments).toBe(env));
     flushSync();
-    expect([...select.options].map((o) => o.textContent)).toEqual(['All environments', 'dev', 'prod', 'pr-7']);
-    expect(select.querySelector('optgroup')?.label).toBe('Previews');
-    select.value = 'prod';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    flushSync();
+    expect(select.labels()).toEqual(['All environments', 'dev', 'prod', 'Preview: pr-7']);
+    select.pick('prod');
     expect(onparams).toHaveBeenLastCalledWith({ env: 'prod' });
     // The answer does not depend on the environment: only the node pages are read in it.
     await vi.waitFor(() => expect(store.environment).toBe('prod'));

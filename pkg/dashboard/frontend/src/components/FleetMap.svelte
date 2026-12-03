@@ -24,16 +24,20 @@
   import FleetMapRail, { RAIL_FILTERS, type RailItem } from './FleetMapRail.svelte';
   // @ts-expect-error — Svelte component has no declaration file
   import FleetMapSearch from './FleetMapSearch.svelte';
+  // @ts-expect-error — Svelte component has no declaration file
+  import DomainLinks from './DomainLinks.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
   import { edgeTip, focusView, hitFocus, layoutFocus, renderFocus, type EdgeTip, type FocusAnswer, type FocusFrame, type FocusLayout } from '../lib/fleetMap/focus';
-  import { fleetEntityUrl } from '../lib/router';
+  import { fleetClusterUrl, fleetEntityUrl } from '../lib/router';
   import { MOTION, prefersReducedMotion } from '../lib/motion';
-  import { FleetMapStore, type GroupBy } from '../lib/fleetMap/store.svelte';
-  import { LENSES, groupCount, mapNote, summary, type Lens } from '../lib/fleetMap/lens';
+  import { FleetMapStore, type GroupBy, type MapScope } from '../lib/fleetMap/store.svelte';
+  import { LENSES, attentionWords, groupCount, levelSummary, mapNote, rankGroups, summary, type Lens } from '../lib/fleetMap/lens';
   import { formatRelative } from '../lib/dateFormat';
   import { GAP_KINDS, MISSING_SECTIONS, environmentChoices, gapCount, modeFrom, modeParams, toggleGap, type GapKind, type Mode } from '../lib/fleetMap/modes';
   import { attentionCategoryLabel } from '../lib/entityLabels';
   import { countOf, formatCount, statusLabel } from '../lib/format';
   import { replaceHashParams } from '../lib/hashQuery.svelte';
+  import { pageFilters } from '../lib/pageFilters.svelte';
   import { Grid, circleAt } from '../lib/fleetMap/hit';
   import {
     render, readPalette, placeNodes, placeEdges, drawMinimap, clearWidths, LEGEND, EDGE_DASH,
@@ -51,10 +55,12 @@
     params = {},
     store = new FleetMapStore(),
     onparams = replaceHashParams,
-  }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void } = $props();
+    delivery = false,
+    scoped = {},
+  }: { variant?: 'embedded' | 'full'; params?: Record<string, string>; store?: FleetMapStore; onparams?: (patch: Patch) => void; delivery?: boolean; scoped?: MapScope } = $props();
 
-  const GROUPINGS: readonly GroupBy[] = ['domain', 'team', 'environment'];
-  const GROUP_WORDS: Record<GroupBy, string> = { domain: 'Domain', team: 'Owner team', environment: 'Environment' };
+  const GROUPINGS: readonly GroupBy[] = ['domain', 'team', 'cluster', 'environment'];
+  const GROUP_WORDS: Record<GroupBy, string> = { domain: 'Domain', team: 'Team', cluster: 'Cluster', environment: 'Environment' };
   const LENS_WORDS: Record<Lens, string> = { both: 'Both', expected: 'Expected', observed: 'Observed' };
   const GAP_WORDS: Record<GapKind, [string, readonly number[], string]> = {
     'expected-only': ['Expected, not observed', EDGE_DASH.expectedOnly, '--c-info'],
@@ -63,8 +69,14 @@
   };
   // The view's state: the hash query, overridden by the toolbar until the page passes new params.
   let q = $derived<Record<string, string>>({ ...params });
-  const groupBy = $derived<GroupBy>((GROUPINGS as readonly string[]).includes(q.groupBy) ? (q.groupBy as GroupBy) : 'domain');
-  const lens = $derived<Lens>((LENSES as readonly string[]).includes(q.lens) ? (q.lens as Lens) : 'both');
+  // owner is the older name of the team grouping, kept so its links still open it.
+  const groupBy = $derived<GroupBy>(q.groupBy === 'owner' ? 'team' : (GROUPINGS as readonly string[]).includes(q.groupBy) ? (q.groupBy as GroupBy) : 'domain');
+  // The Security lens (lens=security): Pacto reads no vulnerability source yet, so it says
+  // every service's security is unknown, never fine.
+  const security = $derived(q.lens === 'security');
+  // A host that does not pass the lens leaves it to the page store, so the map and
+  // every other figure on the page read one lens.
+  const lens = $derived<Lens>((LENSES as readonly string[]).includes(q.lens) ? (q.lens as Lens) : pageFilters.lens);
   const mode = $derived<Mode>(modeFrom(q));
   // Gaps are differences between declared and observed: they read in Both.
   const shown = $derived<Lens>(mode?.kind === 'gaps' ? 'both' : lens);
@@ -141,9 +153,14 @@
   const byKey = $derived(new Map(groups.map((g) => [g.key, g])));
   const fitZoom = () => (layout ? focusView(layout, vpr()).k : answer ? fitK(answer.bounds, vpr()) : 1);
 
+  // The team the page shows (its Showing filter); a read that asks the same question again is skipped.
+  let asked = '';
   $effect(() => {
-    const g = groupBy, env = environment;
-    untrack(() => { void store.load(g, env).then(() => { fit(false); }); });
+    const g = groupBy, env = environment, sq = scoped;
+    const q = `${g}|${env}|${sq.scope ?? ''}|${sq.teams ?? ''}`;
+    if (q === asked) return;
+    asked = q;
+    untrack(() => { void store.load(g, env, sq).then(() => { fit(false); }); });
   });
   $effect(() => {
     const key = focusKey, h = hops;
@@ -348,6 +365,8 @@
       groupBy: answer.groupBy, mode, environment, hoverGroup, hoverNode: hoverNode ?? selected?.node.key ?? null, reserved: reserved(),
     });
     lastLabels = res.labels;
+    // The first draw of an answer, for the scale spec.
+    if (!frames.length) performance.measure?.('fleetmap:first-draw', { start: t0 });
     frames.push(performance.now() - t0);
     if (frames.length > 240) frames.shift();
     lvl = lv;
@@ -523,6 +542,9 @@
   }
 
   const choices = $derived(environmentChoices(store.environments));
+  // A chosen environment names itself from the start: its label never arrives as the
+  // reader opens the picker and widens it under them (noLayoutShiftOnOpen, #600 P35).
+  $effect(() => { if (environment) untrack(() => store.loadEnvironments()); });
   const tipGroup = $derived(tip ? byKey.get(tip.key) ?? null : null);
   // Whole inside the map, clear of the rail and the zoom column, and under the HUD when beside it.
   const tipBox = $derived.by(() => {
@@ -551,11 +573,20 @@
   /** callWords is "N services call it, it calls M". */
   const callWords = (callers: number, callees: number) =>
     `${callers === 1 ? '1 service calls' : `${formatCount(callers)} services call`} it, it calls ${formatCount(callees)}`;
+  // The canvas in words (A5): the level in one sentence, and the groups worst first as a
+  // list in view, each opening its page (a domain or a team) or framing it on the map.
+  const levelText = $derived(answer ? levelSummary(answer, lvl, LEVEL_NAMES[lvl]) : '');
+  const ranked = $derived(answer ? rankGroups(answer) : []);
+  const LIST_SHOWN = 7;
+  const LIST_TITLE: Record<GroupBy, string> = { domain: 'Domains', team: 'Teams', cluster: 'Clusters', environment: 'Environments' };
+  const groupHref = (g: (typeof groups)[number]) =>
+    g.kind === 'domain' ? fleetEntityUrl('domain', g.key) : g.kind === 'team' ? fleetEntityUrl('owner', g.key)
+      : g.kind === 'cluster' && g.label !== 'Unnamed cluster' ? fleetClusterUrl(g.label) : '';
   const live = $derived(
     layout ? `Focus on ${layout.focus.name}: ${callWords(layout.callers, layout.callees)}. Escape returns to the whole fleet.`
       : selected ? `Selected ${selected.node.label || selected.node.name}${selected.node.outsideContract ? `, ${outsideWords(selected.node.outsideContract)}` : ''}. Enter opens it, Escape clears the selection.`
         : tipGroup ? `${tipGroup.label}: ${tipWords(tipGroup).join(', ')}. Enter frames it.`
-          : `Level ${lvl}, ${LEVEL_NAMES[lvl]}${centre ? `, ${centre}` : ''}`,
+          : `${levelText}${centre ? ` Centred on ${centre}.` : ''}`,
   );
   const focusGroup = $derived(layout ? byKey.get(layout.group)?.label ?? layout.group : '');
 
@@ -632,7 +663,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (slash moves to Find from anywhere in the map; the controls inside are the interactive elements) -->
-<section class="fmw" aria-label="Dependency map" bind:this={root} onkeydown={onRootKey}>
+<section class="fmw" data-live aria-label="Dependency map" bind:this={root} onkeydown={onRootKey}>
 <div class="fm-tools">
   <FleetMapSearch onfocus={(key: string) => { focusService(key); canvas?.focus({ preventScroll: true }); }} />
   <div class="fm-seg" role="group" aria-label="Group by">
@@ -649,24 +680,26 @@
     {/each}
   </div>
   <button type="button" class="fm-toggle" aria-pressed={mode?.kind === 'problems'} onclick={() => setMode(mode?.kind === 'problems' ? null : { kind: 'problems' })}>Only problems</button>
+  <button type="button" class="fm-toggle" aria-pressed={security} onclick={() => set({ lens: security ? null : 'security' })}>Security</button>
   {#if groupBy !== 'environment'}
-    <label class="fm-env">
-      <span>Environment</span>
-      <select value={environment} onfocus={() => store.loadEnvironments()} onpointerenter={() => store.loadEnvironments()}
-        onchange={(e) => set({ env: e.currentTarget.value || null })}>
-        <option value="">All environments</option>
-        {#each choices.filter((c) => !c.preview) as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-        {#if choices.some((c) => c.preview)}
-          <optgroup label="Previews">
-            {#each choices.filter((c) => c.preview) as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
-          </optgroup>
-        {/if}
-        {#if environment && !choices.some((c) => c.value === environment)}<option value={environment}>{environment}</option>{/if}
-      </select>
-    </label>
+    <span class="fm-env" role="presentation" onfocusin={() => store.loadEnvironments()} onpointerenter={() => store.loadEnvironments()}>
+      <span aria-hidden="true">Environment</span>
+      <Listbox label="Environment" value={environment} onchange={(v) => set({ env: v || null })} options={[
+        { value: '', label: 'All environments' },
+        ...choices.filter((c) => !c.preview),
+        ...choices.filter((c) => c.preview).map((c) => ({ value: c.value, label: `Preview: ${c.label}` })),
+        ...(environment && !choices.some((c) => c.value === environment) ? [{ value: environment, label: environment }] : []),
+      ]} />
+    </span>
   {/if}
 </div>
-{#if answer}<p class="fm-summary" data-testid="fleet-map-summary">{summary(answer, shown)}{#if note}{' '}<span class="fm-note" data-testid="fleet-map-note">{note}</span>{/if}</p>{/if}
+{#if security}
+  <div class="fm-modebar" data-testid="fleet-map-security">
+    <p><b>Security.</b> No source reports vulnerabilities to Pacto here, so the security of every service is unknown.</p>
+    <button type="button" class="fm-clear" onclick={() => set({ lens: null })}>Show everything</button>
+  </div>
+{/if}
+{#if answer}<p class="fm-summary" data-testid="fleet-map-summary">{summary(answer, shown)}{#if levelText && !layout}{' '}<span data-testid="fleet-map-level">{levelText}</span>{/if}{#if note}{' '}<span class="fm-note" data-testid="fleet-map-note">{note}</span>{/if}</p>{/if}
 {#if layout}
   <div class="fm-modebar" data-testid="fleet-map-focus">
     <p>
@@ -692,7 +725,7 @@
           </button>
         {/each}
       </div>
-    {:else}
+    {:else if mode.kind === 'missing'}
       <p><b>Missing contract sections.</b> Services that describe {mode.section === 'any' ? 'every section' : `their ${MISSING_SECTIONS[mode.section] ?? mode.section}`} are dimmed.</p>
     {/if}
     <button type="button" class="fm-clear" onclick={() => setMode(null)}>Show everything</button>
@@ -783,7 +816,7 @@
       {#each etip.tip.lines as line (line)}<span>{line}</span>{/each}
     </div>
   {/if}
-  <FleetMapRail open={railShown} filters={railFilters} current={focusItem} ontoggle={railToggle} onclear={clearRail}
+  <FleetMapRail {delivery} {scoped} open={railShown} filters={railFilters} current={focusItem} ontoggle={railToggle} onclear={clearRail}
     onfocus={(service, item) => focusService(service, item, hops)} />
   <div class="visually-hidden" aria-live="polite" data-testid="fleet-map-live">{live}</div>
 </div>
@@ -807,19 +840,58 @@
     </li>
   {/each}
 </ul>
+{#snippet rows(list: typeof ranked)}
+  {#each list as g (g.key)}
+    {@const href = groupHref(g)}
+    <li>
+      {#if href}<a {href} title={g.label}><bdi>{g.label}</bdi></a>
+      {:else}<button type="button" title={g.label} onclick={() => { toGroup(g.key); canvas?.focus({ preventScroll: true }); }}><bdi>{g.label}</bdi></button>{/if}
+      <span class="fm-list-n">{#if attentionWords(g)}<span aria-hidden="true">{attentionWords(g)}</span><span class="visually-hidden">{countOf(g.attention.errors, 'error')}, {countOf(g.attention.warnings, 'warning')}</span>{/if} {countOf(groupCount(g, shown), 'service')}</span>
+    </li>
+  {/each}
+{/snippet}
+<!-- The groups by attention stay under a focused map too, as the mockup draws them. -->
+{#if ranked.length}
+  <section class="fm-list" aria-labelledby="fm-list-h" data-testid="fleet-map-list">
+    <!-- The parity map names the list by its grouping (data-landmark is a literal). -->
+    {#if answer?.groupBy === 'domain'}<h2 id="fm-list-h" class="t-subsection-title" data-landmark="by-domain">Domains by attention</h2>
+    {:else if answer?.groupBy === 'team'}<h2 id="fm-list-h" class="t-subsection-title" data-landmark="by-team">Teams by attention</h2>
+    {:else if answer?.groupBy === 'cluster'}<h2 id="fm-list-h" class="t-subsection-title" data-landmark="by-cluster">Clusters by attention</h2>
+    {:else}<h2 id="fm-list-h" class="t-subsection-title">{LIST_TITLE[answer?.groupBy as GroupBy] ?? 'Groups'} by attention</h2>{/if}
+    <ol>{@render rows(ranked.slice(0, LIST_SHOWN))}</ol>
+    {#if ranked.length > LIST_SHOWN && answer?.groupBy === 'domain'}
+      <!-- Every domain is one click away: the Domains list folded in here (P25). -->
+      <details class="disclosure fm-list-rest" data-testid="fleet-map-list-more">
+        <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>{formatCount(ranked.length - LIST_SHOWN)} more domains</summary>
+        <ol start={LIST_SHOWN + 1}>{@render rows(ranked.slice(LIST_SHOWN))}</ol>
+      </details>
+    {:else if ranked.length > LIST_SHOWN}<p class="t-meta fm-list-more">{formatCount(ranked.length - LIST_SHOWN)} more on the map.</p>{/if}
+    {#if answer?.groupBy === 'domain'}<DomainLinks {answer} />{/if}
+  </section>
+{/if}
 </section>
 
 <style>
   .fmw { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .fm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-  .fm-seg { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; align-items: center; border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow: hidden; background: var(--c-surface); }
+  /* Hugs its buttons; too wide for the row, it scrolls sideways instead of wrapping under a full-width box. */
+  .fm-seg { display: inline-flex; inline-size: fit-content; max-inline-size: 100%; align-items: center; border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; background: var(--c-surface); }
+  .fm-seg > * { flex: none; white-space: nowrap; }
   .fm-seg-label { padding: 0 var(--sp-2); }
   .fm-seg button, .fm-toggle, .fm-chip, .fm-clear { border: 0; background: none; color: var(--c-text-2); cursor: pointer; padding: 4px 10px; min-block-size: 32px; font-size: var(--text-sm); }
   .fm-seg button + button { border-inline-start: 1px solid var(--c-border); }
   .fm-seg button[aria-pressed='true'], .fm-toggle[aria-pressed='true'], .fm-chip[aria-pressed='true'] { color: var(--c-accent); background: var(--c-accent-bg); font-weight: 600; }
   .fm-toggle, .fm-chip, .fm-clear { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); }
-  .fm-env { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
-  .fm-env select { min-block-size: 32px; max-inline-size: 16rem; }
+  .fm-env { display: inline-flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; max-inline-size: 100%; font-size: var(--text-sm); color: var(--c-text-2); }
+  .fm-list { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
+  .fm-list h2 { margin: 0; }
+  .fm-list ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 2px var(--sp-4); }
+  .fm-list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); min-inline-size: 0; min-block-size: 24px; }
+  .fm-list a, .fm-list li > button { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-accent); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: start; }
+  .fm-list-n { flex: none; font-size: var(--text-sm); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+  .fm-list-more { margin: 0; }
+  .fm-list-rest > ol { margin-block-start: var(--sp-1); }
+  @media (pointer: coarse) { .fm-list li, .fm-list a, .fm-list li > button { min-block-size: 44px; } .fm-list a, .fm-list li > button { display: inline-flex; align-items: center; } }
   .fm-summary { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; }
   .fm-note { color: var(--c-text-3); }
   .fm-modebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); font-size: var(--text-sm); }
@@ -843,7 +915,7 @@
   .fm-hud { position: absolute; inset-block-start: var(--sp-3); inset-inline-start: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); pointer-events: none; max-inline-size: calc(100% - 5rem); }
   .fm-hud > * { pointer-events: auto; }
   .fm-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); background: color-mix(in srgb, var(--c-surface) 88%, transparent); padding: 2px var(--sp-2); border-radius: var(--radius-xs); align-self: flex-start; max-inline-size: 100%; box-sizing: border-box; }
-  .fm-crumbs button { border: 0; background: none; padding: 0; color: var(--c-accent); cursor: pointer; font-size: inherit; }
+  .fm-crumbs button { border: 0; background: none; padding: 0; min-block-size: 24px; color: var(--c-accent); cursor: pointer; font-size: inherit; }
   .fm-sep { color: var(--c-text-3); }
   /* One line per crumb, elided with its name in the title: a long name never grows the HUD into the zoom buttons. */
   .fm-crumbs > * { min-inline-size: 0; max-inline-size: 100%; }
@@ -867,7 +939,7 @@
   /* On a phone the closed rail's button takes the top right, so the HUD starts under it. */
   @media (max-width: 40rem) { .fm:not(.fm-railed) .fm-hud { inset-block-start: calc(var(--sp-3) + 44px + var(--sp-2)); max-inline-size: calc(100% - 2 * var(--sp-3)); } }
   /* A phone with touch-sized steps cannot fit the four-step pill on one line. */
-  @media (max-width: 40rem) { .fm-ladder { flex-wrap: wrap; max-inline-size: 100%; border-radius: var(--radius-sm); } }
+  @media (max-width: 40rem) { .fm-ladder { max-inline-size: 100%; overflow-x: auto; scrollbar-width: thin; border-radius: var(--radius-sm); } .fm-ladder button { flex: none; white-space: nowrap; } }
   .fm-mini { position: absolute; inset-block-end: var(--sp-3); inset-inline-start: var(--sp-3); inline-size: 10.5rem; block-size: 7.5rem; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); cursor: pointer; }
   .fm-mini[hidden] { display: none; }
   /* Its top sits under the measured HUD (style:top), so it never covers the crumbs or the ladder. */
@@ -882,6 +954,6 @@
   .fm-warn { color: var(--c-warn); }
   .fm-error { position: absolute; inset-block-start: 50%; inset-inline: var(--sp-4); margin: 0; text-align: center; color: var(--c-err); }
   @media (pointer: coarse) { .fm-zoom button, .fm-ladder button, .fm-crumbs button { min-inline-size: 44px; min-block-size: 44px; } }
-  @media (pointer: coarse) { .fm-seg button, .fm-toggle, .fm-chip, .fm-clear, .fm-env select, .fm-tip button, .fm-panel button { min-inline-size: 44px; min-block-size: 44px; } }
+  @media (pointer: coarse) { .fm-seg button, .fm-toggle, .fm-chip, .fm-clear, .fm-tip button, .fm-panel button { min-inline-size: 44px; min-block-size: 44px; } }
   @media (pointer: coarse) { .fm-panel { padding-inline-end: calc(2px + 44px + var(--sp-2)); } }
 </style>

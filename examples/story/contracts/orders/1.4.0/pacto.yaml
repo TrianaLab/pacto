@@ -1,7 +1,8 @@
-pactoVersion: "2.2"
+pactoVersion: "2.4"
 service:
   name: orders
   version: 1.4.0
+  domain: orders
   owner:
     team: orders
 workload: service

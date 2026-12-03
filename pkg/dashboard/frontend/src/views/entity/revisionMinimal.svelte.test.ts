@@ -73,9 +73,10 @@ describe('RevisionEntity, minimal contract', () => {
     expect(block.querySelector('[role="note"]')!.textContent).toContain('Source: chart/Chart.yaml:2.');
   });
 
-  it('shows the declared version and no inferred block for a declared contract', () => {
+  it('shows the declared version and no inferred field for a declared contract', () => {
     comp = mount(RevisionEntity, { target, props: { detail: detail({ version: '1.2.0' }) } });
-    expect(target.querySelector('[data-testid="revision-inferred"]')).toBeNull();
+    expect(target.querySelectorAll('[data-testid="inferred-field"]').length).toBe(0);
+    expect(target.querySelector('[data-testid="revision-inferred"]')!.textContent).toContain('Every field not listed here is declared');
     expect(target.textContent).not.toContain('Version not declared');
   });
 

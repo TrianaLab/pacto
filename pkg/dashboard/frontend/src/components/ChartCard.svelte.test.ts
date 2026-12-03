@@ -1,6 +1,6 @@
 /**
- * The Metrics chart card (#597): a titled figure with its question, a "Show as table"
- * toggle and a table view built from lib/metrics.ts tableRows, paged locally.
+ * The Metrics chart card (#597): a titled figure with its question and, behind Search /
+ * table view, a table built from lib/metrics.ts tableRows, paged locally.
  */
 import { describe, it, expect } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
@@ -34,15 +34,14 @@ describe('ChartCard', () => {
     done();
   });
 
-  it('flips to the table and back, saying which it shows', () => {
+  it('keeps the chart and opens the same numbers behind Search / table view', () => {
     const { target, done } = render({ tables: [{ caption: 'Lead per environment', head: ['Environment', 'p50'], rows: [[{ text: 'prod', title: 'prod' }, { text: 'unknown', unknown: true }]] }] });
-    const btn = target.querySelector('button') as HTMLButtonElement;
-    expect(btn.getAttribute('aria-pressed')).toBe('false');
-    expect(btn.textContent?.trim()).toBe('Show as table');
+    const btn = target.querySelector('[data-table-toggle] > button') as HTMLButtonElement;
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(text(btn)).toContain('Search / table view');
     btn.click(); flushSync();
-    expect(btn.getAttribute('aria-pressed')).toBe('true');
-    expect(btn.textContent?.trim()).toBe('Show as chart');
-    expect(target.querySelector('[data-testid="the-chart"]')).toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(target.querySelector('[data-testid="the-chart"]')).not.toBeNull();
     const table = target.querySelector('table') as HTMLTableElement;
     expect(text(table.querySelector('caption'))).toBe('Lead per environment');
     expect(Array.from(table.querySelectorAll('thead th')).map((th) => [th.textContent, th.getAttribute('scope')])).toEqual([['Environment', 'col'], ['p50', 'col']]);
@@ -54,7 +53,6 @@ describe('ChartCard', () => {
     expect(td.classList.contains('cc-unk')).toBe(true);
     btn.click(); flushSync();
     expect(target.querySelector('table')).toBeNull();
-    expect(target.querySelector('[data-testid="the-chart"]')).not.toBeNull();
     done();
   });
 

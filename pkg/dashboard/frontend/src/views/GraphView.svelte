@@ -28,10 +28,17 @@
   import HelpTip from '../components/HelpTip.svelte';
   import { kindLabelPlural, RANGE_NOT_DECLARED } from '../lib/entityLabels.ts';
   import LimitationsList from '../components/LimitationsList.svelte';
-  import NeighborhoodGraph from '../NeighborhoodGraph.svelte';
+  import LazyView from '../components/LazyView.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import TargetKeyChooser from '../components/TargetKeyChooser.svelte';
   import FleetMap from '../components/FleetMap.svelte';
+  import Installations from '../components/Installations.svelte';
+  import { ROUTE_REGISTRY } from '../lib/routes.ts';
+
+  // The focus topology draws with cytoscape, loaded on first focus: the full-screen
+  // map never waits for it (its download made the map's first draw vary by 700 ms).
+  let neighborhoodGraph;
+  const loadNeighborhoodGraph = () => (neighborhoodGraph ??= import('../NeighborhoodGraph.svelte'));
 
   // The product Operational Graph. With no focus, or a service focus, it is the fleet
   // map full screen (FleetMap: the whole fleet from the server's aggregates, and the
@@ -42,7 +49,7 @@
   // service-scoped corroboration (never re-inferred, never color alone). An accessible
   // text list of the same relationships accompanies the canvas; selecting a node or
   // edge opens a bounded quick-inspection drawer without navigating away.
-  let { params = {}, refreshTick = 0 } = $props();
+  let { params = {}, refreshTick = 0, delivery = false, installation = null } = $props();
 
   const gs = $derived(graphStateFromParams(params));
   // The map hosts the whole fleet and the service focus; every other kind keeps the
@@ -150,7 +157,12 @@
   // Escape and the Close button close it and return focus to the control that opened it
   // (a Relationships-list button in the keyboard path), and opening it moves focus into
   // the drawer so a screen reader announces it.
-  const selected = $state({ kind: '', node: null, edge: null });
+  // Raw: the selected node is the answer's own object, compared by identity below.
+  let selected = $state.raw({ kind: '', node: null, edge: null });
+  // A live tick that changes a node or an edge brings a new object with the same identity:
+  // the list marks the selection by its key, never by object (#600 P36e).
+  const isSelectedNode = (n) => !!selected.node && graphNodeId(selected.node.ref) === graphNodeId(n.ref);
+  const isSelectedEdge = (e) => !!selected.edge && selected.edge.id === e.id;
   let drawerEl = $state(null);
   // A relationship declared by a hundred revisions shows its first five claims.
   let claimsShown = $state(5);
@@ -169,12 +181,12 @@
   function selectNode(node, { pin = true } = {}) {
     if (!node) return;
     rememberOpener();
-    selected.kind = 'node'; selected.node = node; selected.edge = null;
+    selected = { kind: 'node', node, edge: null };
     if (pin) controls?.focusNode(graphNodeId(node.ref));
   }
-  function selectEdge(edge) { if (edge) { rememberOpener(); selected.kind = 'edge'; selected.edge = edge; selected.node = null; } }
+  function selectEdge(edge) { if (edge) { rememberOpener(); selected = { kind: 'edge', node: null, edge }; } }
   function closeDrawer() {
-    selected.kind = ''; selected.node = null; selected.edge = null;
+    selected = { kind: '', node: null, edge: null };
     const o = drawerOpener; drawerOpener = null;
     if (o) queueMicrotask(() => o.focus?.());
   }
@@ -245,7 +257,7 @@
       { key: 'state:expected-not-observed', label: 'Expected, not observed', cls: 'lg-edge lg-eno' },
       { key: 'state:drift', label: 'Observed, not expected', cls: 'lg-edge lg-drift' },
       { key: 'state:insufficient', label: 'Insufficient evidence', cls: 'lg-edge lg-insufficient' },
-      { key: 'state:inferred', label: 'Inferred: one end has no contract, or read from configuration', cls: 'lg-edge lg-inferred' },
+      { key: 'state:inferred', label: 'Inferred, not declared', hint: 'One end has no contract, or the link was read from configuration', cls: 'lg-edge lg-inferred' },
     ] },
     { title: 'Behavior', items: [
       { key: 'behavior:refused', label: 'Refuses a required guarantee', cls: 'lg-edge lg-refused' },
@@ -400,17 +412,18 @@
 
 <div class="product-page">
   <Breadcrumbs trail={focused
-    ? [{ label: 'Overview', href: fleetOverviewUrl() }, { label: 'Operational graph', href: fleetGraphDiscoveryUrl() }, { label: focusRef?.label || gs.key }]
-    : [{ label: 'Overview', href: fleetOverviewUrl() }, { label: 'Operational graph' }]} />
+    ? [{ label: 'Home', href: fleetOverviewUrl() }, { label: ROUTE_REGISTRY.fleet.title, href: fleetGraphDiscoveryUrl() }, { label: focusRef?.label || gs.key }]
+    : [{ label: 'Home', href: fleetOverviewUrl() }, { label: ROUTE_REGISTRY.fleet.title }]} />
 
   <!-- One page title, outside both branches, in the shared page-header grammar. Each
        branch used to declare its own h1: the workspace was the only product route whose
        title moved, changed its neighbours and re-rendered when the user searched. What
        the focus IS belongs in the header too -- it is the second half of the page's
        name once one is chosen. -->
+  <!-- The Home map, full screen: Exit full screen goes back with the map's state. -->
   <PageHeader
-    title="Operational graph"
-    subtitle={focused ? '' : 'Every service on one map. Zoom in, or find a service to focus it.'}
+    title={ROUTE_REGISTRY.fleet.title}
+    actions={onMap ? [{ href: hashWith(fleetOverviewUrl(), mapParams), label: 'Exit full screen' }] : []}
   >
     {#if focused}
       <div class="gv-focus">
@@ -421,8 +434,9 @@
   </PageHeader>
 
   {#if onMap}
-    <!-- The whole fleet, full screen; the attention rail stays folded until asked for. -->
-    <FleetMap variant="full" params={mapParams} onparams={setMapParams} />
+    <!-- The installation, then the whole fleet, full screen; the attention rail stays folded until asked for. -->
+    <Installations {installation} />
+    <FleetMap variant="full" params={mapParams} onparams={setMapParams} {delivery} />
   {:else}
     <!-- Focused neighborhood: an actual visual topology. -->
     <!-- No controls over a focus that does not exist: there is nothing for them to drive. -->
@@ -512,7 +526,9 @@
         <EmptyState error title="Couldn’t load the graph" message={error instanceof Error ? error.message : String(error)} onRetry={() => loader.refresh()} />
       {/if}
     {:else if shown}
-      {#if loading}
+      <!-- Only a new question says so in a line: a live tick over the same one adds
+           nothing, so the graph never moves while it is re-read (#600 P36d). -->
+      {#if loading && carrying}
         <p class="gv-status" role="status" data-testid="graph-refreshing">Refreshing the neighborhood...</p>
       {:else if error}
         <div class="gv-error" role="alert" data-testid="graph-refresh-error">Couldn't refresh the neighborhood, so this is the last answer we got: {error instanceof Error ? error.message : String(error)}</div>
@@ -573,7 +589,7 @@
             <p class="gv-status" data-testid="graph-empty">No {gs.direction === 'both' ? 'related entities' : gs.direction} known under these views.</p>
           {:else}
             <!-- Primary: the visual Cytoscape topology. -->
-            <NeighborhoodGraph neighborhood={shown} graph={grouped?.graph} focusKey={focusRef ? graphNodeId(focusRef) : ''} {queryKey} onSelectNode={selectNodeById} onSelectEdge={selectEdgeByCyId} oncontrols={onControls} />
+            <LazyView load={loadNeighborhoodGraph} neighborhood={shown} graph={grouped?.graph} focusKey={focusRef ? graphNodeId(focusRef) : ''} {queryKey} onSelectNode={selectNodeById} onSelectEdge={selectEdgeByCyId} oncontrols={onControls} />
 
             <!-- Legend, and the canvas's filter: every item is a REAL canvas distinction.
                  Node kinds are shapes/borders; edge relation and reconciliation state are
@@ -594,6 +610,7 @@
                     onclick={() => toggleLegend(it.key)}
                     data-testid="graph-legend-toggle"
                     data-legend-key={it.key}
+                    title={it.hint}
                   ><span class={it.cls} aria-hidden="true"></span> {it.label}</button>
                 {/each}
               {/each}
@@ -613,8 +630,8 @@
                   <li>
                     <button
                       type="button" class="gv-textbtn"
-                      class:is-focus={n.focus} class:is-selected={selected.node === n}
-                      aria-current={selected.node === n ? 'true' : undefined}
+                      class:is-focus={n.focus} class:is-selected={isSelectedNode(n)}
+                      aria-current={isSelectedNode(n) ? 'true' : undefined}
                       onclick={() => selectNode(n)} data-testid="graph-node-item"
                     >
                       <EntityIdentity ref={n.ref} />
@@ -626,8 +643,8 @@
                 {#each shown.edges as e (e.id)}
                   <li>
                     <button
-                      type="button" class="gv-edge" class:is-selected={selected.edge === e}
-                      aria-current={selected.edge === e ? 'true' : undefined}
+                      type="button" class="gv-edge" class:is-selected={isSelectedEdge(e)}
+                      aria-current={isSelectedEdge(e) ? 'true' : undefined}
                       onclick={() => selectEdge(e)} data-testid="graph-edge"
                     >
                       <span class="gv-endpoint">{e.from.label || e.from.key}</span>
@@ -686,7 +703,7 @@
               <a class="gv-link" href={hashForHref(selected.node.ref.href)}>Open full detail &rarr;</a>
               <a class="gv-link" href={fleetGraphFocusUrl(selected.node.ref.kind, selected.node.ref.key, { perspective: defaultPerspectiveForKind(selected.node.ref.kind), views: gs.views, direction: gs.direction })} data-testid="drawer-focus-here">Focus here</a>
               {#if selected.node.ref.kind === 'service'}
-                <a class="gv-link" href={fleetChangesUrl(selected.node.ref.key)}>Compare revisions &rarr;</a>
+                <a class="gv-link" href={fleetChangesUrl(selected.node.ref.key)}>Check a change &rarr;</a>
                 <a class="gv-link" href={fleetChangesUrl(selected.node.ref.key, { event: 'unavailable' })} data-testid="drawer-what-if">What if it becomes unavailable? &rarr;</a>
               {/if}
             </div>
@@ -744,7 +761,7 @@
 </div>
 
 <style>
-  /* Buttons and the .disco-* discovery language are shared with the rest of the product
+  /* Buttons are shared with the rest of the product
      and live in styles/components.css -- two search-first tabs side by side in the nav
      must not look like two different products. This view had reimplemented .btn as
      .gv-btn, and the copy was broken: .gv-btn was declared AFTER .gv-btn-primary at the

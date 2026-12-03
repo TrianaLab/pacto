@@ -76,6 +76,10 @@ test.describe('claim an external system', () => {
     const back = page.getByTestId('declare');
     await expect(back.getByTestId('declare-signed-return')).toContainText('alice@example.com', { timeout: T });
     await back.getByRole('button', { name: 'Publish 0.1.0' }).click();
+    // It confirms the plan, then holds the request for the ten-second undo window.
+    await back.getByTestId('confirm-go').click();
+    await expect(back.getByTestId('confirm-receipt')).toContainText('cannot undo', { timeout: 30_000 });
+    await back.getByTestId('confirm-action').getByRole('button', { name: 'Close' }).click();
     await expect(owner.getByTestId('external-owner-claimed')).toContainText('team-platform', { timeout: T });
     await expect(owner.getByTestId('external-owner-claimed')).toContainText('0.1.0');
 

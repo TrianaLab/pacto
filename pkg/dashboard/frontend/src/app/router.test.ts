@@ -1,0 +1,71 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { route, pageKey, viewKey, legacyHref, AREAS, type Area } from './router.ts';
+
+const PORTED = { ...AREAS };
+
+describe('the port router', () => {
+  afterEach(() => { for (const k of Object.keys(AREAS)) delete AREAS[k]; Object.assign(AREAS, PORTED); });
+
+  it('canonicalises an empty or broken address to Home', () => {
+    for (const h of ['', '#', '#/undefined', '#null']) expect(route(h)).toEqual({ kind: 'redirect', to: '#/' });
+  });
+
+  it('lands the superseded #/fleet scheme on the mockup addresses', () => {
+    expect(route('#/fleet/services/payments-service')).toEqual({ kind: 'redirect', to: '#/services/payments-service' });
+    expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/graph' });
+    expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
+    expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+    expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
+    expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
+    expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+  });
+
+  it('lands the old ?scope= links on the Showing filter', () => {
+    expect(route('#/?group=team&only=1&scope=fleet')).toEqual({ kind: 'redirect', to: '#/?group=team&only=1&show=all' });
+    expect(route('#/?scope=me&show=all')).toEqual({ kind: 'redirect', to: '#/' });
+    expect(route('#/metrics?scope=team')).toEqual({ kind: 'redirect', to: '#/metrics' });
+    expect(route('#/?scope=other').kind).not.toBe('redirect');
+  });
+
+  it('shows the not-yet state with the same place on the current dashboard for an unported area', () => {
+    const r = route('#/nowhere/acme?tab=x');
+    expect(r.kind).toBe('notyet');
+    if (r.kind === 'notyet') {
+      expect(r.legacy).toBe('./#/fleet/nowhere/acme');
+      expect(r.route.seg).toEqual(['nowhere', 'acme']);
+      expect(r.route.query.get('tab')).toBe('x');
+    }
+    expect(legacyHref('/delivery/history')).toBe('./#/delivery/history');
+    expect(legacyHref('/')).toBe('./#/fleet');
+  });
+
+  it('resolves a ported area to its chunk, keyed by page', () => {
+    const load = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    AREAS.delivery = load;
+    const r = route('#/delivery/history?q=a');
+    expect(r).toMatchObject({ kind: 'area', key: '/delivery', load });
+  });
+
+  it('resolves a sub-page of another area\'s entity to its own area first', () => {
+    const own = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    const svc = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    AREAS.services = svc;
+    AREAS['services/*/changes'] = own;
+    expect(route('#/services/a/changes')).toMatchObject({ kind: 'area', load: own });
+    expect(route('#/services/a/contract')).toMatchObject({ kind: 'area', load: svc });
+    expect(route('#/services/a')).toMatchObject({ kind: 'area', load: svc });
+  });
+
+  it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
+    expect(route('#/offerings?tab=golden-paths')).toMatchObject({ kind: 'area', key: '/offerings' });
+    expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
+    expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
+    expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
+    expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/golden-paths/http-service/create?x=1' });
+  });
+
+  it('keys a page without its pins and drill', () => {
+    expect(pageKey('/delivery/stages/')).toBe('/delivery');
+    expect(viewKey('#/services/a?pin=svc:b&drill=x&tab=c')).toBe('/services/a?tab=c');
+  });
+});

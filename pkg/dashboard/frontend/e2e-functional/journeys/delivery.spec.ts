@@ -1,0 +1,178 @@
+// Delivery: promote, approve or hold, undo, break-glass, day-2 operations, autonomy, GitOps gates and refusals
+// (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
+// UC-REFUSALS, UC-PUBLISH).
+import { test, expect, type Page } from '@playwright/test';
+import { open, view, title, api, known, draws, pagesIfLong, unknownEntity } from './lib';
+
+const DECISION = 'pay-agent-promote-22'; // the demo's held promote alice may decide (names.mjs)
+const NS = 'payments';
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+// a dialog field by its label, the themed select's visible combobox rather than its hidden native select
+const field = (page: Page, label: string) => dialog(page).getByLabel(label).filter({ visible: true }).first();
+
+test.describe('UC-PROMOTE', () => {
+  test('[UC-PROMOTE] happy: the ladders draw their environments in order and a promotion shows its plan first', async ({ page }) => {
+    await open(page, '#/delivery');
+    await expect(view(page)).toContainText('Environments in promotion order');
+    await expect(view(page)).toContainText('Needs you');
+    await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
+    await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
+    const act = view(page).locator('[data-act]').first();
+    await expect(act, 'Delivery offers an action a person can take').toBeVisible();
+    await act.click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page), 'the confirm shows the plan').toContainText(/plan|will|step|promot|approv|hold/i);
+  });
+  test('[UC-PROMOTE] edge: planning a promotion into an unknown environment or without a namespace is refused', async ({ page }) => {
+    await open(page, '#/delivery/stages');
+    const noNs = await api(page, 'POST', '/api/delivery/plan', { type: 'promote', service: 'payments-service', to: 'prod-us' });
+    expect(noNs.status, JSON.stringify(noNs.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
+    const unknown = await api(page, 'POST', '/api/delivery/plan', { namespace: NS, type: 'promote', service: 'payments-service', stage: 'no-such-stage-e2e', to: 'no-such-env-e2e' });
+    const refused = unknown.status >= 400 || /refus|unknown|not found|no stage|denied/i.test(JSON.stringify(unknown.body));
+    expect(refused, JSON.stringify(unknown.body).slice(0, 200)).toBe(true);
+  });
+});
+
+test.describe('UC-APPROVE', () => {
+  test('[UC-APPROVE] happy: a decision waiting for me shows where it is and what acting does', async ({ page }) => {
+    await open(page, `#/delivery/decisions/${DECISION}`);
+    await expect(view(page)).toContainText('Where is it now?');
+    await expect(view(page)).toContainText('What happens when you act');
+    await expect(view(page).getByRole('button', { name: 'Hold' }).or(view(page).getByRole('link', { name: 'Hold' })).first()).toBeVisible();
+  });
+  test('[UC-APPROVE] edge: an unknown decision is said so; a decision with a bad verdict is refused', async ({ page }) => {
+    await unknownEntity(page, '#/delivery/decisions/no-such-decision-e2e');
+    const r = await api(page, 'POST', `/api/delivery/operations/${NS}/${DECISION}/decision`, { decision: 'maybe' });
+    expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe('UC-UNDO', () => {
+  test('[UC-UNDO] happy: the undo plan of a recent operation reads and the roll-back operation explains itself', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    const rb = view(page).getByRole('button', { name: 'Roll back' }).first();
+    await expect(rb).toBeVisible();
+    await rb.click();
+    await expect(dialog(page)).toContainText(/back to the version that ran before/);
+    await expect(dialog(page)).toContainText('rollback');
+  });
+  test('[UC-UNDO] edge: undoing or cancelling an operation that does not exist is refused', async ({ page }) => {
+    await open(page, '#/delivery');
+    const u = await api(page, 'GET', `/api/delivery/undo?namespace=${NS}&name=no-such-op-e2e`);
+    expect(u.status, JSON.stringify(u.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
+    const c = await api(page, 'DELETE', `/api/delivery/operations/${NS}/no-such-op-e2e`);
+    expect(c.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe('UC-BREAK-GLASS', () => {
+  test('[UC-BREAK-GLASS] happy: break-glass is a governed operation with a reason, a person and auto-revoke', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    const bg = view(page).getByRole('button', { name: /Break-glass/ }).first();
+    await expect(bg, 'the service offers break-glass').toBeVisible();
+    await bg.click();
+    await expect(dialog(page)).toContainText(/approv/i);
+    await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
+    await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Copy the command' }).click();
+    await expect(dialog(page).locator('.ferr'), 'no reason, no break-glass').toContainText('ParameterRequired');
+    await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/override');
+  });
+  test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    const r = await api(page, 'POST', '/api/delivery/plan', { namespace: NS, type: 'break-glass', service: 'legacy-billing' });
+    const refused = r.status >= 400 || /reason|refus|unknown|not.*type/i.test(JSON.stringify(r.body));
+    expect(refused, JSON.stringify(r.body).slice(0, 200)).toBe(true);
+  });
+});
+
+test.describe('UC-DAY2-OP', () => {
+  test('[UC-DAY2-OP] happy: each day-2 operation opens its governed dialog', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    for (const op of ['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery']) {
+      await view(page).getByRole('button', { name: op, exact: true }).first().click();
+      await expect(dialog(page), `${op} opens its dialog`).toContainText(op);
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+    }
+  });
+  test('[UC-DAY2-OP] edge: scale asks for replicas, a revert time and a reason; pause plans on the Stage', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    await view(page).getByRole('button', { name: 'Scale', exact: true }).first().click();
+    for (const f of ['Replicas', 'Reverts after', 'Reason']) await expect(field(page, f), `Scale asks for ${f}`).toBeVisible();
+    await page.keyboard.press('Escape');
+    await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
+    for (const f of ['Snapshot', 'Point in time', 'Reason']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
+    await page.keyboard.press('Escape');
+    // an inferred service has no Stage: Pause says so and plans nothing
+    await view(page).getByRole('button', { name: 'Pause delivery', exact: true }).first().click();
+    await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
+    await expect(dialog(page).getByRole('button', { name: /^Plan pause/ })).toBeDisabled();
+  });
+  test('[UC-DAY2-OP] edge: an operation the dashboard cannot run yet says so instead of pretending, and runs nothing', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    await view(page).getByRole('button', { name: 'Restart', exact: true }).first().click();
+    await known('D-08.4', async () => {
+      await expect(dialog(page), 'Restart plans a governed operation (the mockup: plan, impact, who may run it, confirm)').not.toContainText('does not run this operation yet', { timeout: 3000 });
+    });
+    const r = await api(page, 'POST', '/api/delivery/operations', { namespace: NS, type: 'no-such-type-e2e', service: 'legacy-billing' });
+    expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe('UC-AUTONOMY', () => {
+  test('[UC-AUTONOMY] happy: autonomy and trust read per ladder step', async ({ page }) => {
+    await open(page, '#/delivery/autonomy');
+    await expect(view(page)).toContainText('Environments in promotion order');
+    const a = await api(page, 'GET', '/api/delivery/autonomy');
+    expect(a.status).toBe(200);
+  });
+  test('[UC-AUTONOMY] edge: trust for an unknown namespace answers empty or refused, never invented', async ({ page }) => {
+    await open(page, '#/delivery/autonomy');
+    const r = await api(page, 'GET', '/api/delivery/trust?namespace=no-such-ns-e2e');
+    expect(r.status === 200 ? JSON.stringify(r.body) : 'refused').not.toMatch(/no-such-ns-e2e.*approved/);
+  });
+});
+
+test.describe('UC-GITOPS-GATE', () => {
+  test('[UC-GITOPS-GATE] happy: a gate sits on its ladder step', async ({ page }) => {
+    await open(page, '#/delivery');
+    await expect(view(page).locator('.gate, [data-gate], .gico, .gt').first()).toBeVisible();
+  });
+  test('[UC-GITOPS-GATE] edge: the stage of an unknown service gives an honest answer', async ({ page }) => {
+    await unknownEntity(page, '#/stages/no-such-svc-e2e/prod-us');
+  });
+});
+
+test.describe('UC-REFUSALS', () => {
+  test('[UC-REFUSALS] happy: the history reads and refusals carry a stable code', async ({ page }) => {
+    await draws(page, '#/delivery/history');
+    const r = await api(page, 'GET', '/api/delivery/refusals');
+    expect(r.status).toBe(200);
+    const items = (r.body?.items ?? r.body?.refusals ?? []) as { code?: string }[];
+    for (const i of items) expect(i.code, 'every refusal has a code').toMatch(/^[A-Z][A-Za-z]+$/);
+  });
+  test('[UC-REFUSALS] edge: the history pages', async ({ page }) => {
+    await open(page, '#/delivery/history');
+    await pagesIfLong(page);
+  });
+});
+
+test.describe('UC-PUBLISH', () => {
+  test('[UC-PUBLISH] happy: published versions trace to their build', async ({ page }) => {
+    await open(page, '#/delivery/published');
+    await expect(view(page)).toContainText('Can every version be traced to its build?');
+    await expect(view(page)).toContainText('Newest versions');
+  });
+  test('[UC-PUBLISH] edge: refused versions are listed apart and the list pages', async ({ page }) => {
+    await open(page, '#/delivery/published');
+    await expect(view(page)).toContainText('Refused');
+    await pagesIfLong(page);
+  });
+});
+
+test('[UC-PROMOTE] edge: the stage page of a real stage draws its flow', async ({ page }) => {
+  await open(page, '#/stages/checkout/prod-us');
+  await expect(title(page)).toBeVisible();
+  await expect(view(page)).toContainText(/What flows into/);
+});

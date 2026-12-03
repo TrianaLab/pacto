@@ -9,12 +9,20 @@
  * same bounded answer so both halves describe the same revision pair. `api` is mocked so
  * only the product endpoints are exercised.
  */
+import { listbox } from '../testkit.svelte.ts';
+/** lbOf reads a Listbox by its trigger id, its options as value and text. */
+const lbOf = (root: ParentNode, sel: string) => {
+  const lb = listbox(root.querySelector(sel)!.closest('[data-listbox]')!);
+  return { get options() { return lb.options().map((o) => ({ value: o.value, textContent: o.label })); }, get value() { return lb.value; }, pick: (v: string) => lb.pick(v) };
+};
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
-const { detailFn, entitiesFn, impactFn, capsFn, envFn, lifeFn } = vi.hoisted(() => ({
+const { detailFn, entitiesFn, impactFn, capsFn, envFn, lifeFn, feedFn, historyFn } = vi.hoisted(() => ({
   detailFn: vi.fn(), entitiesFn: vi.fn(), impactFn: vi.fn(),
   capsFn: vi.fn(), envFn: vi.fn(), lifeFn: vi.fn(),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose fixtures
+  feedFn: vi.fn(async (..._a: unknown[]): Promise<any> => ({ events: [] })), historyFn: vi.fn(async (..._a: unknown[]): Promise<any> => ({ anchors: {}, running: [] })),
 }));
 
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -28,6 +36,8 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       capabilities: (...a: unknown[]) => capsFn(...a),
       deliveryEnvironments: (...a: unknown[]) => envFn(...a),
       deliveryLifecycle: (...a: unknown[]) => lifeFn(...a),
+      fleetFeed: (...a: unknown[]) => feedFn(...a),
+      fleetHistory: (...a: unknown[]) => historyFn(...a),
     },
   };
 });
@@ -95,9 +105,18 @@ function impactResult(opts: { offset?: number; nextOffset?: number; match?: bool
   };
 }
 
-function mountView(params: Record<string, unknown> = {}, deliveryState = 'unknown') {
+// The tables sit behind "Search / table view" (#600 Decision 15): these tests read them,
+// so each opens as it appears unless the test asks to see it closed.
+function openTables(target: HTMLElement) {
+  const obs = new MutationObserver(() => {
+    for (const b of target.querySelectorAll<HTMLButtonElement>('.tt-btn[aria-expanded="false"]:not([data-auto])')) { b.dataset.auto = '1'; b.click(); }
+  });
+  obs.observe(target, { childList: true, subtree: true });
+}
+function mountView(params: Record<string, unknown> = {}, deliveryState = 'unknown', open = true) {
   const target = document.createElement('div');
   document.body.appendChild(target);
+  if (open) openTables(target);
   const component = mount(ChangeAnalysisView, { target, props: { params, deliveryState } });
   return { target, component };
 }
@@ -189,10 +208,9 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     expect(answer).toBe('3 changes, 1 breaking.');
     // Every backing part is a real disclosure widget, closed until asked for.
     const folds = Array.from(target.querySelectorAll('details.ca-fold')) as HTMLDetailsElement[];
-    expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['What changed', 'Affected consumers', 'Owners and targets']);
+    expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['What changed', 'More details']);
     expect(folds.every((d) => !d.open)).toBe(true);
-    expect(target.querySelector('[data-testid="changes-consumers"] summary')?.textContent).toContain('2 · 1 incompatible');
-    expect(document.querySelector('[data-testid="page-toc"]')).toBeNull();
+    expect(target.querySelector('[data-testid="changes-consumers"]')?.textContent).toContain('2 · 1 incompatible');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -203,7 +221,7 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     await vi.waitFor(() => expect(entitiesFn).toHaveBeenCalled());
     // it pages the complete revision set via the product entities API scoped to the service
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['revision'], service: 'domain-a/payments' }));
-    await vi.waitFor(() => expect(Array.from(target.querySelectorAll('#impact-old-rev option')).length).toBe(4)); // 3 revs + placeholder
+    await vi.waitFor(() => expect(lbOf(target, '#impact-old-rev').options.length).toBe(4)); // 3 revs + placeholder
     unmount(component); document.body.removeChild(target);
   });
 
@@ -256,7 +274,7 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     flushSync();
     // The refusal is counted with the incompatible lane, and annotated under it.
     expect(target.querySelector('[data-testid="impact-figure"] .lane-sub')?.textContent).toContain('1 of them refuses a required guarantee');
-    expect(target.querySelector('[data-testid="changes-consumers"] summary')?.textContent).toContain('2 · 1 refused');
+    expect(target.querySelector('[data-testid="changes-consumers"]')?.textContent).toContain('2 · 1 refused');
     const cell = target.querySelector('[data-testid="consumer-refused"]')!.closest('td')!;
     expect(cell.querySelector('.badge-ok')).toBeNull();
     expect(cell.textContent?.match(/Refused/g)).toHaveLength(1);
@@ -385,7 +403,7 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     const res = impactResult();
     res.consumers.hidden = 2;
     impactFn.mockResolvedValue(res);
-    const { target, component } = mountView({ svc: 'domain-a/payments' });
+    const { target, component } = mountView({ svc: 'domain-a/payments' }, 'unknown', false);
     await vi.waitFor(() => expect(target.querySelector('#impact-new-rev')).toBeTruthy());
     analyzeBtn(target).click();
     await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-figure"] .lane-more')).toBeTruthy());
@@ -393,9 +411,10 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     expect(ghost.textContent).toContain('Hidden from you');
     expect(ghost.querySelector('.chip')).toBeNull();
     expect(target.querySelector('[data-testid="impact-figure"] .lane-sub')?.textContent).toBe('Names hidden by your access. Not counted in the 2.');
-    expect(target.querySelectorAll('[data-testid="changes-consumers"] tbody tr')).toHaveLength(2);
-    const fold = target.querySelector('#sec-affected-consumers') as HTMLDetailsElement;
-    expect(fold.open).toBe(false);
+    expect(target.querySelector('[data-testid="changes-consumers"] tbody')).toBeNull();
+    const fold = target.querySelector('#sec-affected-consumers') as HTMLElement;
+    const toggle = fold.querySelector('.tt-btn') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const scrolled = vi.fn();
     fold.scrollIntoView = scrolled; // jsdom has no layout
     // The lane's link lists its outcome: the table pages to it in place and opens.
@@ -404,9 +423,9 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     impactFn.mockResolvedValueOnce({ ...res, consumers: { ...res.consumers, outcome: 'incompatible', matching: 1, items: [res.consumers.items[0]], count: 1 } });
     more.click();
     await vi.waitFor(() => expect(impactFn).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'incompatible', offset: 0 })));
-    await vi.waitFor(() => expect(fold.open).toBe(true));
+    await vi.waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'));
     expect(location.hash).toContain('outcome=incompatible');
-    expect(document.activeElement).toBe(fold.querySelector('summary'));
+    expect(document.activeElement).toBe(toggle);
     expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
     expect(target.querySelector('.consumer-pager')?.getAttribute('data-view-total')).toBe('1');
     expect(target.querySelector('.consumer-pager')?.textContent).toContain('of 1 incompatible');
@@ -507,11 +526,19 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     const input = target.querySelector('#impact-pick') as HTMLInputElement;
     input.value = 'pay';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-picker-results"]')).toBeTruthy());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-pick-option"]')).toBeTruthy());
     expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], text: 'pay' }));
-    (target.querySelector('[data-testid="impact-picker-results"] button') as HTMLButtonElement).click();
+    (target.querySelector('[data-testid="impact-pick-option"]') as HTMLButtonElement).click();
     flushSync();
     expect(location.hash).toBe('#/fleet/changes/domain-a%2Fpayments');
+    // The service it opened comes first next time, and nothing is preselected.
+    unmount(component); document.body.removeChild(target);
+    const again = mountView({});
+    expect([...again.target.querySelectorAll('[data-testid="changes-recent"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/fleet/changes/domain-a%2Fpayments']);
+    expect((again.target.querySelector('#impact-pick') as HTMLInputElement).value).toBe('');
+    unmount(again.component); document.body.removeChild(again.target);
+    localStorage.clear();
+    return;
     unmount(component); document.body.removeChild(target);
   });
 
@@ -521,8 +548,8 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     const input = target.querySelector('#impact-pick') as HTMLInputElement;
     input.value = 'pay';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-picker-error"]')).toBeTruthy());
-    expect(target.querySelector('[data-testid="impact-picker-empty"]')).toBeNull();
+    await vi.waitFor(() => expect(target.querySelector('.cb-err')?.textContent).toBe('Suggestions unavailable.'));
+    expect(target.querySelector('[data-testid="impact-pick-empty"]')).toBeNull();
     unmount(component); document.body.removeChild(target);
   });
 
@@ -609,8 +636,8 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
   it('restores the exact revision pair from a shared link AND re-runs the comparison', async () => {
     const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:2', new: 'domain-a/payments@sha256:1' });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="changes-what-changed"]')).toBeTruthy());
-    expect((target.querySelector('#impact-old-rev') as HTMLSelectElement).value).toBe('domain-a/payments@sha256:2');
-    expect((target.querySelector('#impact-new-rev') as HTMLSelectElement).value).toBe('domain-a/payments@sha256:1');
+    expect(lbOf(target, '#impact-old-rev').value).toBe('domain-a/payments@sha256:2');
+    expect(lbOf(target, '#impact-new-rev').value).toBe('domain-a/payments@sha256:1');
     expect(impactFn).toHaveBeenCalledWith(expect.objectContaining({
       fromRevisionKey: 'domain-a/payments@sha256:2', toRevisionKey: 'domain-a/payments@sha256:1',
     }));
@@ -639,10 +666,60 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     unmount(component); document.body.removeChild(target);
   });
 
+  it('sets From and To from the history anchors, and disables an anchor this service does not list', async () => {
+    historyFn.mockResolvedValueOnce({ running: [{ environment: 'production', key: rev1.key, version: '1.0.0' }], anchors: { lastBreaking: { key: rev2.key }, first: { key: 'elsewhere@sha256:9' }, latest: { key: rev2.key } } });
+    const { target, component } = mountView({ svc: 'domain-a/payments' });
+    await vi.waitFor(() => expect(historyFn).toHaveBeenCalledWith({ service: 'domain-a/payments' }));
+    const btn = (group: string, label: string) => [...target.querySelectorAll(`[data-testid="${group}"] button`)].find((b) => b.textContent === label) as HTMLButtonElement;
+    await vi.waitFor(() => expect(btn('changes-from-anchors', 'Last breaking').disabled).toBe(false));
+    expect(btn('changes-from-anchors', 'First version').disabled).toBe(true);
+    expect(btn('changes-from-anchors', 'Running now').getAttribute('aria-pressed')).toBe('true');
+    btn('changes-from-anchors', 'Last breaking').click();
+    flushSync();
+    expect(lbOf(target, '#impact-old-rev').value).toBe(rev2.key);
+    expect(target.querySelector('label[for="impact-old-rev"]')?.textContent).toBe('From');
+    expect(target.querySelector('label[for="impact-new-rev"]')?.textContent).toBe('To');
+    unmount(component); document.body.removeChild(target);
+  });
+
+  it('shows what just landed through the live queue, and says when it cannot read it', async () => {
+    feedFn.mockResolvedValueOnce({ events: [{ type: 'publish', at: '2026-07-29T09:00:00Z', text: '', source: 'snapshot', entity: ref('revision', 'domain-a/orders@sha256:3', 'orders 3.0.0') }] });
+    let view = mountView({ svc: 'domain-a/payments' });
+    await vi.waitFor(() => expect(view.target.querySelector('[data-testid="changes-landed"] a')?.getAttribute('href')).toBe('#/fleet/revisions/domain-a%2Forders%40sha256%3A3'));
+    expect(view.target.querySelector('[data-testid="changes-landed"]')?.hasAttribute('data-live')).toBe(true);
+    expect(feedFn).toHaveBeenCalledWith({ window: '24h', type: 'publish', pageSize: 3 });
+    unmount(view.component); document.body.removeChild(view.target);
+    feedFn.mockRejectedValueOnce(new Error('down'));
+    view = mountView({ svc: 'domain-a/payments' });
+    await vi.waitFor(() => expect(view.target.querySelector('[data-testid="changes-landed"]')?.textContent).toContain('could not be read'));
+    unmount(view.component); document.body.removeChild(view.target);
+  });
+
+  it('counts a consumer on a cluster Pacto cannot see as unknown, and never says 0 unknown', async () => {
+    const res = impactResult();
+    res.consumers.byOutcome = [{ key: 'incompatible', count: 1 }, { key: 'unknown', count: 1 }, { key: 'compatible', count: 0 }];
+    res.consumers.unseen = 1;
+    res.consumers.items[1] = { ...res.consumers.items[1], compatibilityVerdict: 'compatible', unseen: true };
+    res.consumers.byCluster = [{ cluster: 'us-west', unseen: true, consumers: 1, byOutcome: [{ key: 'unknown', count: 1 }] }, { cluster: 'eu-prod', consumers: 1, byOutcome: [{ key: 'incompatible', count: 1 }] }];
+    res.consumers.maxDepth = 2;
+    impactFn.mockResolvedValue(res);
+    const { target, component } = mountView({ svc: 'domain-a/payments' });
+    await vi.waitFor(() => expect(target.querySelector('#impact-new-rev')).toBeTruthy());
+    analyzeBtn(target).click();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-figure"]')).toBeTruthy());
+    flushSync();
+    const fig = target.querySelector('[data-testid="impact-figure"]')!.textContent ?? '';
+    expect(fig).toContain('us-west 1, cannot be seen right now');
+    expect(fig).toContain('1 of them on a cluster Pacto cannot see right now');
+    expect(target.querySelector('[data-testid="impact-reach"]')?.textContent).toBe('1 calls it directly · 1 within 2 hops');
+    expect(target.textContent).not.toMatch(/\b0 unknown/i);
+    unmount(component); document.body.removeChild(target);
+  });
+
   it('ignores a revision key this service does not have rather than asking the backend about it', async () => {
     const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:deleted' });
     await vi.waitFor(() => expect(target.querySelector('#impact-old-rev')).toBeTruthy());
-    expect((target.querySelector('#impact-old-rev') as HTMLSelectElement).value).toBe('domain-a/payments@sha256:1'); // the default pair
+    expect(lbOf(target, '#impact-old-rev').value).toBe('domain-a/payments@sha256:1'); // the default pair
     unmount(component); document.body.removeChild(target);
   });
 });
@@ -678,8 +755,8 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     const input = picked.target.querySelector('#impact-pick') as HTMLInputElement;
     input.value = 'pay';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    await vi.waitFor(() => expect(picked.target.querySelector('[data-testid="impact-picker-results"]')).toBeTruthy());
-    (picked.target.querySelector('[data-testid="impact-picker-results"] button') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(picked.target.querySelector('[data-testid="impact-pick-option"]')).toBeTruthy());
+    (picked.target.querySelector('[data-testid="impact-pick-option"]') as HTMLButtonElement).click();
     flushSync();
     expect(location.hash).toBe('#/fleet/changes/domain-a%2Fpayments?correlationID=CHG-2041');
     unmount(picked.component); document.body.removeChild(picked.target);
@@ -693,8 +770,8 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     const { target, component } = mountView({ name: 'payments' });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="changes-migrate-note"]')).toBeTruthy());
     expect(location.hash).toBe(''); // no service was chosen for the user
-    const options = Array.from(target.querySelectorAll('[data-testid="impact-picker-results"] button')).map((b) => b.textContent);
-    expect(options).toEqual(['payments (domain-a)', 'payments (domain-b)']);
+    const options = Array.from(target.querySelectorAll('[data-testid="impact-picker-results"] a')).map((b) => [b.textContent, b.getAttribute('href')]);
+    expect(options).toEqual([['payments (domain-a)', '#/fleet/changes/domain-a%2Fpayments'], ['payments (domain-b)', '#/fleet/changes/domain-b%2Fpayments']]);
     unmount(component); document.body.removeChild(target);
   });
 
@@ -731,7 +808,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     await vi.waitFor(() => expect(target.querySelector('[data-testid="changes-migrate-note"]')).toBeTruthy());
     expect(location.hash).toBe(''); // a second "payments" may sit on a page nobody read
     // The whole page is offered with an honest count, not narrowed to the one exact hit.
-    expect(target.querySelectorAll('[data-testid="impact-picker-results"] button')).toHaveLength(2);
+    expect(target.querySelectorAll('[data-testid="impact-picker-results"] a')).toHaveLength(2);
     expect(target.querySelector('[data-testid="impact-picker-truncated"]')?.textContent).toMatch(/Showing 2 of 900/);
     unmount(component); document.body.removeChild(target);
   });
@@ -768,18 +845,22 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
 
   it('switches to event mode and asks the event over the POST with the service key, never two revisions', async () => {
     impactFn.mockResolvedValue(eventResult());
+    const withDigest = serviceDetail();
+    withDigest.service.revisions.items = [{ ...rev2, version: '2.0.0', secondary: 'sha256:dead' }, rev1];
+    detailFn.mockResolvedValue(withDigest);
     const { target, component } = mountView({ svc: 'domain-a/payments' });
     await vi.waitFor(() => expect(target.querySelector('#impact-new-rev')).toBeTruthy());
     (target.querySelector('input[value="event"]') as HTMLInputElement).click();
     flushSync();
     expect(target.querySelector('#impact-old-rev')).toBeNull();
-    const ev = target.querySelector('#impact-event') as HTMLSelectElement;
+    const ev = lbOf(target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['becomes unavailable', 'is removed', 'regressed']);
-    ev.value = 'regressed'; ev.dispatchEvent(new Event('change', { bubbles: true }));
+    ev.pick('regressed');
     flushSync();
-    const rev = target.querySelector('#impact-event-rev') as HTMLInputElement;
-    expect([rev.getAttribute('inputmode'), rev.getAttribute('autocomplete')]).toEqual(['text', 'off']);
-    rev.value = 'sha256:dead'; rev.dispatchEvent(new Event('input', { bubbles: true }));
+    // A regression names one of its revisions: a themed list of its versions and artifact digests.
+    const rev = lbOf(target, '#impact-event-rev');
+    expect(rev.options.map((o) => o.value)).toEqual(['', 'sha256:dead', '2.0.0']);
+    rev.pick('sha256:dead');
     flushSync();
     (Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Ask') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
@@ -819,7 +900,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
     expect(impactFn.mock.calls[0][0]).toMatchObject({ serviceKey: 'domain-a/payments', event: 'unavailable' });
     await vi.waitFor(() => expect(target.querySelector('[data-testid="impact-figure"]')).toBeTruthy());
-    expect((target.querySelector('#impact-event') as HTMLSelectElement).value).toBe('unavailable');
+    expect(lbOf(target, '#impact-event').value).toBe('unavailable');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -841,7 +922,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     // No service picker, no compare question and no regression: only the offering's events.
     expect(target.querySelector('[data-testid="impact-service-picker"]')).toBeNull();
     expect(target.querySelector('[data-testid="changes-mode"]')).toBeNull();
-    const ev = target.querySelector('#impact-event') as HTMLSelectElement;
+    const ev = lbOf(target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['becomes unavailable', 'is removed']);
     expect(target.querySelector('label[for="impact-event"]')?.textContent).toBe('What if this offering');
     expect(target.querySelector('.svc-line a')?.getAttribute('href')).toBe('#/fleet/offerings/postgresql');
@@ -864,7 +945,7 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     // The dashboard knows a regression: it says a regression needs a service and links the providers.
     expect(target.textContent).not.toContain('Unknown event');
     expect(target.textContent).toContain('A regression belongs to one revision of one service');
-    expect(target.querySelector('[data-testid="changes-event-needs-service"] a')?.getAttribute('href')).toBe('#/fleet/services?offering=postgresql');
+    expect(target.querySelector('[data-testid="changes-event-needs-service"] a')?.getAttribute('href')).toBe('#/fleet?groupBy=domain&showing=all&fold=services&offering=postgresql');
     unmount(component); document.body.removeChild(target);
   });
 
@@ -904,19 +985,29 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     expect(target.querySelector('label[for="impact-event"]')?.textContent).toBe('What if this external system');
     expect(target.querySelector('.svc-line a')?.getAttribute('href')).toBe('#/fleet/externals/stripe');
     const crumbs = Array.from(target.querySelectorAll('nav a, nav span')).map((n) => n.textContent?.trim()).filter(Boolean);
-    expect(crumbs).toEqual(expect.arrayContaining(['Overview', 'Externals', 'stripe', 'Change analysis']));
+    expect(crumbs).toEqual(expect.arrayContaining(['Home', 'External systems', 'stripe', 'Changes']));
     expect(target.querySelector('[data-testid="changes-mode"]')).toBeNull();
     await vi.waitFor(() => expect(location.hash).toBe('#/fleet/changes?external=stripe&event=changed'));
     unmount(component); document.body.removeChild(target);
   });
 
+  it('answers an external system on arrival with what if it changes', async () => {
+    impactFn.mockResolvedValue(externalResult());
+    const { target, component } = mountView({ external: 'stripe' });
+    await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
+    expect(impactFn.mock.calls.at(-1)![0]).toMatchObject({ externalKey: 'stripe', event: 'changed' });
+    unmount(component); document.body.removeChild(target);
+  });
+
   it('offers changed and unavailable for an external, never removed or regressed', async () => {
+    impactFn.mockResolvedValue(externalResult());
     const idle = mountView({ external: 'stripe' });
     await vi.waitFor(() => expect(idle.target.querySelector('#impact-event')).toBeTruthy());
-    const ev = idle.target.querySelector('#impact-event') as HTMLSelectElement;
+    const ev = lbOf(idle.target, '#impact-event');
     expect([...ev.options].map((o) => o.textContent)).toEqual(['changes', 'becomes unavailable']);
     expect(ev.value).toBe('changed');
     unmount(idle.component); document.body.removeChild(idle.target);
+    impactFn.mockClear();
 
     for (const kind of ['removed', 'regressed']) {
       const { target, component } = mountView({ external: 'stripe', event: kind });
@@ -954,8 +1045,8 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     const { target, component } = mountView({ external: 'stripe', event: 'changed', outcome: 'attention' });
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalled());
     expect(impactFn.mock.calls[0][0].outcome).toBe('attention');
-    const ev = target.querySelector('#impact-event') as HTMLSelectElement;
-    ev.value = 'unavailable'; ev.dispatchEvent(new Event('change', { bubbles: true }));
+    const ev = lbOf(target, '#impact-event');
+    ev.pick('unavailable');
     flushSync();
     (Array.from(target.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Ask') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(impactFn).toHaveBeenCalledTimes(2));
@@ -1100,8 +1191,8 @@ describe('ChangeAnalysisView — migrating a legacy compare bookmark by NAME', (
     // A target whose evidence is not current is marked, never said to run the consumer.
     expect(billing.querySelector('[data-label="Runs on"] [data-testid="consumer-target-stale"]')).toBeTruthy();
     // The outcome filter offers the effects in an event answer, and its hint says effect.
-    const outcomeSel = target.querySelector('.consumer-tools select') as HTMLSelectElement;
-    expect([...outcomeSel.options].map((o) => o.value)).toEqual(['', 'breaks', 'may-degrade', 'unknown']);
+    const outcomeSel = listbox(target.querySelector('.consumer-tools')!, 'Effect');
+    expect(outcomeSel.options().map((o) => o.value)).toEqual(['', 'breaks', 'may-degrade', 'unknown']);
     expect(target.querySelector('.consumer-tools')?.textContent).toContain('come first in each effect.');
     unmount(component); document.body.removeChild(target);
   });

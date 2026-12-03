@@ -22,7 +22,9 @@ describe('RefusalNotice', () => {
   it('shows the Next: command under the headline and path: message, closest and MCP under Details', () => {
     const t = render({ error: { code: 'PlanStale', path: 'prod/payments', message: 'the pointer moved', closest: 'sha256:abc',
       cli: 'pacto delivery plan prod/payments', mcp: 'pacto_delivery_operation_plan' } });
-    expect(text(t.querySelector('.rn-head'))).toBe('Something changed since the plan.');
+    expect(text(t.querySelector('.rn-head'))).toBe('Something changed since the plan. PlanStale');
+    // The catalog code sits beside the headline (512-S7).
+    expect(text(t.querySelector('[data-testid="refusal-code"]'))).toBe('PlanStale');
     const next = t.querySelector('[data-testid="refusal-next"]');
     expect(text(next)).toContain('Next:');
     expect(next?.querySelector('.copyable')?.getAttribute('title')).toBe('pacto delivery plan prod/payments');
@@ -60,7 +62,7 @@ describe('RefusalNotice', () => {
   it('shows a Next step in words as text, with nothing to copy', () => {
     const t = render({ error: { code: 'PlanStale', message: 'm', cli: 'plan again, review the fresh plan and pass its intent digest' } });
     const next = t.querySelector('[data-testid="refusal-next"]');
-    expect(text(next)).toBe('Next: plan again, review the fresh plan and pass its intent digest');
+    expect(text(next)).toBe('Next: plan again, review the fresh plan and pass its intent digest Agent prompt');
     expect(next?.querySelector('.copyable')).toBeNull();
   });
 

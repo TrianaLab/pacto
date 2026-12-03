@@ -87,6 +87,9 @@ func main() {
 		panic(err)
 	} else {
 		q := fleet.NewQuery(snap)
+		// What the first paint reads is precomputed with the snapshot, as the
+		// dashboard does when it publishes one.
+		q.Precompute()
 		cur.Store(q)
 		opts.Fleet = func(context.Context) (*fleet.Query, error) { return cur.Load(), nil }
 		opts.Impact = demoImpactProvider(byRef)
@@ -97,6 +100,8 @@ func main() {
 		if opts.Stats, err = demoStats(time.Now(), &coverage); err != nil {
 			panic(err)
 		}
+		// The Audit log: a seeded history of the services it shows.
+		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q), orgAudit(q)...)
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
 	}
@@ -106,17 +111,25 @@ func main() {
 	// verify and conclude.
 	// After each step the views are asked to read again (pacto:refresh), so
 	// the change page moves with the promoter instead of at the next poll.
-	refresh := func() {
-		if g := js.Global(); g.Get("dispatchEvent").Type() == js.TypeFunction { // not in the Node smoke
-			g.Call("dispatchEvent", g.Get("Event").New("pacto:refresh"))
-		}
-	}
+	refresh := func() { dispatch("pacto:refresh") }
 	d, err := newDemoDelivery(time.Now, func(f func()) {
 		time.AfterFunc(1500*time.Millisecond, func() { f(); refresh() })
 	})
 	if err != nil {
 		panic(err)
 	}
+	// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
+	d.orgDelivery(time.Now()).live(9*time.Second, refresh)
+	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
+	d.useOrg(js.Global().Get("__pactoOrg").String())
+	// search-indexer keeps moving region by region (source_delivery_rollout.go).
+	// Its steps ask for pacto:moved, which the page reads only while Live is on.
+	d.rollout(func(f func()) {
+		time.AfterFunc(1500*time.Millisecond, func() {
+			f()
+			dispatch("pacto:moved")
+		})
+	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
 	// ?cluster=observe (engine.js hands it over as __pactoCluster) opens the
@@ -130,7 +143,15 @@ func main() {
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
 	declarer.claimed = refold(src, partners, byRef, &cur, refresh)
+	declarer.seedDrafts()
 	opts.Declare = declarer
+	// Plan and publish building blocks from Build (source_offering.go) over
+	// an in-tab registry of two producers, one missing on eu-prod where
+	// postgresql's prod needs it (source_producers.go): the offering kind
+	// plans in the tab; a publish is refused, nobody signs.
+	opts.Blocks = demoBlockKernel(byRef)
+	opts.BlockWrites = demoBlockWriter{opts.Blocks}
+	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
 	opts.CreateService = newDemoCreator(func(r *http.Request) string { return d.State(r).User })
@@ -238,4 +259,22 @@ func demoImpactProvider(byRef map[string]*contract.Bundle) func(context.Context,
 			InferredProvider: inferred,
 		}), nil
 	}
+}
+
+// dispatch fires event on the page's window; not in the Node smoke, which has
+// no dispatchEvent.
+func dispatch(event string) {
+	if g := js.Global(); g.Get("dispatchEvent").Type() == js.TypeFunction {
+		g.Call("dispatchEvent", g.Get("Event").New(event))
+	}
+}
+
+// live runs tick every period, calling refresh after each so the views read again.
+// Only the browser demo ticks, so it lives here, beside its one caller.
+func (w *orgWorld) live(period time.Duration, refresh func()) {
+	time.AfterFunc(period, func() {
+		w.tick(time.Now())
+		refresh()
+		w.live(period, refresh)
+	})
 }

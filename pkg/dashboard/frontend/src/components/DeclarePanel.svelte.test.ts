@@ -53,6 +53,20 @@ async function render(props: Record<string, unknown> = {}) {
 }
 const button = (label: string) => Array.from(target.querySelectorAll('button')).find((b) => text(b).startsWith(label)) as HTMLButtonElement;
 
+// Publish confirms its plan, then holds the request for the ten-second undo window.
+async function publish(version = '0.1.0') {
+  vi.useFakeTimers();
+  try {
+    button(`Publish ${version}`).click();
+    flushSync();
+    (document.querySelector('[data-testid="confirm-go"]') as HTMLButtonElement).click();
+    flushSync();
+    vi.advanceTimersByTime(10_000);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe('DeclarePanel', () => {
   it('asks for nothing while closed and plans once opened', async () => {
     planFn.mockResolvedValue(answer());
@@ -103,7 +117,7 @@ describe('DeclarePanel', () => {
     expect((q('input[aria-label="Accept ledger range"]') as HTMLInputElement).checked).toBe(true);
     expect(q('[data-testid="declare-sign"]')).toBeNull();
     expect(acceptFn).not.toHaveBeenCalled();
-    button('Publish 0.1.0').click();
+    await publish();
     await vi.waitFor(() => expect(q('[data-testid="declare-result"]')).toBeTruthy());
     expect(acceptFn).toHaveBeenCalledWith({ serviceKey: KEY, accept: ['ledger'], intentDigest: 'sha256:i1', mode: 'sign', fromDraft: undefined });
     expect(text(q('[data-testid="declare-result"]'))).toBe(`Published 0.1.0, signed by you as ${LONG_ID}.`);
@@ -125,7 +139,7 @@ describe('DeclarePanel', () => {
     planFn.mockResolvedValue(answer({ ...FRESH, signedIn: true }));
     acceptFn.mockResolvedValue({ refusal: { code: 'SignerNotAllowed', message: 'sign in again to sign' } });
     await render({ signed: 'sha256:i1' });
-    button('Publish 0.1.0').click();
+    await publish();
     await vi.waitFor(() => expect(q('[data-testid="refusal"]')).toBeTruthy());
     expect(q('[data-testid="declare-sign"]')).toBeTruthy();
   });
@@ -158,7 +172,7 @@ describe('DeclarePanel', () => {
     const line = q('[data-testid="declare-pr-cli"]');
     expect(text(line)).toContain('Open a pull request with your own Git token from your machine:');
     expect(text(line)).toContain(PR);
-    expect(line?.querySelector('button[aria-label="Copy pull request command"]')).toBeTruthy();
+    expect(line?.querySelector('button[aria-label^="Copy pull request command: "]')).toBeTruthy();
     unmount(comp!); comp = null;
     planFn.mockResolvedValue(answer());
     await render();
@@ -264,7 +278,7 @@ describe('DeclarePanel', () => {
     acceptFn.mockResolvedValue({ tag: '0.1.0', signed: true, published: 'r@sha256:x' });
     await render({ signed: 'sha256:dp' });
     expect(planFn).toHaveBeenCalledWith({ serviceKey: KEY, intentDigest: 'sha256:dp', fromDraft: from });
-    button('Publish 0.1.0').click();
+    await publish();
     await vi.waitFor(() => expect(acceptFn).toHaveBeenCalled());
     expect(acceptFn).toHaveBeenCalledWith({ serviceKey: KEY, accept: [], intentDigest: 'sha256:dp', mode: 'sign', fromDraft: from });
     await vi.waitFor(() => expect(sessionStorage.getItem('pacto-declare-draft:sha256:dp')).toBeNull());
@@ -438,7 +452,7 @@ describe('DeclarePanel claim', () => {
     await open({ signed: 'sha256:i1' });
     await vi.waitFor(() => expect(planFn).toHaveBeenCalledWith({ serviceKey: CLAIM, owner: 'team-platform', name: undefined, intentDigest: 'sha256:i1', fromDraft: undefined }));
     await vi.waitFor(() => expect(button('Publish 0.1.0')).toBeTruthy());
-    button('Publish 0.1.0').click();
+    await publish();
     await vi.waitFor(() => expect(acceptFn).toHaveBeenCalledWith({ serviceKey: CLAIM, owner: 'team-platform', name: undefined, accept: [], intentDigest: 'sha256:i1', mode: 'sign', fromDraft: undefined }));
     await vi.waitFor(() => expect(sessionStorage.getItem('pacto-claim:sha256:i1')).toBeNull());
   });
@@ -451,7 +465,11 @@ describe('DeclarePanel claim', () => {
     expect(field).toBeTruthy();
     // A combobox of the fleet's offerings that also takes a new name.
     await vi.waitFor(() => expect(entitiesFn).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['offering'] })));
-    await vi.waitFor(() => expect([...target.querySelectorAll(`#${field.getAttribute('list')} option`)].map((o) => (o as HTMLOptionElement).value)).toEqual(['postgresql', 'kafka']));
+    await vi.waitFor(() => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      flushSync();
+      expect([...target.querySelectorAll('[role="option"]')].map((o) => (o as HTMLElement).dataset.value)).toEqual(['postgresql', 'kafka']);
+    });
     type('claim-owner', 'team-shop');
     type('claim-offering', 'Bad Slug');
     submit();
@@ -541,7 +559,7 @@ describe('DeclarePanel offering', () => {
     expect(Array.from(target.querySelectorAll('[data-testid="offering-open-paths"] li')).map(text)).toEqual(['provisioning: schema.properties.tags', 'provisioning: schema.properties.class']);
     expect(text(q('[data-testid="refusal-next"]'))).toContain('--dir <folder>');
     // The paths are listed once: the server message folds under Details.
-    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Its parameters are not a closed space yet.');
+    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Its parameters are not a closed space yet. OfferingSchemaOpen');
     expect(q('[data-testid="refusal"] details.rn-more')).toBeTruthy();
   });
 
@@ -552,7 +570,7 @@ describe('DeclarePanel offering', () => {
     type('offering-version', '1.0.0');
     submit();
     await vi.waitFor(() => expect(q('[data-code="OwnerRequired"]')).toBeTruthy());
-    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Name the team that owns it first.');
+    expect(text(q('[data-testid="refusal"] .rn-head'))).toBe('Name the team that owns it first. OwnerRequired');
     const ownerField = q('[data-testid="offering-owner"]')!;
     expect(ownerField.getAttribute('aria-invalid')).toBe('true');
     await vi.waitFor(() => expect(document.activeElement).toBe(ownerField));
@@ -587,7 +605,7 @@ describe('DeclarePanel offering', () => {
     await open({ signed: 'sha256:i1' });
     await vi.waitFor(() => expect(planFn).toHaveBeenCalledWith({ serviceKey: OKEY, offeringAcceptance: { version: '1.0.0', owner: 'team-storage', registry: undefined }, intentDigest: 'sha256:i1', fromDraft: undefined }));
     await vi.waitFor(() => expect(button('Publish 1.0.0')).toBeTruthy());
-    button('Publish 1.0.0').click();
+    await publish('1.0.0');
     await vi.waitFor(() => expect(acceptFn).toHaveBeenCalledWith(expect.objectContaining({ serviceKey: OKEY, offeringAcceptance: { version: '1.0.0', owner: 'team-storage', registry: undefined }, mode: 'sign' })));
   });
 });

@@ -47,16 +47,24 @@ export function segHeights(ns: number[], max: number): number[] {
   return out;
 }
 
-/** tickLabel is a time with its day when it is not the window's last day (SPEC 6.2 r3). */
-export function tickLabel(iso: string, endIso: string): string {
-  const t = new Date(iso), end = new Date(endIso);
+/** tickLabel is a time with its date (SPEC 6.2 r3; #600 P30: every time shown carries its date). */
+export function tickLabel(iso: string): string {
+  const t = new Date(iso);
   if (Number.isNaN(t.getTime())) return iso;
-  const hm = t.toISOString().slice(11, 16);
-  const day = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  const back = Math.round((day(end) - day(t)) / 86_400_000);
-  if (back === 0) return hm;
-  if (back === 1) return `yesterday ${hm}`;
-  return `${t.toLocaleString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })} ${hm}`;
+  return `${dayLabel(t)} ${t.toISOString().slice(11, 16)}`;
+}
+
+const dayLabel = (t: Date) => t.toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/**
+ * columnTick is a column's time over the strip: its date on the first column and on
+ * each column where the day turns, the time of day alone between them, so every time
+ * shown reads with its date (#600 P30, task 6).
+ */
+export function columnTick(columns: { start: string }[], i: number): string {
+  const day = (iso?: string) => (iso ? new Date(iso).toISOString().slice(0, 10) : '');
+  if (i === 0 || day(columns[i - 1]?.start) !== day(columns[i]?.start)) return tickLabel(columns[i].start);
+  return new Date(columns[i].start).toISOString().slice(11, 16);
 }
 
 const sum = (c: Counts) => TL_KINDS.reduce((n, k) => n + (c[k.key] ?? 0), 0);
@@ -87,9 +95,9 @@ export function historyModel(t: Timeline, { source, live, problems = 0 }: { sour
   });
   const total = lines(t.totals);
   const gaps = columns.filter((c) => c.missing);
-  const end = live ? `now, ${tickLabel(t.end, t.end)}` : tickLabel(t.end, t.end);
-  const ticks = { first: tickLabel(t.start, t.end), mid: buckets[6] ? tickLabel(buckets[6].start, t.end) : '', last: end };
-  const window = `${tickLabel(t.start, t.end)} to ${end}`;
+  const end = live ? `now, ${tickLabel(t.end)}` : tickLabel(t.end);
+  const ticks = { first: tickLabel(t.start), mid: buckets[6] ? tickLabel(buckets[6].start) : '', last: end };
+  const window = `${tickLabel(t.start)} to ${end}`;
   const caption = [
     `${formatCount(t.totals.failed)} failed and ${formatCount(t.totals.held)} held for a person, of ${countOf(total, 'change')} from ${window} UTC.`,
     source === 'cluster' ? 'Counted from the changes still in the cluster, which cannot show a missing record: open one Stage to read its signed records.'
@@ -98,7 +106,7 @@ export function historyModel(t: Timeline, { source, live, problems = 0 }: { sour
         problems ? `${countOf(problems, 'record problem')} ${problems === 1 ? 'is' : 'are'} listed below and drawn in no column, so the record may be incomplete.` : ''].filter(Boolean).join(' '),
     t.untimed ? `${countOf(t.untimed, 'change')} with no time ${t.untimed === 1 ? 'is' : 'are'} not drawn.` : '',
   ].filter(Boolean).join(' ');
-  const gapWords = gaps.map((g) => `${g.missing === 1 ? 'one record' : `${formatCount(g.missing)} records`} between ${tickLabel(g.start, t.end)} and ${tickLabel(g.end, t.end)}`);
+  const gapWords = gaps.map((g) => `${g.missing === 1 ? 'one record' : `${formatCount(g.missing)} records`} between ${tickLabel(g.start)} and ${tickLabel(g.end)}`);
   return {
     missingKnown, columns, total, gaps, gapWords, ticks, window, caption,
     figRef: missingKnown && gaps.length ? 'A dashed axis with ⊗ under a column marks where the record is missing.' : 'Each column is one twelfth of the window, worst on top.',

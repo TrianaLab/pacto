@@ -1,0 +1,79 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// TestDemoAuditCarriesEveryState: the demo's Audit log shows each state the
+// page draws: an unknown registry, a dangling referrer and each verdict.
+func TestDemoAuditCarriesEveryState(t *testing.T) {
+	services := auditServices(fleet.NewQuery(demoFleet(t)))
+	if len(services) == 0 {
+		t.Fatal("the demo fleet declares no services")
+	}
+	rd, check := demoAudit(time.Now(), services)
+	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Completeness != auditlog.Partial || p.Total < 50 {
+		t.Fatalf("completeness %s total %d", p.Completeness, p.Total)
+	}
+	seen := map[string]bool{}
+	for _, e := range p.Events {
+		seen[e.Verdict] = true
+		if e.Dangling {
+			seen["dangling"] = true
+		}
+	}
+	for _, want := range []string{auditlog.VerdictVerified, auditlog.VerdictInvalid, auditlog.VerdictUntrusted, auditlog.VerdictUnsigned, "dangling"} {
+		if !seen[want] {
+			t.Errorf("no %s event", want)
+		}
+	}
+	e := p.Events[0]
+	if present, verdict, err := check(t.Context(), e); !present || verdict != e.Verdict || err != nil {
+		t.Fatalf("check = %v %s %v", present, verdict, err)
+	}
+	if present, _, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/billing", Digest: "sha256:none"}); present || err != nil {
+		t.Fatalf("a missing manifest = %v %v", present, err)
+	}
+	if _, _, err := check(t.Context(), auditlog.Event{Registry: "harbor.labs.acme.io", Repository: "platform/catalogs", Digest: "x"}); err == nil {
+		t.Fatal("an unreachable registry is an error, never absent")
+	}
+}
+
+// TestDemoAuditKeepsEachCatalogObject: every offering and the golden path of
+// the demo history keep their own events (one repository each, so one
+// object's versions never replace another's).
+func TestDemoAuditKeepsEachCatalogObject(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))))
+	for _, o := range []string{"postgresql", "bucket", "queue", "http-service"} {
+		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Total < 6 {
+			t.Errorf("%s: %d events, want its own history", o, p.Total)
+		}
+	}
+}
+
+// TestDemoAuditHasTheSignedInPersonsDay: each persona the demo signs in as
+// did something today, so Home's Done today fold has what it lists.
+func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
+	now := time.Now()
+	rd, _ := demoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))))
+	day := now.UTC().Truncate(24 * time.Hour)
+	for actor, want := range map[string]int{story.Alice.User: 2, story.PayAgent.User: 1, story.Carol.User: 1} {
+		p, err := rd.Read(auditlog.Filter{Actors: []string{actor}, Since: day, Limit: auditlog.MaxLimit}, nil)
+		if err != nil || p.Total != want {
+			t.Errorf("%d events by %s today (%v), want %d", p.Total, actor, err, want)
+		}
+	}
+}
