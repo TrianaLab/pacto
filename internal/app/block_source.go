@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -65,7 +66,7 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 	d := sourceDraft{repo: repo, tag: c.Name + "." + strconv.Itoa(head[c.Name]+1), deleted: c.Action == block.ActionDelete, body: []byte("{}")}
 	p := block.Plan{Name: c.Name}
 	if i := slices.IndexFunc(all, func(x block.Source) bool { return x.Name == c.Name }); d.deleted && i >= 0 {
-		p.NeedsPerson = block.SourcePerson(all[i], all)
+		p.NeedsPerson, p.Notes = block.SourcePerson(all[i], all), childReleaseNotes(all[i])
 	}
 	if !d.deleted {
 		var values map[string]any
@@ -84,6 +85,27 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 	p.Declarations = d.body
 	p.IntentDigest = filesDigest(map[string][]byte{d.tag: d.body, "deleted": []byte(strconv.FormatBool(d.deleted))})
 	return p, d, nil
+}
+
+// childReleaseNotes is what deleting a child installation's source leaves
+// for a person to release in the child (KB-S14-4): the fleet-read token it
+// minted for this parent, which reads until it is revoked or expires, and
+// the catalogs this installation imported from it. Any other source leaves
+// nothing.
+func childReleaseNotes(s block.Source) []block.Note {
+	if s.Type() != fleet.SourceKindInstallation {
+		return nil
+	}
+	ref, _ := s.Doc["token"].(map[string]any)
+	sec, _ := ref["secretKeyRef"].(map[string]any)
+	name, _ := sec["name"].(string)
+	return []block.Note{
+		{Code: refusal.DestructiveNeedsPerson, Path: "token", Message: "this installation stops reading child " + s.Name +
+			", but the fleet-read token in Secret " + name + " reads its fleet until the child revokes it or it expires",
+			Next: "revoke it in the child (recreate the ServiceAccount it was minted for), then delete Secret " + name},
+		{Code: refusal.DestructiveNeedsPerson, Path: "catalogs", Message: "the catalogs this installation imported from child " + s.Name +
+			" stay in blocks.catalogs and their blocks stay accepted", Next: "remove the catalogs it published from blocks.catalogs"},
+	}
 }
 
 // Publish writes the planned instance as its next version, signed, and

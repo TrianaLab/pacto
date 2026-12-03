@@ -340,3 +340,24 @@ func TestSourceDeleteFederationNeedsPerson(t *testing.T) {
 		t.Fatalf("%v %v", p.NeedsPerson, err)
 	}
 }
+
+// TestSourceDeleteChildPlansRelease (KB-S14-4): deleting a child
+// installation's source needs a person and plans what to release in the
+// child: the fleet-read token, named by its Secret, and the catalogs
+// imported from it.
+func TestSourceDeleteChildPlansRelease(t *testing.T) {
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e)
+	publishSource(t, e, ctx, sourceChange(e, "retail", map[string]any{"type": "pacto-installation", "url": "https://retail.acme.io",
+		"token": map[string]any{"secretKeyRef": map[string]any{"name": "retail-fleet-read", "key": "token"}}}))
+	del := sourceChange(e, "retail", nil)
+	del.Action = block.ActionDelete
+	p, _, err := sourcePlanner{e.svc}.plan(ctx, del)
+	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(p.Notes) != 2 ||
+		p.Notes[0].Path != "token" || !strings.Contains(p.Notes[0].Message, "Secret retail-fleet-read") || p.Notes[1].Path != "catalogs" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if n := childReleaseNotes(block.Source{Name: "k8s", Doc: map[string]any{"type": "kubernetes"}}); n != nil {
+		t.Fatalf("a plain source releases nothing: %v", n)
+	}
+}
