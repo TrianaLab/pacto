@@ -377,9 +377,11 @@ graded() {
 }
 # approved OP — PERSON_B approves OP once it is held, and it concludes
 # with OUTCOME (a glob). Once applied a promote may be held again
-# (VerifyUnknown: the Pacto its artifact carries has not reported within the
-# verify window), asking its own question; PERSON_B accepts that too, as
-# settle does in the IDP scenarios.
+# (VerifyUnknown: a battery revision carries the configurations its provision
+# refuses, so its Pacto judges the contract Invalid without evaluating the
+# workload, and verify cannot judge the version in any window), asking its
+# own question; PERSON_B accepts that too, as settle does in the IDP
+# scenarios, and VERIFY_UNKNOWN says it did.
 approved() {
   local asked
   eventually 80 held "$APP_NS" "$1" || fail "$1 was not held for a person: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
@@ -388,8 +390,16 @@ approved() {
   # shellcheck disable=SC2329  # eventually runs it
   settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
   eventually 120 settled_or_asked "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # phase and question are two reads: an operation leaving Held between them
+  # read as asked again with an empty question. Wait for either answer.
+  # shellcheck disable=SC2329  # eventually runs it
+  verify_unknown_or_concluded() { concluded "$APP_NS" "$1" || [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ]; }
   if ! concluded "$APP_NS" "$1"; then
-    [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ] || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+    eventually 30 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+  fi
+  VERIFY_UNKNOWN=
+  if ! concluded "$APP_NS" "$1"; then
+    VERIFY_UNKNOWN=1
     person_approve "$1"
     eventually 120 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
   fi
@@ -501,7 +511,16 @@ phase_refusals() {
   while read -r v at; do
     [ "$at" = provision ] || continue
     op="$(request "OP-$v")"
+    # The battery's revision carries the configurations its provision
+    # refuses, so its Pacto judges the contract Invalid and evaluates no
+    # workload: verify cannot judge it, holds it VerifyUnknown and a person
+    # accepts the unknown. It is never Failed: a Pacto any namespace member
+    # can write must not fail someone else's promote.
     approved "${op#*/}" 'Succeeded/*'
+    [ "$VERIFY_UNKNOWN" = 1 ] || fail "the promote of invoices $v was never held VerifyUnknown for a person"
+    kubectl -n "$APP_NS" get operation "${op#*/}" -o json |
+      jq -e '.status.verdicts | any(.gate == "pacto.contract" and .phase == "verify" and .result == "Unknown")' >/dev/null ||
+      fail "the promote of invoices $v concluded without an Unknown pacto.contract verdict: $(field "$APP_NS" "${op#*/}" verdicts)"
     runs "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \
       || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE") after the promote of invoices $v"
     touch "$HS/APPROVED-$v"

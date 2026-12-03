@@ -576,3 +576,59 @@ func TestSourcePlanParity(t *testing.T) {
 		t.Fatalf("%+v", cli)
 	}
 }
+
+// secretProducerRef is the pinned producer the binding parity offering names.
+var secretProducerRef = block.Ref{Repo: "reg.io/acme/platform/producers/kube-secret", Version: "1.0.0", Digest: "sha256:ks"}
+
+// secretRegistry holds the producer at secretProducerRef, whose Composition
+// composes a connection Secret named from the composite holding endpoint.
+type secretRegistry struct{ parityRegistry }
+
+func (secretRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
+	if r.Repo != secretProducerRef.Repo {
+		return parityBlock, nil
+	}
+	return block.Block{Ref: secretProducerRef, Kind: block.KindProducer, Name: "kube-secret", Files: map[string][]byte{"composition.yaml": []byte(
+		"apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\nspec:\n  resources:\n" +
+			"    - base:\n        apiVersion: kubernetes.crossplane.io/v1alpha2\n        kind: Object\n" +
+			"        spec: {forProvider: {manifest: {apiVersion: v1, kind: Secret, metadata: {name: x}, stringData: {endpoint: x}}}}\n" +
+			"      patches: [{fromFieldPath: metadata.name, toFieldPath: spec.forProvider.manifest.metadata.name}]\n")}}, nil
+}
+
+// bindingPlanner drafts an offering whose producers file pins the producer
+// at secretProducerRef and declares keys as its outputs.
+type bindingPlanner struct{ keys string }
+
+func (b bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := parityPlanner{}.Plan(ctx, c)
+	p.Files = map[string][]byte{block.ProducersFile: []byte("producers: {staging: oci://" + secretProducerRef.Repo + ":1.0.0@" + secretProducerRef.Digest + "}\n" +
+		"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [" + b.keys + "]}\n")}
+	return p, err
+}
+
+func (bindingPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, nil
+}
+
+// TestOfferingSecretBindingParity: pacto block plan, pacto_block_plan and
+// POST /api/block/plan, over the kernel publish checks again, accept an
+// offering whose pinned producer composes only the connection Secret its
+// outputs declare, and refuse any other Secret with ProducerResourceNotAllowed
+// and its next step.
+func TestOfferingSecretBindingParity(t *testing.T) {
+	for keys, refused := range map[string]bool{"endpoint": false, "password": true} {
+		s := newBlockSurfacesOver(t, block.Options{Registry: secretRegistry{}, Planners: map[block.Kind]block.Planner{block.KindOffering: bindingPlanner{keys}}})
+		args := map[string]any{"kind": "offering", "name": "pg", "registry": "reg.io/acme"}
+		cli := s.cli(t, "offering/pg", "--registry", "reg.io/acme")
+		mcp, route := s.mcp(t, args), s.route(t, args)
+		if !reflect.DeepEqual(cli.Refusals, mcp.Refusals) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
+			t.Errorf("outputs %s:\n cli   %+v\n mcp   %+v\n route %+v", keys, cli.Refusals, mcp.Refusals, route.Refusals)
+		}
+		got := slices.ContainsFunc(cli.Refusals, func(r refusal.Refusal) bool {
+			return r.Code == refusal.ProducerResourceNotAllowed && strings.Contains(r.CLI, "outputs.keys")
+		})
+		if got != refused {
+			t.Errorf("outputs %s: refused %v, want %v: %+v", keys, got, refused, cli.Refusals)
+		}
+	}
+}

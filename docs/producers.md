@@ -121,7 +121,9 @@ file line by line and publishes them in the same signed artifact. A hosted
 producer composes no Secret except its offering's connection Secret: pass the
 offering's outputs in the values (`offeringOutputs: {keys: [endpoint]}`), and
 the Secret must be named from the composite's `metadata.name` and hold exactly
-those keys.
+those keys. Planning and publishing the offering checks it again against
+its signed outputs: a producer composing any other Secret is
+`ProducerResourceNotAllowed` on the CLI, over MCP and in the dashboard.
 
 A chart from a Helm https repository is an import:
 `--start import:https://charts.example.com/<chart>@<version>`. Pacto reads the

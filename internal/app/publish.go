@@ -73,9 +73,14 @@ type PublishOptions struct {
 	planTag, planDigest string
 }
 
-// flagErr refuses flag values that cannot work whatever the contract says.
+// flagErr refuses a pull request run outside pacto ci and flag values that
+// cannot work whatever the contract says.
 func (o PublishOptions) flagErr() error {
 	switch {
+	// pacto ci gates a pull request itself: it publishes one only into an
+	// environment a contract of the run declares.
+	case !o.fromCI && ci.Detect(o.Getenv).Base.Value != "":
+		return errors.New("refused: " + RefusedPullRequest)
 	case o.Image != "" && !strings.Contains(o.Image, "@sha256:"):
 		return errors.New("--image needs a digest: a tag can move")
 	case o.Image != "":
@@ -126,11 +131,6 @@ func tail(s string) string {
 // runs no tests.
 func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Result, error) {
 	path := defaultPath(opts.Path)
-	// pacto ci gates a pull request itself: it publishes one only into an
-	// environment a contract of the run declares.
-	if !opts.fromCI && ci.Detect(opts.Getenv).Base.Value != "" {
-		return nil, errors.New("refused: " + RefusedPullRequest)
-	}
 	if err := opts.flagErr(); err != nil {
 		return nil, err
 	}
