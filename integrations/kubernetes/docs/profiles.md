@@ -29,12 +29,11 @@ helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --set 'controller.watchNamespaces={payments,ledger}'
 ```
 
-The chart renders no ClusterRole or ClusterRoleBinding, no managed dashboard,
-no `pacto-viewer` ServiceAccount, no node agent, no Namespace object and no
-Pacto delivery. Without `controller.watchNamespaces` the install fails with
-`scope namespace needs controller.watchNamespaces`, and a value that adds
-cluster-wide privilege fails it with its own message. The table below lists
-every control.
+The chart renders no ClusterRole or ClusterRoleBinding, managed dashboard,
+`pacto-viewer` ServiceAccount, node agent, Namespace object or Pacto
+delivery. Without `controller.watchNamespaces` the install fails with
+`scope namespace needs controller.watchNamespaces`; a value that adds
+cluster-wide privilege fails with its own message.
 
 ## observe
 
@@ -63,7 +62,7 @@ My work shows the inferred services, owners and first risks.
 
 ## Platform
 
-For a platform team that runs Pacto as its internal developer platform layer:
+For a platform team that runs Pacto as its platform layer:
 
 ```bash
 helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
@@ -78,13 +77,12 @@ the [manifest inspector](delivery-setup.md#how-a-change-moves)
 sign-in keeps its OIDC settings. No profile installs Flux until you set
 `platform.flux.install=true` ([platform mode](delivery-setup.md#platform-mode)).
 
-Under platform an explicit `auto` also reads `on`, so a label no longer selects
-the observed namespaces. To observe only labelled namespaces,
-leave platform: `--set profile=govern --set delivery.enabled=true`.
+Under platform an explicit `auto` also reads `on`. To observe only labelled
+namespaces, use `--set profile=govern --set delivery.enabled=true`.
 
 ### What platform adds
 
-You choose `platform`, so you choose what it adds:
+It adds:
 
 - The read of ServiceMonitors and PodMonitors (`get`, `list`, `watch`), in the
   operator ClusterRole, or in each watch Role with `controller.watchNamespaces`.
@@ -132,7 +130,7 @@ binding of kustomize-controller and helm-controller, listed in the chart
 README. Each Pacto chart version pins one Flux version, named in its release
 notes.
 
-The chart refuses the value under `default` (`platform.flux.install needs profile
+The chart refuses the value outside `platform` (`platform.flux.install needs profile
 platform`) and with scope namespace (`scope namespace renders no ClusterRole: leave
 platform.flux.install false`). When a `source-controller` or `kustomize-controller`
 Deployment that this release did not install already runs, it refuses with
@@ -158,17 +156,15 @@ The trust Secret defaults to `<fullname>-evidence-trust`, or
 `evidence.trust.existingSecret`. Pacto never creates a key. With no subjects
 or prefixes set, the subject prefix defaults to `oci://<registry>/` when
 `registry` has a path, such as `ghcr.io/acme`. A bare host gets none, and the
-row asks for `evidence.registry.subjectPrefixes`. When the operator cannot
-tell whether a prerequisite holds, the row reads `unknown` and the Evidence
-Server stays as it was. The operator probes each registry once, so a registry
-that later serves Referrers is seen after an operator restart. See
-[The Evidence Server](evidence-server.md#under-profile-idp).
+row asks for `evidence.registry.subjectPrefixes`. A prerequisite the operator cannot judge reads `unknown` and leaves the
+Evidence Server as it was. Each registry is probed once, so one that later
+serves Referrers is seen after an operator restart. See
+[The Evidence Server](evidence-server.md#under-profile-platform).
 
 A running recorder changes how approvals count, and older CLIs and promoters
-refuse its records. Upgrade the CLIs and promoters that follow these streams
-first, or set `delivery.recorder.enabled=false`. An upgrade that
-reuses an earlier chart's values keeps the `false` that chart set by
-default, so the recorder stays off until you set
+refuse its records: upgrade them first, or set
+`delivery.recorder.enabled=false`. An upgrade that reuses an earlier chart's
+values keeps its default `false` until you set
 `delivery.recorder.enabled=null`.
 
 ### Crossplane

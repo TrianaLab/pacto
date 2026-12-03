@@ -1,9 +1,9 @@
 # Delivery reference: environments and the installation ladder
 
 With delivery on, a service needs no Stage, no `environments[]` and no Flux or
-Argo CD object of its own. The promoter reads the organization index, finds
-each service whose published version has an accepted publisher verdict and
-creates its [Stages](../../glossary.md#stage) along the installation ladder.
+Argo CD object of its own. The promoter creates the
+[Stages](../../glossary.md#stage) of each service with an accepted published
+version along the installation ladder.
 Set up delivery first with
 [Delivery reference: setup and gates](delivery-setup.md).
 
@@ -57,34 +57,13 @@ assignments:
   - {ladder: data, default: true}
 ```
 
-## Environment targets and limits
-
-An environment runs on one or more targets: a cluster member, a namespace on
-one, or an environment offering such as a vcluster, pinned by digest. Each
-target is one placement, planned with `pacto block plan placement/<name>`:
-
-```yaml
-environment: staging
-target: {cluster: team-a, namespace: team-a-staging}
-```
-
-An environment's `limits` in the platform map say what its namespace carries:
-`resourceQuota.hard`, `limitRange`, `defaultDeny`, `nodeSelector` and
-`namespaceLabels`. The plan renders those objects, judged against the target
-cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
-Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
-the promoter creates them with each namespace it creates. Under `govern` the
-plan's objects are the code you apply. A system namespace is refused with
-`NamespaceNotOwned`. On an environment offering target, `limits.offering`
-holds the offering's own values, checked against its schema.
-
 ## Proposed rungs
 
 The promoter also proposes rungs it finds in the cluster: a suffix `-<x>`
 shared by the namespaces `<service>-<x>` of two or more services, and the
-environments cluster names advertise. A proposed rung is muted and changes
-nothing until a person confirms it, and once confirmed it stays a leaf, so
-inference never decides what reaches a declared rung.
+environments cluster names advertise. A proposed rung changes nothing until a
+person confirms it, and then stays a leaf, so inference never decides what
+reaches a declared rung.
 
 `pacto delivery inbox` and the dashboard inbox show the proposal with the
 exact command to confirm it:
@@ -95,8 +74,8 @@ pacto delivery ladder confirm --proposal sha256:<digest> --drop qa
 ```
 
 The command signs the confirmation keyless after a fresh login and pushes it to
-the approvals repository the promoter reads. It signs nothing when the proposal
-changed since the inbox showed it. The promoter counts the newest record a
+the approvals repository, unless the proposal changed since the inbox showed
+it. The promoter counts the newest record a
 person signed under one of `delivery.identities.signers` who may approve
 `environmentladders`, granted to the user, since a certificate names no group.
 No API serves `environmentladders`, so the ClusterRole is applied as a manifest:
@@ -140,11 +119,10 @@ namespace, beside the adopted Argo CD Application or Flux object that already
 applies the workload. The Stage of a later rung names the Stage of the rung
 before it as `upstreamStage`. Each carries the label
 `delivery.pacto.trianalab.io/managed-by=pacto` and annotations with its
-placement. Pacto sets `startLevel` and `approval` only when it creates the
-Stage: an applier labelled for it starts autonomous with every promote held
-for a person, and any other starts at `observe`. Pacto never touches a
-hand-written Stage, whatever its labels say: it acts only on the objects its
-private state records it created.
+placement. Pacto sets `startLevel` and `approval` only at creation: an
+applier labelled for it starts autonomous with every promote held for a
+person, any other at `observe`. Pacto acts only on the objects its private
+state records it created, never on a hand-written Stage.
 
 ## Adopted applications
 
@@ -152,8 +130,8 @@ An Argo CD Application, a Flux Kustomization or a Flux HelmRelease that
 declares `pacto.trianalab.io/delivery: oci` gets the same managed Stage once
 the ladder places its service. The Stage's `Adopted` condition says where
 the switch stands, with a refusal code as its reason when Pacto cannot plan
-it. Pacto raises one adopt Operation on that Stage and records the source to
-return to in its private state, never on the Stage. See
+it. Pacto raises one adopt Operation and keeps the source to return to in its
+private state. See
 [From GitOps to OCIOps](../../gitops-to-ociops.md).
 
 ## The service-wide raise

@@ -60,3 +60,24 @@ deletes one only on `helm uninstall` with
 `delivery.uninstall.deleteNamespaces=true`, and only when its private state
 records it ([Leave Pacto delivery](delivery-exit.md)). `scope: namespace`
 refuses the value.
+
+## Environment targets and limits
+
+An environment runs on one or more targets: a cluster member, a namespace on
+one, or an environment offering such as a vcluster, pinned by digest. Each
+target is one placement, planned with `pacto block plan placement/<name>`:
+
+```yaml
+environment: staging
+target: {cluster: team-a, namespace: team-a-staging}
+```
+
+An environment's `limits` in the platform map say what its namespace carries:
+`resourceQuota.hard`, `limitRange`, `defaultDeny`, `nodeSelector` and
+`namespaceLabels`. The plan renders those objects, judged against the target
+cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
+Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
+the promoter creates them with each namespace it creates. Under `govern` the
+plan's objects are the code you apply. A system namespace is refused with
+`NamespaceNotOwned`. On an environment offering target, `limits.offering`
+holds the offering's own values, checked against its schema.

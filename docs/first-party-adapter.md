@@ -20,7 +20,7 @@ ServiceAccount and signing key, when all of these hold:
 
 - the chart runs `profile: platform` and `crossplane.adapter.enabled` is left `true`;
 - the cluster serves `apiextensions.crossplane.io/v1`;
-- the [Evidence Server](integrations/kubernetes/evidence-server.md#under-profile-idp)
+- the [Evidence Server](integrations/kubernetes/evidence-server.md#under-profile-platform)
   runs;
 - the delivery recorder runs and has published its identity.
 

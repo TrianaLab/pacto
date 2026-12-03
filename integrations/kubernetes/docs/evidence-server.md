@@ -147,7 +147,7 @@ missing:
 | `off` | `no registry value`, `set evidence.registry.subjectPrefixes`, `<host> does not serve OCI Referrers`, `the trust Secret does not exist`, `the trust Secret holds no public key` or `the trust Secret holds no <configKey>` |
 | `unknown` | no target snapshot pushed yet, the last push failed, the Referrers probe failed, a subject is on another registry or the trust Secret could not be read; the Evidence Server stays as it was, and after an operator restart it is wired again while its Deployment runs |
 
-See [Choose an installation profile](profiles.md#what-idp-turns-on-when-the-cluster-supports-it).
+See [Choose an installation profile](profiles.md#what-platform-turns-on-when-the-cluster-supports-it).
 
 ## Verifying the install
 
