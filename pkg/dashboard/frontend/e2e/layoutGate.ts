@@ -2784,7 +2784,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [...((window as unknown as { __pactoScaleErrors?: string[] }).__pactoScaleErrors ?? [])];
     // An open modal dialog (the problem drill) is all the reader sees: the page behind is inert.
-    const root = document.querySelector('dialog:modal') ?? document.querySelector('#app') ?? document.body;
+    // So is the demo story's opening or ending card over an inert #app.
+    const root = document.querySelector('dialog:modal') ?? (document.querySelector('#app[inert]') ? document.getElementById('pacto-story-root') : null) ?? document.querySelector('#app') ?? document.body;
     const say = (el: Element | null) => {
       if (!el) return '?';
       const id = el.id ? `#${el.id}` : '';
@@ -2909,6 +2910,17 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     // button by design, and so does an open combobox list (data-popup). Its own text is
     // still held on screen and uncut by the checks above.
     const tip = (el: Element) => !!el.closest('.help-body, [data-popup]');
+    // Once the page has scrolled (the demo story keeps what it points at in view), a
+    // sticky or fixed bar covers the content passing under it: one run in such a bar
+    // and one outside it are layers, not neighbours.
+    const stuckOf = new Map<Element, boolean>();
+    const stuck = (el: Element): boolean => {
+      if (stuckOf.has(el)) return stuckOf.get(el)!;
+      const v = /^(sticky|fixed)$/.test(getComputedStyle(el).position) || (!!el.parentElement && el.parentElement !== root && stuck(el.parentElement));
+      stuckOf.set(el, v);
+      return v;
+    };
+    const layered = (a: Element, b: Element) => window.scrollY > 0 && stuck(a) !== stuck(b);
     const seen = new Set<string>();
     const idx = new Map(boxes.map((b, i) => [b, i]));
     // A text box is the nearest box that is not inline: runs inside one inline
@@ -2934,7 +2946,7 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
           const a = list[i], b = list[j];
-          if (a.node === b.node || tip(a.el) || tip(b.el)) continue;
+          if (a.node === b.node || tip(a.el) || tip(b.el) || layered(a.el, b.el)) continue;
           const key = `${idx.get(a)}:${idx.get(b)}`;
           if (seen.has(key)) continue;
           seen.add(key);
@@ -3708,8 +3720,9 @@ export const settingsRoute = (mode: 'admin' | 'reader' | 'gitops', pending = fal
 };
 
 // adoption: a generated-fleet route that still installs the scale fixture, which there
-// amends only the adoption answers.
-export type Route = { name: string; hash?: string; list?: boolean; full?: boolean; fleet?: number; adoption?: boolean; open?: (page: Page) => Promise<void> };
+// amends only the adoption answers. plain: the demo's own data with no scale fixture
+// (the story walks its own world).
+export type Route = { name: string; hash?: string; list?: boolean; full?: boolean; fleet?: number; adoption?: boolean; plain?: boolean; open?: (page: Page) => Promise<void> };
 // 509-S3: the grouped inferred service billing-worker, reached through its real href.
 async function openGroupedInferred(page: Page): Promise<void> {
   await page.goto('/#/fleet/services?declaration=inferred&group=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fargocd%2Fshop%2Fshop');
@@ -4059,6 +4072,22 @@ export const ROUTES: Route[] = [
   { name: 'change analysis event clear', hash: '#/fleet/changes/storefront-web?event=unavailable' },
   { name: 'change analysis event regressed clean', hash: `#/fleet/changes/redis?event=regressed&rev=sha256:${'c1ea'.repeat(16)}` },
   { name: 'service entity', hash: '#/fleet/services/payments-service' },
+  // What the dashboard says an agent did (#640 P5): the proposal line and the Audit card
+  // on the story's service, the Audit card beside Change analysis and an offering request
+  // opened from the URL.
+  { name: 'proposal line', hash: '#/fleet/services/payments-api' },
+  {
+    name: 'audit card',
+    open: async (page) => {
+      await page.goto('/#/fleet/services/payments-api');
+      const row = page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'published' }).first();
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      await row.locator('a.ac-obj').click();
+      await expect(page.getByTestId('audit-card').getByTestId('audit-card-row').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'request detail', hash: '#/fleet/offerings/postgresql?request=refunds-worker' },
   { name: 'service inferred accept plan', open: acceptPlanRoute('plan') },
   { name: 'service inferred accept refused', open: acceptPlanRoute('refused') },
   { name: 'service inferred accept execute', open: acceptPlanRoute('execute') },
@@ -4988,7 +5017,9 @@ export const ROUTES: Route[] = [
     open: async (page) => {
       await page.goto('/#/audit?show=chain&range=all');
       await page.getByTestId('audit-save').click();
-      await page.getByTestId('audit-chain-object').first().locator('.ch-blk').nth(1).click();
+      // The story's objects (payments-api, refunds-worker; long-value mode
+      // lengthens their names) come first, so zoom into a seeded object.
+      await page.locator('[data-testid="audit-chain-object"]:not([aria-label^="payments-api"]):not([aria-label^="refunds-worker"])').first().locator('.ch-blk').nth(1).click();
       await expect(page.getByTestId('audit-neighbours')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
@@ -5259,7 +5290,22 @@ export const ROUTES: Route[] = [
   { name: 'delivery plan provision', open: provisionRoute('plan') },
   { name: 'delivery refusals provision', list: true, open: provisionRoute('refusals') },
   { name: 'service resources nonconformant', open: provisionRoute('mismatch') },
+  // The demo story (#640): every frame as its own link opens it, the chrome over the app,
+  // on the story's own world (the scale fixture would hide the services it points at).
+  ...['open', 'proposal', 'callers', 'refused', 'why', 'published', 'request', 'approve', 'explore'].map((id) => ({ name: `story frame ${id}`, plain: true, open: storyFrame(id) })),
 ];
+
+/** Opens one frame of the demo story from its link and waits for what the frame shows
+ *  first: the opening, the ending card or the spotlit control. A function declaration:
+ *  ROUTES above calls it while the module loads. */
+function storyFrame(id: string): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto(`/?frame=${id}`);
+    const first = id === 'open' ? 'story-opening' : id === 'explore' ? 'story-ending' : 'story-spotlight';
+    await expect(page.getByTestId(first)).toBeVisible({ timeout: 30_000 });
+    await page.mouse.move(0, 0);
+  };
+}
 
 function openWithPortal(path: string, testid: string): (page: Page) => Promise<void> {
   return async (page) => {
@@ -5308,8 +5354,9 @@ export async function shellProblems(page: Page): Promise<string[]> {
     return { max, w: Math.round(w) };
   });
   if (cap.max > 0 && cap.w > cap.max + 1) out.push(`the content is ${cap.w}px wide, past its ${cap.max}px cap`);
-  // Behind an open modal dialog (the problem drill) the sidebar and the menu are inert.
-  if (await page.locator('dialog:modal').count()) return out;
+  // Behind an open modal dialog (the problem drill), or the demo story's opening or ending
+  // card, the sidebar and the menu are inert.
+  if (await page.locator('dialog:modal, #app[inert]').count()) return out;
   const side = page.locator('[data-testid="sidebar"]');
   const bottom = (sel: string) => page.evaluate((s) => {
     const el = document.querySelector(s);
@@ -5330,6 +5377,8 @@ export async function shellProblems(page: Page): Promise<string[]> {
   if (await menu.isVisible()) {
     await menu.click();
     await expect(page.locator('#mobile-drawer')).toBeVisible();
+    // It slides in: measure where it rests.
+    await page.waitForFunction(() => document.querySelector('#mobile-drawer')?.getAnimations().every((a) => a.playState !== 'running'));
     const got = await bottom('#mobile-drawer');
     if (got && got.b < got.h - 1) out.push(`the menu drawer ends at ${got.b}px, short of the window bottom (${got.h}px)`);
     await page.keyboard.press('Escape');
@@ -5352,6 +5401,7 @@ export async function touchProblems(page: Page, min = 44): Promise<string[]> {
       // Behind an open modal dialog (the problem drill) the page is inert and covered: the reader sees only the dialog.
       const modal = document.querySelector('dialog:modal');
       if (modal && !modal.contains(el)) return true;
+      if (el.closest('[inert]')) return true; // under the demo story's opening or ending card
       for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden') return true;
@@ -5370,7 +5420,8 @@ export async function touchProblems(page: Page, min = 44): Promise<string[]> {
       return !!blk && (blk.textContent ?? '').replace(/\s+/g, '').length > (a.textContent ?? '').replace(/\s+/g, '').length;
     };
     const sel = 'a[href], button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]), summary, [role=button]';
-    for (const el of document.querySelectorAll(`#app :is(${sel})`)) {
+    // The demo story's chrome (#640) sits beside #app and keeps the same rule.
+    for (const el of document.querySelectorAll(`:is(#app, #pacto-story-root) :is(${sel})`)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || hidden(el) || el.closest('[popover]:not(:popover-open), dialog:not([open])')) continue;
       if (el.tagName === 'A' && inSentence(el)) continue;
@@ -5457,6 +5508,60 @@ export async function controlProblems(page: Page): Promise<string[]> {
     }
     return [...new Set(out)];
   }, LAYOUT_COHESION_PENDING);
+}
+
+/** Waits for the demo story to stop scrolling: it brings what it points at into view,
+ *  then nudges a control left half under the chrome, a tick (200 ms) each. */
+export async function storyAtRest(page: Page): Promise<void> {
+  let y = -1;
+  for (let still = 0, i = 0; still < 3 && i < 20; i++) {
+    const now = await page.evaluate(() => scrollY);
+    still = now === y ? still + 1 : 0;
+    y = now;
+    await page.waitForTimeout(200);
+  }
+}
+
+/**
+ * storyProblems holds the demo story's rule storyChromeCovers (#640): the coach line and
+ * the phone thumb bar never cover what the story points at (the spotlit control, then
+ * its result). An element taller than the room left above the chrome needs only its top
+ * edge in that room. The story brings the element into view on each frame, detection and
+ * window size, so the rule gives it a moment after a resize before it reports.
+ */
+export async function storyProblems(page: Page): Promise<string[]> {
+  const read = () => page.evaluate(() => {
+    const spot = document.querySelector('[data-testid="story-spotlight"]');
+    if (!spot) return [];
+    const PAD = 6; // Spotlight.svelte draws its outline 6px outside the element
+    const s = spot.getBoundingClientRect();
+    const el = { top: s.top + PAD, bottom: s.bottom - PAD, left: s.left + PAD, right: s.right - PAD };
+    const chrome = [...document.querySelectorAll('[data-testid="story-coach"], [data-testid="story-thumb"]')]
+      .filter((c) => getComputedStyle(c).display !== 'none' && c.getClientRects().length > 0);
+    // The fixed chrome at the foot of the window bounds the room the element has.
+    const fixed = chrome.filter((c) => getComputedStyle(c.closest('.dock') ?? c).position === 'fixed').map((c) => c.getBoundingClientRect().top);
+    const room = Math.min(innerHeight, ...fixed);
+    const out: string[] = [];
+    if (el.bottom - el.top > room) {
+      if (el.top < 0 || el.top >= room) out.push(`storyChromeCovers: the spotlit element starts at ${Math.round(el.top)}px, outside the ${Math.round(room)}px above the story chrome`);
+      return out;
+    }
+    for (const c of chrome) {
+      const r = c.getBoundingClientRect();
+      if (r.left < el.right && r.right > el.left && r.top < el.bottom && r.bottom > el.top) {
+        out.push(`storyChromeCovers: <${c.getAttribute('data-testid')}> (${Math.round(r.top)} to ${Math.round(r.bottom)}px) covers the spotlit element (${Math.round(el.top)} to ${Math.round(el.bottom)}px)`);
+      }
+    }
+    return out;
+  });
+  if (!(await page.getByTestId('story-spotlight').count())) return [];
+  await storyAtRest(page);
+  let out = await read();
+  for (let i = 0; i < 10 && out.length; i++) {
+    await page.waitForTimeout(200);
+    out = await read();
+  }
+  return out;
 }
 
 /** 515-S5: opens one provisioning answer of the scale fixture (window.__pactoProvision):

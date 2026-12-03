@@ -27,7 +27,7 @@ import { openFold } from './serviceFolds';
 const T = 20_000;
 
 async function boot(page: Page) {
-  await page.goto('/');
+  await page.goto('/#/fleet');
   await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 

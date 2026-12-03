@@ -37,7 +37,7 @@ func demoFleet(t *testing.T) *fleet.FleetSnapshot {
 const demoClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
 
 // demoHrefs are the demo hrefs published outside the app: the docs' links
-// into the demo, the tours' hashes and any hash in the demo transcripts.
+// into the demo and any hash in the demo transcripts.
 func demoHrefs(t *testing.T) []string {
 	t.Helper()
 	docLink := regexp.MustCompile(`/demo/(#/[^"'\s)<>]+)`)
@@ -65,13 +65,11 @@ func demoHrefs(t *testing.T) []string {
 	}
 	walk("../../docs", ".md", docLink)
 	walk("generated", ".md", hash)
-	collect("tour.js", hash)
-	collect("tours.js", hash)
 	return append(out, publishedBefore514S3...)
 }
 
 // publishedBefore514S3 are hrefs the demo published before it became a hub
-// with members (the released tours.js and the layout gate's routes): they
+// with members (the retired in-browser walkthroughs and the layout gate's routes): they
 // carry 3-part target keys and keep resolving to their one target.
 var publishedBefore514S3 = []string{
 	"#/fleet/targets/prod%2FDeployment%2Fpayments?correlationID=CHG-2077",
@@ -120,7 +118,7 @@ func TestDemoHubAndMembersKeepHrefs(t *testing.T) {
 			resolved++
 		}
 	}
-	if resolved < 10 {
+	if resolved < len(publishedBefore514S3) {
 		t.Fatalf("resolved %d entity hrefs of %d collected; the collector lost them", resolved, len(hrefs))
 	}
 }
@@ -197,11 +195,17 @@ func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 			t.Errorf("member source %s: signer %q cluster %+v", st.ID, st.Signer, st.Cluster)
 		}
 	}
+	hub := map[string]bool{}
+	for _, tg := range snap.Targets {
+		if tg.Cluster == demoClusterID {
+			hub[tg.Scope] = true
+		}
+	}
 	for _, tg := range snap.Targets {
 		if tg.Cluster == demoClusterID && (tg.ClusterName != "production" || tg.ClusterNameSource != fleet.ClusterNameFromContext) {
 			t.Errorf("%s: name %q source %q, want the hub", tg.Key, tg.ClusterName, tg.ClusterNameSource)
 		}
-		if tg.Cluster != demoClusterID && !strings.HasPrefix(tg.Scope, "eu-") && !strings.HasPrefix(tg.Scope, "us-") && !strings.HasPrefix(tg.Scope, demoPreviewEnv+"-") {
+		if tg.Cluster != demoClusterID && hub[tg.Scope] {
 			t.Errorf("%s: a member target in a namespace the hub uses", tg.Key)
 		}
 	}
@@ -298,8 +302,8 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
 	// 18, the organization (source_org.go), pr-482's produced member (source_environments.go), two cost
-	// sources and one child installation.
-	if len(snap.Sources) != 23 {
-		t.Errorf("sources %d, want 23: the carrier is never listed", len(snap.Sources))
+	// sources, one child installation and the refunds story's four cluster and trace sources.
+	if len(snap.Sources) != 27 {
+		t.Errorf("sources %d, want 27: the carrier is never listed", len(snap.Sources))
 	}
 }

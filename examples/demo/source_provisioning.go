@@ -62,7 +62,12 @@ func (s *EmbedSource) ResolveBundle(_ context.Context, ref string) (*contract.Bu
 // it: its contract reference, its bundle and its configuration refs
 // resolved, each pinned to the digest its pacto.lock records.
 func lockedRevision(src *EmbedSource, service, version string) delivery.Revision {
-	e := src.byName[service][version]
+	return locked(src, src.byName[service][version], service)
+}
+
+// locked is the revision of e, a version of service, with its configuration
+// refs resolved from src and pinned as lockedRevision pins them.
+func locked(src *EmbedSource, e *versionEntry, service string) delivery.Revision {
 	ref := demoRegistry + service + "@sha256:" + e.hash
 	refs, _ := validation.ResolveConfigRefs(context.Background(), e.bundle.Contract, e.bundle.FS, validation.ConfigRefOptions{Resolver: src})
 	if l, err := lock.ReadFS(e.bundle.FS); err == nil {

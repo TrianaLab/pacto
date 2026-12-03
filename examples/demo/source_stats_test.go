@@ -124,6 +124,15 @@ func TestStatsTopologyMatchesDemoStages(t *testing.T) {
 			want = append(want, s.Namespace+"/"+s.Name+" "+s.Upstream)
 		}
 	}
+	// The refunds story's Stages have run nothing yet, so no run record
+	// names them and the records' topology does not list them.
+	for _, svc := range []string{"payments-api", "refunds-worker"} {
+		upstream := "artifact"
+		for _, env := range storyLadder {
+			want = append(want, env+"/"+svc+" "+upstream)
+			upstream = "stage:" + env + "/" + svc
+		}
+	}
 	sort.Strings(got)
 	sort.Strings(want)
 	if !reflect.DeepEqual(got, want) {

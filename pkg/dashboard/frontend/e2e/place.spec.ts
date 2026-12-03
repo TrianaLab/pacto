@@ -23,7 +23,7 @@ const T = 20_000;
 const TOLERANCE = 8;
 
 async function boot(page: Page) {
-  await page.goto('/');
+  await page.goto('/#/fleet');
   await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 

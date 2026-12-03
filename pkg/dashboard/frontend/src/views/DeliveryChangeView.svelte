@@ -30,6 +30,7 @@
   import BlamePanel from '../components/BlamePanel.svelte';
   import RecordPanel from '../components/RecordPanel.svelte';
   import Button from '../lib/primitives/Button.svelte';
+  import AuditCard from '../components/AuditCard.svelte';
 
   // One change. It leads with where it stands and, while held, the decision;
   // the affected services, the checks with their proof and the details (facts,
@@ -253,6 +254,7 @@
 
     <ProvisionChanges plan={st?.plan} />
     <ObjectsFigure objects={e?.objects ?? st?.plan?.objects ?? null} source={e?.spec?.source ?? st?.plan?.source ?? null} />
+    {#if e.stage.service?.name}<AuditCard object={e.stage.service.name} {refreshTick} />{/if}
 
     <div class="cd-folds">
       {#if consumers.length}

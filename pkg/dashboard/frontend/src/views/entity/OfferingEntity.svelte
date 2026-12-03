@@ -4,7 +4,7 @@
   import { formatRelative, formatDateTime, formatDate } from '../../lib/dateFormat.ts';
   import { PHASE_WORDS, phaseTone, adapterLine } from '../../lib/provisioning.ts';
   import { successorBadge } from '../../lib/behavior.ts';
-  import { acceptsLabel } from '../../lib/entityLabels.ts';
+  import { acceptsLabel, serviceKeyName } from '../../lib/entityLabels.ts';
   import { inService } from '../../lib/identityContext.ts';
   import { declareTarget } from '../../lib/declare.ts';
   import { df, previewFields } from '../../lib/serviceCore.ts';
@@ -28,6 +28,11 @@
   import OfferingUseFigure from '../../components/figure/OfferingUseFigure.svelte';
   import { GLYPH_PATH } from '../../lib/figure.ts';
   import { targetState, targetTip, providerConfigName } from '../../lib/environments.ts';
+  import ActorLine from '../../components/ActorLine.svelte';
+  import AuditCard from '../../components/AuditCard.svelte';
+  import { hashParam, replaceHashParams } from '../../lib/hashQuery.svelte.ts';
+  import { andList, stageRowsOf } from '../../lib/delivery.ts';
+  import { api } from '../../lib/api.ts';
 
   // The platform-offering page: every service whose contract declares this
   // service.offering, with what a consumer needs to choose one (owner, versions,
@@ -54,9 +59,52 @@
   const unresolved = $derived(d.unresolvedUses?.count ?? 0);
   const BUCKETS = ['ready', 'failed', 'provisioning', 'requested', 'deleting', 'unknown'];
   const BUCKET_PHASE = { ready: 'Ready', failed: 'Failed', provisioning: 'Provisioning', requested: 'Requested', deleting: 'Deleting', unknown: 'Unknown' };
-  // The request the reader opened: which use row and which of its statuses.
-  let picked = $state(/** @type {{ row: number, i: number } | null} */ (null));
+  // The request the reader opened (#640): the consumer's name is in the URL (request), so a
+  // link opens it; which use row and which of its statuses the reader picked stay here.
+  // A link alone opens the consumer's first use with a provisioning status.
+  const requested = $derived(hashParam('request'));
+  let local = $state(/** @type {{ row: number, i: number } | null} */ (null));
+  const picked = $derived.by(() => {
+    if (!requested) return null;
+    const rows = consumers.items ?? [];
+    const named = (u) => serviceKeyName(u.consumer?.key ?? '') === requested;
+    if (local && rows[local.row] && named(rows[local.row])) return local;
+    let row = rows.findIndex((u) => named(u) && (u.provisioning?.length ?? 0) > 0);
+    if (row < 0) row = rows.findIndex(named);
+    return row < 0 ? null : { row, i: 0 };
+  });
+  const pick = (row, i) => {
+    local = i < 0 ? null : { row, i };
+    replaceHashParams({ request: i < 0 ? null : serviceKeyName(consumers.items?.[row]?.consumer?.key ?? '') || null });
+  };
   const pickedUse = $derived(picked ? consumers.items?.[picked.row] : null);
+  // What the request chose: the values the consumer's contract declares for this
+  // offering, read from its service page (declared); the environments are its Stages'
+  // (the delivery ladder), else the ones providers report on (observed).
+  let chosen = $state(/** @type {{ key: string, values: { key: string, value: string }[], truncated: boolean, failed: boolean } | null} */ (null));
+  $effect(() => {
+    const c = pickedUse?.consumer?.key ?? '';
+    if (!c || chosen?.key === c) return;
+    api.fleetEntityDetail('service', c).then(
+      (r) => {
+        const req = (r.service?.consumedOfferings?.items ?? []).filter((u) => u.offering === key).flatMap((u) => u.requested ?? []);
+        chosen = { key: c, values: req.flatMap((q) => q.values?.items ?? []), truncated: req.some((q) => q.values?.truncated), failed: false };
+      },
+      () => { chosen = { key: c, values: [], truncated: false, failed: true }; },
+    );
+  });
+  const chosenHere = $derived(chosen && chosen.key === pickedUse?.consumer?.key ? chosen : null);
+  const requestEnvs = $derived([...new Set((pickedUse?.provisioning ?? []).map((st) => st.environment).filter(Boolean))]);
+  let ladder = $state(/** @type {{ key: string, envs: string[] } | null} */ (null));
+  $effect(() => {
+    const c = pickedUse?.consumer;
+    const name = serviceKeyName(c?.key ?? '');
+    if (!name || ladder?.key === c.key) return;
+    stageRowsOf(name, c.domain ?? '').then((rows) => { ladder = { key: c.key, envs: [...new Set(rows.map((r) => r.environment).filter(Boolean))] }; });
+  });
+  const stageEnvs = $derived(ladder && ladder.key === pickedUse?.consumer?.key ? ladder.envs : []);
+  let requestEvents = $state(/** @type {any[]} */ ([]));
+  const requestedBy = $derived(requestEvents.find((e) => e.action === 'requested' || e.action === 'proposed') ?? null);
   const pickedRequest = $derived(pickedUse?.provisioning?.[picked?.i ?? -1] ?? null);
   // Every element names the offering fields it renders (field-homes.yaml, page offering).
   const O = 'ProductOfferingDetail';
@@ -167,7 +215,7 @@
                       {#each x.slots ?? [] as s (s.slot)}
                         <li data-testid="expose-ui-slot">
                           <span class="oe-name">{s.slot}</span> <span class="oe-note">{s.offering} as {s.configuration}:</span> {s.adds}
-                          {#if !s.ref}<span class="oe-note">(no published provider of {s.offering}: name one)</span>{/if}
+                          {#if !s.ref}<span class="oe-note">(no provider of {s.offering} on the platform: name one)</span>{/if}
                           <HelpTip label={`Labels of ${s.slot}`} text={Object.entries(s.labels ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')} ariaLabel={`Labels of the ${s.slot} slot`} />
                         </li>
                       {/each}
@@ -206,14 +254,32 @@
           {#if sb}<IdentityBadge label={sb.label} tone={sb.tone} title={sb.title} describe />{/if}
           {#if lb}<IdentityBadge label={lb.label} tone={lb.tone} title={lb.title} describe />{/if}
           <ProvisioningBadges statuses={u.provisioning ?? []} selected={picked?.row === ui ? picked.i : -1}
-            onselect={(i) => { picked = i < 0 ? null : { row: ui, i }; }} />
+            onselect={(i) => pick(ui, i)} />
         </li>
       {/each}
     </ul>
   </PreviewSection>
-  {#if pickedUse && pickedRequest}
-    <OfferingUseFigure consumer={pickedUse.consumer?.label ?? ''} request={pickedRequest}
-      useKey={`${pickedUse.consumer?.key}:${pickedUse.provider?.key}:${pickedUse.via}:${picked?.i}`} />
+  {#if pickedUse}
+    {@const who = serviceKeyName(pickedUse.consumer?.key ?? '')}
+    <section class="inset-card oe-request" aria-labelledby="oe-request-h" data-testid="offering-request">
+      <h2 id="oe-request-h" class="t-subsection-title">Request: {key} for <bdi>{who}</bdi></h2>
+      {#if requestedBy}<p class="oe-note"><ActorLine event={requestedBy} /></p>{/if}
+      <div class="oe-col" data-testid="offering-request-values">
+        <span class="oe-k">What did the request choose? (declared)</span>
+        {#if !chosenHere}<p class="oe-note">Reading what {who} declares…</p>
+        {:else if chosenHere.failed}<p class="oe-note">Pacto could not read what {who} declares, so its choices are unknown.</p>
+        {:else if chosenHere.values.length}
+          <dl class="oe-values">{#each chosenHere.values as v, vi (`${v.key}:${vi}`)}<dt><bdi title={v.key}>{v.key}</bdi></dt><dd><bdi title={v.value}>{v.value}</bdi></dd>{/each}</dl>
+          {#if chosenHere.truncated}<p class="oe-note">More values are declared than the preview shows.</p>{/if}
+        {:else}<p class="oe-note">It sets no values: the offering's defaults apply, as each provider's Configuration above says.</p>{/if}
+      </div>
+      <p class="oe-note" data-testid="offering-request-environments">{stageEnvs.length ? `Environments: ${andList(stageEnvs, 6)}, from its Stages.` : requestEnvs.length ? `Environments: ${andList(requestEnvs, 6)} (observed).` : 'No Stage or provider names an environment for this request.'}</p>
+      {#if pickedRequest}
+        <OfferingUseFigure consumer={who} request={pickedRequest}
+          useKey={`${pickedUse.consumer?.key}:${pickedUse.provider?.key}:${pickedUse.via}:${picked?.i}`} />
+      {/if}
+      <AuditCard object={who} bind:events={requestEvents} level={3} />
+    </section>
   {/if}
   <!-- Outside the section so the count shows when the list is empty; the empty text above stays true. -->
   {#if unresolved > 0}
@@ -318,4 +384,9 @@
   .oe-unnamed { color: var(--c-text-3); font-style: italic; }
   .oe-targets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(28ch, 100%), 1fr)); }
   .oe-target { display: flex; align-items: center; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; min-width: 0; }
+  .oe-request { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+  .oe-request h2 { margin: 0; overflow-wrap: anywhere; }
+  .oe-values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--text-sm); }
+  .oe-values dt { color: var(--c-text-3); overflow-wrap: anywhere; }
+  .oe-values dd { margin: 0; overflow-wrap: anywhere; }
 </style>

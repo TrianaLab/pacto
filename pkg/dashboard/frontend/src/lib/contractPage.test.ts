@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { offersSide, needsSide, contractSummary, optionalCount, operationsView, dependencyPanelRows, pastSunset, type Operation } from './contractPage.ts';
+import { offersSide, needsSide, contractSummary, optionalCount, operationsView, dependencyPanelRows, pastSunset, removedOperations, isRemoved, type Operation } from './contractPage.ts';
 
 const KEY = 'payments@sha256:aa';
 const dir = join(process.cwd(), '..', '..', 'validation', 'schema');
@@ -109,5 +109,20 @@ describe('contract page', () => {
     expect(u.facts[1].value).toBe('required');
     expect(u.requirements).toEqual([{ label: 'x · timeout', value: 'requires 2s, not verified', state: 'unknown' }]);
     expect(dependencyPanelRows({ from: { key: 'p' }, to: { key: 'l' }, declaredClaims: { items: [{ compatibility: '^1', rangeStatus: 'satisfied' }] } }, KEY).facts[0].state).toBe('ok');
+  });
+});
+
+describe('removed operations', () => {
+  it('reads the operations and whole paths an impact diff removes', () => {
+    const r = removedOperations([
+      { path: 'openapi.paths[/v1/refunds].methods[POST]', type: 'removed', oldValue: 'POST /v1/refunds' },
+      { path: 'openapi.paths[/v1/old]', type: 'removed', oldValue: '/v1/old' },
+      { path: 'openapi.paths[/v2/refunds]', type: 'added', newValue: '/v2/refunds' } as never,
+      { path: 'service.owner.team', type: 'removed', oldValue: 'x' },
+    ]);
+    expect(isRemoved(r, 'post', '/v1/refunds')).toBe(true);
+    expect(isRemoved(r, 'GET', '/v1/old')).toBe(true);
+    expect(isRemoved(r, 'POST', '/v2/refunds')).toBe(false);
+    expect(r.size).toBe(2);
   });
 });

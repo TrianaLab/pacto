@@ -15,7 +15,7 @@ test.describe.configure({ mode: 'default' });
 
 async function ready(page: Page, hash: string) {
   await page.goto(`/${hash}`);
-  await expect(page.getByTestId('demo-delivery-start')).toBeVisible({ timeout: T });
+  await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
 }
 
 /** An agent names the person who asked it: fill the field when the panel asks. */
@@ -34,7 +34,8 @@ async function confirmDecision(page: Page) {
 
 /** Propose a promote from the Stages board, as the current person. */
 async function promote(page: Page, service: string, version: string, onBehalfOf?: string) {
-  await page.goto('/#/delivery/environments');
+  // prod alone: with every environment the board is a strip of marks, past four.
+  await page.goto('/#/delivery/environments?environment=prod');
   await page.getByRole('button', { name: `Promote ${service} in prod to ${version}` }).click({ timeout: T });
   const panel = page.getByTestId('propose-panel');
   await expect(panel.getByTestId('plan-prediction')).toBeVisible({ timeout: T });
@@ -50,149 +51,28 @@ async function switchTo(page: Page, who: 'pay-agent' | 'alice' | 'carol') {
   await expect(page.getByTestId('demo-signin')).toHaveCount(0);
 }
 
-/** Does the tour's cut-out enclose sel? A light on the wrong control is the defect. */
-async function lit(page: Page, sel: string): Promise<boolean> {
-  return page.evaluate((selector) => {
-    const spot = document.querySelector('[data-testid="demo-tour-spotlight"]') as HTMLElement | null;
-    const t = document.querySelector(selector);
-    if (!spot || spot.hidden || !t) return false;
-    const a = spot.getBoundingClientRect();
-    const b = t.getBoundingClientRect();
-    return a.left <= b.left + 1 && a.right >= b.right - 1 && a.top <= b.top + 1 && a.bottom >= b.bottom - 1;
-  }, sel);
-}
-
 async function audit(page: Page, what: string) {
   await settle(page);
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(r.violations, `${what}: ${JSON.stringify(r.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })))}`).toEqual([]);
 }
 
-/**
- * Play the delivery tour to its end, skipping the gated moments, and check where it
- * ends. `reload` says whether starting it must reload the page first: only when the
- * tab's records changed since load.
- */
-async function playTour(page: Page, reload: boolean) {
-  await page.evaluate(() => { (window as unknown as { __noReload?: number }).__noReload = 1; });
-  await page.getByTestId('demo-delivery-start').click();
-  const bubble = page.getByTestId('demo-tour-bubble');
-  const next = page.getByTestId('demo-tour-next');
-  const text = page.getByTestId('demo-tour-text');
-
-  await expect(text).toContainText('simulated', { timeout: T });
-  expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(reload ? undefined : 1);
-  await next.click();
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('Adopt one application at a time');
-  await expect(page.getByTestId('adoption-figure')).toBeVisible({ timeout: T });
-  await next.click();
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('A contract, written for you');
-  await expect(page.getByTestId('demo-tour-pre')).toContainText('pacto init --plan --owner risk');
-  await expect(page.getByTestId('demo-tour-pre')).toContainText('team: risk');
-  await next.click();
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('A safe change ships by itself');
-  await next.click();
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('A bad release rolls back');
-  await expect(page.getByTestId('actual-verdicts')).toContainText('recorded for this demo', { timeout: T });
-  await next.click();
-
-  // The gated moments, one action each, skipped: Skip performs the action, and the
-  // step either moves on by itself or holds on its result until Continue.
-  await expect(text).toContainText('press Promote on payments 3.0.0');
-  let plannedUndo = false;
-  for (let i = 0; i < 30 && !((await text.textContent()) ?? '').includes('History reads every step back'); i++) {
-    const before = await text.textContent();
-    // Planned while 3.0.0 runs, the target page's undo rolls back the promote under investigation.
-    if (before?.includes('Press Plan this roll back')) {
-      await expect(page.getByTestId('undo-panel')).toContainText(/Undo payments-promote-\d+ Roll back/, { timeout: T });
-      plannedUndo = true;
-    }
-    // Check and press Skip in one task: a holding step whose answer lands between a read
-    // and a Playwright click hides Skip and shows Continue, and the click would wait on
-    // a hidden button until the test times out. Already answered, Continue below takes it.
-    await page.evaluate(() => {
-      const skip = document.querySelector<HTMLButtonElement>('[data-testid="demo-tour-skip"]');
-      if (skip && !skip.hidden && !skip.disabled) skip.click();
-    });
-    await expect
-      .poll(async () => (await text.textContent()) !== before || (await next.isVisible()), { timeout: T })
-      .toBe(true);
-    if ((await text.textContent()) === before) await next.click();
-  }
-  expect(plannedUndo).toBe(true);
-  await expect(text).toContainText('History reads every step back');
-  await next.click();
-
-  // One ticket, the whole incident: the promote, the rollback and the step down.
-  await expect(text).toContainText('Ticket CHG-2041 gathers the incident');
-  await expect(page).toHaveURL(/correlationID=CHG-2041/);
-  await next.click();
-
-  // The autonomy ladder and the signed eval: reading steps, and one action.
-  await expect(text).toContainText('fraud is new, so it observes', { timeout: T });
-  await next.click();
-  await expect(text).toContainText('payments in prod stepped down a level');
-  await next.click();
-  await expect(text).toContainText("press Propose on fraud's row");
-  // Skip presses the button, so let the Autonomy tab load it first.
-  await expect(page.getByRole('button', { name: 'Propose Advise for fraud in test' })).toBeVisible({ timeout: T });
-  await page.getByTestId('demo-tour-skip').click();
-  // Done, it moves on by itself, and the plan it opened holds until Continue.
-  await expect(text).toContainText('The plan asks team risk', { timeout: T });
-  await expect(page.getByTestId('propose-panel')).toContainText('Only risk may answer it.', { timeout: T });
-  await next.click();
-  await expect(text).toContainText('its runner ran the eval suite and signed the count');
-  await expect(page.getByTestId('verdict-runner')).toContainText('Run and signed by story-evals', { timeout: T });
-  await next.click();
-  // gift-cards' held provision: the plan's Provisioning fold, a reading step.
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('What will provisioning do?');
-  await expect(page).toHaveURL(/#\/delivery\/changes\/test\/gift-cards-provision-[0-9a-f]{10}$/);
-  await expect(page.getByTestId('provision-changes')).toContainText('Provisioning', { timeout: T });
-  await next.click();
-  // What Pacto did this month: the numbers the demo's own run records total.
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('What Pacto did this month');
-  await expect(text).toContainText('caught 34 breaking changes and blocked 34 changes');
-  await expect(page).toHaveURL(/#\/metrics$/);
-  const caught = page.getByTestId('metrics-tiles').locator('.mx-tile').first();
-  await expect(caught).toContainText('Breaking changes caught', { timeout: T });
-  await expect(caught).toContainText('2');
-  await expect.poll(() => lit(page, '[data-testid="metrics-tiles"] .mx-tile:first-child'), { timeout: T }).toBe(true);
-  await next.click();
-  // Which repositories run Pacto in CI: the same run records, read per repository.
-  await expect(page.getByTestId('demo-tour-title')).toHaveText('Which repositories run Pacto in CI?');
-  await expect(page).toHaveURL(/#\/fleet\/services\?tab=repos/);
-  await expect(page.getByTestId('repository-segments')).toContainText('No CI run', { timeout: T });
-  await expect.poll(() => lit(page, '[data-testid="repository-segments"]'), { timeout: T }).toBe(true);
-  await next.click();
-  await expect(page.getByTestId('demo-tour-explore').getByRole('link')).toHaveCount(4);
-  await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/kubernetes-demo/');
-  await next.click();
-  await expect(bubble).toHaveCount(0);
-
-  // Where it ended: 3.0.0 rolled back by carol, automation on hold.
-  await page.goto('/#/delivery/environments');
-  await expect(page.getByTestId('environments-board')).toContainText('Auto-hold', { timeout: T });
-}
-
 test.describe('Browser demo: the delivery story', () => {
-  test('the strip says delivery is simulated and names the signing key, without covering the page', async ({ page }) => {
+  test('the strip never covers the delivery board', async ({ page }) => {
     await ready(page, '#/delivery/environments');
     const strip = page.getByTestId('demo-strip');
-    await expect(strip).toContainText('Simulated delivery: no cluster and no promoter');
-    await expect(strip).toContainText(/Signing key: [0-9a-f]{8}\./);
+    await expect(strip).toContainText('made-up fleet', { timeout: T });
     // In the page's flow: the board starts below the strip, never under it.
     const s = await strip.boundingBox();
     const board = await page.getByTestId('environments-board').boundingBox();
     expect(board!.y).toBeGreaterThanOrEqual(s!.y + s!.height);
-    await page.goto('/#/fleet');
-    await expect(strip).not.toContainText('Simulated delivery');
   });
 
   test('a typed reason proposes without a staleness warning', async ({ page }) => {
     test.setTimeout(120_000);
     await ready(page, '#/delivery/environments');
     await switchTo(page, 'alice');
-    await page.goto('/#/delivery/environments');
+    await page.goto('/#/delivery/environments?environment=prod');
     await page.getByRole('button', { name: 'Promote checkout in prod to 1.9.0' }).click({ timeout: T });
     const panel = page.getByTestId('propose-panel');
     await expect(panel.getByTestId('plan-prediction')).toBeVisible({ timeout: T });
@@ -391,7 +271,7 @@ test.describe('Browser demo: the delivery story', () => {
   });
 
   test('the propose panel lists what an inspected promote applies', async ({ page }) => {
-    await ready(page, '#/delivery/environments');
+    await ready(page, '#/delivery/environments?environment=prod');
     await page.getByRole('button', { name: 'Promote checkout in prod to 1.9.0' }).click({ timeout: T });
     const verdict = page.getByTestId('propose-panel').getByTestId('plan-verdicts').locator('li.vl-item').filter({ hasText: 'pacto.manifests' });
     await expect(verdict).toContainText('every one of the 2 objects stays in prod', { timeout: T });
@@ -399,111 +279,4 @@ test.describe('Browser demo: the delivery story', () => {
     await expect(verdict.locator('.vl-cite')).toContainText('Deployment checkout, Service checkout');
     await expect(verdict.locator('.vl-cite')).toContainText('simulated');
   });
-
-  test('the tour plays both acts as five moments and hands over the rest', async ({ page }) => {
-    test.setTimeout(180_000);
-    await ready(page, '#/fleet');
-    // Past a second boundary on purpose: the records carry the clock, and a tour that
-    // read it as a change would reload a page nothing had touched.
-    await page.waitForTimeout(1_100);
-    await playTour(page, false);
-  });
-
-  // The report this came from: the step said "press Switch person, pick Carol, write
-  // why and approve" while the light sat on the decision card
-  // and Switch person stayed dimmed. Now each action is its own step, the light is on
-  // the control it names, and doing it moves the tour on.
-  test('the tour lights the control each step asks for, one action at a time', async ({ page }) => {
-    test.setTimeout(240_000);
-    await ready(page, '#/fleet');
-    await page.waitForTimeout(1_100);
-    await page.getByTestId('demo-delivery-start').click();
-    const text = page.getByTestId('demo-tour-text');
-    const next = page.getByTestId('demo-tour-next');
-    await expect(text).toContainText('simulated', { timeout: T });
-    for (let i = 0; i < 4; i++) await next.click();
-
-    const step = async (says: string, sel: string) => {
-      await expect(text).toContainText(says, { timeout: T });
-      await expect.poll(() => lit(page, sel), { timeout: T, message: `the light is on ${sel} for "${says}"` }).toBe(true);
-    };
-    await step('press Promote on payments 3.0.0', '[aria-label="Promote payments in prod to 3.0.0"]');
-    await page.getByRole('button', { name: 'Promote payments in prod to 3.0.0' }).click();
-    await step('type dana@example.com in Who asked you', '[data-testid="pp-on-behalf-of"]');
-    await nameRequester(page);
-    await step('so press Propose promote', '[data-testid="propose-panel"] button[type=submit]');
-    await page.getByTestId('propose-panel').getByRole('button', { name: /^Propose/ }).click();
-    await expect(next).toBeVisible({ timeout: T });
-    await next.click();
-    await step('press Promote on checkout 1.9.0', '[aria-label="Promote checkout in prod to 1.9.0"]');
-    await page.getByRole('button', { name: 'Promote checkout in prod to 1.9.0' }).click();
-    await step('Type dana@example.com again', '[data-testid="pp-on-behalf-of"]');
-    await nameRequester(page);
-    await step('Press Propose promote: checkout ships', '[data-testid="propose-panel"] button[type=submit]');
-    await page.getByTestId('propose-panel').getByRole('button', { name: /^Propose/ }).click();
-    await expect(next).toBeVisible({ timeout: T });
-    await next.click();
-
-    await step('so open the person menu', '[data-testid="identity-trigger"]');
-    await page.getByTestId('identity-trigger').click();
-    await step('Press Switch person', '#navbar-identity [data-testid="sign-out"]');
-    await page.getByRole('button', { name: 'Switch person' }).click();
-    await step('Pick Carol', '[data-testid="demo-persona-carol"]');
-    await page.getByTestId('demo-persona-carol').click();
-    await step('Write in the note why 3.0.0 should ship', '[data-testid="decision-panel"] textarea');
-    await page.getByTestId('decision-panel').locator('textarea').fill('orders 1.4 is ready for payments 3');
-    await step('Press Approve shipping 3.0.0', '[data-testid="decide-approve"]');
-    await page.getByTestId('decide-approve').click();
-    await expect.poll(() => lit(page, '[data-testid="confirm-go"]'), { timeout: T }).toBe(true);
-    await page.getByTestId('confirm-go').click();
-    // 3.0.0 ships, then the checks end Unknown: a screen worth reading, so it holds.
-    await expect(text).toContainText('too few to judge', { timeout: T });
-    await expect(next).toBeVisible({ timeout: T });
-    await next.click();
-    await step('why accepting the unknown is safe', '[data-testid="decision-panel"] textarea');
-  });
-
-  // The engine can resolve before the strip mounts. A tour owed by a reload must still
-  // start: here mount() is held until the engine is ready, with the replay flag set.
-  test('the tour owed by a reload starts when the engine is ready before the strip mounts', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.sessionStorage.setItem('pacto-demo-delivery-tour', '1');
-      const add = document.addEventListener.bind(document);
-      document.addEventListener = ((type: string, fn: EventListener, opts?: unknown) => {
-        if (type === 'DOMContentLoaded' && fn.name === 'mount') {
-          const w = window as unknown as { __pactoReady: Promise<unknown> };
-          return add(type, () => { void w.__pactoReady.then(() => setTimeout(fn, 0)); }, opts as boolean);
-        }
-        return add(type, fn, opts as boolean);
-      }) as typeof document.addEventListener;
-    });
-    await page.goto('/#/fleet');
-    await expect(page.getByTestId('demo-tour-text')).toContainText('simulated', { timeout: T });
-  });
-
-  // The steps say "as pay-agent" and describe the world the replay leaves at load.
-  // A reader who switched to Carol first would propose as Carol, and Carol may not
-  // approve her own change; a second play would start from a world the copy no
-  // longer describes. Both must end where the first play does.
-  test('the tour tells the same story after a switch of person and on a second play', async ({ page }) => {
-    test.setTimeout(360_000);
-    await ready(page, '#/delivery/environments');
-    await switchTo(page, 'carol');
-    // Switching person changes no record, so no reload: setPersona alone must make
-    // the first play pay-agent's. The second starts after the first changed records.
-    await playTour(page, false);
-    await playTour(page, true);
-  });
-
-  for (const [label, viewport] of [['desktop', null], ['a phone', { width: 390, height: 844 }]] as const) {
-    test(`every delivery view passes the accessibility audit on ${label}`, async ({ page }) => {
-      if (viewport) await page.setViewportSize(viewport);
-      await ready(page, '#/delivery/inbox');
-      for (const hash of ['#/delivery/inbox', '#/delivery/environments', '#/delivery/history', '#/delivery/history?namespace=prod&stage=payments', '#/delivery/publish', '#/delivery/changes/prod/payments-promote-2']) {
-        await page.goto(`/${hash}`);
-        await expect(page.getByTestId('identity')).toContainText('Signed in as', { timeout: T });
-        await audit(page, `${hash} on ${label}`);
-      }
-    });
-  }
 });

@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -199,6 +201,15 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 	}
 	scoped(&res.Meta, vs, lim)
 	return &fleetEntitiesOutput{Body: productview.ToEntityList(res)}, nil
+}
+
+// consumableInstallations are the installations a consumable list closes
+// its fields against, read only when the list asks for consumable offerings.
+func (s *Server) consumableInstallations(ctx context.Context, consumable bool) []fleet.InstallationInput {
+	if !consumable {
+		return nil
+	}
+	return fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
 }
 
 type fleetVersionsInput struct {
@@ -386,6 +397,23 @@ type ProductImpact struct {
 	ChangedOwner  *ProductRef                `json:"changedOwner,omitempty"`
 	Offering      *ProductRef                `json:"offering,omitempty" doc:"The platform offering an offering event is about; service is then the same offering reference"`
 	Providers     []ProductRef               `json:"providers,omitempty" doc:"The services that provide the offering of an offering event, each with its owner"`
+	Refusals      []refusal.Refusal          `json:"refusals,omitempty" doc:"On a blocked contract change: the catalog refusals pacto ci gives, one per consumer and reason that holds the gate, at most 50"`
+	RefusalsTotal int                        `json:"refusalsTotal,omitempty" doc:"How many refusals the blocked change has, refusals listing at most 50"`
+}
+
+// maxImpactRefusals bounds the refusals of one impact answer.
+const maxImpactRefusals = 50
+
+// withRefusals adds to p the refusals of res when its gate is blocked, from
+// impact's one emitter, each with the command that compares the two refs
+// again, bounded with their total.
+func withRefusals(p *ProductImpact, res *impact.Result, oldRef, newRef string) *ProductImpact {
+	if res.Gate != impact.GateBlocked {
+		return p
+	}
+	all := res.Refusals("pacto impact " + oldRef + " " + newRef)
+	p.Refusals, p.RefusalsTotal = all[:min(len(all), maxImpactRefusals)], len(all)
+	return p
 }
 
 func toProductImpact(p *impact.Product) *ProductImpact {
@@ -427,7 +455,8 @@ type impactRequest struct {
 	OfferingKey     string `json:"offeringKey,omitempty" doc:"With event unavailable or removed: a platform offering instead of serviceKey"`
 	ExternalKey     string `json:"externalKey,omitempty" doc:"With event changed or unavailable: an external system's identity instead of serviceKey"`
 	FromRevisionKey string `json:"fromRevisionKey,omitempty" doc:"Canonical revision key of the old revision. Required unless event is set"`
-	ToRevisionKey   string `json:"toRevisionKey,omitempty" doc:"Canonical revision key of the new revision. Required unless event is set"`
+	ToRevisionKey   string `json:"toRevisionKey,omitempty" doc:"Canonical revision key of the new revision. Required unless event or toRef is set"`
+	ToRef           string `json:"toRef,omitempty" doc:"Instead of toRevisionKey: the digest-pinned OCI reference (oci://registry/repo@sha256:...) of a proposed revision no fleet source names yet, read as a revision of fromRevisionKey's service"`
 	Event           string `json:"event,omitempty" enum:"unavailable,removed,regressed,changed" doc:"Ask what happens if serviceKey becomes unavailable, is removed or regressed, or externalKey changes or becomes unavailable, instead of comparing two revisions"`
 	Revision        string `json:"revision,omitempty" doc:"With event regressed: the artifact digest (sha256:...) or version that regressed; a digest lets the answer cite delivery's recorded failures"`
 	IncludeObserved bool   `json:"includeObserved,omitempty"`
@@ -444,8 +473,8 @@ func changeRequestErr(b impactRequest) error {
 		return huma.Error422UnprocessableEntity("offeringKey", errors.New("offeringKey is read only with event unavailable or removed"))
 	case b.ExternalKey != "":
 		return huma.Error422UnprocessableEntity("externalKey", errors.New("externalKey is read only with event changed or unavailable"))
-	case b.FromRevisionKey == "" || b.ToRevisionKey == "":
-		return huma.Error422UnprocessableEntity("revisionKey", errors.New("a contract change needs fromRevisionKey and toRevisionKey; an event needs event and serviceKey"))
+	case b.FromRevisionKey == "" || (b.ToRevisionKey == "") == (b.ToRef == ""):
+		return huma.Error422UnprocessableEntity("revisionKey", errors.New("a contract change needs fromRevisionKey and one of toRevisionKey or toRef; an event needs event and serviceKey"))
 	}
 	return nil
 }
@@ -479,7 +508,7 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	}
 	// Both keys must exist, belong to the SAME logical service, and (if given) match
 	// the requested ServiceKey - before any content is fetched.
-	svcKey, fromRev, toRev, err := impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.ToRevisionKey)
+	svcKey, fromRev, toRev, err := productPair(snap, b)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("revisionKey", err)
 	}
@@ -505,7 +534,31 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	if res.SnapshotID != snap.SnapshotID {
 		return nil, huma.Error409Conflict("snapshot changed during analysis; refetch and retry")
 	}
-	return &fleetImpactPostOutput{Body: toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))}, nil
+	if b.ToRef != "" {
+		toRev.Version = res.NewVersion // a proposal's version is the one its contract declares
+	}
+	p := toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))
+	return &fleetImpactPostOutput{Body: withRefusals(p, res, oldRef, newRef)}, nil
+}
+
+// productPair resolves the two revisions a change request compares. A
+// proposal (toRef) is content no fleet source names yet: its digest-pinned
+// reference reads as a revision of the old revision's service, so the answer
+// projects it on the fleet like any published one.
+func productPair(snap *fleet.FleetSnapshot, b impactRequest) (fleet.ServiceKey, *fleet.ContractRevision, *fleet.ContractRevision, error) {
+	if b.ToRef == "" {
+		return impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.ToRevisionKey)
+	}
+	svc, from, _, err := impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.FromRevisionKey)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	_, dgst, err := fleet.ParseCanonicalOCIRef(b.ToRef)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("toRef: %w", err)
+	}
+	return svc, from, &fleet.ContractRevision{Key: fleet.RevisionKey(string(svc) + "@" + dgst.String()), Service: from.Service, Domain: from.Domain,
+		ServiceKey: svc, ResolvedRef: b.ToRef, Digest: dgst.String()}, nil
 }
 
 // productQueryError maps a product-query error to HTTP: absent → 404, a document

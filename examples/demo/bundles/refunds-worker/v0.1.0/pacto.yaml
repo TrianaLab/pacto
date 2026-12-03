@@ -1,0 +1,22 @@
+pactoVersion: '2.4'
+service:
+  name: refunds-worker
+  version: 0.1.0
+  domain: payments
+  owner:
+    team: payments-ops
+    contacts:
+    - type: email
+      value: payments-ops@acme.io
+      purpose: ownership
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+metadata:
+  tier: domain
+  criticality: medium
+  summary: Works through queued refunds

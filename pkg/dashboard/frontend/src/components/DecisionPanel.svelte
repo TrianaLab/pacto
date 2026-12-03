@@ -11,6 +11,7 @@
   import MoveFirstList from './MoveFirstList.svelte';
   import ConfirmAction from './ConfirmAction.svelte';
   import Button from '../lib/primitives/Button.svelte';
+  import { agentRefusal, actorLabel } from '../lib/audit.ts';
 
   // The decision on a held change. The dashboard offers it only to a person
   // in a team the question names, in a shared dashboard; everyone else is told
@@ -215,11 +216,26 @@
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
   });
+
+  // An agent that tried to approve this change and was refused (#640): read from the
+  // Audit log, the refused record citing AgentsMayNotApprove about the artifact the
+  // change delivers. Unread or absent, the line is not shown.
+  let agentTried = $state(/** @type {import('../lib/audit.ts').AuditEvent | null} */ (null));
+  $effect(() => {
+    const svc = stage?.service?.name ?? '';
+    const t = to;
+    if (!svc || !t) return;
+    Promise.resolve().then(() => api.audit({ object: [svc], action: ['refused'], limit: 10 }))
+      .then((p) => { agentTried = agentRefusal(p.events ?? [], t); }, () => { agentTried = null; });
+  });
 </script>
 
 <section class="dp" bind:this={panelEl} aria-labelledby="dp-title" data-testid="decision-panel">
   <h2 id="dp-title" class="t-section-title">The decision</h2>
   <p class="dp-chips t-meta">{#if breaking}<span class="badge badge-warn" data-testid="decision-breaking">Breaking</span>{/if}<span data-testid="decision-who">{!owners.length ? ownerless : unnarrowed ? (offer ? 'You can answer.' : `People who may update this workload may answer; asked of ${ownerList}`) : offer ? `You can answer${myTeam ? `: you are in ${myTeam}` : ''}.` : `Only people of ${ownerList} who may update this workload may answer`}</span>{#if ownersCut && !offer}<Button size="sm" aria-expanded={allOwners} onclick={() => { allOwners = !allOwners; }}>{allOwners ? 'Show fewer' : `Show all ${formatCount(owners.length)} teams`}</Button>{/if}</p>
+  {#if agentTried}
+    <p class="t-body-2" data-testid="decision-agent-refused"><span title={actorLabel(agentTried.actor ?? '').title}>An agent</span> tried to approve: refused with <code>{agentTried.code}</code>; a person approves <bdi>{ns}</bdi>.</p>
+  {/if}
   {#if asked === 'accept-unknown'}
     <p class="t-body-2" data-testid="decision-unknown">A check ended Unknown: Pacto could not see enough to decide, and Unknown never passes. <a class="dp-link" href={UNKNOWN_DOCS} target="_blank" rel="noopener noreferrer">What Unknown means</a></p>
   {/if}
@@ -326,7 +342,7 @@
   .dp-outcomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--sp-2); }
   .dp-outcome { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); }
   .dp-outcome h3 { margin: 0; font-weight: var(--weight-semibold); }
-  .dp-outcome ul { margin-top: 0; padding-left: var(--sp-5); }
+  .dp-outcome ul { margin-top: 0; padding-left: var(--sp-5); overflow-wrap: anywhere; } /* a whole reference wraps at a phone's width */
   .dp :global(.dp-was) { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   /* The warn tint is translucent: on the panel's own warn tint it loses contrast, so lay it on the surface. */
   .dp .badge-warn { background: linear-gradient(var(--c-warn-bg), var(--c-warn-bg)), var(--c-surface); }

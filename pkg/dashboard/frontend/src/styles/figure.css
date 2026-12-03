@@ -199,7 +199,7 @@ button.rl-a { padding: 0; border: 0; background: none; font: inherit; color: var
 button.rl-a[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .rl-off > .nd { opacity: 0.75; }
 /* A sentence ("<version> is here"): .badge.wrap (C10), so a long version wraps inside its station. */
-.badge.here { font-weight: 600; }
+.badge.here { font-weight: 600; overflow-wrap: anywhere; } /* a version may be a whole reference */
 .fig[data-w="col"] .rail { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
 .fig[data-w="col"] .rl-st { grid-template-columns: 48px 40px minmax(0, 1fr); justify-items: start; align-items: center; text-align: left; gap: var(--sp-3); }
 .fig[data-w="col"] .rail:not(.has-tok) .rl-st { grid-template-columns: 40px minmax(0, 1fr); }

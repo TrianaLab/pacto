@@ -101,6 +101,15 @@ func fleetAuditHandler(src FleetQuerySource, view FleetView, rd *auditlog.Reader
 	}
 }
 
+// auditAnswer is an Audit log page as every paged tool answers: the next
+// page's cursor under nextCursor. Next shadows the page's own field, left
+// empty so the cursor is said once.
+type auditAnswer struct {
+	auditlog.Page
+	Next       string `json:"next,omitempty"`
+	NextCursor string `json:"nextCursor,omitempty"`
+}
+
 func auditNames(q *fleet.Query) map[string]bool {
 	out := map[string]bool{}
 	for _, s := range q.SnapshotForSerialization().Services {

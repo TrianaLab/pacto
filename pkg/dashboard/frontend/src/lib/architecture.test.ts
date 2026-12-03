@@ -31,7 +31,8 @@ import { COHESION_ALLOWLIST } from './cohesionAllowlist.ts';
 
 const SRC = join(process.cwd(), 'src'); // vitest runs from the frontend package root
 
-const FETCH_ALLOW = ['lib/transport.ts'];
+// story/main.ts is the demo-only story build: it reads the demo's own version.json, never the backend.
+const FETCH_ALLOW = ['lib/transport.ts', 'story/main.ts'];
 const API_PATH_ALLOW = ['lib/transport.ts', 'lib/api.ts'];
 
 function sourceFiles(dir: string): string[] {

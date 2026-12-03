@@ -169,3 +169,40 @@ print(json.dumps(out))
 		t.Errorf("docs/why-pacto.md: %s", got["page"][0])
 	}
 }
+
+// TestDocsCheckDemoSize: the landing page names the demo's download next to the
+// button that spends it. docs_check.py holds that number within 1 MB of the engine
+// it measures; this pins the parse and the comparison, and that the page states one.
+func TestDocsCheckDemoSize(t *testing.T) {
+	root := repoRoot(t)
+	cmd := exec.Command("python3", "-I", "-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("dc", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+print(json.dumps({
+    "close": m.demo_size_problem(8, 7.5),
+    "far": m.demo_size_problem(5, 7.5),
+    "absent": m.demo_size_problem(m.stated_demo_mb("no size here"), 7.5),
+    "page": m.stated_demo_mb(open(sys.argv[2]).read()),
+}))
+`, filepath.Join(root, "release", "scripts", "docs_check.py"), filepath.Join(root, "overrides", "home.html"))
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("docs_check.py: %v\n%s", err, out)
+	}
+	var got struct {
+		Close, Far, Absent string
+		Page               *float64
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("parse %s: %v", out, err)
+	}
+	if got.Close != "" || got.Far == "" || got.Absent == "" {
+		t.Errorf("demo_size_problem: close=%q far=%q absent=%q", got.Close, got.Far, got.Absent)
+	}
+	if got.Page == nil {
+		t.Error("overrides/home.html states no demo download size")
+	}
+}

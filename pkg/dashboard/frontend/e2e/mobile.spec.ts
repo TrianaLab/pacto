@@ -14,7 +14,7 @@ import {
 // mobileReady opens the Overview once the wasm engine answers and the page title is
 // up. appReady waits on the Operational Graph link, which the collapsed drawer hides.
 async function mobileReady(page: Page) {
-  await page.goto('/');
+  await page.goto('/#/fleet');
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   await expect(page.locator('main h1')).toBeVisible({ timeout: 20_000 });
 }

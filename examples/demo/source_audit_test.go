@@ -18,7 +18,8 @@ func TestDemoAuditCarriesEveryState(t *testing.T) {
 	if len(services) == 0 {
 		t.Fatal("the demo fleet declares no services")
 	}
-	rd, check := demoAudit(time.Now(), services)
+	a := newDemoAudit(time.Now(), services)
+	rd, check := a.reader, a.check
 	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
 	if err != nil {
 		t.Fatal(err)

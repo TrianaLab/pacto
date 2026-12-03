@@ -198,7 +198,7 @@ test.describe('declare on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('the panel fits a 390px screen and its controls are 44px targets', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/fleet');
     await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
     await declareRoute('')(page);
     const panel = page.getByTestId('declare');

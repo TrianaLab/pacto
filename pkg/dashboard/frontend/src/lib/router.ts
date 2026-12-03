@@ -262,7 +262,7 @@ function parseFleet(path: string, query: string): Route {
   if (rest === 'changes' || rest.startsWith('changes/') || rest.startsWith('impact/')) {
     const params: Record<string, string> = {};
     const qs = new URLSearchParams(query);
-    for (const k of ['name', 'old', 'new', 'observed', 'outcome', 'mode', 'event', 'rev', 'offering', 'external', 'correlationID']) {
+    for (const k of ['name', 'old', 'new', 'proposal', 'observed', 'outcome', 'mode', 'event', 'rev', 'offering', 'external', 'correlationID']) {
       const v = qs.get(k);
       if (v) params[k] = v;
     }
@@ -363,11 +363,13 @@ function parseFleet(path: string, query: string): Route {
     const qs = new URLSearchParams(query);
     // A contract (revision) page keeps its open dependency panel (dep), its interface
     // filter (iface), its operations' method filter and page (opm, opp) and the fold
-    // it opens (section).
+    // it opens (section), the operation selected (op) and the proposal its operations
+    // are read against (against); an offering page keeps the request it opens (request).
     const OWN: Record<string, string[]> = {
       services: ['changesKind', 'changesOffset', 'changesLimit', 'section', 'declare', 'create', 'signed', 'draft', 'repository'],
       externals: ['declare', 'signed'],
-      revisions: ['dep', 'iface', 'opm', 'opp', 'section'],
+      revisions: ['dep', 'iface', 'opm', 'opp', 'section', 'op', 'against'],
+      offerings: ['request'],
     };
     const own = OWN[ent[1]] ?? [];
     for (const k of ['correlationID', ...own]) {
@@ -772,9 +774,9 @@ export function serviceChangesUrl(key: string, opts: { changesKind?: string; cha
 // contractUrl is a contract (revision) page with its state: the dependency panel it
 // opens (dep, a service key), the interface its operations are filtered to (iface),
 // their method filter and page (opm, opp) and the fold it opens (section).
-export interface ContractQuery { dep?: string; iface?: string; opm?: string; opp?: number; section?: string }
+export interface ContractQuery { dep?: string; iface?: string; opm?: string; opp?: number; section?: string; against?: string }
 export function contractUrl(key: string, q: ContractQuery = {}): string {
-  return pagedHash(fleetEntityUrl('revision', key), { dep: q.dep, iface: q.iface, opm: q.opm, opp: q.opp, section: q.section });
+  return pagedHash(fleetEntityUrl('revision', key), { dep: q.dep, iface: q.iface, opm: q.opm, opp: q.opp, section: q.section, against: q.against });
 }
 
 // serviceDeclareUrl is an inferred service page with its Declare panel open; signed is
@@ -863,7 +865,7 @@ export function fleetAttentionUrl(opts: {
 // `external` asks it about an external system by its identity (no service key either).
 export function fleetChangesUrl(
   serviceKey = '',
-  opts: { name?: string; old?: string; new?: string; observed?: boolean; outcome?: string; mode?: string; event?: string; rev?: string; offering?: string; external?: string; correlationID?: string } = {},
+  opts: { name?: string; old?: string; new?: string; proposal?: string; observed?: boolean; outcome?: string; mode?: string; event?: string; rev?: string; offering?: string; external?: string; correlationID?: string } = {},
 ): string {
   const base = serviceKey ? `#/fleet/changes/${encodeURIComponent(serviceKey)}` : '#/fleet/changes';
   const qs = new URLSearchParams();
@@ -872,6 +874,7 @@ export function fleetChangesUrl(
   if (!serviceKey && opts.external) qs.set('external', opts.external);
   if (opts.old) qs.set('old', opts.old);
   if (opts.new) qs.set('new', opts.new);
+  if (opts.proposal) qs.set('proposal', opts.proposal);
   if (opts.mode && !opts.event) qs.set('mode', opts.mode);
   if (opts.event) qs.set('event', opts.event);
   if (opts.rev) qs.set('rev', opts.rev);

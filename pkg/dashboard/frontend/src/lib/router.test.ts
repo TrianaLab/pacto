@@ -327,6 +327,12 @@ describe('parseHash — fleet product IA', () => {
     expect(fleetChangesUrl('svc', { new: 'b', correlationID: 'CHG-1' })).toBe('#/fleet/changes/svc?new=b&correlationID=CHG-1');
   });
 
+  it('keeps the proposal a comparison reads against', () => {
+    const url = fleetChangesUrl('svc', { old: 'a', proposal: 'oci://r/svc@sha256:1' });
+    expect(url).toBe('#/fleet/changes/svc?old=a&proposal=oci%3A%2F%2Fr%2Fsvc%40sha256%3A1');
+    expect(parseHash(url).params.proposal).toBe('oci://r/svc@sha256:1');
+  });
+
   it('round-trips slash- and percent-bearing canonical keys through escape/decode', () => {
     for (const key of ['domain-a/payments', 'prod/k8s/app', 'oci://ghcr.io/acme/pay@sha256:ab', 'weird%2Fkey', 'a b/c%d']) {
       const url = fleetEntityUrl('service', key);

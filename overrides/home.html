@@ -56,7 +56,7 @@
            so the landing links exactly four targets (docs_lint.py leg (f) counts them).
            The migration note further down is an absolute GitHub link, outside that count. #}
         <div class="pacto-hero__actions md-typeset">
-          <a href="{{ 'demo/' | url }}#/fleet" class="md-button md-button--primary">Try the live demo</a>
+          <a href="{{ 'demo/' | url }}" class="md-button md-button--primary">Try the live demo</a>
         </div>
         {# The verified installer from docs/installation.md, which has the flags and
            the other ways to install. #}
@@ -64,10 +64,12 @@
            wiring: data-clipboard-target is what Material listens for, and it shows the
            "Copied to clipboard" toast and announces it. #}
         <div class="pacto-install"><b aria-hidden="true">$</b><code id="pacto-install-cmd">curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/<wbr><span>scripts/get-pacto.sh | bash</span></code><button class="md-clipboard md-icon pacto-install__copy" type="button" title="Copy the install command" aria-label="Copy the install command" data-clipboard-target="#pacto-install-cmd"></button></div>
-        {# Name the cost next to the button that spends it: the primary CTA fires an
-           ~5 MB download (4.3 MB of gzipped Wasm plus the UI). #}
+        {# Name the cost next to the button that spends it. The number is the engine's
+           measured gzip size (examples/demo/Makefile writes it to version.json), rounded;
+           release/scripts/docs_check.py fails when it drifts more than 1 MB from a fresh
+           measurement. #}
         <p class="pacto-hero__note">
-          The demo runs in your browser and downloads about 5&nbsp;MB.
+          The demo runs in your browser and downloads about 8&nbsp;MB.
         </p>
         {# Agents and scripts written against core 4 read the tool and refusal-code maps
            here. TODO(494-rebase): 515-S12 P6a writes the "Core 5" section; check the

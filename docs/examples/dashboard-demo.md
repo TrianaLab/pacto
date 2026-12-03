@@ -42,16 +42,76 @@ take a few minutes to start.
 
 ## In your browser
 
+The live demo follows one change an AI agent makes to a platform. You watch
+Pacto refuse the change that breaks production, let the safe change through and
+hand a database request to a person for production. It runs the Pacto dashboard
+and the real Pacto engine, compiled to WebAssembly, in your browser. The demo
+needs no server, and nothing you do leaves the tab.
+
+<a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
+<a href="../../demo/#/fleet" class="md-button">Open the dashboard without the story</a>
+
+The story takes about three minutes. The opening screen states the download
+size the build measured, and the browser keeps a copy afterwards.
+
+### How the story works
+
+Each screen asks for one action, such as selecting an operation or opening a
+proposal. The demo detects the action, confirms it and waits for you to press
+**Next** when the result is worth reading. **Skip** performs the action for you.
+**Back** and **Next**, the arrow keys and, on a phone, a swipe move between
+screens. **Esc** leaves the story. The demo bar shows which act you are in.
+
+The agent works for `alice@acme.io`. It has no chat window or panel: you see it
+the way you would see it on your own platform, in the actor lines and in the
+Audit log.
+
+### Act 1: See
+
+1. **The proposal.** The agent proposed payments-api 5.0.0. The contract view
+   marks `POST /v1/refunds` as removed in 5.0.0, and the actor line says an
+   agent proposed it for `alice@acme.io`. Select the operation.
+2. **The callers.** The service page draws who calls payments-api.
+   checkout-api accepts `^4.0` and support-portal accepts `^4.1`, and both
+   called it in production. ledger-sync stays unknown because Pacto has no
+   traffic data for it, and the page says how many sources answered. Unknown
+   never counts as safe. Select a caller.
+
+### Act 2: Gate
+
+1. **The refusal.** Open the proposal from the banner on payments-api. Change
+   analysis refuses it with one code, `DependencyRangeBroken`, names the two
+   services that would break, gives the next command and states that nothing
+   was applied. The Audit log card lists the proposal and the refusal.
+2. **Why it was refused.** Select checkout-api's red mark. The drill shows the
+   range checkout-api accepts on a version axis, the call Pacto saw in
+   production, the digest that runs and who owns it. The shorter story leaves
+   this screen out.
+3. **The safe change.** The agent follows the next command and publishes
+   payments-api 4.3.0, which marks the operation deprecated and keeps it.
+   Select the new Audit log entry. The same drawing is clear: 4.3.0 breaks
+   nobody, every owner is told and dev is the next Stage.
+
+### Act 3: Deliver
+
+1. **The request.** The agent asks for a database for refunds-worker through
+   the platform's postgresql offering. Open the request from the Offerings
+   page. It chose `size: small` from the fields the offering exposes, and the
+   offering sets the rest.
+2. **The approval.** Dev and staging applied on their own. Production waits
+   for a person. The agent tried to approve it and was refused with
+   `AgentsMayNotApprove`. Approve as `alice@acme.io`, and the Audit log records
+   your approval.
+
+### After the story
+
+The last screen lists the three changes the story made and the platform's
+counts. **Explore freely** removes the story and leaves the full dashboard with
+the same data. **Replay the story** starts again, and **Install Pacto** opens the
+[installation](../integrations/kubernetes/installation.md) page.
+
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
-
-The overview answers **Is anything wrong?** first and names what Pacto could
-not see. Press **Take the guided tour**, then open `payments-service`: its
-change from `v1.2.1` to `v2.0.1` removes the `/charges` API and shows which
-[consumers](../glossary.md#consumer) the break reaches.
-
-**Play the delivery story** shows a safe change, a rollback and a breaking
-change that asks only the teams it breaks. Those screens use recorded data.
 
 </section>
 <section data-for="compose" data-kicker="Your laptop" markdown>

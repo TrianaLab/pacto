@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"io/fs"
-	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -213,29 +211,6 @@ func TestDemoAcceptOfferingSignsNothing(t *testing.T) {
 		if a.Refusal == nil || a.Published != "" || a.Refusal.Command == "" {
 			t.Errorf("%+v: answer = %+v", in, a)
 		}
-	}
-}
-
-// TestDemoTourAcceptOfferingStep: after the claim step the fleet tour opens
-// xbucket's page, the one its key routes to, and lights its Accept fold.
-func TestDemoTourAcceptOfferingStep(t *testing.T) {
-	steps := tourSteps(t, "FLEET_TOUR")
-	claim, accept := -1, -1
-	for i, s := range steps {
-		if strings.Contains(s.target, `[data-testid="external-owner"]`) {
-			claim = i
-		}
-		if s.title == "Accept an inferred offering" {
-			accept = i
-		}
-	}
-	if accept < 0 || accept < claim || steps[accept].gated || steps[accept].target != `'[data-testid="offering-accept"]'` {
-		t.Fatalf("accept step at %d after the claim at %d: %+v", accept, claim, steps)
-	}
-	js, _ := os.ReadFile("tours.js")
-	want := `var XBUCKET = "#/fleet/services/` + url.PathEscape(string(demoXBucketKey)) + `";`
-	if !strings.Contains(string(js), want) {
-		t.Errorf("tours.js lacks %s", want)
 	}
 }
 

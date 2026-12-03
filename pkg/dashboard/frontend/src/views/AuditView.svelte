@@ -13,7 +13,7 @@
   import { customRange, timeBounds } from '../lib/timeRange.ts';
   import { saveFile } from '../lib/saveFile.ts';
   import {
-    AUDIT_FILTERS, FACET_OF, VERDICT, VERDICT_OPTION, listOf, auditQuery, kindLabel, versionOf, actorParts, isProblem,
+    AUDIT_FILTERS, FACET_OF, VERDICT, VERDICT_OPTION, listOf, auditQuery, kindLabel, versionOf, actorParts, actorLabel, isProblem,
     chains, exportName, auditCommand, stripDays, shortDigest, ACTION_GROUPS, neighbours, viewName, readSavedViews, saveView,
   } from '../lib/audit.ts';
   import PageHeader from '../components/PageHeader.svelte';
@@ -246,6 +246,7 @@
           {#if focused.subject}<dt>refers to</dt><dd><Copyable value={focused.subject} label="subject digest" />{#if focused.dangling} <span class="t-err">missing: not in this repository</span>{/if}</dd>{/if}
           <dt>type</dt><dd><code>{focused.kind}</code></dd>
           <dt>actor</dt><dd>{focused.actor || 'unknown actor'}</dd>
+          {#if focused.code}<dt>code</dt><dd><code>{focused.code}</code></dd>{/if}
           <dt>repository</dt><dd><bdi>{focused.registry}/{focused.repository}</bdi></dd>
         </dl>
         {#if !focused.subject}

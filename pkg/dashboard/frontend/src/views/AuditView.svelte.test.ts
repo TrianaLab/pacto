@@ -57,9 +57,19 @@ describe('AuditView', () => {
     expect(q(target, 'audit-hidden')!.textContent).toContain('1 event');
     const rows = target.querySelectorAll('[data-testid="audit-event"]');
     expect(rows.length).toBe(4);
-    expect(rows[0].textContent).toContain('on behalf of ana@acme.io');
+    expect(rows[0].textContent).toContain('an agent on behalf of ana@acme.io');
+    expect(rows[0].querySelector('b')!.getAttribute('title')).toBe('claude');
     expect(rows[0].textContent).toContain('dangling: the subject is gone');
     expect(target.querySelector('table')).toBeNull();
+    done();
+  });
+
+  it('shows the code a refused event cites under it', async () => {
+    auditFn.mockResolvedValue({ ...page, events: [ev({ digest: d('5'), action: 'refused', code: 'AgentsMayNotApprove', subject: d('1') }), ...page.events] });
+    const { target, done } = render({});
+    await vi.waitFor(() => expect(q(target, 'audit-event-code')).not.toBeNull());
+    expect(target.querySelectorAll('[data-testid="audit-event-code"]')).toHaveLength(1);
+    expect(q(target, 'audit-event-code')!.textContent).toBe('AgentsMayNotApprove');
     done();
   });
 

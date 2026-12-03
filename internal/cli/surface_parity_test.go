@@ -316,7 +316,7 @@ func impactRows() []surfaceRow {
 			"stats-context", "stats-file", "stats-registry"),
 		alike("impact", "", "", "overrides the CLI applies to local contracts before comparing; MCP and the dashboard compare published revisions as they are",
 			"new-set", "new-values", "old-set", "old-values"),
-		body("", "", "POST /api/fleet/impact", whyKeyedImpact, "from-revision-key", "to-revision-key"),
+		body("", "", "POST /api/fleet/impact", whyKeyedImpact, "from-revision-key", "to-revision-key", "to-ref"),
 		body("", "", "POST /api/fleet/impact", whyDashboardPage, "limit", "offset", "outcome"),
 		body("", "", "POST /api/fleet/impact", "browser only: the dashboard refuses an answer for a snapshot it no longer publishes; the CLI and MCP build their own", "snapshot-id"),
 	)

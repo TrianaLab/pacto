@@ -92,12 +92,52 @@ type auditDemoObject struct {
 	revisions        int
 }
 
-// demoAudit is the Audit log of the browser demo: a deterministic history of
+// demoAuditStore is the demo's Audit log with its registry: append writes a
+// manifest to it as a push does, and the index reads it back.
+type demoAuditStore struct {
+	reg      demoAuditRegistry
+	verdicts map[string]string
+	ix       *ociindex.Index
+	reader   *auditlog.Reader
+}
+
+// append tags d as tag in the repository path, with its signature verdict,
+// and re-syncs the index for that path: a new path joins the log. The demo
+// world (source_story.go) writes every record it makes through it.
+func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict string) error {
+	if a.reg.tags[path] == nil {
+		a.reg.tags[path] = map[string]ociindex.Descriptor{}
+		a.reader.Paths = append(a.reader.Paths, path)
+		slices.Sort(a.reader.Paths)
+	}
+	a.reg.tags[path][tag] = d
+	a.verdicts[d.Digest] = verdict
+	return a.ix.Sync(context.Background(), path)
+}
+
+// check is the Audit log's existence and verdict check over the store.
+func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, string, error) {
+	if _, err := a.reg.Manifest(ctx, e.Registry+"/"+e.Repository, e.Digest); err != nil {
+		if errors.Is(err, errAuditUnreachable) {
+			return false, "", err
+		}
+		return false, "", nil
+	}
+	return true, a.verdicts[e.Digest], nil
+}
+
+// demoAudit is newDemoAudit's reader and its existence and verdict check.
+func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
+	a := newDemoAudit(now, services, extra...)
+	return a.reader, a.check
+}
+
+// newDemoAudit is the Audit log of the browser demo: a deterministic history of
 // the services and offerings it shows over the last 30 days, in three
 // registries (one unreachable, so its part reads unknown), with exactly one
 // referrer whose subject is gone, one invalid signature, one signer the
 // installation does not trust and one unsigned revision.
-func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
+func newDemoAudit(now time.Time, services []string, extra ...auditDemoObject) *demoAuditStore {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
 	var objects []auditDemoObject
@@ -183,20 +223,15 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 		paths = append(paths, p)
 	}
 	slices.Sort(paths)
-	verdict := func(digest string) string { return verdicts[digest] }
-	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return now }, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
-		return verdict(d.Digest)
+	a := &demoAuditStore{reg: reg, verdicts: verdicts}
+	// The index's clock is the wall clock: a record the world appends later
+	// is never newer than the index's now.
+	a.ix = ociindex.New(reg, ociindex.Options{Now: time.Now, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
+		return a.verdicts[d.Digest]
 	}})
-	_ = ix.SyncAll(context.Background(), paths) // the unreachable registry reads unknown
-	return &auditlog.Reader{Index: ix, Paths: paths}, func(ctx context.Context, e auditlog.Event) (bool, string, error) {
-		if _, err := reg.Manifest(ctx, e.Registry+"/"+e.Repository, e.Digest); err != nil {
-			if errors.Is(err, errAuditUnreachable) {
-				return false, "", err
-			}
-			return false, "", nil
-		}
-		return true, verdict(e.Digest), nil
-	}
+	_ = a.ix.SyncAll(context.Background(), paths) // the unreachable registry reads unknown
+	a.reader = &auditlog.Reader{Index: a.ix, Paths: paths}
+	return a
 }
 
 func auditDemoDigest(s string) string {

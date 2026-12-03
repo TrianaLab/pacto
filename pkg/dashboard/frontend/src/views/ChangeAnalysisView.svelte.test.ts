@@ -38,6 +38,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
       deliveryLifecycle: (...a: unknown[]) => lifeFn(...a),
       fleetFeed: (...a: unknown[]) => feedFn(...a),
       fleetHistory: (...a: unknown[]) => historyFn(...a),
+      audit: async () => ({ events: [] }),
     },
   };
 });
@@ -642,6 +643,44 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
       fromRevisionKey: 'domain-a/payments@sha256:2', toRevisionKey: 'domain-a/payments@sha256:1',
     }));
     unmount(component); document.body.removeChild(target);
+  });
+
+  // A proposal (#640) no fleet source names yet takes the To side by its reference.
+  it('compares a proposal by its reference, and a published revision replaces it', async () => {
+    const proposal = 'oci://r/payments@sha256:9';
+    impactFn.mockResolvedValue({ ...impactResult(), newRevision: { ...rev2, version: '3.0.0' } });
+    const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:1', proposal });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="changes-what-changed"]')).toBeTruthy());
+    expect(impactFn).toHaveBeenCalledWith(expect.objectContaining({ fromRevisionKey: 'domain-a/payments@sha256:1', toRef: proposal }));
+    const line = target.querySelector('[data-testid="changes-proposal"]')!;
+    expect(line.textContent).toContain('The proposal 3.0.0, not published');
+    expect(target.querySelector('#impact-new-rev')).toBeNull();
+    (Array.from(line.querySelectorAll('button')).find((b) => /published revision/.test(b.textContent ?? '')) as HTMLButtonElement).click();
+    flushSync();
+    expect(target.querySelector('[data-testid="changes-proposal"]')).toBeNull();
+    expect(target.querySelector('#impact-new-rev')).toBeTruthy();
+    unmount(component); document.body.removeChild(target);
+  });
+
+  // A blocked answer leads with its refusal (#640 P7): the codes pacto ci gives, from the API.
+  it('leads a blocked answer with its refusal header, and an answer with none has no header', async () => {
+    const proposal = 'oci://r/payments@sha256:9';
+    const cli = 'pacto impact oci://r/payments@sha256:1 oci://r/payments@sha256:9';
+    impactFn.mockResolvedValue({ ...impactResult(), newRevision: { ...rev2, version: '3.0.0' }, refusalsTotal: 1,
+      refusals: [{ code: 'DependencyRangeBroken', subject: 'web', path: 'dependencies[payments].compatibility', message: 'web runs and its range ^2.0.0 rejects payments 3.0.0', cli }] });
+    const { target, component } = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:1', proposal });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="refusal-header"]')).toBeTruthy());
+    const h = target.querySelector('[data-testid="refusal-header"]')!;
+    expect(h.querySelector('h2')!.textContent).toBe('Refused: payments 3.0.0');
+    expect(h.querySelector('[data-testid="refusal-code"]')!.textContent).toBe('DependencyRangeBroken');
+    expect(h.textContent).toContain(`Next: ${cli}`);
+    expect(h.compareDocumentPosition(target.querySelector('[data-testid="impact-figure"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount(component); document.body.removeChild(target);
+    impactFn.mockResolvedValue(impactResult());
+    const clear = mountView({ svc: 'domain-a/payments', old: 'domain-a/payments@sha256:1', new: 'domain-a/payments@sha256:2' });
+    await vi.waitFor(() => expect(clear.target.querySelector('[data-testid="changes-what-changed"]')).toBeTruthy());
+    expect(clear.target.querySelector('[data-testid="refusal-header"]')).toBeNull();
+    unmount(clear.component); document.body.removeChild(clear.target);
   });
 
   // Half a link is not an answer: it must not silently analyze a pair the sender never

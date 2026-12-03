@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { appReady, settle } from './ready';
-import { ROUTES, controlProblems, densityProblems, detectorProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, sweepOverflow, tableProblems, toggleSidebar, touchProblems } from './layoutGate';
+import { ROUTES, controlProblems, densityProblems, detectorProblems, figureLinkTotals, gateMode, installScaleFixture, layoutProblems, loaded, shellProblems, storyProblems, sweepOverflow, tableProblems, toggleSidebar, touchProblems } from './layoutGate';
 
 // The resolution matrix (SPEC 23, 24.6): every route on the scale fixture, both themes,
 // Verdana forced, at viewports from a 320px phone to a 3440px ultrawide, short heights
@@ -96,7 +96,7 @@ for (const theme of ['dark', 'light'] as const) {
           test.beforeEach(async ({ page }) => {
             // A generated fleet is already at scale: the fixture would amend it twice
             // (an adoption route installs it; over a generated fleet it amends only those).
-            if (!r.fleet || r.adoption) await page.addInitScript(installScaleFixture);
+            if ((!r.fleet && !r.plain) || r.adoption) await page.addInitScript(installScaleFixture);
             if (theme === 'light') {
               await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
             }
@@ -122,17 +122,21 @@ for (const theme of ['dark', 'light'] as const) {
               for (const [i, vp] of (geometry ? g.sizes : g.sizes.slice(0, 1)).entries()) {
                 await atViewport(page, vp);
                 const at = `${vp[0]}x${vp[1]}`;
-                if (geometry) {
-                  for (const p of await layoutProblems(page)) problems.push(`${at}: ${p}`);
-                  for (const p of await shellProblems(page)) problems.push(`${at}: ${p}`);
-                  for (const p of await touchProblems(page)) problems.push(`${at}: ${p}`);
-                  for (const p of await controlProblems(page)) problems.push(`${at}: ${p}`);
-                }
+                // First, as the page rests: the shell checks scroll and open the menu, and the
+                // demo story brings what it points at into view once per size and stops at the
+                // reader's first click (storyProblems waits for it).
+                if (geometry) for (const p of await storyProblems(page)) problems.push(`${at}: ${p}`);
                 if (i === 0) {
                   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
                   for (const v of axe.violations) problems.push(`${at}: axe ${v.id} on ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`);
                   // The mockup's static detector rules (#600 P35): no raw uid, encoded lines at 3:1, centred labels, matching siblings.
                   for (const p of await detectorProblems(page)) problems.push(`${at}: ${p}`);
+                }
+                if (geometry) {
+                  for (const p of await layoutProblems(page)) problems.push(`${at}: ${p}`);
+                  for (const p of await shellProblems(page)) problems.push(`${at}: ${p}`);
+                  for (const p of await touchProblems(page)) problems.push(`${at}: ${p}`);
+                  for (const p of await controlProblems(page)) problems.push(`${at}: ${p}`);
                 }
                 // The other sidebar state, where the sidebar is a column of its own.
                 if (geometry && vp[0] >= 1200) {

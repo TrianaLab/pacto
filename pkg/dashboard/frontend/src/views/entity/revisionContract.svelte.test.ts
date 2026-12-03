@@ -8,10 +8,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { headerAndBodyAgree } from '../../lib/status.ts';
 
-const { detailFn } = vi.hoisted(() => ({ detailFn: vi.fn() }));
+const { detailFn, impactFn } = vi.hoisted(() => ({ detailFn: vi.fn(), impactFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => Promise.resolve({ entities: [] }) } };
+  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => Promise.resolve({ entities: [] }), fleetImpactRefs: (...a: unknown[]) => impactFn(...a) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -119,5 +119,24 @@ describe('contract page', () => {
     const running = q('revision-running')!;
     expect(text(running)).toContain('1 target of the service\'s 4 runs this revision. This revision is not current.');
     expect(running.querySelector('a[href="#/fleet/targets/t1"]')).toBeTruthy();
+  });
+
+  it('selects an operation by its link and marks what a proposal removes', async () => {
+    impactFn.mockResolvedValue({ newVersion: '2.0.0', breakingChanges: [{ path: 'openapi.paths[/v1/r/1].methods[POST]', type: 'removed', oldValue: 'POST /v1/r/1' }] });
+    const own = 'oci://r/payments@sha256:aa';
+    await render(detail({ identity: { digest: `sha256:${'a'.repeat(64)}`, resolvedRef: own } }), `?iface=api&op=${encodeURIComponent('POST /v1/r/1')}&against=${encodeURIComponent('oci://r/payments@sha256:p')}`);
+    await vi.waitFor(() => expect(q('operation-removed')).toBeTruthy());
+    expect(impactFn).toHaveBeenCalledWith(own, 'oci://r/payments@sha256:p');
+    expect(text(q('operation-removed'))).toBe('removed in 2.0.0');
+    const sel = target.querySelector('[data-testid="contract-operation"] a[aria-current="true"]')!;
+    expect(sel.textContent).toBe('/v1/r/1');
+    expect(target.querySelectorAll('[data-testid="operation-removed"]')).toHaveLength(1);
+  });
+
+  it('says what a proposal removes is unknown when the comparison fails', async () => {
+    impactFn.mockRejectedValue(new Error('no'));
+    await render(detail({ identity: { digest: 'sha256:a', resolvedRef: 'oci://r/p@sha256:aa' } }), '?iface=api&against=x');
+    await vi.waitFor(() => expect(q('operations-against-unknown')).toBeTruthy());
+    expect(q('operation-removed')).toBeNull();
   });
 });

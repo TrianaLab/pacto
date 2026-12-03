@@ -16,7 +16,7 @@ import { openFold } from './serviceFolds';
  * and the sidebar's Home link is on screen, which proves the app mounted on a host
  * that is not the offline export.
  */
-export async function appReady(page: Page, path = '/'): Promise<void> {
+export async function appReady(page: Page, path = '/#/fleet'): Promise<void> {
   await page.goto(path);
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible();

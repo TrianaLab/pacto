@@ -13,14 +13,14 @@ const FLUX_INSTALL_HINT = 'Set platform.flux.install=true on this Pacto release,
  * and honest about the two different things a source page counts.
  *
  * The demo fleet is the fixture and it is adversarial on purpose (examples/demo/
- * source_fleet.go): twenty-two sources in three health states, of which `local` is Available
+ * source_fleet.go): twenty-six sources in three health states, of which `local` is Available
  * and `edge-cluster` is Unavailable. That combination is the whole point -- it means
  * the snapshot is partial WHILE the source you are looking at is fine, which is the
  * state that used to print "Source unavailable" above a page badged Available.
  *
  * None of these can be proven off the components. The unit tests prove each piece draws
  * what it is handed; only the built browser proves the overview, the inventory and the
- * source page are describing the same twenty-two sources, that the links between them land,
+ * source page are describing the same twenty-six sources, that the links between them land,
  * and that a number computed over the complete population did not quietly become a
  * number computed over the page.
  */
@@ -28,17 +28,18 @@ const FLUX_INSTALL_HINT = 'Set platform.flux.install=true on this Pacto release,
 const flat = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 /**
- * The demo fleet: 17 available (the service-graph trace backend, the linked
+ * The demo fleet: 20 available (the service-graph trace backend, the linked
  * workloads, the hub's two members, the preview member pr-482 produced, the
- * Backstage catalog, the Evidence Server, the two OpenCost cost sources and the
- * retail child installation among them),
- * 1 partial
- * (registry-mirror), 1 unavailable (edge-cluster), all tallied, plus three advisory
+ * Backstage catalog, the Evidence Server, the two OpenCost cost sources, the
+ * retail child installation and the refunds story's prod-eu cluster, its traces
+ * and the prod-us cluster among them), 1 partial (registry-mirror), 2 unavailable
+ * (edge-cluster and otel-prod-us, the prod-us trace collector), all tallied, plus three advisory
  * partial sources: the mesh (k8s-production-mesh), Jaeger (detected-jaeger) and the
  * OTLP receiver (otlp-receiver). The inventory lists them, and the tallies leave them
  * out: an advisory source that is not available never counts against the fleet.
  */
-const DEMO_SOURCES_TALLIED = 19;
+const DEMO_SOURCES_TALLIED = 23;
+const DEMO_UNAVAILABLE = 2;
 const DEMO_UNTALLIED = ['detected-jaeger', 'k8s-production-mesh', 'otlp-receiver'];
 const DEMO_SOURCES_LISTED = DEMO_SOURCES_TALLIED + DEMO_UNTALLIED.length;
 
@@ -93,16 +94,16 @@ test.describe('the overview leads to the data sources', () => {
     // The trust figure counts the sources by state (one carrier per fact, L3), so the
     // section states no second tally; its chips name the sources and agree with the
     // inventory. Each source that needs a look keeps its own chip; more than three
-    // healthy ones fold into one "17 available" chip. The advisory mesh, Jaeger and OTLP
+    // healthy ones fold into one "20 available" chip. The advisory mesh, Jaeger and OTLP
     // receiver sources are partial and not tallied, so they get no warning chip beside
     // the figure that leaves them out; the inventory lists them.
     await expect(band.locator('.ov-tally')).toHaveCount(0);
-    await expect(page.locator('#fig-trust .src-n').last()).toHaveText(String(DEMO_SOURCES_TALLIED - 2));
+    await expect(page.locator('#fig-trust .src-n').last()).toHaveText(String(DEMO_SOURCES_TALLIED - DEMO_UNAVAILABLE - 1));
 
     const chips = band.locator('a.sh-chip');
-    await expect(chips).toHaveCount(3);
+    await expect(chips).toHaveCount(DEMO_UNAVAILABLE + 2);
     for (const id of DEMO_UNTALLIED) await expect(band.locator('a.sh-chip', { hasText: id })).toHaveCount(0);
-    await expect(band.getByTestId('sources-healthy')).toHaveText(/17 available/);
+    await expect(band.getByTestId('sources-healthy')).toHaveText(/20 available/);
     await expect(band.getByTestId('sources-healthy')).toHaveAttribute('href', /#\/fleet\/sources\?.*sourceHealth=available/);
     // Least healthy first, so the source that costs you data is the first one read.
     expect(flat(await chips.first().textContent())).toContain('Unavailable');
@@ -168,17 +169,17 @@ test.describe('overview to inventory to source and back', () => {
     const tally = page.getByTestId('source-tally');
     const links = tally.locator('.dist-item a');
     const legend = () => links.evaluateAll((as) => as.map((a) => `${a.querySelector('.dist-label')?.textContent} ${a.querySelector('.dist-value')?.textContent}`));
-    await expect.poll(legend, { timeout: 20_000 }).toEqual(['Unavailable 1', 'Partial 1', `Current ${DEMO_SOURCES_TALLIED - 2}`]);
+    await expect.poll(legend, { timeout: 20_000 }).toEqual([`Unavailable ${DEMO_UNAVAILABLE}`, 'Partial 1', `Current ${DEMO_SOURCES_TALLIED - DEMO_UNAVAILABLE - 1}`]);
 
     // The bucket IS the filter. Following it must leave exactly that many rows.
     await links.first().click();
     await expect(page).toHaveURL(/sourceHealth=unavailable/);
-    await expect(page.locator('.lv-item')).toHaveCount(1);
+    await expect(page.locator('.lv-item')).toHaveCount(DEMO_UNAVAILABLE);
     await expect(page.locator('.lv-item').first()).toContainText('edge-cluster');
 
     // The summary is over the COMPLETE population, so a filter does not shrink it --
     // it only marks where you are.
-    await expect.poll(legend).toEqual(['Unavailable 1', 'Partial 1', `Current ${DEMO_SOURCES_TALLIED - 2}`]);
+    await expect.poll(legend).toEqual([`Unavailable ${DEMO_UNAVAILABLE}`, 'Partial 1', `Current ${DEMO_SOURCES_TALLIED - DEMO_UNAVAILABLE - 1}`]);
     await expect(tally.locator('a[aria-current="true"] .dist-label')).toHaveText('Unavailable');
 
     // Partial counts registry-mirror only, so its filter lists that one row, never the
@@ -389,7 +390,7 @@ test.describe('a source page answers about itself', () => {
     // words -- then attributes the gap to a count of other sources.
     const caveat = flat(await page.locator('.knowledge').first().textContent());
     expect(caveat).toContain('The fleet snapshot is missing data.');
-    expect(caveat).toContain('1 data source is unavailable');
+    expect(caveat).toContain(`${DEMO_UNAVAILABLE} data sources are unavailable`);
     expect(caveat).toContain('this page may be incomplete');
     // The old wording, indistinguishable from a claim about this source.
     expect(caveat).not.toContain('Source unavailable');

@@ -41,15 +41,10 @@ UI_BUILD    := $(abspath .ui-build)
 # short SHA, then "dev", when no tags are present.
 VERSION     ?= $(shell git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo dev)
 
-.PHONY: pactify-plan run-records build preflight ui wasm wasmexec inject doc-export serve test validate smoke clean diff breaking-change evolution graph explain
+.PHONY: run-records build preflight ui wasm wasmexec inject doc-export serve test validate smoke clean diff breaking-change evolution graph explain
 
 build: preflight ui wasm wasmexec inject
 	@echo "==> Built '$(DIST)' (base $(BASE))"
-
-## Rewrite the pacto init plan the delivery tour shows for the story's plain
-## fraud service (pactify-fraud.json, embedded in the wasm).
-pactify-plan:
-	PACTO_UPDATE_PACTIFY_PLAN=1 go test -run TestPactifyPlanIsCurrent -count=1 .
 
 ## Rewrite the golden of the demo run records (examples/story/runrecords.go)
 ## at the story's clock.
@@ -74,8 +69,10 @@ preflight:
 ui:
 	@rm -rf $(DIST) $(UI_BUILD) && mkdir -p $(DIST)
 	cd $(FRONTEND) && npm ci --no-audit --no-fund && npx vite build --base=$(BASE) --emptyOutDir --outDir $(UI_BUILD)
+	@# The story (plan #640) builds apart, for the demo only: story/story.js and story/story.css.
+	cd $(FRONTEND) && npx vite build --config vite.story.config.js --outDir $(UI_BUILD)/story
 	@cp -r $(UI_BUILD)/. $(DIST)/
-	@echo "==> Built UI (base $(BASE))"
+	@echo "==> Built UI and the story (base $(BASE))"
 
 ## Compile the engine to wasm. Bundles are embedded via //go:embed bundles.
 ## The Pacto version is baked in so /health (and thus the navbar) reports it.
@@ -95,15 +92,16 @@ wasmexec:
 	@echo "==> Copied wasm_exec.js"
 
 ## Inject the wasm loader before the app's module script of both pages (index.html and
-## the ported dashboard, next.html), add the no-JavaScript
-## fallback and the SPA 404 fallback, and stamp the build. The engine assets
-## (app.wasm, tour.js, tours.js, boot.js, engine.js, wasm_exec.js) have stable names, so without a cache-bust
+## the ported dashboard, next.html) and the story after it on index.html,
+## add the no-JavaScript fallback and the SPA 404 fallback, and stamp the build.
+## The engine and story assets (app.wasm, boot.js, engine.js, wasm_exec.js,
+## story/story.js, story/story.css) have stable names, so without a cache-bust
 ## query a browser would serve a stale cached engine against a freshly-hashed UI
 ## after a redeploy (new UI calling an old wasm). A content token derived from the
-## built wasm busts them together: the three page scripts (tour.js, tours.js and
-## boot.js, in that order) get it in their URL, boot.js hands its own query
-## to the engine worker (engine.js), and the worker hands it to wasm_exec.js and
-## app.wasm, so a new engine is picked up immediately.
+## built wasm busts them together: boot.js and the story get it in their URL,
+## boot.js hands its own query to the engine worker (engine.js), and the worker
+## hands it to wasm_exec.js and app.wasm, so a new engine is picked up immediately.
+## version.json carries the engine's gzip size, which the story's opening states.
 ##
 ## The <noscript> block goes in at build time rather than in the frontend's
 ## index.html, because it is specific to this demo: the real dashboard is served
@@ -112,7 +110,8 @@ wasmexec:
 ## the docs for the same version. Idempotent.
 inject:
 	@bust=$$(git hash-object $(DIST)/app.wasm | cut -c1-12); \
-	  cp tour.js tours.js boot.js engine.js $(DIST)/; \
+	  gz=$$(gzip -6 -c $(DIST)/app.wasm | wc -c | tr -d ' '); \
+	  cp boot.js engine.js $(DIST)/; \
 	  for page in index next; do f=$(DIST)/$$page.html; [ -f $$f ] || continue; \
 	  grep -q 'boot.js' $$f || { awk -v page="$$page" -v base="$(BASE)" -v bust="$$bust" -v csp="$(DEMO_CSP)" '\
 	    /<meta name="viewport"/ && !csp_done { \
@@ -120,23 +119,24 @@ inject:
 	      csp_done=1 \
 	    } \
 	    /<script type="module"/ && !done { \
-	      if (page == "index") print "  <script src=\"" base "tour.js?v=" bust "\"></script>"; \
-	      if (page == "index") print "  <script src=\"" base "tours.js?v=" bust "\"></script>"; \
 	      print "  <script src=\"" base "boot.js?v=" bust "\"></script>"; \
-	      done=1 \
+	      print; \
+	      if (page == "index") print "  <script type=\"module\" src=\"" base "story/story.js?v=" bust "\"></script>"; \
+	      if (page == "index") print "  <link rel=\"stylesheet\" href=\"" base "story/story.css?v=" bust "\" />"; \
+	      done=1; next \
 	    } \
 	    /<\/body>/ && !ns { \
 	      print "  <noscript>"; \
 	      print "    <div style=\"max-width:40rem;margin:0 auto;padding:4rem 1.5rem;color:var(--c-text,#f1f5f9);font-family:system-ui,sans-serif;line-height:1.6\">"; \
 	      print "      <h1 style=\"font-size:1.5rem;margin:0 0 1rem\">Pacto dashboard demo</h1>"; \
 	      print "      <p>This demo has no backend. The Pacto engine is compiled to WebAssembly and runs inside this tab, so it needs JavaScript enabled. Nothing you do in it leaves your browser.</p>"; \
-	      print "      <p><a href=\"../examples/dashboard-demo/\" style=\"color:var(--c-accent,#818cf8)\">Read what the demo shows</a> — the same tour in prose, no JavaScript required.</p>"; \
+	      print "      <p><a href=\"../examples/dashboard-demo/\" style=\"color:var(--c-accent,#818cf8)\">Read what the demo shows</a> — the same story in prose, no JavaScript required.</p>"; \
 	      print "    </div>"; \
 	      print "  </noscript>"; \
 	      ns=1 \
 	    } { print }' $$f > $$f.tmp && mv -f $$f.tmp $$f; }; done; \
 	  cp $(DIST)/index.html $(DIST)/404.html; \
-	  printf '{"base":"%s","version":"%s","build":"%s"}\n' "$(BASE)" "$(VERSION)" "$$bust" > $(DIST)/version.json
+	  printf '{"base":"%s","version":"%s","build":"%s","gzipBytes":%s}\n' "$(BASE)" "$(VERSION)" "$$bust" "$$gz" > $(DIST)/version.json
 	@echo "==> Injected loader (version $(VERSION)), 404.html, cache-busted engine, version.json"
 
 ## Build the offline static export of one demo bundle: `pacto doc -o NAME.html`

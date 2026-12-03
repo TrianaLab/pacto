@@ -4,7 +4,7 @@
   import { api, ApiError } from '../lib/api.ts';
   import { boundedMatches, NAME_LOOKUP_LIMIT } from '../lib/entityResolve.ts';
   import { shortDigest, formatCount, countOf } from '../lib/format.ts';
-  import { RANGE_NOT_DECLARED } from '../lib/entityLabels.ts';
+  import { RANGE_NOT_DECLARED, serviceKeyName } from '../lib/entityLabels.ts';
   import SearchPick from '../components/SearchPick.svelte';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import Button from '../lib/primitives/Button.svelte';
@@ -32,6 +32,8 @@
   import { OUTCOMES, EFFECTS, EFFECT_META, effectOf } from '../lib/impactFigure.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
+  import AuditCard from '../components/AuditCard.svelte';
+  import RefusalHeader from '../components/RefusalHeader.svelte';
   import Copyable from '../components/Copyable.svelte';
   import { advisoryText, breakText, rangesLine, unknownRanges } from '../lib/acceptance.ts';
 
@@ -129,9 +131,11 @@
   // Attention is an external change's effect only.
   const outcomeKeys = $derived(!isEvent ? OUTCOMES : externalKey && eventKind === 'changed' ? EFFECTS : EFFECTS.filter((k) => k !== 'attention'));
 
-  // Selection.
+  // Selection. A proposal (#640) is content no fleet source names yet: its digest-pinned
+  // reference takes the To side, so "Open the proposal" compares it like any revision.
   let fromRevKey = $state('');
   let toRevKey = $state('');
+  let proposal = $state(untrack(() => params.proposal || ''));
   // Seeded once: App keys this view on its params, so new params remount it.
   let includeObserved = $state(untrack(() => params.observed === '1'));
   let observedAvailable = $state(false);
@@ -244,7 +248,7 @@
       // An event link answers the same way: the event (and, for a regression, its
       // revision) is the whole question. `mode=event` alone is the empty event form.
       if (mode === 'event') { if (params.event && !unknownEvent && (eventKind !== 'regressed' || eventRev)) analyze(0); }
-      else if (restoredOld && restoredNew) analyze(0);
+      else if (restoredOld && (restoredNew || proposal)) analyze(0);
     } catch (e) {
       if (gen !== revGen) return;
       loadError = e;
@@ -309,7 +313,7 @@
 
   async function analyze(offset = 0, paging = false, asked = false) {
     if (noRevisions) { if (!eventKind) return; }
-    else if (!serviceKey || (isEvent ? eventKind === 'regressed' && !eventRev.trim() : !fromRevKey || !toRevKey)) return;
+    else if (!serviceKey || (isEvent ? eventKind === 'regressed' && !eventRev.trim() : !fromRevKey || (!toRevKey && !proposal))) return;
     if (outcome && !outcomeKeys.includes(outcome)) outcome = '';
     const gen = ++analyzeGen;
     if (!paging) readerAsked = asked;
@@ -323,7 +327,7 @@
     try {
       const question = isEvent
         ? { event: eventKind, revision: eventKind === 'regressed' ? eventRev.trim() : undefined }
-        : { fromRevisionKey: fromRevKey, toRevisionKey: toRevKey };
+        : proposal ? { fromRevisionKey: fromRevKey, toRef: proposal } : { fromRevisionKey: fromRevKey, toRevisionKey: toRevKey };
       const res = await api.fleetImpactByIdentity({
         snapshotId: snapshotId || undefined,
         ...(externalKey ? { externalKey } : offeringKey ? { offeringKey } : { serviceKey }),
@@ -356,7 +360,7 @@
     ? fleetChangesUrl('', { offering: offeringKey, external: externalKey, event: eventKind, outcome: o, correlationID: params.correlationID })
     : isEvent
     ? fleetChangesUrl(serviceKey, { event: eventKind, rev: eventKind === 'regressed' ? eventRev.trim() : '', outcome: o, correlationID: params.correlationID })
-    : fleetChangesUrl(serviceKey, { old: fromRevKey, new: toRevKey, observed: includeObserved, outcome: o, correlationID: params.correlationID }));
+    : fleetChangesUrl(serviceKey, { old: fromRevKey, ...(proposal ? { proposal } : { new: toRevKey }), observed: includeObserved, outcome: o, correlationID: params.correlationID }));
 
   // Switching the question drops the other question's answer, and the URL says which
   // form is open (a replace: a mode is not a screen to go Back to).
@@ -493,7 +497,7 @@
   const cShownTo = $derived((consumers.offset ?? 0) + (consumers.count ?? 0));
   const cHasPrev = $derived((consumers.offset ?? 0) > 0);
   const cHasNext = $derived(consumers.nextOffset != null);
-  const canAnalyze = $derived(!analyzing && (noRevisions ? true : !!serviceKey && (isEvent ? eventKind !== 'regressed' || !!eventRev.trim() : !!fromRevKey && !!toRevKey)));
+  const canAnalyze = $derived(!analyzing && (noRevisions ? true : !!serviceKey && (isEvent ? eventKind !== 'regressed' || !!eventRev.trim() : !!fromRevKey && (!!toRevKey || !!proposal))));
   const subjectNoun = $derived(offeringKey ? 'offering' : externalKey ? 'external system' : 'service');
   // The external's own ref, once the answer names it (its label and href).
   const externalRef = $derived(result?.service?.kind === 'external' ? result.service : { kind: 'external', key: externalKey, label: externalKey });
@@ -651,11 +655,16 @@
         <div class="field-head">
           <label for="impact-new-rev">To</label>
           <div class="ca-anchors" role="group" aria-label="To anchors" data-testid="changes-to-anchors">
-            {#each toAnchors as a (a.id)}<Button size="sm" variant="ghost" disabled={!a.key} aria-pressed={!!a.key && toRevKey === a.key} onclick={() => (toRevKey = a.key)}>{a.label}</Button>{/each}
+            {#each toAnchors as a (a.id)}<Button size="sm" variant="ghost" disabled={!a.key} aria-pressed={!!a.key && !proposal && toRevKey === a.key} onclick={() => { toRevKey = a.key; proposal = ''; }}>{a.label}</Button>{/each}
           </div>
         </div>
+        {#if proposal}
+          <p class="ca-proposal" data-testid="changes-proposal"><span>The proposal <bdi data-format title={proposal}>{result?.newRevision?.version || shortDigest(proposal.split('@').pop() ?? '')}</bdi>, not published</span>
+            <Button size="sm" variant="ghost" onclick={() => { proposal = ''; }}>Pick a published revision</Button></p>
+        {:else}
         <SearchPick id="impact-new-rev" value={toRevKey} options={revisionOptions} placeholder="Select…" label="To"
           disabled={revisions.length === 0} testid="impact-new-rev" onpick={(v) => (toRevKey = v)} />
+        {/if}
       </div>
     </div>
     <p class="t-meta ca-help">From is what the change starts from, usually what runs now; To is the revision you would publish.</p>
@@ -703,6 +712,10 @@
     <!-- The answer, drawn and stated: a flow from the change to its verdict lanes, each
          lane naming its consumers with the cluster they run on. The figure reads only
          the backend tallies, so paging the table below never changes it. -->
+    {#if result.refusals?.length}
+      <RefusalHeader refusals={result.refusals} total={result.refusalsTotal} service={result.service?.label || serviceKeyName(serviceKey)} version={result.newRevision?.version ?? ''}
+        object={serviceKeyName(serviceKey)} {proposal} />
+    {/if}
     {#if externalKey}
       <!-- The mockup's "Who does a change to <system> reach?" is this figure (#600 P37c). -->
       <div data-landmark="change-reach"><ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} /></div>
@@ -743,6 +756,10 @@
     {#if planOffers}
       <!-- What the caller may already do about this answer: each button plans, nothing is proposed until the panel's second press. -->
       <div class="ca-plan" data-testid="changes-plan"><StageOffers rows={planOffers.rows} service={planOffers.service} match={planOffers.match} onlyAvailable labelPrefix="Plan" correlation={params.correlationID ?? ''} /></div>
+    {/if}
+    {#if !isEvent && serviceKey}
+      <!-- What the Audit log recorded about this service beside the change (#640): a published revision opens its own analysis. -->
+      <AuditCard object={serviceKeyName(serviceKey)} {serviceKey} {revisions} {refreshTick} />
     {/if}
 
     <div class="ca-stack">
@@ -1015,6 +1032,7 @@
   .field-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); min-width: 0; }
   .ca-anchors { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
   .ca-help { margin: 0; }
+  .ca-proposal { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; overflow-wrap: anywhere; }
   .ca-pick { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 40rem; }
   .ca-pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .ca-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); min-width: 0; }

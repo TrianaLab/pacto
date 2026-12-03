@@ -18,7 +18,7 @@ async function switchTo(page: Page, who: 'pay-agent' | 'alice' | 'carol') {
 
 async function inbox(page: Page) {
   await page.goto('/#/delivery/inbox');
-  await expect(page.getByTestId('demo-delivery-start')).toBeVisible({ timeout: T });
+  await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
 }
 
@@ -56,7 +56,9 @@ test('a zoomed station opens its Stages, each service along its own path as a ca
 });
 
 test('an environment row says where it runs and who confirmed it in its tooltip', async ({ page }) => {
-  await page.goto('/#/delivery/environments');
+  // One service at a time: the whole page holds seven environments, past the four
+  // whose full cells fit a row, so it shows each service as a strip of marks.
+  await page.goto('/#/delivery/environments?service=payments');
   const prod = page.locator('[data-testid="env-cell"][data-stage="prod/payments"]');
   await prod.getByRole('button', { name: 'Where payments runs in prod' }).click({ timeout: T });
   await expect(prod.getByTestId('env-placement').locator('.help-body')).toHaveText(
@@ -65,6 +67,7 @@ test('an environment row says where it runs and who confirmed it in its tooltip'
   await inTest.getByRole('button', { name: 'Where payments runs in test' }).click();
   await expect(inTest.getByTestId('env-placement').locator('.help-body')).toContainText('placement observed (Argo CD Application test/payments already runs it)');
   // A Stage a person wrote is marked as one.
+  await page.goto('/#/delivery/environments?service=orders');
   const orders = page.locator('[data-testid="env-cell"][data-stage="prod/orders"]');
   await orders.getByRole('button', { name: 'Where orders runs in prod' }).click();
   await expect(orders.getByTestId('env-placement').locator('.help-body')).toContainText('From a Stage a person wrote.');
