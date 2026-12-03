@@ -1,0 +1,54 @@
+# Crawl routes beyond e2e-mockup/parity-map.yaml (#600 M12c, blind audit 2026-12-03 suite change 6): the URLs that
+# open a team scope, a focus or inspector, a lens, a later wizard step, a source or cluster flow, or a second entity,
+# so the suite no longer passes only on the first step of each flow and on payments-service.
+# crawl.mjs appends them to the parity routes; gate.mjs checks each id is unique and names a use case (uc).
+#   id    crawl route id (the key in mock-controls.json and in known-defects.yaml matches)
+#   mock  the same URL on the approved mockup (its names); dashboard  the URL on the demo (its names)
+#   uc    the use case whose journeys own the route
+routes:
+  # Home under a team scope and a lens
+  - { id: x-home-scope, uc: UC-HOME, mock: '#/?show=payments-edge', dashboard: '#/?show=payments' }
+  - { id: x-home-scope-team, uc: UC-HOME, mock: '#/?show=payments-edge&group=team', dashboard: '#/?show=payments&group=team' }
+  - { id: x-home-inferred, uc: UC-HOME, mock: '#/?show=all&lens=unowned', dashboard: '#/?lens=inferred' }
+  # Build: the inspector on an environment, a ladder and a gate, and the list view
+  - { id: x-build-env, uc: UC-ENVIRONMENTS, mock: '#/build?focus=env:production', dashboard: '#/build?focus=env:test' }
+  - { id: x-build-ladder, uc: UC-ENVIRONMENTS, mock: '#/build?focus=ladder:acme-ladder', dashboard: '#/build?focus=ladder:test%3Eprod' }
+  - { id: x-build-gate, uc: UC-ENVIRONMENTS, mock: '#/build?focus=gb:no-critical-vulns', dashboard: '#/build?focus=gb:check' }
+  - { id: x-build-list, uc: UC-BUILD-WRITE, mock: '#/build?list=1', dashboard: '#/build?list=1' }
+  # Build wizards past step 2, and every goal
+  - { id: x-offer-step3, uc: UC-OFFER-AUTHOR, mock: '#/build/new?goal=offer&step=3', dashboard: '#/build/new?goal=offer&step=3' }
+  - { id: x-offer-step4, uc: UC-OFFER-AUTHOR, mock: '#/build/new?goal=offer&step=4', dashboard: '#/build/new?goal=offer&step=4' }
+  - { id: x-gp-step2, uc: UC-BUILD-WRITE, mock: '#/build/new?goal=golden-path&step=2', dashboard: '#/build/new?goal=golden-path&step=2' }
+  - { id: x-gp-step3, uc: UC-BUILD-WRITE, mock: '#/build/new?goal=golden-path&step=3', dashboard: '#/build/new?goal=golden-path&step=3' }
+  - { id: x-gp-step4, uc: UC-BUILD-WRITE, mock: '#/build/new?goal=golden-path&step=4', dashboard: '#/build/new?goal=golden-path&step=4' }
+  - { id: x-env-step1, uc: UC-BUILD-WRITE, mock: '#/build/new?goal=environment&step=1', dashboard: '#/build/new?goal=environment&step=1' }
+  - { id: x-gate-step1, uc: UC-BUILD-WRITE, mock: '#/build/new?goal=gate&step=1', dashboard: '#/build/new?goal=gate&step=1' }
+  - { id: x-agent-step1, uc: UC-BUILD-WRITE, mock: '#/build/new?goal=agent&step=1', dashboard: '#/build/new?goal=agent&step=1' }
+  - { id: x-envs-step4, uc: UC-ENVIRONMENTS, mock: '#/build/environments?step=4', dashboard: '#/build/environments?step=4' }
+  # Offerings: the request from its first step to its last
+  - { id: x-request-step0, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=0', dashboard: '#/offerings/postgresql/create?step=0' }
+  - { id: x-request-step2, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=2', dashboard: '#/offerings/postgresql/create?step=2' }
+  - { id: x-request-step3, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=3', dashboard: '#/offerings/postgresql/create?step=3' }
+  - { id: x-request-step4, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=4', dashboard: '#/offerings/postgresql/create?step=4' }
+  - { id: x-request-step5, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=5', dashboard: '#/offerings/postgresql/create?step=5' }
+  - { id: x-request-step6, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=6', dashboard: '#/offerings/postgresql/create?step=6' }
+  # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster
+  - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=argocd&step=2', dashboard: '#/sources/connect?kind=argocd&step=2' }
+  - { id: x-connect-argocd3, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=argocd&step=3', dashboard: '#/sources/connect?kind=argocd&step=3' }
+  - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=k8s&step=2', dashboard: '#/sources/connect?kind=k8s&step=2' }
+  - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=cloud&step=2', dashboard: '#/sources/connect?kind=cloud&step=2' }
+  - { id: x-sources-crossplane, uc: UC-CONNECT-SOURCE, mock: '#/sources?focus=src:crossplane', dashboard: '#/sources?focus=src:crossplane' }
+  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources?focus=src:cl:eu-prod', dashboard: '#/sources?focus=src:cl:production' }
+  - { id: x-sources-touched, uc: UC-ADD-CLUSTER, mock: '#/sources?lens=touched', dashboard: '#/sources?lens=touched' }
+  - { id: x-add-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources/add-cluster', dashboard: '#/sources/add-cluster' }
+  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, mock: '#/sources/add-cluster?how=found&cl=ap-dev&js=2', dashboard: '#/sources/add-cluster?how=found&cl=ap-dev&js=4' }
+  # Metrics, Delivery, contract and settings anchors the map never opens
+  - { id: x-metrics-runs, uc: UC-METRICS, mock: '#/metrics/runs', dashboard: '#/metrics/runs' }
+  - { id: x-metrics-cost, uc: UC-METRICS, mock: '#/metrics?lens=cost', dashboard: '#/metrics?lens=cost' }
+  - { id: x-delivery-env, uc: UC-PROMOTE, mock: '#/delivery?focus=env:production', dashboard: '#/delivery?focus=env:prod' }
+  - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/orders-service/contract?dep=payments-service' }
+  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings#breakglass', dashboard: '#/settings#breakglass' }
+  - { id: x-clusters, uc: UC-ADD-CLUSTER, mock: '#/clusters', dashboard: '#/clusters' }
+  # a second entity per entity route, so a page that only works for the journeys' pinned names fails
+  - { id: x-service-2, uc: UC-SERVICE, mock: '#/services/shipping-quote-3', dashboard: '#/services/orders-service' }
+  - { id: x-contract-2, uc: UC-CONTRACT, mock: '#/services/shipping-quote-3/contract', dashboard: '#/services/orders-service/contract' }

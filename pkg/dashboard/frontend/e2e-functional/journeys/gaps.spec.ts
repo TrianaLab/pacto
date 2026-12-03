@@ -8,8 +8,8 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { test, expect, type Page, type Locator } from '@playwright/test';
-import { open, view, title, known, draws, unknownEntity, ctl, act, suggest, pageErrors } from './lib';
+import { type Page, type Locator } from '@playwright/test';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, pageErrors } from './lib';
 
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
@@ -212,7 +212,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'mock-controls.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
 const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-cluster': '#/?group=cluster', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
 const SUGGEST_DEFECT: Record<string, string> = {};
-const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
+// the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the mockup
+const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
 const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replace('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replace('*', '.*')))).first(); };
 test.describe('UC-SEARCH-SUGGEST', () => {
   for (const [r, key] of SUGGESTS) {
@@ -320,12 +321,13 @@ test.describe('UC-BUILD-WRITE', () => {
     });
     await known('D-43.2', async () => { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); });
   });
-  for (const [id, goal, what] of [['D-43.3', 'offer', 'an offering'], ['D-43.4', 'gp', 'a golden path'], ['D-43.5', 'env', 'an environment'], ['D-43.6', 'ladder', 'a ladder'], ['D-43.7', 'gate', 'a gate']] as const) {
+  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments
+  for (const [id, at, what] of [['D-43.3', 'goal=offer&step=2', 'an offering'], ['D-43.4', 'goal=golden-path&step=2', 'a golden path'], ['D-43.5', 'goal=environment&step=2', 'an environment'], ['D-43.6', '#/build/environments?step=4', 'a ladder'], ['D-43.7', 'goal=gate&step=2', 'a gate'], ['D-105', 'goal=agent&step=2', 'an agent access']] as const) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
       await open(page, '#/build/new?step=1');
       await expect(view(page)).toContainText(/What do you want to build|Offer something to teams/);
       await known(id, async () => {
-        await open(page, `#/build/new?goal=${goal}&step=2`);
+        await open(page, at.startsWith('#') ? at : `#/build/new?${at}`);
         const plan = page.waitForRequest((q) => /\/api\/block\/plan/.test(q.url()), { timeout: 8000 });
         for (const n of [/^Continue/, /^Review/, /^Preview/]) { const b = btn(view(page), n); if (await b.count()) await b.click({ timeout: 3000 }).catch(() => {}); }
         await plan;

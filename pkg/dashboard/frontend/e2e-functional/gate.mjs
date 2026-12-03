@@ -76,18 +76,33 @@ const spec = {}; for (const [, id, t] of tests) { (spec[id] ||= new Set()).add(t
 let full = 0;
 for (const u of UCS) { const s = spec[u.id] || new Set(); if (s.has('happy') && s.has('edge')) full++; else bad.push(`${u.id}: missing ${['happy', 'edge'].filter((t) => !s.has(t)).join(' and ')} journey`); }
 
-// ---- the crawler covers every parity route ----
+// ---- the crawler covers every parity route and every extra route, each owned by a use case ----
 const crawlSrc = rd(path.join(HERE, 'crawl.mjs'));
 if (!/MAP\.routes\.filter\(\(r\) => !ONLY/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls every parity-map.yaml route');
+if (!/MAP\.routes\.push\(\.\.\.yaml\.load\(fs\.readFileSync\(path\.join\(HERE, 'extra-routes\.yaml'\)/.test(crawlSrc)) bad.push('crawl.mjs no longer crawls extra-routes.yaml');
+const EXTRA = yaml.load(rd(path.join(HERE, 'extra-routes.yaml'))).routes;
+for (const r of EXTRA) { if (routes.includes(r.id) || EXTRA.filter((x) => x.id === r.id).length > 1) bad.push(`extra route ${r.id} is declared twice`); if (!ids.has(r.uc)) bad.push(`extra route ${r.id} names ${r.uc}, which is not a use case`); if (!r.mock || !r.dashboard) bad.push(`extra route ${r.id} needs a mock and a dashboard hash`); }
 
 // ---- every expected failure points at one DEFECTS.md row, and every row is still checked ----
 const DEFROWS = new Set([...rd(path.join(HERE, 'DEFECTS.md')).matchAll(/^\| (D-[\d.]+) \|/gm)].map((m) => m[1]));
 const jdir = path.join(HERE, 'journeys');
 const knownIds = fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).flatMap((f) => [...rd(path.join(jdir, f)).matchAll(/(?:known\(|'text:[^']*': )'(D-[\d.]+)'/g)].map((m) => m[1]));
 const KD = yaml.load(rd(path.join(HERE, 'known-defects.yaml'))) || {};
-const kdIds = [...(KD.crawler || []), ...(KD.asymmetry || [])].map((k) => k.defect).filter(Boolean);
+const kdIds = [...(KD.crawler || []), ...(KD.asymmetry || []), ...(KD.console || [])].map((k) => k.defect).filter(Boolean);
 for (const id of new Set([...knownIds, ...kdIds])) if (!DEFROWS.has(id)) bad.push(`expected failure ${id} has no DEFECTS.md row`);
 for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.spec && !ids.has(k.spec)) bad.push(`known-defects.yaml names ${k.spec}, which is not a use case`); else if (!k.spec && !k.defect) bad.push(`known-defects.yaml entry ${k.match} names neither a defect nor a spec`);
+// ---- laundering (blind audit 2026-12-03, suite change 9) ----
+const jtext = Object.fromEntries(fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).map((f) => [f, rd(path.join(jdir, f))]));
+// a spec: entry names the literal its use case's journeys assert; the literal must be in a test titled with that use case
+const ucText = (uc) => Object.values(jtext).flatMap((t) => t.split(/\n(?=\s*(?:test|test\.describe)\()/)).filter((b) => b.includes(`[${uc}]`) || b.includes(`describe('${uc}'`)).join('\n');
+for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.spec) { if (!k.asserts) bad.push(`known-defects.yaml spec: ${k.spec} entry ${k.match} names no asserts: literal`); else if (!ucText(k.spec).includes(k.asserts)) bad.push(`known-defects.yaml spec: ${k.spec} asserts '${k.asserts}', which no ${k.spec} journey contains`); }
+// a defect regex ending in a bare "button:" or "link:" swallows every control of that kind (the D-91 pattern)
+for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.defect && /(button|link|text|select):'?$/.test(k.match.replace(/\$$/, ''))) bad.push(`known-defects.yaml ${k.defect} matches every control of a kind (${k.match}): name the controls`);
+// an entry for a blind-audit row names the finding it catches
+for (const k of [...(KD.crawler || []), ...(KD.asymmetry || []), ...(KD.console || [])]) if (k.defect && +k.defect.slice(2).split('.')[0] >= 105 && !/^[a-z]+-\d+( [a-z]+-\d+)*$/.test(k.finding || '')) bad.push(`known-defects.yaml ${k.defect} names no audit finding (finding: <area>-<n>)`);
+// every create goal a journey opens is one the product names (a goal=gp typo can never turn green)
+const goals = new Set([...rd(path.join(FE, 'src', 'app', 'data', 'api', 'arrives.ts')).matchAll(/^\s+\['([a-z-]+)', '/gm)].map((m) => m[1]));
+for (const [f, t] of Object.entries(jtext)) for (const m of t.matchAll(/goal=([a-z-]+)/g)) if (!goals.has(m[1]) && m[1] !== 'nope') bad.push(`${f} opens goal=${m[1]}, which src/app/data/api/arrives.ts does not name`);
 const notes = fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).map((f) => rd(path.join(jdir, f))).join('\n') + rd(path.join(HERE, 'known-defects.yaml'));
 for (const id of DEFROWS) if (!notes.includes(`'${id}'`) && !notes.includes(`'${id}: `) && !notes.includes(`defect: ${id},`) && !notes.includes(`defect: ${id} `)) bad.push(`DEFECTS.md row ${id} is checked by no known() and no known-defects.yaml entry`);
 // the asymmetry report, when a crawl has run here (crawl.sh runs it after every crawl slice)
