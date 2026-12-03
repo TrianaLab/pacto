@@ -412,10 +412,11 @@ phase_happy() {
   # The dashboard rebuilds its fleet view every 30 seconds, and the agent's
   # impact names 0.1.0 as its old revision: an HTTP caller may name only a
   # revision its view holds. Hand the draft over once the view reads it.
+  # The view is read through the agent's own /mcp: the dashboard takes a
+  # bearer token on /mcp and /api/backstage/ only.
   # shellcheck disable=SC2329  # eventually runs it
   dashboard_sees() {
-    curl -fsS -H "Authorization: Bearer $(cat "$TOKEN_FILE")" "${MCP_URL%/mcp}/api/fleet/entities?kinds=revision&text=invoices" 2>/dev/null |
-      jq -e --arg d "${1##*@}" 'any(.entities[]?; .secondary == $d)' >/dev/null
+    mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | grep -qF "${1##*@}"
   }
   eventually 60 dashboard_sees "$(c invoices 0.1.0)" || fail "the dashboard's fleet view never read invoices 0.1.0 ($(c invoices 0.1.0)), which carol pushed and indexed"
   c invoices 0.1.0 > "$HS/ACCEPTED"
