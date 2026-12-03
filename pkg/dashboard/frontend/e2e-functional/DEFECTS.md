@@ -236,3 +236,8 @@ the journeys in `journeys/audit.spec.ts`.
 | D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
 | D-233 | home | Home's Agent prompts share one label per problem ("Agent prompt: Resolve: Its range excludes the provider's successor") instead of naming their service [catalog-38]. | audit UC-AGENT edge |
 | D-234 | home | The cause drill has no Owner or Provider column, says "2 findings fail" over 3 failing rows and runs "DEPENDENCY_UNDECLARED inprod" [home-08]. | audit UC-EXPLAIN-CAUSE edge |
+| D-235 | home | Home under a team scope heads two blocks "Waiting for you" with different counts (3 and 13) [home-11]. | audit UC-HOME edge |
+| D-236 | service | legacy-billing's header shows two buttons that both read "Agent prompt", and its CLI hint `pacto block publish service ... --intent` names MCP `pacto_fleet_explain`, a tool that does not publish [contracts-12]. | audit UC-DECLARE edge |
+| D-237 | service | The proposal drawing on legacy-billing wraps "dependencies.loyalty-service: unknown" into "dependencies.loyalty-service:unknown", dropping the space after the key [contracts-13]. | audit UC-DECLARE edge |
+| D-238 | changes | payments · Changes draws the raw JSON path "openapi.paths[/payments/{id}].methods[GET]..." as a label that spills out of the card to the left [contracts-23]. | audit UC-CHECK-CHANGE edge |
+| D-239 | changes | payments · Changes shows the consumer chip "production / checkout" next to a bare "orders" with no cluster [contracts-24]. | audit UC-CHECK-CHANGE edge |

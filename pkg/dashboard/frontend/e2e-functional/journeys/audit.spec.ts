@@ -428,3 +428,57 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     });
   });
 });
+
+test.describe('UC-HOME', () => {
+  test('[UC-HOME] edge: a heading that appears twice in one view gives one count (home-11)', async ({ page }) => {
+    await open(page, '#/?show=payments');
+    await expect(view(page).getByRole('heading', { name: /^Waiting for you/ }).first()).toBeVisible();
+    const hs = (await view(page).locator('h2, h3').allInnerTexts()).map((h) => h.replace(/\s+/g, ' ').trim());
+    const counts = new Map<string, Set<string>>();
+    for (const h of hs) { const m = h.match(/^(\D+?)\s*\(?(\d+)\)?$/); if (m) counts.set(m[1], (counts.get(m[1]) ?? new Set()).add(m[2])); }
+    await known('D-235', async () => expect([...counts].filter(([, n]) => n.size > 1).map(([h, n]) => `${h}: ${[...n].join(' vs ')}`), 'one heading, one count').toEqual([]));
+  });
+});
+
+test.describe('UC-DECLARE', () => {
+  test('[UC-DECLARE] edge: the header names each control once and the CLI hint matches its MCP tool (contracts-12)', async ({ page }) => {
+    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await expect(btn(page, /^Declare it$/)).toBeVisible();
+    expect(await view(page).locator('.ph-actions').count(), 'the page header has its action row').toBeGreaterThan(0);
+    const head = await view(page).locator('.ph-actions').first().locator('button:visible, a:visible').allInnerTexts();
+    const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const hints = (await view(page).innerText()).split('\n').map((t) => t.match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
+    expect(hints.length).toBeGreaterThan(0);
+    await known('D-236', async () => {
+      expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
+      expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
+    });
+  });
+  test('[UC-DECLARE] edge: the proposal drawing keeps the space after a key (contracts-13)', async ({ page }) => {
+    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    const labels = await view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
+    expect(labels.some((l) => /dependencies\./.test(l))).toBe(true);
+    await known('D-237', async () => expect(labels.filter((l) => /\b[a-z][\w.-]*\.[\w-]+:[^\s/]/.test(l)), 'a "key: value" label with no space').toEqual([]));
+  });
+});
+
+test.describe('UC-CHECK-CHANGE', () => {
+  test('[UC-CHECK-CHANGE] edge: the impact drawing keeps its labels inside and readable (contracts-23)', async ({ page }) => {
+    await open(page, '#/services/payments/changes');
+    await expect(view(page).getByText(/Incompatible/).first()).toBeVisible();
+    const card = view(page).locator('section, .card').filter({ hasText: /^Who does payments/ }).first();
+    const box = (await card.boundingBox())!;
+    const labels = await card.locator('svg text').evaluateAll((ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return { t: t.textContent || '', l: r.left, r: r.right }; }));
+    expect(labels.length).toBeGreaterThan(0);
+    await known('D-238', async () => {
+      expect(labels.filter((x) => x.l < box.x - 1 || x.r > box.x + box.width + 1).map((x) => x.t.slice(0, 60)), 'labels that spill out of the card').toEqual([]);
+      expect(labels.filter((x) => /\w\.\w+\[[^\]]+\]\./.test(x.t)).map((x) => x.t.slice(0, 60)), 'a raw JSON path as a label').toEqual([]);
+    });
+  });
+  test('[UC-CHECK-CHANGE] edge: every consumer chip names its cluster and service (contracts-24)', async ({ page }) => {
+    await open(page, '#/services/payments/changes');
+    const chips = (await view(page).getByRole('link').filter({ hasText: /^(?!Home$|payments$|Contract diff$|Check another$)/ }).evaluateAll((as) => as.filter((a) => /#\/services\/(?!payments\b)/.test(a.getAttribute('href') || '')).map((a) => (a.textContent || '').replace(/\s+/g, ' ').trim())));
+    expect(chips.length).toBeGreaterThan(1);
+    await known('D-239', async () => expect(chips.filter((c) => !/\S \/ \S/.test(c)), 'a consumer chip without "cluster / service"').toEqual([]));
+  });
+});
