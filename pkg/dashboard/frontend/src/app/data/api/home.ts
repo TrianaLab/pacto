@@ -1,9 +1,9 @@
 // Home's data (#600, phase M4): the getters the mockup's Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
 import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList } from '../../../lib/api.ts';
-import { actions } from '../../kit/acting.ts';
-import type { Problem, ActionPlan } from '../../kit/prompts.ts';
-import { palette, type PaletteItem } from '../../ui.svelte.ts';
+import { actions, openAct } from '../../kit/acting.ts';
+import { promptOf, pageSpec, type Problem, type ActionPlan } from '../../kit/prompts.ts';
+import { palette, copyText, type PaletteItem } from '../../ui.svelte.ts';
 import { cached } from '../core.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -55,7 +55,8 @@ export async function feedPage(window: FeedWindow, type: string, p: number, per:
 // ── Home's sections (the mockup's homeNow, wfyMount, renderOvLead, winsOf, ovFolds and showOpts) ──
 // Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
 // know instead of drawing nothing or zero.
-export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean };
+// act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
+export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string };
 export type Move = { text: string; href: string; at: string };
 export type Win = { t: string; s: string; h: string };
 export type HomeExtra = {
@@ -67,7 +68,27 @@ export type HomeExtra = {
   clusters: { hub: string; members: number; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor (the mockup's Done today); no person, no list
   done?: { t: string; at: string }[] | null;
+  // the mockup's platformBlocks() on Home showing everything: each kind of block Build draws, built and found; null when
+  // Pacto reads neither the environments nor the catalog
+  blocks?: { t: string; built: number; found: number }[] | null;
+  // the child installations this one reads (fleet-status), each with its domains; null when the read fails
+  installations?: { name: string; ok: boolean; total: number; asOf: string; doms: [string, number][] }[] | null;
 };
+
+// readBlocks counts what Build draws (its own reads, loaded with Build's chunk): environments, ladders, gates, offerings
+// and golden paths; found are the ones Pacto inferred and nobody declared yet. A read that fails leaves its kinds out.
+async function readBlocks(): Promise<HomeExtra['blocks']> {
+  const { readMap, readCatalog } = await import('./arrives.ts');
+  const [m, c] = await Promise.all([readMap(), readCatalog()]);
+  if (!m && !c) return null;
+  const B: { t: string; built: number; found: number }[] = [];
+  if (m) B.push({ t: 'Environments', built: m.rungs.length, found: 0 }, { t: 'Ladders', built: m.ladders.length, found: 0 }, { t: 'Gates', built: m.gates.length, found: 0 });
+  if (c) {
+    const n = <T extends { prov: string }>(xs: T[], p: string) => xs.filter((x) => x.prov === p).length;
+    B.push({ t: 'Offerings', built: n(c.offerings, 'declared'), found: n(c.offerings, 'inferred') }, { t: 'Golden paths', built: n(c.golden, 'declared'), found: n(c.golden, 'inferred') });
+  }
+  return B;
+}
 
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 // The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
@@ -94,7 +115,8 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const since = new Date(new Date(asOf || Date.now()).getTime() - 864e5).toISOString();
   const who = frame.user?.email;
   const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
-  const [inf, stats, feed, ext, owners, cl, aud] = await Promise.all([
+  const fleetWide = SCOPE.get() === 'fleet';
+  const [inf, stats, feed, ext, owners, cl, aud, blocks, st] = await Promise.all([
     // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
     soft(api.deliveryInflight(sq)),
     soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
@@ -103,11 +125,14 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     readTeams(),
     soft(cached('home:clusters', () => api.fleetClusters())),
     who ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
+    fleetWide ? soft(readBlocks()) : Promise.resolve(null),
+    fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
   ]);
+  if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
     inflight: inf && {
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
-      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide })),
+      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })),
     },
     now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: hrefOf(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),
@@ -115,6 +140,8 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     teams: owners,
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
+    blocks,
+    installations: st && (st.installations ?? []).map((g) => ({ name: g.name, ok: !g.error && g.completeness !== 'unknown', total: g.total, asOf: g.asOf ?? '', doms: (g.domains ?? []).map((d) => [d.domain, (d.services ?? []).length] as [string, number]) })),
   };
 }
 
@@ -226,14 +253,15 @@ export async function drillAttention(svc: string) {
   const k = r && 'key' in r ? r.key : svc;
   return cached(`drill:att:${k}`, () => api.fleetAttention({ service: k, limit: 100 }));
 }
-export type DrillFinding = { code: string; env: string; path: string; message: string; severity: string };
+export type DrillFinding = { code: string; env: string; path: string; message: string; severity: string; by: string; at: string };
 export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
   const ts = items.filter((it) => it.category === 'non-compliant' && it.entity?.kind === 'target' && it.entity.key).slice(0, 6);
   const ds = await Promise.all(ts.map((it) => cached(`det:target:${it.entity!.key}`, () => api.fleetEntityDetail('target', it.entity!.key)).catch(() => null)));
   return ds.flatMap((d, i) => {
-    const t = (d as { target?: { scope?: string; findings?: { items?: { severity?: string; code?: string; contractPath?: string; message?: string }[] | null } } } | null)?.target;
+    type Ev = { source?: string; collector?: string; observedAt?: string };
+    const t = (d as { target?: { scope?: string; findings?: { items?: { severity?: string; code?: string; contractPath?: string; message?: string; evidenceRefs?: { items?: Ev[] | null } }[] | null } } } | null)?.target;
     const env = ts[i].entity?.environment || t?.scope || ts[i].entity!.key.split('/')[1] || '';
-    return (t?.findings?.items ?? []).slice(0, 2).map((f) => ({ code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning' }));
+    return (t?.findings?.items ?? []).slice(0, 2).map((f) => { const e = f.evidenceRefs?.items?.[0]; return { code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning', by: e?.collector || e?.source || '', at: e?.observedAt ?? '' }; });
   }).slice(0, 6);
 }
 export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
@@ -249,7 +277,32 @@ export const paletteItem = (e: Ref): PaletteItem => ({
 });
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
+// The mockup's palette commands (paletteIndex's acts): the same words, each one a place or a command the dashboard runs;
+// the keywords match and are never shown. The decisions waiting for you join them (palDecisions).
+const PAL_ACTS: PaletteItem[] = ([
+  ['Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1],
+  ['Create an offering', '#/build/new?goal=offer&step=1'], ['Create a golden path', '#/build/new?goal=golden-path&step=1'], ['Create a gate', '#/build/new?goal=gate&step=1'],
+  ['Home grouped by domain', '#/?group=domain', 'services domains map list', 1], ['Home grouped by team', '#/?group=team', 'owners teams who owns what', 1], ['Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1],
+  ['Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'], ['Go to Home', '#/', 'home my work overview start page', 1], ['Home: everything', '#/?show=all'],
+  ['Check a change', '#/changes', 'who would a change break? impact compare revisions'], ['Go to the change feed', '#/feed'], ['Go to the Inbox', '#/delivery'], ['Open the glossary', '#/glossary'],
+  ['Show everything on Home', 'scope:fleet'], ['Show my team on Home', 'scope:me'], ['Switch theme', 'theme'], ['Show keyboard shortcuts', 'help'],
+  ['Copy agent prompt for this page', 'ap:page'], ['Agents: what an agent can do here, and connect one', 'ap:agents'],
+] as [string, string, string?, number?][]).map(([t, h, s, pin]) => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) }));
+// each decision you may take, as the mockup words it ("Approve: raise ...", "Confirm placement: promote ..."); it opens
+// the same confirmation as its button on Home
+export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
+  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote' }));
+  palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
+}
 export function installPalette(wait = 200) {
+  palette.items = palette.items.filter((x) => x.k !== 'Action').concat(PAL_ACTS);
+  palette.run = (h: string) => {
+    if (h === 'scope:fleet') location.hash = '#/?show=all';
+    else if (h === 'scope:me') location.hash = '#/';
+    else if (h === 'ap:page') copyText(promptOf(pageSpec()).text);
+    else if (h.startsWith('act:')) void openAct(h.slice(4));
+  };
+  void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {
     clearTimeout(palT);
     const s = text.trim().replace(/@.*$/, '');
@@ -293,8 +346,21 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string } | 
   return { receipt: a.record ? `Signed record ${a.record}` : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
+// A decision's id (approve:<namespace>/<name>) is planned by Delivery's data layer; on a page that has not loaded it yet
+// (Home's queue, the palette) it loads first and plans, so the confirmation is the same on every page.
+let dlv: Promise<unknown> | null = null;
 export function installAccept() {
   const plan = actions.plan, confirm = actions.confirm;
-  actions.plan = async (id) => (id.startsWith('accept:range:') ? acceptPlan(id) : plan(id));
+  const mine = async (id: string): Promise<ActionPlan | null> => {
+    if (id.startsWith('accept:range:')) return acceptPlan(id);
+    if (!dlv && /^[a-z]+:[^/]+\/./.test(id)) {
+      // Delivery plans from what it read (the held changes and who you are), so it reads them as its own page does
+      dlv = import('./delivery.ts').then((d) => Promise.all([d.readModel().catch(() => null), d.readCaller()]));
+      await dlv;
+      if (actions.plan !== mine) return actions.plan(id);
+    }
+    return plan(id);
+  };
+  actions.plan = mine;
   actions.confirm = async (id) => (id.startsWith('accept:range:') ? (await acceptConfirm(id))! : confirm(id));
 }

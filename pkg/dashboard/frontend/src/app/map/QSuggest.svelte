@@ -3,7 +3,7 @@
   // domains from fleet-entities. A team or domain groups the map by it; a service opens. Arrow keys move, Enter picks,
   // Escape closes.
   import { api } from '../../lib/api.ts';
-  import { fmt, withQ, pathOf } from '../kit/kit.ts';
+  import { fmt, plural, withQ, pathOf } from '../kit/kit.ts';
   import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
   type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean };
@@ -23,7 +23,7 @@
     t = setTimeout(async () => {
       const r = await api.fleetEntities({ text: s, kinds: ['domain', 'owner', 'service', 'external'], limit: 10 }).catch(() => null);
       if (n !== seq) return;
-      hits = (r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, sub: e.kind === 'domain' ? `Domain · ${fmt(e.services ?? 0)} services` : e.kind === 'owner' ? `Team · ${fmt(e.services ?? e.owned ?? 0)} services` : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' }));
+      hits = (r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, sub: e.kind === 'domain' ? `Domain · ${plural(e.services ?? 0, 'service')}` : e.kind === 'owner' ? `Team · ${plural(e.services ?? e.owned ?? 0, 'service')}` : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' }));
       total = r?.total ?? 0; act = hits.length ? 0 : -1; open = true; msg = r ? '' : 'Search did not answer';
     }, 150);
   }

@@ -69,6 +69,13 @@
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
   const groups = $derived((map.groups ?? []).filter((g) => !isSpecial(g)).length);
+  // the mockup's summary line: services, external, dependencies (every judged dependency of the match) and the groups
+  const GN: Record<string, [string, string]> = { domain: ['domain', 'domains'], team: ['team', 'teams'], cluster: ['cluster', 'clusters'], env: ['environment', 'environments'] };
+  const sumParts = $derived.by((): [number, string][] => {
+    const w = (n: number, one: string, many: string) => [n, n === 1 ? one : many] as [number, string];
+    const d = M?.dependencies; const deps = d ? d.matched + d.expectedOnly + d.observedOnly + d.insufficient : null;
+    return [w(T?.services ?? 0, 'service', 'services'), w(T?.externals ?? 0, 'external', 'external'), ...(deps == null ? [] : [w(deps, 'dependency', 'dependencies')]), w(groups, ...GN[group])];
+  });
   // the scope decides between what needs you (your team: the queue beside the map) and the whole fleet (installations,
   // the platform and its decisions first, coverage folded), as the mockup's renderView does
   const hash = $derived('#' + route.path + '?' + route.query.toString());
@@ -97,14 +104,14 @@
 <div class="page">
   <div class="ph">
     <h1 id="title">{fs ? 'Fleet map' : 'Home'}</h1>
-    <span class="asof">{#if live.asOf || map.meta?.asOf}as of <span class="asof-t">{asOfText(map.meta?.asOf || live.asOf)}</span>{/if}{#if sources} · {sources.current} of {sources.total} sources{/if}</span>
+    <span class="asof">{#if live.asOf || map.meta?.asOf}as of <span class="asof-t">{asOfText(map.meta?.asOf || live.asOf)}</span>{/if}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}</span>
     <span class="ph-actions"><a class="btn" href="#/changes">Check a change</a></span>
   </div>
   {#if !fs}<ShowChip teams={extra.teams} />
   <HomeNow inflight={extra.inflight} now={extra.now} />
   {#if sc !== 'me'}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
   <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
-  {#if fleet}<FedSection {map} {group} name={frame.portal?.name || 'this installation'} />
+  {#if fleet && !fs}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />
   <RenderOvLead {extra} />{/if}
   {#snippet answerTiles()}
   <p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
@@ -152,14 +159,14 @@
   </div>
 
   <OvChip {hash} />
-  <div class="modebar" id="modebar" hidden={!sec && !Fo} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi} · <span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1} · one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid} · {fmt(hid)} not shown{/if}
+  <div class="modebar" id="modebar" hidden={!sec && !Fo} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1}{' · '}one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid}{' · '}{fmt(hid)} not shown{/if}
       <button type="button" class="btn" data-hops aria-pressed={Fo.hops > 1} onclick={() => focusService(Fo.focus.key, { item: fi, hops: Fo.hops > 1 ? 1 : 2 })}>{Fo.hops > 1 ? 'Direct neighbours only' : 'Show one more hop'}</button>
       <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.focus.name, external: Fo.focus.external }))}>Open service</button>
-      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}Pacto reads no vulnerability source yet, so every service's security is unknown. Vulnerabilities arrive with the vulnerability index (515-S15). <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
+      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}<b>Security.</b> Services coloured by their highest open vulnerability. <span class="sec-k"><span><i class="sk sk-critical"></i>critical 0</span><span><i class="sk sk-high"></i>high 0</span><span><i class="sk sk-medium"></i>medium 0</span><span><i class="sk sk-vex"></i>not affected (VEX) 0</span><span><i class="sk sk-unknown"></i>Unknown: no SBOM {fmt(T?.services ?? 0)}</span></span> Pacto reads no vulnerability source yet, so every service is Unknown, never clean. <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
 
-  <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
+  <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>
 
-  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} pick={p.get(group) ?? ''} scope={sq} {lens} problems={only} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>

@@ -12,7 +12,7 @@ import type { HomeExtra } from '../../data/api/home.ts';
 
 const none: HomeExtra = { inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null };
 const full: HomeExtra = {
-  inflight: { moving: 3, atGate: 2, held: 1, needYou: 1, complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true }] },
+  inflight: { moving: 3, atGate: 2, held: 1, needYou: 1, complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true, act: 'approve:pacto-delivery/payments-promote-2' }] },
   now: [{ text: 'orders 1.2.0 published', href: '#/services/orders', at: '2026-11-22T09:31:00Z' }],
   wins: [{ t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
   externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
@@ -65,10 +65,10 @@ describe('Home', () => {
   it('leads with Now, Waiting for you, the decisions and the wins when it shows the whole fleet', () => {
     show(mapAnswer(), attention(), '#/', full);
     const h2 = [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
-    expect(h2.slice(0, 6)).toEqual(['Now live', 'Waiting for you 1', 'Installations', 'Your platform blocks built', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
+    expect(h2.slice(0, 6)).toEqual(['Now live', 'Waiting for you 1', 'Installations', 'Your platform blocks unknown', 'Needs a decision 1', 'What Pacto did for you last 24 hours']);
     expect(document.querySelector('#home-now .lm-sum')?.textContent).toMatch(/3 moving.*2 at a gate.*1 held.*1 need you/);
     expect(document.querySelector('#wfy a')?.getAttribute('href')).toBe('#/delivery/decisions/payments-promote-2');
-    expect(document.querySelector('.ovd-i [data-act]')?.getAttribute('data-act')).toBe('approve:payments-promote-2');
+    expect(document.querySelector('.ovd-i [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
     expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
   });

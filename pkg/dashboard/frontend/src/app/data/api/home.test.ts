@@ -58,7 +58,7 @@ describe('home data: sections', () => {
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null, blocks: null, installations: null });
   });
 
   it('asks again for Now and what is in flight on every read, as they move without a new snapshot', async () => {
@@ -112,7 +112,9 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
-    expect(palette.items.map((x) => [x.k, x.t, x.h])).toEqual([['Action', 'Approve', 'approve'], ['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    // the mockup's commands are the palette's actions: places and commands the dashboard runs
+    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(expect.arrayContaining(['#/changes', '#/settings', 'theme', 'scope:fleet', 'ap:page']));
     vi.useRealTimers();
   });
 });
