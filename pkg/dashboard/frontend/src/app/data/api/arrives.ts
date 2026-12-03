@@ -159,6 +159,8 @@ export function reposOf(kinds: Count[]): Repo[] {
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
 export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+// One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
+export const readVersionRefs = (digest: string): Promise<RepoEvents> => cached(`arr:ver:${digest}`, () => soft(api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Where a repository's artifacts live: the one repository its events name, or one repository per object.
 export function repoPath(e: { registry: string; repository: string; object?: string; kind: string }[]): string {
   const paths = [...new Set(e.map((x) => `${x.registry}/${x.repository}`))];
@@ -348,7 +350,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const registry = await readRegistry();
     const repos = reposOf(registry?.kinds ?? []);
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
-    return { registry, repos, cur: cur ?? null, events: cur ? await readRepo(cur) : null };
+    const ver = r.query.get('ver');
+    const [events, refs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null]);
+    return { registry, repos, cur: cur ?? null, events, ver, refs };
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
