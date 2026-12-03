@@ -3,11 +3,10 @@
 Add Pacto to your pipeline as one step: it names the consumers each pull
 request breaks and publishes each changed service on merge.
 
-`pacto ci init` writes the step for GitHub Actions or GitLab CI. It replaces the separate validate, diff, impact
-and publish steps of an older pipeline. You need a contract, `pacto.yaml`,
+`pacto ci init` writes the step for GitHub Actions or GitLab CI. You need a contract, `pacto.yaml`,
 from [Describe a service](developers.md).
 
-Select a box for what to commit, what the plan shows, a break and badges:
+Select a box for details:
 
 ```mermaid
 flowchart LR
@@ -146,8 +145,7 @@ picks one when the repository has both or neither.
 ### The GitHub workflow { #github-actions }
 
 The `trianalab/pacto` action ships with each Pacto release and installs the
-CLI of that release. A development build of `pacto ci init` writes the action's
-major tag, `trianalab/pacto@v<major>`, in place of the commit.
+CLI of that release.
 
 | Job | Runs when | Runs | Permissions |
 | --- | --- | --- | --- |
@@ -497,7 +495,7 @@ pacto ci --stats-file pacto-run.json --stats-context repository,run-url,ref
 pacto stats publish pacto-run.*.json
 ```
 
-Opt in with `dashboard.badges` and copy the snippet. A badge reads `checked`, `blocked` or `unknown`.
+Opt in with `dashboard.badges` and copy the snippet. The `ci-plan`, `completeness` and `match` badges read `checked`, `blocked` or `unknown`, and `completeness` a percentage below 100%. What Pacto cannot observe reads `unknown`, never `checked`.
 
 </section>
 </div>

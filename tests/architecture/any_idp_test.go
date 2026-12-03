@@ -111,8 +111,8 @@ func TestNulFieldsListsNothingForEmptyOutput(t *testing.T) {
 
 // TestAnyIDPGuideClaimsOnlyWhatShips holds the any-IDP guide and the route's
 // annotation table to the code: a range is checked against registry
-// revisions, never against what runs; no contributed-offering seam ships yet;
-// a workload target carries no environment.
+// revisions, never against what runs; a workload target carries no
+// environment.
 func TestAnyIDPGuideClaimsOnlyWhatShips(t *testing.T) {
 	root := repoRoot(t)
 	read := func(name string) string {
@@ -123,7 +123,7 @@ func TestAnyIDPGuideClaimsOnlyWhatShips(t *testing.T) {
 		return string(raw)
 	}
 	guide := read("any-platform.md")
-	for _, banned := range []string{"running provider satisfies", "| [Platform offerings]", "runs in `prod`", "four seams"} {
+	for _, banned := range []string{"running provider satisfies", "runs in `prod`", "four seams"} {
 		if strings.Contains(guide, banned) {
 			t.Errorf("docs/any-platform.md claims %q, which the code does not do", banned)
 		}

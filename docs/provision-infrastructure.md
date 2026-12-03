@@ -4,12 +4,11 @@ Write the database your service needs into its contract: Pacto checks the
 request before anything is provisioned and shows what was provisioned.
 
 This page follows the [demo's](examples/dashboard-demo.md) PostgreSQL
-offering from both sides: the platform team that builds the offering and the
-developer who asks for one. Infrastructure comes only through offerings, and
+offering from the platform team that builds it to the developer who uses
+it. Infrastructure comes only through offerings, and
 every change is planned and checked before it applies.
 
-A platform team builds each offering from one of four starts. Select a box
-for each:
+An offering has four starts. Select a box for each:
 
 ```mermaid
 flowchart LR
@@ -51,7 +50,7 @@ Agents call `pacto_block_plan` with start `inferred`.
 
 ## From the starter catalog
 
-Each Pacto release publishes an optional, signed
+Each Pacto release publishes a signed
 [starter catalog](contract-reference/index.md#starter-catalog) of offerings,
 such as `postgresql`, `http-route`, `certificate` and `oidc-auth`, and golden
 paths. Copy it into your registry:
@@ -210,7 +209,8 @@ configurations:
 ```
 
 `pacto validate` (`pacto_check` for an agent) checks the values against the
-offering's parameters. `pacto lock` pins the reference to a digest in `pacto.lock`.
+offering's parameters, and fails with `CONFIG_REF_UNRESOLVED` when it cannot
+fetch the offering. `pacto lock` pins the reference to a digest in `pacto.lock`.
 
 </section>
 <section data-for="request" data-kicker="Check" markdown>
@@ -432,8 +432,9 @@ pacto delivery plan -n team-a --stage invoices-staging --type restore \
 ```
 
 It targets the namespace the backup came from or a new one a person names,
-and a restore that replaces objects waits for a person. Once approved, the
-offering's Composition runs it. To undo a restore, restore an earlier backup.
+and [refuses](refusal-reference.md#provision) any other. A restore that
+replaces objects, or whose target Pacto cannot read, waits for a person. Once
+approved, the Composition runs it. To undo a restore, restore an earlier backup.
 
 </section>
 </div>

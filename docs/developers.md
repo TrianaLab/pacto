@@ -4,7 +4,9 @@ Give each service you own a contract, and Pacto tells you before every merge whi
 
 Six steps take a service from no contract to delivery through Stages. The
 first four run on your machine and the last two in your pipeline and cluster.
-A golden path from your platform team can replace the first step.
+A golden path from your platform team can replace the first step. Steps 1 to
+3 let Pacto See the service, steps 4 and 5 Gate each change on its consumers
+and step 6 Delivers it.
 
 Select a step for its commands:
 

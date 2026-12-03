@@ -2504,7 +2504,7 @@ A provider adapter reports the state of a resource with the
 `ResourceProvisioned` observation kind. The report is about the consumer's
 contract revision, and its observation subject is the consumer's
 `configuration` or `dependency` that asked for the resource. Decoding rejects
-any key beyond these nine:
+any key beyond these eleven:
 
 | Key | Meaning |
 |-----|---------|
@@ -2518,6 +2518,7 @@ any key beyond these nine:
 | `connectionSecret` | Optional. The name of the Secret, in the consumer's namespace, that holds the resource's connection keys, for an offering that gives its keys to the workload. Resources reads `wired: yes` when a workload of the consumer references it, `no` when the workloads were read and none does (a provisioning attention item) and `unknown` when they could not be read in full. A name, never a value. |
 | `expiresAt` | Optional. When the resource stops being usable unless renewed (RFC 3339), such as a certificate's end of validity. Within 14 days of it the resource raises `PROVISIONING_EXPIRING` as a warning, and as an error once past. |
 | `reason` | Optional. Why the resource is not Ready, in the provider's words: at most 256 printable bytes, and a URL with credentials is rejected. A `Failed` report's reason reaches its attention item, and a current `Requested` or `Provisioning` report with a reason raises `PROVISIONING_NOT_READY` naming it. |
+| `cluster` | Optional. On the report of an environment whose offering produces a cluster, that cluster's identity once Ready: `uid`, `oidcIssuer`, `memberKeyID` and `kubeconfigSecret` (namespace/name of the Secret holding its kubeconfig, which Pacto names and never reads). Every field is required, at most 253 printable bytes with no space, and a URL with credentials is rejected ([Keys, chart and kubeconfig of a produced cluster](integrations/kubernetes/delivery-setup.md#keys-chart-and-kubeconfig-of-a-produced-cluster)). |
 
 Any other outcome carries no payload; the observation's
 `subject.environment` names its environment. `pacto evidence
