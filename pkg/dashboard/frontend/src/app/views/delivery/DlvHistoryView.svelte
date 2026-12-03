@@ -15,17 +15,19 @@
   // page: the server's page of Stages, each with its newest change (absent in a test that hands every entry at once)
   let { H: all, page = null, envs, asOf, code = null, route }: { H: HEntry[]; page?: DeliveryPage | null; envs: string[]; asOf: string; code?: CodeSpec | null; route: Route } = $props();
   const env = $derived(route.query.get('env') || '');
+  // the server filters by environment (the page, its total and the counts follow it); the decisions signed here are kept to it too
   const H = $derived(all.filter((h) => !env || h.env === env));
   const per = $derived(page?.limit || HIST_PER);
   const pg = $derived(page ? Math.floor(page.offset / per) + 1 : 1);
   const days = $derived.by(() => { const out: [string, HEntry[]][] = []; for (const h of H) { const d = h.at.slice(0, 10); if (out.at(-1)?.[0] !== d) out.push([d, []]); out.at(-1)![1].push(h); } return out; });
   const today = localStamp(new Date().toISOString()).slice(0, 10), yday = localStamp(new Date(Date.now() - 864e5).toISOString()).slice(0, 10);
   const dayName = (d: string) => { const m = new Date(d + 'T00:00:00Z').toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); return d === today ? `Today, ${m}` : d === yday ? `Yesterday, ${m}` : d; };
-  const c = (o: string) => all.filter((h) => h.outcome === o).length;
+  const c = (o: string) => H.filter((h) => h.outcome === o).length;
 </script>
 
 <DlvHead cur="history" purpose="What shipped where, and who signed it." {asOf} {code} />
-<p class="lm-sum"><span><b>{fmt(all.length)}</b> changes{page && page.total > per ? ' on this page' : ''}</span><span><span class="g g-ok" aria-hidden="true">✓</span>{fmt(c('verified'))} verified</span><span><span class="g g-warn" aria-hidden="true">▲</span>{fmt(c('unverified'))} not verified</span><span><span class="g g-err" aria-hidden="true">✕</span>{fmt(c('refused'))} refused</span></p>
+<!-- the server pages Stages, each with its newest change: the line counts the changes of the Stages on this page, as the pager counts those Stages -->
+<p class="lm-sum"><span><b>{fmt(H.length)}</b> {H.length === 1 ? 'change' : 'changes'}{page ? ` from ${fmt(Math.min(per, Math.max(0, page.total - page.offset)))} ${page.total - page.offset === 1 ? 'Stage' : 'Stages'}${page.total > per ? ' on this page' : ''}` : ''}</span><span><span class="g g-ok" aria-hidden="true">✓</span>{fmt(c('verified'))} verified</span><span><span class="g g-warn" aria-hidden="true">▲</span>{fmt(c('unverified'))} not verified</span><span><span class="g g-err" aria-hidden="true">✕</span>{fmt(c('refused'))} refused</span>{#if c('')}<span><span class="g g-wait" aria-hidden="true">⧗</span>{fmt(c(''))} not finished</span>{/if}</p>
 <div class="bar"><span class="seg" role="group" aria-label="Environment">{#each [['', 'All'], ...envs.map((e) => [e, e])] as [k, l] (k)}<a class="segb" href={withQ(pathOf(), { env: k, hp: '' })} aria-current={env === k ? 'true' : undefined}>{l}</a>{/each}</span></div>
 <div class="card">{#if H.length}{#each days as [d, list] (d)}<h2 class="hday">{dayName(d)}</h2><ol class="hl3">{#each list as h, i (i)}<DlvEntry {h} />{/each}</ol>{/each}{:else}<p class="calm">Nothing in this environment yet.</p>{/if}<Pager k="hp" n={page?.total ?? 0} {per} p={pg} label="Stages" /></div>
 <Tv n="{H.length} rows"><Table cols={[{ l: 'When', w: '9rem', v: (h: HEntry) => h.at.slice(5) }, { l: 'Change', w: '40%', v: (h: HEntry) => h.text }, { l: 'Signed by', w: '25%', v: (h: HEntry) => (h.auto ? 'automatic' : h.by) }, { l: 'Digest', w: '20%', v: (h: HEntry) => h.digest }]} rows={H} page={+(route.query.get('page') || 1)} label="History" /></Tv>

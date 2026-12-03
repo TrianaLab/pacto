@@ -1,12 +1,18 @@
 // Delivery's page logic (#600, phase M8): the mockup's helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ, plural } from '../../kit/kit.ts';
+import { withQ, plural, localStamp } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean };
+// passed: per environment, the changes History lists as verified into it on the map's day (the mockup's "✓ 2 passed")
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
+export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => {
+  const day = localStamp(asOf).slice(0, 10); const out: Record<string, number> = {};
+  for (const e of h) if (e.outcome === 'verified' && e.at.slice(0, 10) === day) out[e.env] = (out[e.env] || 0) + 1;
+  return out;
+};
 
 // a target's glyph by its state
 export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
@@ -119,6 +125,8 @@ export function mtPlace(root: ParentNode = document) {
 // neighbours under the zoomed card keep their shape but not their text
 export function mUnder() { const c = document.querySelector('.mt-card')?.getBoundingClientRect(); if (!c) return; document.querySelectorAll('.mt-wrap.zoomed .mt-st').forEach((el) => { const r = el.getBoundingClientRect(); el.classList.toggle('under', !(r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)); }); }
 // the services a ladder takes, in words (the mockup's ladRule): the read names how many follow it, not the rule
+// where the ladders were read from, in words: a chart value's path stays in the tooltip, never in the line
+export const ladSrc = (src: string) => (/^the chart values? /.test(src) ? 'declared in the installation settings' : src);
 export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
 
 // The mockup's targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
