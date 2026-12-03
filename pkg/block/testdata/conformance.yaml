@@ -532,6 +532,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: member in use
+    kinds: [cluster-member]
+    fixture: ""
+    input: "deleting member eu-prod of the hub while environment prod is placed on it, or while the hub's members were not read whole"
+    form: n/a
+    mcp: EnvironmentInUse
+    check: n/a
+    plan: EnvironmentInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: unbound parameter
     kinds: [offering]
     fixture: ""

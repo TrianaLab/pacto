@@ -127,6 +127,10 @@ the registry with the head the plan read. When another publish moved it in
 between, the publish is refused with `PlanStale`; plan again and review the
 new plan.
 
+`pacto block plan cluster-member/<name> --action delete` refuses with
+`EnvironmentInUse` while an environment is placed on the member, and names
+each one. A person then removes the member with `pacto cluster remove <uid>`.
+
 ## What Pacto labels
 
 Every object Pacto writes for a block carries the same labels, so any object

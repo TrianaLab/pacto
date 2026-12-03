@@ -225,6 +225,20 @@ checks of one refresh share a 20 second budget. `pacto fleet` runs the same chec
 each registry reference given with `--oci`. The result is the `provenance` field of each revision in
 `pacto_fleet_get` and in `/api/fleet/entities/revision?key=<key>`.
 
+## Vulnerability state
+
+The service detail behind the page carries `security`
+([statuses and reasons](vulnerabilities.md#statuses-and-reasons)):
+
+- Read from `GET /api/fleet/entities/service?key=<key>` once a registry
+  source read vulnerability evidence for one of the service's revisions.
+- Each running revision, the worst first, at most 5 of `runningTotal`, and
+  the newest revision.
+- Per revision: packages, open vulnerabilities by severity, trusted VEX
+  statements, accepted exceptions and the last scan with its scanner. Its
+  status is `scanned`, or `unknown` with the reason.
+- `untrusted` counts evidence no trusted publisher signed; it is never used.
+
 ## Declare an inferred service
 
 An [inferred service](operational-graph-inferred.md) offers **Declare this

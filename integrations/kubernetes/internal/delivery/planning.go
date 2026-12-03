@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // notPublished starts the refusal of a version the published gate failed.
@@ -178,6 +179,18 @@ func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs
 		return nil
 	}
 	return p.c.Offerings(ctx, refs)
+}
+
+// noEvidenceReader is why the promoter read no vulnerability evidence.
+const noEvidenceReader = "the promoter reads no vulnerability evidence"
+
+// Vulnerabilities reads to's evidence with Cluster.Vulnerabilities; with
+// none configured it is unread, never clean.
+func (p planSources) Vulnerabilities(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception) {
+	if p.c.Vulnerabilities == nil {
+		return vuln.Evidence{Err: noEvidenceReader}, nil
+	}
+	return p.c.Vulnerabilities(ctx, stage, to)
 }
 
 // Provisioned reads the provisioning reports with Cluster.Provisioned;

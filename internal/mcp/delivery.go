@@ -96,7 +96,15 @@ const manifestsNote = " When the installation turns the manifest inspector on, a
 // promote.
 const readinessNote = " A promote into a production Stage plans pacto.readiness over the contract's declared readiness: " +
 	"READINESS_BELOW_MINIMUM (a Fail naming the missing or expired claims) rejects it and nobody can accept it, and READINESS_UNKNOWN " +
-	"(status GATE_UNVERIFIED, no readable readiness) asks a person to accept the unknown; declare readiness in the contract or renew readiness.expires."
+	"(status GATE_UNVERIFIED, no readable readiness) asks a person to accept the unknown; declare readiness in the contract or renew readiness.expires." +
+	vulnerabilityNote
+
+// vulnerabilityNote says how an agent reads the vulnerability gate of a
+// Stage that opts into it.
+const vulnerabilityNote = " A Stage with gates.vulnerabilities plans pacto.vulnerabilities over the signed evidence attached to the version's images; " +
+	"its citation code says why: VulnerabilityBlocksPromotion (a Fail naming the ids) rejects it until a fixed version, a VEX statement or an owner's exception covers them, " +
+	"and VulnerabilityUnknown, ScanTooOld or EvidenceUnsigned (no readable, fresh or trusted evidence) " +
+	"asks a person to accept the unknown; run pacto ci scan on the bundle to refresh the evidence."
 
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human

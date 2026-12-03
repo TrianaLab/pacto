@@ -281,6 +281,12 @@ const (
 	// AdoptionTargetAmbiguous: the name an adoption plan asks for matches
 	// more than one Application, Kustomization or HelmRelease.
 	AdoptionTargetAmbiguous Code = "AdoptionTargetAmbiguous"
+	// Vulnerabilities: what pacto.vulnerabilities refuses or holds a
+	// promote with.
+	VulnerabilityBlocksPromotion Code = "VulnerabilityBlocksPromotion"
+	VulnerabilityUnknown         Code = "VulnerabilityUnknown"
+	ScanTooOld                   Code = "ScanTooOld"
+	EvidenceUnsigned             Code = "EvidenceUnsigned"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -585,6 +591,10 @@ var catalog = []Entry{
 	{Code: PromotionOwned, Family: FamilyDelivery, Meaning: "Pacto checked who owns promotion on the cluster and another tool's promoter does, or Pacto could not tell, so Pacto gates and switches no source", Next: "pacto delivery ladder", MCP: status},
 	{Code: AdoptionSourceMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the source it recorded to return to against the source the adopt switched from and they differ, so it switches nothing back", Next: "pacto delivery explain <operation>, then restore the source in Git and remove the apply-ref label with break-glass", MCP: explain, NoClosest: true},
 	{Code: AdoptionTargetAmbiguous, Family: FamilyDelivery, Meaning: "Pacto checked the Applications, Kustomizations and HelmReleases for the name the adoption plan asks for and found more than one", Next: "pacto block plan adoption/<name> --kind <kind> --namespace <namespace>", MCP: "pacto_block_plan"},
+	{Code: VulnerabilityBlocksPromotion, Family: FamilyDelivery, Meaning: "Pacto checked the signed scans of the images the version deploys and found a vulnerability at or above the Stage's minimum severity that no VEX statement or exception covers", Next: "publish a version with the fixed package or attach a VEX statement that covers it", MCP: "pacto_fleet_affected"},
+	{Code: VulnerabilityUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the signed evidence attached to the images the version deploys and found no SBOM or fresh scan it could read", Next: "pacto ci scan <bundle-ref>, or a person accepts the unknown", MCP: explain, Person: true},
+	{Code: ScanTooOld, Family: FamilyDelivery, Meaning: "Pacto checked the time of a scan and it is older than allowed: older than the Stage's maxScanAge or written before the build it describes", Next: "pacto ci scan <bundle-ref>", MCP: explain},
+	{Code: EvidenceUnsigned, Family: FamilyDelivery, Meaning: "Pacto checked the signatures of the evidence attached to the images the version deploys and none is signed by an identity the installation trusts", Next: "attach the evidence from the CI identity that publishes the service: pacto ci scan", MCP: explain, Person: true},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

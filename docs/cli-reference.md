@@ -318,7 +318,7 @@ pacto block list [flags]
       --source string             list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)
       --state string              list only blocks in this state: built, draft or inferred
       --touched[=true|false]      list the objects Pacto touches instead of blocks
-      --trust-file string         a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string         a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trusted-root string       with --source catalogs, the Sigstore trusted root JSON keyless catalog and publisher signatures are verified with (default: public-good Sigstore)
 ```
 
@@ -503,7 +503,7 @@ pacto block plan <kind>[/<name>] [flags]
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --step string                      with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)
       --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
@@ -607,7 +607,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
@@ -727,7 +727,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --stage string                     with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
@@ -2325,6 +2325,7 @@ pacto fleet explain <subject> [flags]
       --cursor string               continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string               summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]           help for explain
+      --installation string         read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; partial: the child answers its own reasons
       --kind string                 resolve the subject as this kind: service, target, owner, domain, offering, external, repository or environment
       --list string                 page this one related list alone, with --page-size and --cursor
       --page-size int               items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
@@ -2341,8 +2342,9 @@ pacto fleet get [service] [flags]
 **Flags:**
 
 ```
-  -h, --help[=true|false]   help for get
-      --target string       inspect an operational target by key or name
+  -h, --help[=true|false]     help for get
+      --installation string   read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the service is the child service's name or domain/name
+      --target string         inspect an operational target by key or name
 ```
 
 ### `pacto fleet graph`
@@ -2358,6 +2360,7 @@ pacto fleet graph <service> [flags]
 ```
       --direction string          traversal direction (dependencies, dependents); unset means dependencies, or dependents for an external: root
   -h, --help[=true|false]         help for graph
+      --installation string       read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; partial: the child answers its own edges
       --max-depth int             maximum transitive depth (0 = unlimited)
       --revision string           root an exact contract revision key
       --target string             root the revision linked to this target key or name
@@ -2538,6 +2541,7 @@ pacto fleet search [text] [flags]
       --has-capability[=true|false]   only services declaring a capability
       --has-dependency[=true|false]   only services declaring a dependency
   -h, --help[=true|false]             help for search
+      --installation string           read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the text matches a child service's name or domain and the other filters do not apply
       --label stringArray             filter by label key=value (repeatable)
       --limit int                     maximum results (0 = 100, capped at 500)
       --not-ready[=true|false]        only services whose readiness gate does not pass (below minScore, expired or undeclared)

@@ -876,7 +876,7 @@ func TestOCISourceProvenanceHook(t *testing.T) {
 	start := time.Now()
 	s.Provenance = func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance {
 		dl, ok := ctx.Deadline()
-		if !ok || dl.After(start.Add(provenanceBudget+time.Second)) {
+		if !ok || dl.After(start.Add(defaultProvenanceBudget+time.Second)) {
 			t.Errorf("deadline %v %v", dl, ok)
 		}
 		mu.Lock()

@@ -32,6 +32,10 @@ func TestChangeArgsChange(t *testing.T) {
 	if err != nil || c.Edit.Block.Repo != "r/pg" || c.Edit.Accept[0].Range != "^1" || string(c.Edit.Overlay) != `{"x":true}` {
 		t.Fatalf("%v %+v", err, c.Edit)
 	}
+	v := &AcceptVulnerability{ID: "CVE-2026-0001", Until: "2026-12-01", Reason: "r"}
+	if c, err := (ChangeArgs{Kind: "service", Name: "r/x", AcceptVulnerability: v}).Change(); err != nil || c.Edit == nil || c.Edit.Vulnerability != v {
+		t.Fatalf("an accepted vulnerability alone is an edit: %v %+v", err, c.Edit)
+	}
 }
 
 // TestChangeArgsGoldenPathOptions: language picks a golden path's skeleton
@@ -51,10 +55,4 @@ func TestChangeArgsGoldenPathOptions(t *testing.T) {
 	if _, err := (ChangeArgs{Variables: map[string]any{"replicas": 3}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
-}
-
-// isCode is whether err is a refusal with code.
-func isCode(err error, code refusal.Code) bool {
-	r, ok := refusal.As(err)
-	return ok && r.Code == code
 }

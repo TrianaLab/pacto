@@ -115,9 +115,13 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if err != nil {
 		return nil, "", err
 	}
-	return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
+	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings(), ns, nil
+		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings()
+	if d.revisionEvidence != nil {
+		c.Vulnerabilities = d.revisionEvidence
+	}
+	return c, ns, nil
 }
 
 // promoteMembers reads, for each promote, the approved members of the hub dyn

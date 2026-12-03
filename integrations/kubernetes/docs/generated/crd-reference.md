@@ -342,6 +342,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.policy.gates.verify.checks[].suiteDigest` | `string` | no |  |  | SuiteDigest pins the suite's bytes ("sha256:" and 64 hex digits). A version whose suite has another digest changed its own exam: it is held for a person before it ships, and an eval check of it is Unknown. |
 | `status.policy.gates.verify.recheck` | `string` | no |  |  | Recheck is how often the verify gates run again on the version the Stage runs once it shipped (a Go duration, default 1m). A confirmed Fail rolls it back; Unknown never does. |
 | `status.policy.gates.verify.window` | `string` | no |  |  | Window is how long the verify gates may stay Unknown before the operation is held for a human (a Go duration, default 5m). Re-checks after release judge the same length of time. |
+| `status.policy.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
+| `status.policy.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
+| `status.policy.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
 | `status.policy.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `status.policy.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `status.policy.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -440,6 +443,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.gates.verify.checks[].suiteDigest` | `string` | no |  |  | SuiteDigest pins the suite's bytes ("sha256:" and 64 hex digits). A version whose suite has another digest changed its own exam: it is held for a person before it ships, and an eval check of it is Unknown. |
 | `spec.gates.verify.recheck` | `string` | no |  |  | Recheck is how often the verify gates run again on the version the Stage runs once it shipped (a Go duration, default 1m). A confirmed Fail rolls it back; Unknown never does. |
 | `spec.gates.verify.window` | `string` | no |  |  | Window is how long the verify gates may stay Unknown before the operation is held for a human (a Go duration, default 5m). Re-checks after release judge the same length of time. |
+| `spec.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
+| `spec.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
+| `spec.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
 | `spec.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `spec.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `spec.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |

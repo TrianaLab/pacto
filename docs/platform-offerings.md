@@ -148,12 +148,12 @@ no registry publishes has no snippet.
 
 ## Offerings you may consume
 
-List consumable offerings with
+List them with
 `pacto block list --kind offering --consumable` (details:
 `pacto fleet offerings --consumable`), `pacto_fleet_entities` with
-`consumable: true`, or the Offerings view's **Only offerings you may
+`consumable: true` or the Offerings view's **Only offerings you may
 consume** filter. Each row lists the
-providers in your view whose newest revision is accepted, with:
+providers in your view whose newest revision is accepted:
 
 - `acceptance` and `publisher`: `declaration` for a person's verified
   declaration the signer policy allows, `publisher` for a verified signer an

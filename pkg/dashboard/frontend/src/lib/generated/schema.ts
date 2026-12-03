@@ -14682,6 +14682,10 @@ export interface operations {
             query?: {
                 /** @description One child installation: its services by domain, paged */
                 installation?: string;
+                /** @description With installation, the child's services whose name or domain holds this text */
+                text?: string;
+                /** @description With installation, the one child service of this name or domain/name; absent from the child answers 404 */
+                service?: string;
                 limit?: number;
                 offset?: number;
             };

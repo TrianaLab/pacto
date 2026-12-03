@@ -34,6 +34,32 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 automountServiceAccountToken: false
+{{- with ((.Values.dashboard.auth | default dict).tokenSignIn | default dict).fleetReadSecret }}
+---
+# The fleet-read token (tokenSignIn.fleetReadSecret): the operator may mint
+# pacto-viewer's token and write it into this one Secret, nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-fleet-read
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [pacto-viewer]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ . }}]
+    verbs: [get, update]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-fleet-read" $fullname) "namespace" $.Release.Namespace "labels" $labels "serviceAccount" (include "pacto-operator.serviceAccountName" $) "serviceAccountNamespace" $.Release.Namespace) }}
+{{- end }}
 {{- if $namespaces }}
 {{- range $ns := $namespaces }}
 ---

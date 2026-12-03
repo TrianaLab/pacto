@@ -196,3 +196,18 @@ func PolicyOf(k delivery.TrustedKey) (Policy, error) {
 	}
 	return Policy{}, errors.New("set publicKey, or identity, issuer and trustedRoot, not both")
 }
+
+// VerifyAnyPerson verifies raw under each of signers in turn (VerifyPerson)
+// and returns the first identity that verifies: how a client and the
+// promoter open a record a person of the installation signed.
+func VerifyAnyPerson(raw []byte, signers []delivery.PersonSigner) (delivery.PublisherIdentity, time.Time, error) {
+	var errs []error
+	for _, sg := range signers {
+		id, at, err := VerifyPerson(raw, sg.Issuer, sg.TrustedRoot)
+		if err == nil {
+			return id, at, nil
+		}
+		errs = append(errs, err)
+	}
+	return delivery.PublisherIdentity{}, time.Time{}, errors.Join(errs...)
+}

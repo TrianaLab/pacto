@@ -108,6 +108,7 @@ with the same handler and annotations, and its description reads
 | `pacto_delivery_undo_plan` | keep | Plans undoing an operation. |
 | `pacto_edit` | keep | Changes a contract file. |
 | `pacto_feedback` | keep | Added after the review: an agent reports a tool or prompt that failed or confused it; optional, rate limited and size bounded. |
+| `pacto_fleet_affected` | keep | The revisions a vulnerability or a package range affects, with where each runs, its owner and its consumers. |
 | `pacto_fleet_attention` | keep | Triage across the fleet, most severe first. |
 | `pacto_fleet_cost` | keep | Actual spend by service, owner, offering or environment, each currency apart. |
 | `pacto_fleet_entities` | keep | Lists entities of every kind with filters and totals. |

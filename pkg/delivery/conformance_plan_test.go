@@ -64,6 +64,7 @@ var planElsewhere = map[string]string{
 	"environment offering at scope namespace":                  "internal/app TestEnvironmentRefusedAtScopeNamespace",
 	"applier overlap":                                          "internal/app TestSourcePlanApplierOverlap",
 	"source in use":                                            "internal/app TestSourceDeleteInUse",
+	"member in use":                                            "internal/app TestMemberPlan",
 	"overlay adds a property":                                  "pkg/block TestKernelPlanOverlay",
 	"overlay loosens a tier":                                   "pkg/block TestKernelPlanOverlay",
 	"value inside the publisher range and outside the overlay": "pkg/block TestKernelPlanOverlay",

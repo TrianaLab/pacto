@@ -202,25 +202,34 @@ type BlockAccept struct {
 	Range string `json:"range,omitempty" maxLength:"128" doc:"The range accepted; the proposed one when empty"`
 }
 
+// BlockAcceptVulnerability is one vulnerability a service owner accepts
+// until a date.
+type BlockAcceptVulnerability struct {
+	ID     string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead"`
+	Reason string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted"`
+}
+
 // BlockChangeInput is one change of a building block, as pacto block plan
 // and pacto_block_plan take it.
 type BlockChangeInput struct {
-	Kind         string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
-	Name         string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
-	Action       string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
-	Registry     string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
-	Version      string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
-	Owner        string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
-	Start        map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live"`
-	Variables    map[string]any            `json:"variables,omitempty" doc:"With start golden_path, the golden path's template variables, checked against its template/variables.schema.json"`
-	Language     string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
-	Block        string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
-	Values       map[string]any            `json:"values,omitempty" doc:"The values set once"`
-	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
-	Accept       []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
-	Overlay      map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
-	Edit         map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
-	ServiceKey   string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
+	Kind                string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
+	Name                string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
+	Action              string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
+	Registry            string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
+	Version             string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
+	Owner               string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
+	Start               map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live"`
+	Variables           map[string]any            `json:"variables,omitempty" doc:"With start golden_path, the golden path's template variables, checked against its template/variables.schema.json"`
+	Language            string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
+	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
+	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
+	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
+	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
+	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
+	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
+	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
 
 // change is the kernel change in names, decoded as pacto_block_plan
@@ -233,6 +242,9 @@ func (in BlockChangeInput) change() (block.Change, error) {
 	}
 	for _, r := range in.Accept {
 		a.Accept = append(a.Accept, block.AcceptArg{Field: r.Field, Range: r.Range})
+	}
+	if v := in.AcceptVulnerability; v != nil {
+		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
 	}
 	return a.Change()
 }

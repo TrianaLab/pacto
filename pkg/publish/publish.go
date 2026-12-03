@@ -179,6 +179,9 @@ type Input struct {
 	// BaselineDeploy is the deploy artifact a contract-only version reuses,
 	// repo@digest; empty means none.
 	BaselineDeploy string
+	// VEX are the VEX documents of the contract directory's vex/ folder,
+	// attached to every image this publish builds.
+	VEX []VEXFile
 }
 
 // Builtin builds one artifact into out, as Tools.Build does, with what

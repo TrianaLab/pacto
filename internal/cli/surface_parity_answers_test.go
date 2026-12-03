@@ -142,6 +142,9 @@ func parityQueries(revision string) []parityQuery {
 		{"neighborhood inferred worker", []string{"fleet", "neighborhood", parityWorker, "--views", "expected,observed"}, "pacto_fleet_neighborhood", map[string]any{"service": parityWorker, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(parityWorker) + "&views=expected,observed"},
 		{"replaced checkout", []string{"fleet", "entity", "service", parityCheckout}, "pacto_fleet_entity", map[string]any{"kind": "service", "key": parityCheckout}, "/api/fleet/entities/service?key=" + url.QueryEscape(parityCheckout)},
 		{"versions postgresql", []string{"fleet", "versions", "postgresql"}, "pacto_fleet_versions", map[string]any{"offering": "postgresql"}, "/api/fleet/versions?offering=postgresql"},
+		// No fixture revision carries an SBOM: every one reads unknown (noSbom).
+		{"affected openssl", []string{"fleet", "affected", "openssl@<3.0.8"}, "pacto_fleet_affected", map[string]any{"query": "openssl@<3.0.8"}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@<3.0.8")},
+		{"affected page", []string{"fleet", "affected", "openssl@*", "--page-size", "1", "--running"}, "pacto_fleet_affected", map[string]any{"query": "openssl@*", "page_size": 1, "running": true}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@*") + "&pageSize=1&running=true"},
 	}
 }
 
