@@ -76,7 +76,7 @@ func TestMemberBaselineWrittenOnlyUnderIDP(t *testing.T) {
 	if err := r.Sync(context.Background()); err != nil || baseline(t, r) != nil {
 		t.Fatalf("an unserved EnvironmentConfig: err %v", err)
 	}
-	// No baseline configured writes none (an installation outside profile idp).
+	// No baseline configured writes none (an installation outside profile platform).
 	plain := adapterReconciler(interceptor.Funcs{})
 	if err := plain.Sync(context.Background()); err != nil || baseline(t, plain) != nil {
 		t.Fatalf("baseline with none configured: %v", err)

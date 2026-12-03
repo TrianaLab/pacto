@@ -394,6 +394,7 @@
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
+  blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
 />{/if}
@@ -518,8 +519,6 @@
     <LazyView load={loadGlossaryView} term={route.params.term || ''} />
   {:else if route.view === 'build'}
     <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
-  {:else if route.view === 'settings'}
-    <LazyView load={loadSettingsView} />
   {:else if route.view === 'not-found'}
     <LazyView load={loadNotFoundView} path={route.params.path || ''} />
   {:else if route.view === 'repository'}
@@ -550,6 +549,8 @@
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
       declares={capabilities ? capabilities.declare === true : null} canCreate={capabilities?.createService === true}
       portalCreateURL={capabilities?.portalCreateURL || ''} {refreshTick} />
+  {:else if route.view === 'settings'}
+    <LazyView load={loadSettingsView} q={route.params.q || ''} {capabilities} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities}
       servicesOffset={route.params.servicesOffset || ''} servicesLimit={route.params.servicesLimit || ''} depth={route.params.depth || ''}

@@ -25,7 +25,7 @@ type Config struct {
 	// Enabled controls whether the operator manages an Evidence Server deployment.
 	Enabled bool
 
-	// Auto is --evidence-server-auto (profile idp): the reconciler runs the
+	// Auto is --evidence-server-auto (profile platform): the reconciler runs the
 	// server only while its Gate is on. Ignored when Enabled is set.
 	Auto bool
 

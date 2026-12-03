@@ -21,6 +21,7 @@
   import DecisionPanel from '../components/DecisionPanel.svelte';
   import ProposePanel from '../components/ProposePanel.svelte';
   import ProvisionChanges from '../components/ProvisionChanges.svelte';
+  import ObjectsFigure from '../components/ObjectsFigure.svelte';
   import RefusalNotice from '../components/RefusalNotice.svelte';
   import Fold from '../components/Fold.svelte';
   import HelpTip from '../components/HelpTip.svelte';
@@ -251,6 +252,7 @@
     {/if}
 
     <ProvisionChanges plan={st?.plan} />
+    <ObjectsFigure objects={e?.objects ?? st?.plan?.objects ?? null} source={e?.spec?.source ?? st?.plan?.source ?? null} />
 
     <div class="cd-folds">
       {#if consumers.length}

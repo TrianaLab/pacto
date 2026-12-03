@@ -131,7 +131,12 @@ func main() {
 		})
 	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
-	d.wire(&opts)
+	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
+	// ?cluster=observe (engine.js hands it over as __pactoCluster) opens the
+	// second demo cluster, which runs profile observe: no delivery, and the
+	// Overview's First value card.
+	cluster := js.Global().Get("__pactoCluster").String()
+	d.wireFor(cluster, &opts)
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.
 	// A claim of an external system is signed with the simulated sign-in and
@@ -155,7 +160,11 @@ func main() {
 	// Its Argo CD and Cluster API know three candidate clusters; the Argo CD
 	// group hands out the generated ApplicationSet.
 	opts.ClusterInstall = demoClusterInstall
-	if opts.InstallationConfig, err = demoInstallationConfig(); err != nil {
+	// What makes its offerings (source_producers.go): the block routes over
+	// an in-tab registry of two producers, one missing on eu-prod where
+	// postgresql's prod needs it.
+	opts.Blocks = demoBlockKernel()
+	if opts.InstallationConfig, err = demoInstallationConfig(cluster); err != nil {
 		panic(err)
 	}
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())

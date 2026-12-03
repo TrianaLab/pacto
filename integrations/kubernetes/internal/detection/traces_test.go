@@ -177,8 +177,8 @@ func TestDetectorEntriesFitMaxEntries(t *testing.T) {
 // backstageObjects are a Backstage Deployment's pod and its Service on 7007.
 func backstageObjects() []client.Object {
 	return []client.Object{
-		owned("idp", "backstage-1", "ReplicaSet", "backstage-7f9c", "ghcr.io/acme/backstage-backend:1.30"),
-		service("idp", "backstage", nil, corev1.ServicePort{Name: "http", Port: 7007}),
+		owned("platform", "backstage-1", "ReplicaSet", "backstage-7f9c", "ghcr.io/acme/backstage-backend:1.30"),
+		service("platform", "backstage", nil, corev1.ServicePort{Name: "http", Port: 7007}),
 	}
 }
 
@@ -188,8 +188,8 @@ func TestDetectorAddsBackstage(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, res := readResult(t, c)
-	if e := entry(t, res, "backstage"); e.Endpoint != "http://backstage.idp.svc:7007" || e.Completeness != detect.Complete ||
-		!slices.Contains(e.Objects, detect.Object{Kind: "Service", Namespace: "idp", Name: "backstage"}) {
+	if e := entry(t, res, "backstage"); e.Endpoint != "http://backstage.platform.svc:7007" || e.Completeness != detect.Complete ||
+		!slices.Contains(e.Objects, detect.Object{Kind: "Service", Namespace: "platform", Name: "backstage"}) {
 		t.Errorf("backstage = %+v", e)
 	}
 }

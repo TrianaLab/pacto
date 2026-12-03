@@ -15,12 +15,16 @@
 // A fleet=N in it (boot.js passes the page's ?fleet=N) is handed to the engine
 // as __pactoFleet, which then builds a generated fleet of N services, and is
 // left out of the sibling URLs so the cached engine is the same for every size.
+// A cluster=observe rides along the same way as __pactoCluster: the second demo
+// cluster, which runs profile observe.
 "use strict";
 
 var query = new URLSearchParams(self.location.search);
 self.__pactoFleet = query.get("fleet") || "";
+self.__pactoCluster = query.get("cluster") || "";
 self.__pactoOrg = query.get("org") || ""; // ?org=large or flat: the delivery profile (source_delivery_org.go)
 query.delete("fleet");
+query.delete("cluster");
 query.delete("org");
 var v = query.toString() ? "?" + query.toString() : "";
 importScripts("wasm_exec.js" + v);

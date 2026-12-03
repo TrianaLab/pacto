@@ -163,6 +163,7 @@
   .ps-count, .ps-empty, .ps-more, .ps-help { margin: 0; }
   .ps-help { margin-bottom: var(--sp-3); max-width: 72ch; }
   .ps-more { margin-top: var(--sp-2); }
+  /* Underlined: inside a sentence, color alone does not tell a link apart (link-in-text-block). */
   .ps-more a { color: var(--c-accent); text-decoration: underline; }
 
   /* The gap between a section title and its content is the same everywhere, whether the

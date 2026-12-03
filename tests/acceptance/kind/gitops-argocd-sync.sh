@@ -22,6 +22,10 @@
 #   - blocked: a BREAKING change a running consumer rejects fails the render
 #     with `pacto impact: BLOCKED`, the sidecar log names that consumer and
 #     nothing is applied;
+#   - PACTO_GATE_SCOPE=declared: an undeclared Application syncs a breaking
+#     change, a declared one (annotation or namespace selector) stays blocked,
+#     removing the annotation ungates it after one snapshot interval, and the
+#     4.6 plugin image still judges every Application;
 #   - mismatch: a rendered contractRef that disagrees with pacto.yaml fails;
 #   - unverified: a change Pacto cannot clear fails by default, an Application
 #     cannot grant itself the opt-in, and the installation's per-application
@@ -352,6 +356,96 @@ eventually 60 blocked || fail "the breaking render was not blocked with ledger i
 held() { [ "$(app_sync)" != Synced ] && [ "$(cluster_ref)" = "$(ref_at 1.1.0)" ]; }
 always 10 held || fail "the blocked change reached the cluster: sync=$(app_sync) ref=$(cluster_ref)"
 pass "BLOCKED, ledger named in the sidecar log only; the cluster still runs payments 1.1.0: $(app_error)"
+
+pass "scope_all_still_gates: with no PACTO_GATE_SCOPE (the 4.6 snippet) every Application is judged"
+
+section "declared scope: the plugin judges only the Applications a signed adoptions statement declares"
+ADOPTIONS_TAG="127.0.0.1:${LOCAL_REG_PORT}/pacto-targets:adoptions-${CLUSTER_UID}"
+# adoptions — the predicate of the published adoptions statement, from the
+# DSSE payload of its one bundle layer.
+adoptions() {
+  local layer
+  layer="$(oras manifest fetch --plain-http "$ADOPTIONS_TAG" 2>/dev/null | jq -r '.layers[0].digest // empty')" || return 0
+  [ -n "$layer" ] || return 0
+  oras blob fetch --plain-http --output - "${ADOPTIONS_TAG%:*}@$layer" 2>/dev/null | jq -r '.dsseEnvelope.payload' | base64 -d | jq -c '.predicate'
+}
+# listed YES|NO — the statement is complete and lists (or does not list) the
+# payments Application.
+listed() {
+  local p; p="$(adoptions)"
+  [ "$(jq -r '.sources[0].completeness' <<<"$p" 2>/dev/null)" = complete ] || return 1
+  local n; n="$(jq '[.adoptions[] | select(.object.kind == "Application" and .object.namespace == "'"$ARGO_NS"'" and .object.name == "payments")] | length' <<<"$p")"
+  if [ "$1" = YES ]; then [ "$n" -gt 0 ]; else [ "$n" -eq 0 ]; fi
+}
+gate_scope() {
+  kubectl -n "$ARGO_NS" set env deployment/argocd-repo-server -c pacto "$@" >/dev/null
+  kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s >/dev/null
+}
+declare_gate() { kubectl -n "$ARGO_NS" annotate application payments pacto.trianalab.io/gate=impact --overwrite >/dev/null; }
+undeclare_gate() { kubectl -n "$ARGO_NS" annotate application payments pacto.trianalab.io/gate- >/dev/null 2>&1 || true; }
+gate_scope PACTO_GATE_SCOPE=declared
+# The restart re-reads discovery, so the Argo CD kinds installed after the
+# operator are served to the publisher.
+republish
+eventually 40 listed NO || fail "the adoptions statement never read complete without payments: $(adoptions)"
+refresh payments
+eventually 60 synced_at 2.0.0 || fail "an undeclared Application was still judged: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
+pass "undeclared_passes: the same breaking change syncs when payments declares no gate"
+retarget clear
+eventually 60 synced_at 1.1.0 || fail "payments never went back to 1.1.0: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
+republish
+
+declare_gate
+eventually 40 listed YES || fail "the adoptions statement never listed the annotated payments: $(adoptions)"
+retarget breaking
+# The skip would have synced 2.0.0: blocking it also shows ARGOCD_APP_NAME is
+# the bare name for an Application in the control-plane namespace.
+eventually 60 blocked || fail "the declared Application was not blocked: $(app_error)"
+always 10 held || fail "the declared breaking change reached the cluster: sync=$(app_sync) ref=$(cluster_ref)"
+pass "declared_blocks: annotated payments stays at its render error: $(app_error)"
+
+undeclare_gate
+# No restart: the next snapshot interval publishes the removal.
+eventually 40 listed NO || fail "the next adoptions statement still lists payments: $(adoptions)"
+refresh payments
+eventually 60 synced_at 2.0.0 || fail "removing the declaration did not ungate payments: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
+pass "removing_declaration_ungates: one snapshot interval after the annotation went, the change syncs"
+retarget clear
+eventually 60 synced_at 1.1.0 || fail "payments never went back to 1.1.0: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
+
+section "a namespace selector gate survives the annotation's removal"
+helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values \
+  --set adoption.gate.namespaceSelector=pacto.trianalab.io/gated=true --wait --timeout 240s >/dev/null
+kubectl label namespace "$ARGO_NS" pacto.trianalab.io/gated=true --overwrite >/dev/null
+declare_gate
+undeclare_gate
+republish
+eventually 40 listed YES || fail "the namespace selector did not declare payments: $(adoptions)"
+retarget breaking
+eventually 60 blocked || fail "payments in a selected namespace was not blocked: $(app_error)"
+always 10 held || fail "the selected namespace's breaking change reached the cluster: sync=$(app_sync) ref=$(cluster_ref)"
+pass "annotation_removed_in_selected_namespace_still_gates: $(app_error)"
+kubectl label namespace "$ARGO_NS" pacto.trianalab.io/gated- >/dev/null
+
+section "old_plugin_new_operator: the 4.6 plugin image renders as in 4.6"
+# The published patch pins the 4.6 image; with no PACTO_GATE_SCOPE the snippet
+# passes no --gate-of, and the 4.6 binary reads this operator's snapshot.
+OLD_PLUGIN_IMG="$(awk '/name: pacto-install/ { f = 1 } f && $1 == "image:" { print $2; exit }' "$FIXTURES/argocd-repo-server-pacto-patch.yaml")"
+[ -n "$OLD_PLUGIN_IMG" ] || fail "the repo-server patch pins no pacto-install image"
+kubectl -n "$ARGO_NS" set image deployment/argocd-repo-server pacto-install="$OLD_PLUGIN_IMG" >/dev/null
+gate_scope PACTO_GATE_SCOPE-
+declare_gate
+republish
+eventually 40 listed YES || fail "the adoptions statement never listed payments again: $(adoptions)"
+refresh payments
+eventually 60 blocked || fail "the 4.6 plugin did not block the breaking change: $(app_error)"
+always 10 held || fail "the 4.6 plugin let the breaking change through: sync=$(app_sync) ref=$(cluster_ref)"
+retarget clear
+eventually 60 synced_at 1.1.0 || fail "the 4.6 plugin did not render the clear change: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
+pass "the 4.6 image blocks the breaking change and renders the clear one, as in 4.6"
+undeclare_gate
+kubectl -n "$ARGO_NS" set image deployment/argocd-repo-server pacto-install="$DASH_IMG" >/dev/null
+kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s >/dev/null
 
 section "mismatch: the rendered contractRef disagrees with pacto.yaml"
 retarget mismatch

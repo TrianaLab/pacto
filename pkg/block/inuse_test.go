@@ -313,3 +313,30 @@ func TestGoldenPathDeleteInUseRetireAllowed(t *testing.T) {
 		t.Fatal(err, uses.kinds)
 	}
 }
+
+// TestGateInUseNamesItsPlaces: deleting a gate a ladder step references is
+// BlockInUse naming each step; an unreferenced gate goes to its planner,
+// and with no platform map read the delete is refused as unknown.
+func TestGateInUseNamesItsPlaces(t *testing.T) {
+	m := &PlatformMap{Ladders: []MapLadder{
+		{Name: "default", Path: []string{"dev", "staging", "production"}, Gates: map[string][]string{"staging>production": {"impact", "window"}, "dev>staging": {"impact"}}},
+		{Name: "edge", Path: []string{"dev", "production"}, Gates: map[string][]string{"dev>production": {"window"}}}}}
+	del := func(name string, facts *PlatformMap) (*fakePlanner, error) {
+		pl := &fakePlanner{}
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindPolicy: pl}, Facts: func(context.Context) Facts { return Facts{Map: facts} }})
+		_, err := k.PlanChange(t.Context(), Change{Kind: KindPolicy, Name: name, Action: ActionDelete})
+		return pl, err
+	}
+	_, err := del("impact", m)
+	r, _ := refusal.As(err)
+	if codeOf(err) != refusal.BlockInUse || r == nil ||
+		!strings.Contains(r.Message, "in use by ladders.default.gates.dev>staging and ladders.default.gates.staging>production") {
+		t.Fatalf("%v", err)
+	}
+	if pl, err := del("freeze", m); err != nil || len(pl.changes) != 1 {
+		t.Fatalf("an unreferenced gate: %v %d", err, len(pl.changes))
+	}
+	if _, err := del("window", nil); codeOf(err) != refusal.BlockInUse || !strings.Contains(err.Error(), "the platform map was not read") {
+		t.Fatalf("no map: %v", err)
+	}
+}

@@ -380,7 +380,7 @@
             <span class="t-body-2" data-label="Runs">Runs <span title={h.stage.pointer || 'nothing yet'}>{h.stage.pointer ? version(h.stage.pointer) : 'nothing yet'}</span>{#if h.stage.frozen}{' '}<span class="badge badge-warn">Frozen</span>{/if}</span>
             <span class="hv-card-line" data-label="Newest change">
               {#if en}
-                <span>{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}</span>
+                <span class="cell-clip" title={changeLabel(en)}>{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}</span>
                 {#if en.from || en.to}<span class="t-meta" title={moveTitle(en)}>{move(en)}</span>{/if}
                 <span class="badge status-badge {outcomeTone(en.outcome)}">{en.outcome || en.phase || 'Not known'}</span>
                 <span class="t-meta">{@render when(en)}</span>

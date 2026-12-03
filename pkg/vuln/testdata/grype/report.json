@@ -1,0 +1,20 @@
+{
+  "matches": [
+    {
+      "vulnerability": {"id": "CVE-2026-0001", "namespace": "debian:distro:debian:12", "severity": "High", "fix": {"versions": ["3.0.8"], "state": "fixed"}},
+      "relatedVulnerabilities": [],
+      "artifact": {"name": "openssl", "version": "3.0.7", "type": "deb", "purl": "pkg:deb/debian/openssl@3.0.7"}
+    },
+    {
+      "vulnerability": {"id": "GHSA-xxxx-yyyy-zzzz", "namespace": "github:language:javascript", "severity": "Critical", "fix": {"versions": ["4.17.21"], "state": "fixed"}},
+      "relatedVulnerabilities": [{"id": "CVE-2026-0002", "namespace": "nvd:cpe"}],
+      "artifact": {"name": "lodash", "version": "4.17.20", "type": "npm", "purl": "pkg:npm/lodash@4.17.20"}
+    },
+    {
+      "vulnerability": {"id": "CVE-2026-0003", "namespace": "debian:distro:debian:12", "severity": "Negligible", "fix": {"versions": [], "state": "wont-fix"}},
+      "artifact": {"name": "zlib", "version": "1.2.13", "type": "deb"}
+    }
+  ],
+  "source": {"type": "sbom"},
+  "descriptor": {"name": "grype", "version": "0.84.0", "timestamp": "2026-11-20T10:00:00Z"}
+}

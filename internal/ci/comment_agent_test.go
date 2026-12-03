@@ -24,6 +24,12 @@ func TestFixPromptOnlyWhenActionNeeded(t *testing.T) {
 		"refusal": {&Plan{}, func(r *Row) {
 			r.Refusals = []refusal.Refusal{{Code: refusal.GuaranteeUnmet, Message: "m.", CLI: "pacto impact"}}
 		}, "Fix GuaranteeUnmet: m. Next: pacto impact"},
+		"vulnerabilityGate": {&Plan{}, func(r *Row) {
+			r.Refusals = []refusal.Refusal{*refusal.New(refusal.VulnerabilityBlocksPromotion, "images", "CVE-2026-1 critical in openssl 3.0.1.").WithSubject("payments")}
+		}, "Fix VulnerabilityBlocksPromotion at payments: CVE-2026-1 critical in openssl 3.0.1. Next: publish a version with the fixed package or attach a VEX statement that covers it. Over MCP: pacto_fleet_affected"},
+		"vulnerabilityUnknown": {&Plan{}, func(r *Row) {
+			r.Refusals = []refusal.Refusal{*refusal.New(refusal.VulnerabilityUnknown, "images", "no SBOM")}
+		}, "Fix VulnerabilityUnknown: no SBOM. Next: pacto ci scan <bundle-ref>, or a person accepts the unknown. Over MCP: pacto_delivery_explain. Only a person clears it: ask the owner of the service"},
 		"readiness":       {&Plan{}, func(r *Row) { r.Readiness = &ReadinessDelta{After: new(60), Min: new(70)} }, "Raise readiness from 60 to the minimum 70."},
 		"readinessUnread": {&Plan{}, func(r *Row) { r.Readiness = &ReadinessDelta{Min: new(70)} }, "Readiness is unknown against the minimum 70."},
 		"compliance":      {&Plan{}, func(r *Row) { r.Compliance = ComplianceUnknown }, "Compliance reads unknown"},

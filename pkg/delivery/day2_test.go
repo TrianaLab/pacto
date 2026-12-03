@@ -1,0 +1,127 @@
+package delivery
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
+
+var day2Now = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+
+func int32p(n int32) *int32 { return &n }
+
+func TestDay2TypesRegistered(t *testing.T) {
+	for _, id := range []string{TypeRestart, TypeScaleOverride, TypeRotateSecret, TypePause, TypeResume, TypeBreakGlass} {
+		ty, ok := TypeByID(id)
+		if !ok || !IsDay2(id) {
+			t.Fatalf("%s is not registered as a day-2 type", id)
+		}
+		if ty.Facet == FacetPointer || ty.Facet == FacetSource || ty.Facet == FacetProvision {
+			t.Errorf("%s changes the %s facet; a day-2 type never moves a pointer, a source or a provision", id, ty.Facet)
+		}
+	}
+	bg, _ := TypeByID(TypeBreakGlass)
+	if !strings.Contains(strings.ToLower(bg.Description), "the only way to elevate; never edit rbac directly") {
+		t.Errorf("break-glass description = %q", bg.Description)
+	}
+	if MayRaise(TypeBreakGlass, ClassAgent, false) || MayRaise(TypeResume, ClassAgent, false) {
+		t.Error("an agent may not ask for break-glass or resume delivery")
+	}
+}
+
+func TestAdmitDay2ClosedParameters(t *testing.T) {
+	cases := []struct {
+		name string
+		spec OperationSpec
+		code string
+	}{
+		{"restart takes no replicas", OperationSpec{Type: TypeRestart, Params: Params{Replicas: int32p(2)}}, "ParameterNotDeclared"},
+		{"restart takes no target digest", OperationSpec{Type: TypeRestart, Params: Params{To: "sha256:x"}}, "ParameterNotDeclared"},
+		{"scale needs expiresAt", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3)}}, "ParameterRequired"},
+		{"scale needs a reason", OperationSpec{Type: TypeScaleOverride, Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, "ParameterRequired"},
+		{"scale past expiry", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-01T12:00:00Z"}}, "ParameterOutOfRange"},
+		{"scale over a week", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-20T12:00:00Z"}}, "ParameterOutOfRange"},
+		{"scale ok", OperationSpec{Type: TypeScaleOverride, Reason: "load", Params: Params{Replicas: int32p(3), ExpiresAt: "2026-12-02T12:00:00Z"}}, ""},
+		{"rotate needs claim and key", OperationSpec{Type: TypeRotateSecret, Params: Params{Claim: "db"}}, "ParameterRequired"},
+		{"break-glass role from the fixed list", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "cluster-admin", Minutes: 10}}, "ParameterOutOfRange"},
+		{"break-glass within the window", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "edit", Minutes: 61}}, "ParameterOutOfRange"},
+		{"break-glass only in the Stage's namespace", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "kube-system", Role: "edit", Minutes: 10}}, "ParameterOutOfRange"},
+		{"break-glass ok", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "edit", Minutes: 10}}, ""},
+		{"a promote is not day-2", OperationSpec{Type: TypePromote, Params: Params{Replicas: int32p(1)}}, ""},
+	}
+	for _, c := range cases {
+		got := AdmitDay2(c.spec, "shop", day2Now, 60)
+		if code, _, _ := strings.Cut(got, ":"); code != c.code && (c.code != "" || got != "") {
+			t.Errorf("%s: AdmitDay2 = %q, want code %q", c.name, got, c.code)
+		}
+	}
+	off := AdmitDay2(OperationSpec{Type: TypeBreakGlass, Reason: "x", Params: Params{Namespace: "shop", Role: "edit", Minutes: 10}}, "shop", day2Now, 0)
+	if !strings.HasPrefix(off, "NotPermitted:") {
+		t.Errorf("break-glass while off = %q", off)
+	}
+}
+
+func day2Plan_(class ActorClass, spec OperationSpec, status StageStatus) Plan {
+	spec.Stage, spec.Facet = "shop-prod", func() string { ty, _ := TypeByID(spec.Type); return ty.Facet }()
+	return PlanFor(context.Background(), PlanInput{Spec: spec, Stage: StageSpec{Service: ServiceRef{Name: "shop"}}, Status: status,
+		Namespace: "shop", Class: class, Now: day2Now, BreakGlassMinutes: 60})
+}
+
+func TestDay2AgentPreparesPersonApproves(t *testing.T) {
+	restart := OperationSpec{Type: TypeRestart}
+	if p := day2Plan_(ClassHuman, restart, StageStatus{}); p.Predicted != PredictProceeds {
+		t.Errorf("a person's restart = %s, want it to proceed", p.Predicted)
+	}
+	if p := day2Plan_(ClassAgent, restart, StageStatus{}); p.Predicted != PredictHeld || !p.Floor.Human {
+		t.Errorf("an agent's restart = %s, want it held for a person", p.Predicted)
+	}
+	bg := OperationSpec{Type: TypeBreakGlass, Reason: "incident 42", Params: Params{Namespace: "shop", Role: "edit", Minutes: 15}}
+	if p := day2Plan_(ClassHuman, bg, StageStatus{}); p.Predicted != PredictHeld || !strings.Contains(p.Question, "Elevate to edit in shop for 15 minutes") {
+		t.Errorf("a break-glass = %s %q, want it held for another person", p.Predicted, p.Question)
+	}
+}
+
+func TestPausedStageRefusesDelivery(t *testing.T) {
+	paused := StageStatus{PausedReason: "op-1: incident", Level: LevelAdvise}
+	p := day2Plan_(ClassHuman, OperationSpec{Type: TypePromote, Params: Params{To: "sha256:" + strings.Repeat("a", 64)}}, paused)
+	if p.Predicted != PredictRejected || !strings.HasPrefix(strings.Join(p.Conflicts, ""), "Paused:") {
+		t.Errorf("a promote on a paused Stage = %s %v, want Paused", p.Predicted, p.Conflicts)
+	}
+	if p := day2Plan_(ClassHuman, OperationSpec{Type: TypeRestart}, paused); p.Predicted == PredictRejected {
+		t.Errorf("a restart on a paused Stage is refused: %v", p.Conflicts)
+	}
+	s := StageStatus{}
+	ApplyEffects(&s, "op-1", "u1", OperationSpec{Type: TypePause, Reason: "incident"}, OperationStatus{}, Conclusion{Outcome: Succeeded})
+	if s.PausedReason != "op-1: incident" || AutoPromoteHold(StageSpec{StartLevel: LevelAutonomous}, s) == "" {
+		t.Errorf("after a pause: %+v", s)
+	}
+	ApplyEffects(&s, "op-2", "u2", OperationSpec{Type: TypeResume}, OperationStatus{}, Conclusion{Outcome: Succeeded})
+	if s.PausedReason != "" {
+		t.Errorf("after a resume: %+v", s)
+	}
+}
+
+func TestUnplannedWrite(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	writes := []FieldWrite{
+		{Manager: "argocd-controller", Time: at(50)},
+		{Manager: "kubectl-edit", Time: at(30)},
+		{Manager: "kubectl-scale", Subresource: "scale", Time: at(40)},
+		{Manager: "kubectl", Subresource: "status", Time: at(55)},
+		{Manager: "pacto-operator", Time: at(60)},
+	}
+	if w, ok := UnplannedWrite(writes, t0, nil); !ok || w.Manager != "kubectl-scale" {
+		t.Fatalf("newest hand edit: %+v %v", w, ok)
+	}
+	if w, ok := UnplannedWrite(writes, at(35), []time.Time{at(39)}); ok {
+		t.Fatalf("a hand edit right after a workload operation is planned, got %+v", w)
+	}
+	if w, ok := UnplannedWrite(writes, t0, []time.Time{at(-120), at(45)}); !ok || w.Manager != "kubectl-scale" {
+		t.Fatalf("an operation long before or after the edit does not plan it: %+v %v", w, ok)
+	}
+	if _, ok := UnplannedWrite(writes, at(40), nil); ok {
+		t.Fatal("a write already seen is reported once")
+	}
+}

@@ -54,6 +54,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	cmd.AddCommand(newFleetNeighborhoodCommand(svc, v))
 	cmd.AddCommand(newFleetMapCommand(svc, v))
 	cmd.AddCommand(newFleetVersionsCommand(svc, v))
+	cmd.AddCommand(newFleetAffectedCommand(svc, v))
 	cmd.AddCommand(newFleetOverviewCommand(svc, v))
 	cmd.AddCommand(newFleetCostCommand(svc, v))
 	cmd.AddCommand(newFleetPublishInferredCommand(svc, v))
@@ -99,6 +100,7 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.Var(new(indexFlag), "index", "organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it "+
 		"(default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; "+
 		"every other fleet command reads every service it lists as a published revision; none reads none")
+	shared.Duration("check-budget", 0, "how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)")
 	f.AddFlagSet(shared)
 }
 
@@ -113,7 +115,7 @@ func fleetFlagNames() []string {
 	return []string{
 		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci",
 		"cache", "k8s", "context", "namespace", "freshness", "external-catalog", "detected", "fingerprints",
-		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root",
+		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root", "check-budget",
 	}
 }
 
@@ -237,6 +239,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	prov := app.NewProvenanceChecker()
 	prov.Trust = publisherTrust(cmd, fleetDeps(), detected)
 	prov.TrustedRoot, _ = cmd.Flags().GetString("trusted-root")
+	prov.Budget, _ = cmd.Flags().GetDuration("check-budget")
 	return app.FleetOptions{
 		LocalRoots:         local,
 		CatalogRoots:       roots,
@@ -441,6 +444,9 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				return err
 			}
 			format := v.GetString(outputFormatKey)
+			if inst, _ := cmd.Flags().GetString("installation"); inst != "" {
+				return fleetInstallation(cmd, q, fleet.InstallationQuery{Installation: inst, Text: f.Text, Offset: f.Offset, Limit: f.Limit}, false, format)
+			}
 			key := f
 			key.Limit, key.Offset = 0, 0
 			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
@@ -482,6 +488,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	addDeclarationFlag(cmd)
 	cmd.Flags().Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultSearchLimit, fleet.MaxSearchLimit))
 	cmd.Flags().Int("offset", 0, "result offset for paging")
+	cmd.Flags().String("installation", "", installationFlagHelp+"; the text matches a child service's name or domain and the other filters do not apply")
 	addPageFlags(cmd)
 
 	// Three closed vocabularies the code already owns, so declaring them costs
@@ -541,6 +548,12 @@ func newFleetGetCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				return err
 			}
 			target, _ := cmd.Flags().GetString("target")
+			if inst, _ := cmd.Flags().GetString("installation"); inst != "" {
+				if optionalArg(args) == "" {
+					return fmt.Errorf("provide the child service name with --installation")
+				}
+				return fleetInstallation(cmd, q, fleet.InstallationQuery{Installation: inst, Service: optionalArg(args)}, false, v.GetString(outputFormatKey))
+			}
 			if target != "" {
 				tv, err := q.GetTarget(target)
 				if err != nil {
@@ -567,6 +580,7 @@ func newFleetGetCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("target", "", "inspect an operational target by key or name")
+	cmd.Flags().String("installation", "", installationFlagHelp+"; the service is the child service's name or domain/name")
 	return cmd
 }
 
@@ -593,6 +607,9 @@ func newFleetGraphCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if inst, _ := cmd.Flags().GetString("installation"); inst != "" {
+				return fleetInstallation(cmd, q, fleet.InstallationQuery{Installation: inst, Service: optionalArg(args)}, true, v.GetString(outputFormatKey))
+			}
 			direction, _ := cmd.Flags().GetString("direction")
 			transitive, _ := cmd.Flags().GetBool("transitive")
 			maxDepth, _ := cmd.Flags().GetInt("max-depth")
@@ -614,6 +631,7 @@ func newFleetGraphCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.Flags().Int("max-depth", 0, "maximum transitive depth (0 = unlimited)")
 	cmd.Flags().String("revision", "", "root an exact contract revision key")
 	cmd.Flags().String("target", "", "root the revision linked to this target key or name")
+	cmd.Flags().String("installation", "", installationFlagHelp+"; partial: the child answers its own edges")
 
 	// fleet.DirectionBoth exists but validateDirection rejects it, so offering it
 	// would complete to a value the query errors on.
@@ -725,6 +743,9 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if inst, _ := cmd.Flags().GetString("installation"); inst != "" {
+				return fleetInstallation(cmd, q, fleet.InstallationQuery{Installation: inst, Service: args[0]}, true, v.GetString(outputFormatKey))
+			}
 			kind, _ := cmd.Flags().GetString("kind")
 			list, _ := cmd.Flags().GetString("list")
 			detail, _ := cmd.Flags().GetString("detail")
@@ -754,6 +775,7 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering, external, repository or environment")
 	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
 	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
+	f.String("installation", "", installationFlagHelp+"; partial: the child answers its own reasons")
 	addPageFlags(cmd)
 	addAgentPromptFlag(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external", "repository", "environment"))

@@ -6,7 +6,7 @@
 # Its HelmRelease runs as the ServiceAccount pacto-composition-installer of
 # the XR's namespace, which the Pacto chart renders with its Role and
 # RoleBinding (pacto-environments, or a namespace
-# idp.compositionInstaller.namespaces lists); the composition composes no
+# platform.compositionInstaller.namespaces lists); the composition composes no
 # RBAC. helm-controller impersonates it in the child cluster, which binds it
 # to cluster-admin (the setup steps). Every object the chart renders carries the labelling
 # contract of the XR (commonMetadata).

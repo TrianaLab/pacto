@@ -164,6 +164,27 @@ any other host makes the answer unverified. The plugin reads Pacto settings
 from `/etc/pacto/config.yaml` in the trust ConfigMap, if present, and never
 from the folder's `pacto.yaml`, which is the contract.
 
+### Gate declared Applications only
+
+By default the plugin judges every discovered Application. With
+`PACTO_GATE_SCOPE=declared` on the `pacto` container it judges only those
+that declare the gate, `pacto.trianalab.io/gate: impact` or a match of the
+chart's `adoption.gate.selector` or `adoption.gate.namespaceSelector`:
+
+```bash
+kubectl -n argocd set env deployment/argocd-repo-server -c pacto \
+  PACTO_GATE_SCOPE=declared
+```
+
+It then passes `--gate-of Application/<namespace>/<name>` to
+`pacto impact`. Each operator with `registry` set publishes the declared
+objects in a signed adoptions statement on tag `cluster-<uid>-adoptions`,
+beside its target snapshot. `pacto impact` skips the render only when every
+pinned cluster's statement verifies with a key scoped to that cluster, reads
+complete and fresh, and declares nothing for the Application. A statement it
+cannot read, verify or trust as current judges the render, so an unreadable
+channel never removes a gate. See [Pacto with Argo CD](../../pacto-with-argo-cd.md).
+
 ### Exit codes
 
 | `pacto impact` | The render | Message |
@@ -244,8 +265,19 @@ changes at once and the message catches up later.
   teams cannot give one a blocking `Warning` and another a passing one.
 - **Flux cannot refuse an artifact for what is inside it.** There, "reject
   this because it breaks three consumers" is a pull-request check.
-- **The plugin gates discovered Applications only**, and judges at render
+- **The plugin gates discovered Applications only**, every one by default or
+  the declared ones with `PACTO_GATE_SCOPE=declared`, and judges at render
   time: a consumer deployed later counts at the next render or hard refresh.
+- **A declaration takes effect at the next snapshot**, and its verdict
+  carries the `asOf` it was read at.
+- **An annotation or label gate can be removed by whoever edits the
+  Application.** Use `adoption.gate.namespaceSelector` for a gate they cannot
+  remove.
+- **A plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE`** and
+  keeps gating every Application; `declared` needs the image the patch above
+  pins.
+- **On Flux the revision that broke the contract is already applied** when
+  the [Flux gate](../../pacto-with-flux.md#gate) holds the next reconcile.
 - **`ARGOCD_EXEC_TIMEOUT`** (default 90 seconds) bounds the render and
   `pacto impact` together; each snapshot read stops at 20 seconds.
 - **Each destination cluster is pinned by hand** in `PACTO_TARGET_SNAPSHOT`.

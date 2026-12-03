@@ -277,7 +277,7 @@ func TestEnvironmentFloorProductionAlwaysPerson(t *testing.T) {
 // its name.
 func TestEnvironmentFloorProductionTargetAlwaysPerson(t *testing.T) {
 	in := unattendedIn(accepted("payments", now, preview("pr-482", later, map[string]any{"target": "prod-eu"})))
-	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "target prod-eu is not listed in idp.environments.unattendedTargets") {
+	if p := planOf(in); !p.Floor.Human || !strings.Contains(p.Question, "target prod-eu is not listed in platform.environments.unattendedTargets") {
 		t.Fatalf("%+v %q", p.Floor, p.Question)
 	}
 	in.Environment.Floor.UnattendedTargets = nil // empty: every target with a ProviderConfig needs a person

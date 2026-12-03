@@ -82,6 +82,19 @@ rules:
   - apiGroups: [""]
     resources: [secrets]
     verbs: [create]
+  # The signed settings declaration in <registry>/pacto-settings is applied to
+  # {{ include "pacto-operator.fullname" . }}-settings (server-side apply, so
+  # patch; create is the unnamed rule above), and a change to a key the
+  # settings schema marks x-pacto-restart rolls the operator's own Deployment
+  # through its pod template annotation.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}]
   {{- end }}
   {{- if include "pacto-operator.dashboardEnabled" . }}
   # Dashboard lifecycle: its ServiceAccount, Service, merged OCI credentials
@@ -94,7 +107,7 @@ rules:
     verbs: [create, delete, get, patch, update]
   {{- end }}
   {{- if include "pacto-operator.evidenceManaged" . }}
-  # Evidence Server lifecycle (evidence.enabled, or profile idp, where the
+  # Evidence Server lifecycle (evidence.enabled, or profile platform, where the
   # operator runs it only while its prerequisites hold). No storage permission of any kind: the server is
   # stateless and accepted evidence lives in the contract registry, so the
   # operator has nothing durable to create in the cluster.
@@ -107,7 +120,7 @@ rules:
   {{- end }}
   {{- if include "pacto-operator.crossplaneAdapter" . }}
   {{- $adapter := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
-  # The Crossplane provider adapter (profile idp): the operator creates its key
+  # The Crossplane provider adapter (profile platform): the operator creates its key
   # Secret and empty state ConfigMap under its own identity, copies the
   # recorder's public identity to {{ $adapter }}-trust and writes the trust
   # Secret scoping the adapter's key for the Evidence Server. Kubernetes cannot
@@ -127,7 +140,7 @@ rules:
   {{- end }}
   {{- if include "pacto-operator.producerInstaller" . }}
   {{- $installer := include "pacto-operator.producerInstaller.serviceAccountName" . }}
-  # The producer installer (profile idp): the operator reads the trusted
+  # The producer installer (profile platform): the operator reads the trusted
   # publishers the chart renders and writes the accepted ConfigMap (this
   # cluster's identity and the packages of verified producers naming it), so
   # the installer never writes what bounds it; and it applies and removes the

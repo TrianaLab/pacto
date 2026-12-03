@@ -51,7 +51,7 @@ const (
 	// GitRepositories a workload source listed for the same reason.
 	ProviderFlux = "flux"
 	// ProviderApplier is the detected row that says no GitOps engine API is
-	// served in its cluster; under profile idp it proposes the Flux the
+	// served in its cluster; under profile platform it proposes the Flux the
 	// Pacto release installs.
 	ProviderApplier = "applier"
 	// UseRepositoryProvenance: Pacto names the repository a group deploys
@@ -93,7 +93,7 @@ const (
 	// ProviderCrossplane is the row of the Crossplane the operator detected.
 	ProviderCrossplane = "crossplane"
 	// ProviderProvisioner is the row of the provider adapter the operator
-	// runs under profile idp.
+	// runs under profile platform.
 	ProviderProvisioner = "provisioner"
 	// ProvisionerEvidenceOff starts the evidence of a provisioner row that is
 	// off because the Evidence Server is off; the row's first detail is the

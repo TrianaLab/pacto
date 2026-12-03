@@ -57,7 +57,7 @@ const (
 	volumePublishers = "producer-publishers"
 )
 
-// Installer is the producer installer the operator runs under profile idp
+// Installer is the producer installer the operator runs under profile platform
 // (--producer-installer-auto): the producer-installer Deployment, only
 // while Crossplane's package API is served. The operator, never the
 // installer, writes the accepted ConfigMap: this cluster's installation

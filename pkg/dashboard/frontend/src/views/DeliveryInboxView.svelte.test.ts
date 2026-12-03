@@ -12,7 +12,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const { sessionApi } = await import('../testkit.svelte.ts');
   return {
     ...actual,
-    api: {
+    api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }),
       ...sessionApi(() => fns.session(), actual.ApiError), deliveryInbox: (...a: unknown[]) => fns.inbox(...a),
       deliveryEnvironments: (...a: unknown[]) => fns.environments(...a), deliveryHistory: (...a: unknown[]) => fns.history(...a),
       deliveryBlame: (...a: unknown[]) => fns.blame(...a), deliveryRefusals: () => Promise.resolve({ asOf: '', recorded: false, completeness: 'partial', refusals: [] }),

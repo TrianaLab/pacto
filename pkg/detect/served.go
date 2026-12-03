@@ -64,8 +64,8 @@ type CrossplaneFacts struct {
 // controller whose APIs discovery does not serve yet is a
 // Crossplane still starting, partial. No API served otherwise is
 // fleet.CrossplaneNoneFound, complete, with the bootstrap hint under profile
-// idp. The Deployment's namespace never enters the entry.
-func Crossplane(c CrossplaneFacts, idp bool) Entry {
+// platform. The Deployment's namespace never enters the entry.
+func Crossplane(c CrossplaneFacts, platform bool) Entry {
 	const kind = fleet.ProviderCrossplane
 	if c.APIErr != nil {
 		return discoveryFailed(kind, c.APIErr)
@@ -81,8 +81,8 @@ func Crossplane(c CrossplaneFacts, idp bool) Entry {
 		e.Reason, e.Scope = "a Crossplane Deployment runs but discovery does not serve its APIs yet", fleet.ScopeCluster
 	case c.API == "":
 		e.Value, e.Evidence, e.Source = fleet.CrossplaneNoneFound, "apiextensions.crossplane.io is not served", "API discovery"
-		if idp {
-			e.Hint = "helm upgrade <release> <chart> --reuse-values --set idp.crossplane.install=true"
+		if platform {
+			e.Hint = "helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true"
 		}
 	case c.Controller == CrossplaneControllerFound:
 		e.Value, e.Evidence, e.Scope = "Crossplane "+c.API, "runs and "+served, fleet.ScopeCluster

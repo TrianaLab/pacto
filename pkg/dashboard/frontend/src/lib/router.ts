@@ -36,7 +36,7 @@ export interface Route {
     | 'metrics-runs'          // /metrics/runs[?window=&metric=&environment=&since=&until=&offset=&limit=&showing=]
     | 'repository'            // /fleet/services?tab=repos[&rf=&text=&ownerKey=&declaration=&offset=&limit=]: the By repository lens (508-S9)
     | 'build'                 // /build
-    | 'settings'              // /settings (its page arrives with 511-S9, #632)
+    | 'settings'              // /settings[?q=]  the installation's settings (511-S9)
     | 'not-found'             // any address no page answers (#600 P37-0: never a silent Home)
     | 'audit';                // /audit[?registry=&kind=&action=&actor=&object=&verdict=&range=&match=&show=&focus=&cursor=]
   params: Record<string, string>;
@@ -115,7 +115,6 @@ export function parseHash(hash: string | null | undefined): Route {
   if (path === 'me') return { view: 'me', params: {} };
   if (path === 'glossary') return { view: 'glossary', params: pick(query, ['term']) };
   if (path === 'build') return { view: 'build', params: {} };
-  if (path === 'settings') return { view: 'settings', params: {} };
   // #/audit: the Audit log; every filter, the time range, Stream or Chain and the zoomed
   // digest live in the URL.
   if (path === 'audit') return { view: 'audit', params: pick(query, AUDIT_QUERY) };
@@ -144,6 +143,9 @@ export function parseHash(hash: string | null | undefined): Route {
   // one bucket by `since` and `until`, `offset` and `limit` paging them.
   if (path === 'metrics') return { view: 'metrics', params: pick(query, METRICS_QUERY) };
   if (path === 'metrics/runs') return { view: 'metrics-runs', params: pick(query, RUNS_QUERY) };
+
+  // #/settings: the installation's settings, `q` the key search.
+  if (path === 'settings') return { view: 'settings', params: pick(query, ['q']) };
 
   // #/impact?svc=&old=&new=&observed=1 — the superseded standalone impact deep link.
   // It parses to the Change analysis workspace so an old bookmark still lands on the
@@ -391,6 +393,11 @@ function pick(query: string, keys: readonly string[]): Record<string, string> {
     if (v) params[k] = v;
   }
   return params;
+}
+
+// settingsUrl builds the Settings route, q the key search.
+export function settingsUrl(q = ''): string {
+  return q ? `#/settings?q=${encodeURIComponent(q)}` : '#/settings';
 }
 
 // auditUrl builds the Audit log route; every key is optional and empty ones are dropped.

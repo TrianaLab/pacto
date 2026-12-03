@@ -71,7 +71,8 @@ func actFor(t *testing.T, d deps) *app.Delivery {
 	t.Helper()
 	dyn, err := d.newDynamic()
 	expect(t, err == nil, "client: %v", err)
-	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Policy: delivery.DefaultClassPolicy(), PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+	return &app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Policy: delivery.DefaultClassPolicy(), PolicyNamespace: delivery.PolicyNamespace, Now: time.Now,
+		Vulnerabilities: d.revisionEvidence}
 }
 
 // mcpReadServer is `pacto mcp --delivery` over stdio with flags, built as

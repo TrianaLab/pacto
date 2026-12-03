@@ -111,7 +111,7 @@ tests:
 
   - it: profile hardened with hub.url grants no impersonate, escalate, bind or wildcard verb
     set:
-      profile: "hardened"
+      scope: namespace
       registry: "ghcr.io/acme"
       hub.url: "https://pacto.acme.dev"
       controller.watchNamespaces: ["payments"]
@@ -125,9 +125,9 @@ tests:
           pattern: ^(impersonate|escalate|bind|\*)$
         documentSelector: {path: kind, value: ClusterRole, matchMany: true, skipEmptyTemplates: true}
 
-  - it: profile idp grants no impersonate, escalate or wildcard verb, and bind on the deployer role alone
+  - it: profile platform grants no impersonate, escalate or wildcard verb, and bind on the deployer role alone
     set:
-      profile: "idp"
+      profile: "platform"
     asserts:
       - notMatchRegex:
           path: rules[*].verbs[*]

@@ -33,9 +33,9 @@ no key file is stored in the cluster.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.externalDNS.install=true --set idp.externalDNS.provider=google \
-     --set 'idp.allowed.domains={apps.example.com}' \
-     --set-string 'idp.externalDNS.serviceAccountAnnotations.iam\.gke\.io/gcp-service-account=pacto-external-dns@<project>.iam.gserviceaccount.com'
+     --set platform.externalDNS.install=true --set platform.externalDNS.provider=google \
+     --set 'platform.allowed.domains={apps.example.com}' \
+     --set-string 'platform.externalDNS.serviceAccountAnnotations.iam\.gke\.io/gcp-service-account=pacto-external-dns@<project>.iam.gserviceaccount.com'
    ```
 
 ## Check the setup

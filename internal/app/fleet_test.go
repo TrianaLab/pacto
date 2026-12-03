@@ -550,7 +550,7 @@ func TestLiveK8sRegistersWorkloadSource(t *testing.T) {
 
 func TestLiveK8sSourcesIncludeMesh(t *testing.T) {
 	t.Parallel()
-	srcs := liveK8sSources("uid-1", nil, &fakeFleetK8sClient{}, nil, nil, &fleetsrc.MeshMemo{}, time.Now)
+	srcs := liveK8sSources("uid-1", nil, &fakeFleetK8sClient{}, nil, nil, &fleetsrc.MeshMemo{}, time.Now, false)
 	var ids []string
 	for _, s := range srcs {
 		ids = append(ids, s.ID())

@@ -264,6 +264,9 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
 		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
 		bc.Accept = accept
+		if err == nil && c.Kind == block.KindAdoption {
+			bc.Delivery, _, err = deliveryClient(cmd, d)
+		}
 		return app.WithBlockCaller(ctx, bc), err
 	}, Sandbox: func(ctx context.Context, namespace, name, class string) (context.Context, error) {
 		c, _, err := deliveryClient(cmd, d)
@@ -338,6 +341,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Runs:               mcpRepositoryRuns(cmd, svc, transport == "stdio"),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
+		Export:             mcpExport(svc, d, transport, fopts.ClusterJoins),
 	}}, nil
 }
 
@@ -598,9 +602,10 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 }
 
 // buildBundleMode serves one bundle's OpenAPI operations and skills.
-// selfComponents are the services of Pacto's own contracts (pactos/): their
-// APIs reach agents as curated tools, never generated ones.
-var selfComponents = []string{"pacto-dashboard"}
+// selfComponents are the services of Pacto's own contracts (pactos/): the
+// dashboard, the operator, the promoter and the Evidence Server. Their APIs
+// reach agents as curated tools, never generated ones.
+var selfComponents = []string{"pacto-dashboard", "pacto-operator", "pacto-promoter", "pacto-evidence"}
 
 func buildBundleMode(cmd *cobra.Command, svc *app.Service, version, ref string) (*pactomcp.BundleMode, error) {
 	bundle, err := svc.ResolveBundle(cmd.Context(), ref)

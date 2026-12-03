@@ -263,7 +263,7 @@ func (r *StageReconciler) shadowVerify(ctx context.Context, stage *dv1.Stage, no
 	}
 	r.shadowTried[key] = now
 	r.mu.Unlock()
-	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), subjectInput("", delivery.FacetPointer, d, stage, since, now))
+	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(subjectInput("", delivery.FacetPointer, d, stage, since, now), stage, r.Policy))
 	countVerdicts(vs)
 	worst := delivery.Worst(vs)
 	if worst == delivery.Unknown {

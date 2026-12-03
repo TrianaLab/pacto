@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // notPublished starts the refusal of a version the published gate failed.
@@ -90,7 +91,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		return delivery.Plan{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
-	in.ProductionEnvironments = r.Policy.ProductionEnvironments
+	in.ProductionEnvironments, in.BreakGlassMinutes = r.Policy.ProductionEnvironments, r.Policy.BreakGlassMinutes
 	if op.Spec.Type == delivery.TypeAutonomyRamp {
 		owns, err := ownedBy(ctx, r.Environments)
 		if err != nil {
@@ -101,11 +102,15 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	if op.Spec.Type == delivery.TypeProvision {
 		in.Production, in.Ladder = r.Environments.ladder(ctx)
 	}
+	if op.Spec.Type == delivery.TypeAdopt || op.Spec.Type == delivery.TypeRelease {
+		in.AdoptionObjects = r.Environments.AdoptionObjects(client.ObjectKeyFromObject(stage))
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
 		in.Status.Applier = &st
+		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 	}
 	return delivery.PlanFor(ctx, in), nil
 }
@@ -174,6 +179,18 @@ func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs
 		return nil
 	}
 	return p.c.Offerings(ctx, refs)
+}
+
+// noEvidenceReader is why the promoter read no vulnerability evidence.
+const noEvidenceReader = "the promoter reads no vulnerability evidence"
+
+// Vulnerabilities reads to's evidence with Cluster.Vulnerabilities; with
+// none configured it is unread, never clean.
+func (p planSources) Vulnerabilities(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception) {
+	if p.c.Vulnerabilities == nil {
+		return vuln.Evidence{Err: noEvidenceReader}, nil
+	}
+	return p.c.Vulnerabilities(ctx, stage, to)
 }
 
 // Provisioned reads the provisioning reports with Cluster.Provisioned;

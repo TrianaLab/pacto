@@ -47,7 +47,7 @@ Only break-glass, `system:masters`, the GitOps controllers in
 `delivery.admissionPolicies.gitopsUsers`, the namespace controller and the
 garbage collector create or delete a labelled pointer, Kustomization or HelmRelease.
 
-Under profile idp the chart also installs the
+Under profile platform the chart also installs the
 [namespace guard](profiles.md#namespace-guard): `offering-only` refuses a
 Crossplane object written by hand into a namespace Pacto manages with
 `NamespaceNotOwned`, and `offering-only-label` keeps the managed label on

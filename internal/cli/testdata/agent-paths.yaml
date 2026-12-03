@@ -16,6 +16,7 @@ block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}
 capabilities: {tool: pacto_capabilities}
+delivery-adoptions: {tool: pacto_block_plan}
 delivery-autonomy: {tool: pacto_delivery_autonomy}
 delivery-blame: {tool: pacto_delivery_blame}
 delivery-caller: {tool: pacto_delivery_caller}
@@ -38,6 +39,7 @@ delivery-undo: {tool: pacto_delivery_undo_plan}
 export-audit: {tool: pacto_fleet_audit}
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
+fleet-affected: {tool: pacto_fleet_affected}
 fleet-attention: {tool: pacto_fleet_attention}
 fleet-compare: {tool: pacto_impact} # the semantic diff of two revisions
 fleet-create-service: {tool: pacto_block_plan}

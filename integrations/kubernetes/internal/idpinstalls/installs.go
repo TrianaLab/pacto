@@ -6,8 +6,8 @@ See LICENSE file in the project root for full license text.
 */
 
 // Package idpinstalls installs Envoy Gateway, cert-manager and external-dns
-// under profile idp (idp.gateway.install, idp.certManager.install,
-// idp.externalDNS.install) through Flux objects the operator applies, and the GatewayClasses pacto and pacto-internal the
+// under profile platform (platform.gateway.install, platform.certManager.install,
+// platform.externalDNS.install) through Flux objects the operator applies, and the GatewayClasses pacto and pacto-internal the
 // reference compositions target. The chart cannot render a Flux object in the
 // release that installs the Flux CRDs, so the operator applies them once Flux
 // is served.
@@ -109,7 +109,7 @@ func (i *Installer) Start(ctx context.Context) error {
 	}
 	for {
 		if err := i.run(ctx); err != nil {
-			i.Log.Error(err, "idp installs: will retry")
+			i.Log.Error(err, "platform installs: will retry")
 		}
 		select {
 		case <-ctx.Done():

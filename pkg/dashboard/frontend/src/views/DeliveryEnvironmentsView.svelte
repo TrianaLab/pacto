@@ -29,6 +29,7 @@
   import EnvFleetFigure from '../components/figure/EnvFleetFigure.svelte';
   import PromotionFigure from '../components/figure/PromotionFigure.svelte';
   import MemberPlacement from '../components/MemberPlacement.svelte';
+  import AdoptionBlock from '../components/AdoptionBlock.svelte';
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import Button from '../lib/primitives/Button.svelte';
   import { ENV_STATES, servicePath, sourceProblem, MAX_PATH_MARKS } from '../lib/envFigure.ts';
@@ -417,6 +418,7 @@
       </details>
     {/if}
   {/if}
+  {#if !service}<AdoptionBlock {refreshTick} />{/if}
 </div>
 
 <style>

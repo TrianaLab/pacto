@@ -23,24 +23,24 @@ const conformanceDir = "../../pkg/block/testdata"
 
 // conformancePaths are the fields each row's refusals sit at, sorted.
 var conformancePaths = map[string][]string{
-	"out of range":                                             {"environments[production].values.storageGi", "values.storageGi"},
-	"parameter not below its sibling":                          {"values.walGi"},
-	"unknown key":                                              {"values.storegeGi"},
-	"class not offered":                                        {"values.class"},
-	"target not allowed":                                       {"values.target"},
-	"contract field per environment":                           {"environments[production].values.engine"},
-	"sensitive value inline":                                   {"values.password"},
-	"required parameter missing":                               {"values.region"},
-	"offering not accepted":                                    {"offerings[postgresql]"},
-	"offering acceptance unknown":                              {"offerings[postgresql]"},
-	"public route without TLS":                                 {"values.tls"},
-	"UI exposed without login":                                 {"values.ui.login"},
-	"offering schema open":                                     {"values"},
-	"default out of range":                                     {"values"},
-	"schema too large":                                         {"values"},
-	"offering reference not pinned":                            {"reg.example/offerings/postgresql:16.1.0"},
-	"overlay adds a property":                                  {"overlay.properties.backups"},
-	"overlay loosens a tier":                                   {"overlay.properties.engine.x-pacto-tier"},
+	"out of range":                    {"environments[production].values.storageGi", "values.storageGi"},
+	"parameter not below its sibling": {"values.walGi"},
+	"unknown key":                     {"values.storegeGi"},
+	"class not offered":               {"values.class"},
+	"target not allowed":              {"values.target"},
+	"contract field per environment":  {"environments[production].values.engine"},
+	"sensitive value inline":          {"values.password"},
+	"required parameter missing":      {"values.region"},
+	"offering not accepted":           {"offerings[postgresql]"},
+	"offering acceptance unknown":     {"offerings[postgresql]"},
+	"public route without TLS":        {"values.tls"},
+	"UI exposed without login":        {"values.ui.login"},
+	"offering schema open":            {"values"},
+	"default out of range":            {"values"},
+	"schema too large":                {"values"},
+	"offering reference not pinned":   {"reg.example/offerings/postgresql:16.1.0"},
+	"overlay adds a property":         {"overlay.properties.backups"},
+	"overlay loosens a tier":          {"overlay.properties.engine.x-pacto-tier"},
 	"value inside the publisher range and outside the overlay": {"values.storageGi"},
 }
 
@@ -92,9 +92,18 @@ var mcpElsewhere = map[string]string{
 	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
 	"source in use":                            "internal/app TestSourceDeleteInUse",
+	"member in use":                            "internal/app TestMemberPlan",
 	// A federated read answers in pacto_fleet_status, never a block plan.
 	"federation cycle":    "internal/mcp TestStatusFederationRefusals",
 	"federation too deep": "internal/mcp TestStatusFederationRefusals",
+	// The installation's own kinds and the adoption plan answer on pacto_block_plan.
+	"settings owned by GitOps":        "internal/app TestSettingsGitOpsOwnedReturnsCode",
+	"adoption target ambiguous":       "internal/app TestAdoptPlanAmbiguousName; internal/cli TestAdoptPlanShapesMatch",
+	"settings key not declared":       "TestSettingsRowsOverMCP",
+	"settings value out of range":     "TestSettingsRowsOverMCP",
+	"setting needs a person":          "TestSettingsRowsOverMCP",
+	"gate declaration open":           "TestSettingsRowsOverMCP",
+	"placement in a system namespace": "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

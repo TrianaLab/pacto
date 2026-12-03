@@ -10,7 +10,7 @@ import (
 func NowOf(s *StageObject) StageNow {
 	st := s.Status
 	return StageNow{Name: s.Metadata.Name, Pointer: st.Pointer, Frozen: st.Frozen, FrozenReason: st.FrozenReason, AutoHold: st.AutoHold,
-		Verified: st.Verified, FailedDigests: st.FailedDigests, LastCheck: st.LastCheck}.withService(s.Spec, "stage")
+		Verified: st.Verified, FailedDigests: st.FailedDigests, LastCheck: st.LastCheck, UnplannedChange: st.UnplannedChange}.withService(s.Spec, "stage")
 }
 
 // withService names the service and environment spec delivers, from where.
@@ -35,7 +35,7 @@ func ExplainOperation(op *OperationObject, stage *StageObject) *Explanation {
 		e.Verdicts = append(e.Verdicts, ExplainedVerdict{Verdict: v, Rerun: RerunHint(v)})
 	}
 	if s.Plan != nil {
-		e.Order = s.Plan.Order
+		e.Order, e.Objects = s.Plan.Order, s.Plan.Objects
 	}
 	e.Stage = StageNow{Name: op.Spec.Stage}
 	if stage != nil {
@@ -83,6 +83,8 @@ func RerunHint(v Verdict) string {
 			" provider, following next with after, and count the rows; the window bounds are absolute"
 	case v.Gate == GateContract || v.Gate == GateRuntime || c["provider"] == GateContract || c["provider"] == GateRuntime:
 		return "read contractStatus, findings and evaluatedRevision of the Pactos named here; the promoter re-runs it when the verdict is cited as a cause"
+	case c["block"] != "":
+		return "read the gate block " + c["block"] + "; pacto delivery plan judges it again from the same block, contracts and clock"
 	case c["provider"] != "":
 		return "POST {\"input\": input, \"params\": params} to the " + c["provider"] + " provider"
 	}

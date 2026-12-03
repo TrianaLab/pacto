@@ -11,7 +11,7 @@ import { session } from '../../lib/session.svelte.ts';
 const { detailFn, acceptFn, executeFn } = vi.hoisted(() => ({ detailFn: vi.fn(), acceptFn: vi.fn(), executeFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: vi.fn(),
+  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: vi.fn(),
     fleetAccept: (...a: unknown[]) => acceptFn(...a), fleetAcceptExecute: (...a: unknown[]) => executeFn(...a) } };
 });
 

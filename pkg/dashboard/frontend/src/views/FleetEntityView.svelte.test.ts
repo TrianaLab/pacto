@@ -15,7 +15,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   // Keep the real facade behaviors (narrowEntityDetail, error classes); override only
   // the network call so the component exercises the real contract shapes.
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => new Promise(() => {}), fleetTeam: () => new Promise(() => {}) } };
+  return { ...actual, api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }), fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetEntities: () => new Promise(() => {}), fleetTeam: () => new Promise(() => {}) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file

@@ -3,7 +3,7 @@
 The login comes from an Amazon Cognito user pool. The oidc-auth offering
 puts it in front of a route through an OpenID Connect app client.
 
-The Gateway (`idp.gateway.install`) must run first. Every route that uses
+The Gateway (`platform.gateway.install`) must run first. Every route that uses
 the login is served at `https://<host>`, and its redirect URL is
 `https://<host>/oauth2/callback`.
 
@@ -25,7 +25,7 @@ the login is served at `https://<host>`, and its redirect URL is
    ```bash
    kubectl create secret generic cognito-oidc -n pacto-operator-system --from-literal=client-secret="$CLIENT_SECRET"
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set-json 'idp.allowed.identityProviders=[{"name":"cognito","issuer":"https://cognito-idp.<region>.amazonaws.com/<pool id>","clientID":"'"$CLIENT_ID"'","clientSecret":{"name":"cognito-oidc","key":"client-secret"},"namespaces":["team-a"]}]'
+     --set-json 'platform.allowed.identityProviders=[{"name":"cognito","issuer":"https://cognito-idp.<region>.amazonaws.com/<pool id>","clientID":"'"$CLIENT_ID"'","clientSecret":{"name":"cognito-oidc","key":"client-secret"},"namespaces":["team-a"]}]'
    ```
 
    List only the namespaces whose services may use this provider: the

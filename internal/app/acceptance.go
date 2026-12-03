@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
@@ -134,15 +136,7 @@ func newAcceptanceStore(ctx context.Context, env sysDeps, trust func(context.Con
 // policyVerifier verifies a record under each installation signer in turn.
 func policyVerifier(signers []delivery.PersonSigner) func(context.Context, []byte) (delivery.PublisherIdentity, time.Time, error) {
 	return func(_ context.Context, raw []byte) (delivery.PublisherIdentity, time.Time, error) {
-		var errs []error
-		for _, sg := range signers {
-			id, at, err := signing.VerifyPerson(raw, sg.Issuer, sg.TrustedRoot)
-			if err == nil {
-				return id, at, nil
-			}
-			errs = append(errs, err)
-		}
-		return delivery.PublisherIdentity{}, time.Time{}, errors.Join(errs...)
+		return signing.VerifyAnyPerson(raw, signers)
 	}
 }
 
@@ -299,7 +293,7 @@ func (st *acceptanceStore) judgeOne(ctx context.Context, repo *remote.Repository
 	if err != nil {
 		return delivery.JudgedAcceptance{}, "it does not verify: " + err.Error(), nil
 	}
-	if why := foreignAcceptance(stmt, q, dgst); why != "" {
+	if why := delivery.ForeignAcceptance(stmt, q.Service, q.Version, dgst); why != "" {
 		return delivery.JudgedAcceptance{}, why, nil
 	}
 	expires := ""
@@ -396,24 +390,11 @@ func (st *acceptanceStore) readCited(ctx context.Context, ref, host, service str
 	}
 	rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record makes the owner declared as written
 	q := acceptanceQuery{Subject: path + "@" + subject, Repo: path, Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(path), b.Contract.Service.Name)),
-		Version: b.Contract.Service.Version, Owner: declaredOwner(b.Contract, rec), Contract: b.Contract, Record: rec, Expires: expires}
+		Version: b.Contract.Service.Version, Owner: delivery.DeclaredOwner(b.Contract, rec), Contract: b.Contract, Record: rec, Expires: expires}
 	if q.Service != service {
 		return delivery.JudgedAcceptance{}, "it is attached to " + q.Service + ", not " + service, nil
 	}
 	return st.judgeOne(ctx, repo, d, "", q, subject)
-}
-
-// foreignAcceptance says why a verified statement does not belong to the
-// subject it is attached to, "" when it does.
-func foreignAcceptance(st delivery.AcceptanceStatement, q acceptanceQuery, dgst string) string {
-	algo, hex, _ := strings.Cut(dgst, ":")
-	if len(st.Subject) != 1 || st.Subject[0].Digest[algo] != hex {
-		return "its statement names another subject"
-	}
-	if st.Predicate.Service != q.Service || st.Predicate.Version != q.Version {
-		return fmt.Sprintf("it accepts for %s %s, not %s %s", st.Predicate.Service, st.Predicate.Version, q.Service, q.Version)
-	}
-	return ""
 }
 
 // AcceptOptions is one accept edit (pacto block plan service/<ref> with no start): the accepting service (Ref, a
@@ -429,7 +410,10 @@ type AcceptOptions struct {
 	Break    string
 	From     string
 	Intent   string
-	Trust    func(context.Context) (Installation, error)
+	// Vulnerability is the exception the edit accepts: one vulnerability
+	// until a date at most MaxExceptionDays ahead, and why.
+	Vulnerability *delivery.AcceptedVulnerability
+	Trust         func(context.Context) (Installation, error)
 	// Signing is how Accept signs: 513-S3's declare signer, where only a
 	// person's interactive login signs the record and every other signer
 	// writes a draft on behalf of OnBehalfOf.
@@ -457,17 +441,18 @@ type AcceptOptions struct {
 // Version, attached to Subject, who may accept it, the acceptances already
 // attached and the intent digest that names exactly this plan.
 type AcceptPlan struct {
-	Service      string                   `json:"service"`
-	Version      string                   `json:"version"`
-	Subject      string                   `json:"subject"`
-	Kind         string                   `json:"kind"`
-	Ranges       []delivery.AcceptedRange `json:"ranges,omitempty"`
-	Break        *delivery.AcceptedBreak  `json:"break,omitempty"`
-	Expires      string                   `json:"expires,omitempty"`
-	WhoMayAccept string                   `json:"whoMayAccept"`
-	Existing     []impact.Acceptance      `json:"existing,omitempty"`
-	Notes        []string                 `json:"notes,omitempty"`
-	IntentDigest string                   `json:"intentDigest"`
+	Service       string                          `json:"service"`
+	Version       string                          `json:"version"`
+	Subject       string                          `json:"subject"`
+	Kind          string                          `json:"kind"`
+	Ranges        []delivery.AcceptedRange        `json:"ranges,omitempty"`
+	Break         *delivery.AcceptedBreak         `json:"break,omitempty"`
+	Vulnerability *delivery.AcceptedVulnerability `json:"vulnerability,omitempty"`
+	Expires       string                          `json:"expires,omitempty"`
+	WhoMayAccept  string                          `json:"whoMayAccept"`
+	Existing      []impact.Acceptance             `json:"existing,omitempty"`
+	Notes         []string                        `json:"notes,omitempty"`
+	IntentDigest  string                          `json:"intentDigest"`
 	// Draft and OnBehalfOf are the acceptance draft a person accepts and
 	// the person it asserts it was written for.
 	Draft      string `json:"draft,omitempty"`
@@ -512,9 +497,9 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	if err := s.planRecord(ctx, reg, repo, b, rec, &opts, p, &r); err != nil {
 		return nil, err
 	}
-	p.Kind, p.Ranges, p.Break = r.Kind, r.Ranges, r.Break
+	p.Kind, p.Ranges, p.Break, p.Vulnerability = r.Kind, r.Ranges, r.Break, r.Vulnerability
 	st := s.ownerRuled(newAcceptanceStore(ctx, env, opts.Trust), acceptProvenance(env, opts.Trust))
-	q := acceptanceQuery{Subject: p.Subject, Repo: repo, Service: p.Service, Version: version, Owner: declaredOwner(c, rec), Contract: c, Record: rec,
+	q := acceptanceQuery{Subject: p.Subject, Repo: repo, Service: p.Service, Version: version, Owner: delivery.DeclaredOwner(c, rec), Contract: c, Record: rec,
 		Expires: sameBreakExpiry(r.Break, p.Expires), Wants: wantsSame(r.Break)}
 	p.owner, p.repo, p.record = st.acceptanceOwner(ctx, q), repo, r
 	p.WhoMayAccept, _ = delivery.OwnerRoute(c.Service.Name, p.owner.Claim.Owner)
@@ -536,9 +521,13 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	return p, nil
 }
 
-// planRecord fills what r accepts: the break opts names, with its expiry
-// in p, else the ranges it selects.
+// planRecord fills what r accepts: the vulnerability opts names, the
+// break, with its expiry in p, else the ranges it selects.
 func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo string, b *contract.Bundle, rec *contract.InferredRecord, opts *AcceptOptions, p *AcceptPlan, r *delivery.AcceptanceRecord) (err error) {
+	if v := opts.Vulnerability; v != nil {
+		r.Kind, r.Vulnerability, p.Expires = delivery.AcceptKindVulnerability, v, v.Until
+		return checkException(*v, s.env().now())
+	}
 	if opts.Break == "" {
 		r.Kind = delivery.AcceptKindRanges
 		r.Ranges, err = acceptFields(rec, *opts)
@@ -556,16 +545,49 @@ func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo str
 	return nil
 }
 
+// MaxExceptionDays is how far ahead a vulnerability exception's until date
+// may be: an exception is a dated decision, never a standing waiver.
+const MaxExceptionDays = 90
+
+// vulnerabilityID is the shape of a vulnerability id an exception names:
+// CVE-…, GHSA-…, a distribution's or a scanner's own id.
+var vulnerabilityID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+
+// checkException refuses an exception whose id is not an id,
+// whose until date is not after today or more than MaxExceptionDays ahead
+// of now, or whose reason is empty or over 500 characters.
+func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
+	until, err := time.Parse(time.DateOnly, v.Until)
+	field, msg := "", ""
+	switch {
+	case !vulnerabilityID.MatchString(v.ID):
+		field, msg = "--accept-vulnerability", "name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
+	case err != nil:
+		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
+	case !until.After(now) || until.After(now.AddDate(0, 0, MaxExceptionDays)):
+		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", MaxExceptionDays, v.Until)
+	case strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500:
+		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
+	default:
+		return nil
+	}
+	return refusal.New(refusal.ArgumentInvalid, field, msg)
+}
+
 // acceptConflict refuses a run that names two kinds of record: one record
-// accepts ranges or a break, and a draft is accepted as it was written.
+// accepts ranges, a break or a vulnerability, and a draft is accepted as it
+// was written.
 func acceptConflict(opts AcceptOptions) error {
 	ranges := opts.Proposed || len(opts.Fields) > 0
+	vuln := opts.Vulnerability != nil
 	var msg string
 	switch {
-	case opts.Draft != "" && (ranges || opts.Break != ""):
-		msg = "--from-draft accepts the draft as it was written: drop --proposed, --accept and --break"
+	case opts.Draft != "" && (ranges || opts.Break != "" || vuln):
+		msg = "--from-draft accepts the draft as it was written: drop --proposed, --accept, --break and --accept-vulnerability"
 	case opts.Break != "" && ranges:
 		msg = "one record accepts ranges or a break: plan --break and --proposed or --accept as two changes"
+	case vuln && (ranges || opts.Break != ""):
+		msg = "one record accepts ranges, a break or a vulnerability: plan --accept-vulnerability as its own change"
 	default:
 		return nil
 	}
@@ -609,6 +631,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 func draftOptions(opts AcceptOptions, d delivery.AcceptanceDraft, repo string) AcceptOptions {
 	o := opts
 	o.Ref, o.Dir, o.Draft, o.Proposed, o.Fields, o.Break, o.draftOf = repo, "", "", false, nil, "", opts.Draft
+	o.Vulnerability = d.Record.Vulnerability
 	o.Intent = cmp.Or(opts.Intent, d.Record.Intent)
 	if b := d.Record.Break; b != nil {
 		_, name := fleet.ParseServiceKey(fleet.ServiceKey(b.Provider))
@@ -664,6 +687,9 @@ func acceptCommand(opts AcceptOptions, extra string) string {
 		cmd, fields = cmd+" --from-draft "+opts.draftOf, nil
 	case opts.Break != "":
 		cmd += " --break " + opts.Break
+	case opts.Vulnerability != nil:
+		v := opts.Vulnerability
+		cmd += " --accept-vulnerability " + v.ID + " --until " + v.Until + " --reason " + strconv.Quote(v.Reason)
 	case opts.Proposed:
 		cmd += " --proposed"
 	}
@@ -714,15 +740,6 @@ func newestPublished(ctx context.Context, reg publish.Registry, repo string, opt
 		return t, head.Digest, b, nil
 	}
 	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
-}
-
-// declaredOwner is c's owner unless its record says the owner was inferred:
-// an inferred owner never accepts.
-func declaredOwner(c *contract.Contract, rec *contract.InferredRecord) contract.Owner {
-	if rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return strings.HasPrefix(f.Field, "service.owner") }) {
-		return contract.Owner{}
-	}
-	return c.Service.Owner
 }
 
 // acceptFields selects the fields a ranges acceptance accepts: every
@@ -1142,7 +1159,7 @@ func (s *Service) revisionAcceptances(prov *ProvenanceChecker) func(ctx context.
 		st := s.ownerRuled(newAcceptanceStore(ctx, s.env(), prov.Trust), nil)
 		judged, notes, err := st.readAcceptances(ctx, acceptanceQuery{Subject: repo + "@" + dgst, Repo: repo,
 			Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), c.Service.Name)), Version: c.Service.Version,
-			Owner: declaredOwner(c, nil), Contract: c, Wants: func(impact.Acceptance) bool { return false }})
+			Owner: delivery.DeclaredOwner(c, nil), Contract: c, Wants: func(impact.Acceptance) bool { return false }})
 		switch {
 		case err != nil:
 			out.Unavailable = capReason("The acceptance records could not be read: " + err.Error())

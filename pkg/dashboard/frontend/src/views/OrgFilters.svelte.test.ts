@@ -14,7 +14,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   return {
     ...actual,
-    api: {
+    api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }),
       fleetEntities: (...a: unknown[]) => entitiesFn(...a),
       fleetEntityDetail: (...a: unknown[]) => detailFn(...a),
       fleetOverview: (...a: unknown[]) => overviewFn(...a),

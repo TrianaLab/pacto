@@ -86,12 +86,18 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.cause.verdict.result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
 | `spec.correlationID` | `string` | no |  |  |  |
 | `spec.environment` | `string` | no |  |  | Environment is the environment a Stage-less provision operation creates, updates or deletes, built from the offering it declares. |
-| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `restore` |  |
+| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `restore`, `source`, `workload`, `secret`, `pause`, `access` |  |
+| `spec.idempotencyKey` | `string` | no |  |  | IdempotencyKey makes a retried day-2 operation a no-op: a second operation of the same type on the same Stage with the same key concludes Succeeded without acting. It is not part of the intent. |
 | `spec.intentDigest` | `string` | no |  |  | IntentDigest is what plan() returned; the promoter recomputes it. |
 | `spec.onBehalfOf` | `object` | no |  |  | Principal is a person an agent says it acts for. It is asserted, never verified. |
 | `spec.onBehalfOf.user` | `string` | yes |  |  |  |
 | `spec.params` | `object` | no |  |  | Params are the operation parameters. On the pointer facet From and To are OCI manifest digests; on the level facet they are level names; on the provision facet they are full consumer contract references (&lt;repo&gt;@sha256:&lt;digest&gt;), the revision provisioned before and the one running now, never deploy-artifact digests. |
+| `spec.params.claim` | `string` | no |  |  | Claim is the secrets-store offering claim a rotate-secret rotates. |
+| `spec.params.expiresAt` | `string` | no |  |  | ExpiresAt is when a scale-override is reverted (RFC 3339). |
 | `spec.params.from` | `string` | no |  |  |  |
+| `spec.params.key` | `string` | no |  |  | Key is the key of Claim a rotate-secret rotates. Never a value. |
+| `spec.params.minutes` | `integer` | no |  |  | Minutes is how long a break-glass elevation lasts. |
+| `spec.params.namespace` | `string` | no |  |  | Namespace is where a break-glass elevates: the Stage's own. |
 | `spec.params.planDigest` | `string` | no |  |  | PlanDigest is the ProvisionPlanDigest of the resource changes a provision operation was raised for, so its intent digest, and every approval, covers them. |
 | `spec.params.publisher` | `object` | no |  |  | Publisher is the signer a trust operation asks a person to confirm. |
 | `spec.params.publisher.ci` | `boolean` | no |  |  |  |
@@ -102,11 +108,13 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.publisher.repository` | `string` | no |  |  |  |
 | `spec.params.publisher.subject` | `string` | yes |  |  |  |
 | `spec.params.record` | `string` | no |  |  | Record is the id of the upstream stand-in an acknowledge accepts. |
+| `spec.params.replicas` | `integer` | no |  |  | Replicas is the replica count a scale-override sets until ExpiresAt. |
 | `spec.params.restore` | `object` | no |  |  | Restore is what a restore operation brings back and where. |
 | `spec.params.restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |
 | `spec.params.restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
 | `spec.params.restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
 | `spec.params.restore.targetNamespace` | `string` | no |  |  | TargetNamespace is where the data is restored: empty is the namespace the backup came from. |
+| `spec.params.role` | `string` | no |  |  | Role is the fixed role a break-glass elevates to (BreakGlassRoles). |
 | `spec.params.sandbox` | `object` | no |  |  | Sandbox, on a provision, asks for a sandbox instance of an offering instead of what the running revision asks for: From and To stay empty. |
 | `spec.params.sandbox.configuration` | `string` | yes |  |  | Configuration names the instance: its resource is named from it as a consumer configuration's is (ResourceName). |
 | `spec.params.sandbox.expires` | `string` | yes |  |  | Expires is when the adapter deletes the instance (RFC 3339), at most MaxSandboxTTL after the plan. |
@@ -126,9 +134,22 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.requestedBy.ref` | `string` | no |  |  |  |
 | `spec.requestedBy.repository` | `string` | no |  |  |  |
 | `spec.requestedBy.subject` | `string` | yes |  |  |  |
+| `spec.source` | `object` | no |  |  | Source is the source switch an adopt or release asks for, bound by the intent digest so an approval covers exactly this switch. |
+| `spec.source.from` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `spec.source.from.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `spec.source.from.kind` | `string` | yes |  | `git`, `oci` |  |
+| `spec.source.from.path` | `string` | no |  |  |  |
+| `spec.source.from.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `spec.source.from.url` | `string` | yes |  |  |  |
+| `spec.source.to` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `spec.source.to.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `spec.source.to.kind` | `string` | yes |  | `git`, `oci` |  |
+| `spec.source.to.path` | `string` | no |  |  |  |
+| `spec.source.to.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `spec.source.to.url` | `string` | yes |  |  |  |
 | `spec.stage` | `string` | no |  |  | Stage is the name of a Stage in the operation's namespace; empty on an operation that provisions an environment, which has no Stage before its cluster exists. |
-| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/restore` |  |
-| `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
+| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/restore`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release`, `delivery.pacto.trianalab.io/restart`, `delivery.pacto.trianalab.io/scale-override`, `delivery.pacto.trianalab.io/rotate-secret`, `delivery.pacto.trianalab.io/pause`, `delivery.pacto.trianalab.io/resume`, `delivery.pacto.trianalab.io/break-glass` |  |
+| `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override or an unplanned-change the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
 | `status.actorClass` | `string` | no |  |  | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
 | `status.actorClassifiedBy` | `string` | no |  |  | ActorClassifiedBy is how the actor's class was decided. |
@@ -175,6 +196,28 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.from` | `string` | no |  |  |  |
 | `status.plan.impactDigest` | `string` | no |  |  | ImpactDigest is the sha256 of the pkg/impact answer the floor came from. |
 | `status.plan.intentDigest` | `string` | yes |  |  |  |
+| `status.plan.objects` | `object` | no |  |  | Objects is what a promote or a rollback applies differently from what runs now: added, removed and changed objects, and what Pacto could not compare. |
+| `status.plan.objects.added` | `[]object` | no |  |  |  |
+| `status.plan.objects.added[].kind` | `string` | yes |  |  |  |
+| `status.plan.objects.added[].name` | `string` | yes |  |  |  |
+| `status.plan.objects.added[].namespace` | `string` | no |  |  |  |
+| `status.plan.objects.addedCount` | `integer` | yes |  |  |  |
+| `status.plan.objects.changed` | `[]object` | no |  |  |  |
+| `status.plan.objects.changed[].object` | `object` | yes |  |  | ObjectRef names one Kubernetes object a revision applies. |
+| `status.plan.objects.changed[].object.kind` | `string` | yes |  |  |  |
+| `status.plan.objects.changed[].object.name` | `string` | yes |  |  |  |
+| `status.plan.objects.changed[].object.namespace` | `string` | no |  |  |  |
+| `status.plan.objects.changed[].paths` | `[]string` | no |  |  |  |
+| `status.plan.objects.changedCount` | `integer` | yes |  |  |  |
+| `status.plan.objects.completeness` | `string` | yes |  |  |  |
+| `status.plan.objects.removed` | `[]object` | no |  |  |  |
+| `status.plan.objects.removed[].kind` | `string` | yes |  |  |  |
+| `status.plan.objects.removed[].name` | `string` | yes |  |  |  |
+| `status.plan.objects.removed[].namespace` | `string` | no |  |  |  |
+| `status.plan.objects.removedCount` | `integer` | yes |  |  |  |
+| `status.plan.objects.unchanged` | `integer` | yes |  |  |  |
+| `status.plan.objects.unknown` | `[]string` | no |  |  | Unknown says, per object or per document, what Pacto could not compare: never counted as unchanged. |
+| `status.plan.objects.unknownCount` | `integer` | yes |  |  |  |
 | `status.plan.order` | `object` | no |  |  | Order says what must move first when a consumer running in this environment does not accept the new version. Pacto only says it: it never moves another service itself. |
 | `status.plan.order.moveFirst` | `[]object` | yes |  |  | MoveFirst names every consumer running in this environment whose declared range does not accept the new version. |
 | `status.plan.order.moveFirst[].accepts` | `string` | no |  |  | Accepts is the range that version declares on the provider. |
@@ -238,6 +281,19 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.revision` | `string` | no |  |  | Revision is the consumer contract reference the changes render. |
 | `status.plan.provision.unknown` | `[]string` | no |  |  | Unknown says why the changes may be incomplete. |
 | `status.plan.question` | `string` | no |  |  | Question is the one question a human would be asked. |
+| `status.plan.source` | `object` | no |  |  | Source is the source switch an adopt or a release asks for, as its spec binds it. |
+| `status.plan.source.from` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `status.plan.source.from.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `status.plan.source.from.kind` | `string` | yes |  | `git`, `oci` |  |
+| `status.plan.source.from.path` | `string` | no |  |  |  |
+| `status.plan.source.from.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `status.plan.source.from.url` | `string` | yes |  |  |  |
+| `status.plan.source.to` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `status.plan.source.to.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `status.plan.source.to.kind` | `string` | yes |  | `git`, `oci` |  |
+| `status.plan.source.to.path` | `string` | no |  |  |  |
+| `status.plan.source.to.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `status.plan.source.to.url` | `string` | yes |  |  |  |
 | `status.plan.to` | `string` | no |  |  |  |
 | `status.plan.toVersion` | `string` | no |  |  | ToVersion is the contract service.version of To, when it could be read. |
 | `status.plan.type` | `string` | yes |  |  |  |
@@ -286,6 +342,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.policy.gates.verify.checks[].suiteDigest` | `string` | no |  |  | SuiteDigest pins the suite's bytes ("sha256:" and 64 hex digits). A version whose suite has another digest changed its own exam: it is held for a person before it ships, and an eval check of it is Unknown. |
 | `status.policy.gates.verify.recheck` | `string` | no |  |  | Recheck is how often the verify gates run again on the version the Stage runs once it shipped (a Go duration, default 1m). A confirmed Fail rolls it back; Unknown never does. |
 | `status.policy.gates.verify.window` | `string` | no |  |  | Window is how long the verify gates may stay Unknown before the operation is held for a human (a Go duration, default 5m). Re-checks after release judge the same length of time. |
+| `status.policy.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
+| `status.policy.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
+| `status.policy.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
 | `status.policy.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `status.policy.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `status.policy.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -384,6 +443,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.gates.verify.checks[].suiteDigest` | `string` | no |  |  | SuiteDigest pins the suite's bytes ("sha256:" and 64 hex digits). A version whose suite has another digest changed its own exam: it is held for a person before it ships, and an eval check of it is Unknown. |
 | `spec.gates.verify.recheck` | `string` | no |  |  | Recheck is how often the verify gates run again on the version the Stage runs once it shipped (a Go duration, default 1m). A confirmed Fail rolls it back; Unknown never does. |
 | `spec.gates.verify.window` | `string` | no |  |  | Window is how long the verify gates may stay Unknown before the operation is held for a human (a Go duration, default 5m). Re-checks after release judge the same length of time. |
+| `spec.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
+| `spec.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
+| `spec.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
 | `spec.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `spec.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `spec.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -438,6 +500,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.observedRevision.digest` | `string` | yes |  |  |  |
 | `status.observedRevision.since` | `string` | yes |  |  |  |
 | `status.offered` | `[]string` | no |  |  | Offered holds the digests a promote carried through pacto.published with a pass (not an accepted unknown) and that then verified here, oldest first (cap 50). Only these are offered to a downstream Stage. |
+| `status.pausedReason` | `string` | no |  |  | PausedReason says a pause operation stopped delivery on the Stage, and why: every pointer, source and provision change is refused until a resume. |
 | `status.pointer` | `string` | no |  |  | Pointer is the digest the Stage moved the environment to. It is set when an operation holding the pointer lock starts to apply, before Flux or Argo CD runs it: Applied on that operation says when they did. |
 | `status.proposal` | `object` | no |  |  | Proposal is the next level Pacto proposes, or why not yet. |
 | `status.proposal.blockers` | `[]object` | no |  |  |  |
@@ -480,6 +543,12 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.publisher.verdicts[].verdict` | `string` | yes |  | `accepted`, `new-signer`, `refused`, `unsigned`, `unknown` |  |
 | `status.publisher.verdicts[].version` | `string` | no |  |  |  |
 | `status.rolledBack` | `[]string` | no |  |  | RolledBack holds the uids of the failed operations the promoter raised its one automatic rollback for, oldest first (cap 50). A failure listed here never gets a second one. |
+| `status.scaleOverride` | `object` | no |  |  | ScaleOverride is the temporary replica count a scale-override set and when the promoter reverts it. It is durable: a restarted promoter still reverts it at ExpiresAt. |
+| `status.scaleOverride.expiresAt` | `string` | yes |  |  | ExpiresAt is when it is reverted (RFC 3339). |
+| `status.scaleOverride.operation` | `string` | yes |  |  | Operation is the uid of the scale-override that set it. |
+| `status.scaleOverride.previous` | `integer` | no |  |  | Previous is the replica count it reverts to; nil leaves it unset. |
+| `status.scaleOverride.replicas` | `integer` | yes |  |  |  |
+| `status.scaleOverride.workload` | `string` | yes |  |  | Workload is "Kind name". |
 | `status.shadow` | `[]object` | no |  |  | Shadow holds the newest would-have decisions while the Stage observes, newest first. |
 | `status.shadow[].candidate` | `string` | yes |  |  |  |
 | `status.shadow[].decision` | `string` | no |  |  | Decision is the floor's decision: approve or accept-unknown. |
@@ -510,6 +579,11 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.stream.recordedSeq` | `integer` | no |  |  | RecordedSeq is the newest local seq the recorder wrote or adopted a record for. Only the recorder writes it. |
 | `status.stream.registryMode` | `string` | no |  | `native`, `write-once-tags` | RegistryMode is how the recorder writes this stream's records: native OCI referrers, or one write-once tag per record in the streams repository when the registry serves no Referrers API. Only the recorder writes it. |
 | `status.stream.seq` | `integer` | no |  |  |  |
+| `status.unplannedChange` | `object` | no |  |  | UnplannedChange is the newest change without a plan the promoter witnessed on the Stage's workload: a finding, never a block. Its unplanned-change operation's record is the Audit log entry. |
+| `status.unplannedChange.at` | `string` | yes |  |  | At is when it was written (RFC 3339). |
+| `status.unplannedChange.manager` | `string` | yes |  |  | Manager is the field manager that wrote it (kubectl-edit, kubectl-scale...). |
+| `status.unplannedChange.operation` | `string` | yes |  |  | Operation is the unplanned-change operation that recorded it. |
+| `status.unplannedChange.workload` | `string` | yes |  |  | Workload is "Kind name". |
 | `status.upstreamAcknowledged` | `[]string` | no |  |  | UpstreamAcknowledged holds the ids of the unrecordable stand-ins in the upstream stream that a person on this Stage checked and acknowledged, oldest first (cap 50). They no longer stop the Stage offering. |
 | `status.upstreamSeen` | `object` | no |  |  | UpstreamSeen is the newest record this Stage read from the upstream stream it follows (candidates.upstreamRecords). A later read that ends before it, or holds another record at its seq, offers nothing, so records removed from the upstream's tail never go unseen. |
 | `status.upstreamSeen.record` | `string` | yes |  |  | Record is the record's id, the digest of its signed payload. |

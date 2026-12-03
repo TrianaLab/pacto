@@ -134,6 +134,18 @@ spec:
                 - ramp
                 - provision
                 - restore
+                - source
+                - workload
+                - secret
+                - pause
+                - access
+                type: string
+              idempotencyKey:
+                description: |-
+                  IdempotencyKey makes a retried day-2 operation a no-op: a second
+                  operation of the same type on the same Stage with the same key
+                  concludes Succeeded without acting. It is not part of the intent.
+                maxLength: 128
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -157,7 +169,29 @@ spec:
                   (<repo>@sha256:<digest>), the revision provisioned before and the one
                   running now, never deploy-artifact digests.
                 properties:
+                  claim:
+                    description: Claim is the secrets-store offering claim a rotate-secret
+                      rotates.
+                    type: string
+                  expiresAt:
+                    description: ExpiresAt is when a scale-override is reverted (RFC
+                      3339).
+                    type: string
                   from:
+                    type: string
+                  key:
+                    description: Key is the key of Claim a rotate-secret rotates.
+                      Never a value.
+                    type: string
+                  minutes:
+                    description: Minutes is how long a break-glass elevation lasts.
+                    format: int32
+                    maximum: 1440
+                    minimum: 1
+                    type: integer
+                  namespace:
+                    description: 'Namespace is where a break-glass elevates: the Stage''s
+                      own.'
                     type: string
                   planDigest:
                     description: |-
@@ -198,6 +232,13 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  replicas:
+                    description: Replicas is the replica count a scale-override sets
+                      until ExpiresAt.
+                    format: int32
+                    maximum: 1000
+                    minimum: 0
+                    type: integer
                   restore:
                     description: Restore is what a restore operation brings back and
                       where.
@@ -225,6 +266,10 @@ spec:
                     required:
                     - configuration
                     type: object
+                  role:
+                    description: Role is the fixed role a break-glass elevates to
+                      (BreakGlassRoles).
+                    type: string
                   sandbox:
                     description: |-
                       Sandbox, on a provision, asks for a sandbox instance of an offering
@@ -313,6 +358,77 @@ spec:
                 - issuer
                 - subject
                 type: object
+              source:
+                description: |-
+                  Source is the source switch an adopt or release asks for, bound by
+                  the intent digest so an approval covers exactly this switch.
+                properties:
+                  from:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                  to:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                required:
+                - from
+                - to
+                type: object
               stage:
                 description: |-
                   Stage is the name of a Stage in the operation's namespace; empty on
@@ -332,11 +448,19 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/adopt
+                - delivery.pacto.trianalab.io/release
+                - delivery.pacto.trianalab.io/restart
+                - delivery.pacto.trianalab.io/scale-override
+                - delivery.pacto.trianalab.io/rotate-secret
+                - delivery.pacto.trianalab.io/pause
+                - delivery.pacto.trianalab.io/resume
+                - delivery.pacto.trianalab.io/break-glass
                 type: string
               witnessed:
                 description: |-
-                  Witnessed marks an override the promoter raised for an edit it saw but
-                  did not make. Only the promoter may set it.
+                  Witnessed marks an override or an unplanned-change the promoter raised
+                  for an edit it saw but did not make. Only the promoter may set it.
                 type: boolean
             required:
             - actor
@@ -537,6 +661,104 @@ spec:
                     type: string
                   intentDigest:
                     type: string
+                  objects:
+                    description: |-
+                      Objects is what a promote or a rollback applies differently from
+                      what runs now: added, removed and changed objects, and what Pacto
+                      could not compare.
+                    properties:
+                      added:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      addedCount:
+                        type: integer
+                      changed:
+                        items:
+                          description: |-
+                            ObjectChange is an object both sides apply with different content, and the
+                            paths that differ.
+                          properties:
+                            object:
+                              description: ObjectRef names one Kubernetes object a
+                                revision applies.
+                              properties:
+                                kind:
+                                  type: string
+                                name:
+                                  type: string
+                                namespace:
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            paths:
+                              items:
+                                type: string
+                              maxItems: 20
+                              type: array
+                          required:
+                          - object
+                          type: object
+                        maxItems: 50
+                        type: array
+                      changedCount:
+                        type: integer
+                      completeness:
+                        type: string
+                      removed:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      removedCount:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      unknown:
+                        description: |-
+                          Unknown says, per object or per document, what Pacto could not
+                          compare: never counted as unchanged.
+                        items:
+                          type: string
+                        maxItems: 50
+                        type: array
+                      unknownCount:
+                        type: integer
+                    required:
+                    - addedCount
+                    - changedCount
+                    - completeness
+                    - removedCount
+                    - unchanged
+                    - unknownCount
+                    type: object
                   order:
                     description: |-
                       Order says what must move first when a consumer running in this
@@ -842,6 +1064,77 @@ spec:
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
+                  source:
+                    description: |-
+                      Source is the source switch an adopt or a release asks for, as its
+                      spec binds it.
+                    properties:
+                      from:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                      to:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                    required:
+                    - from
+                    - to
+                    type: object
                   to:
                     type: string
                   toVersion:
@@ -1116,6 +1409,29 @@ spec:
                               operation is held for a human (a Go duration, default 5m). Re-checks
                               after release judge the same length of time.
                             type: string
+                        type: object
+                      vulnerabilities:
+                        description: |-
+                          Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+                          gate is off.
+                        properties:
+                          maxScanAge:
+                            description: MaxScanAge is how old a scan may be, as a
+                              Go duration (default 168h).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          minSeverity:
+                            description: |-
+                              MinSeverity is the lowest severity that refuses a promote. A finding
+                              of unknown severity meets every threshold.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - minSeverity
                         type: object
                     type: object
                   records:
@@ -1422,6 +1738,18 @@ spec:
                 - ramp
                 - provision
                 - restore
+                - source
+                - workload
+                - secret
+                - pause
+                - access
+                type: string
+              idempotencyKey:
+                description: |-
+                  IdempotencyKey makes a retried day-2 operation a no-op: a second
+                  operation of the same type on the same Stage with the same key
+                  concludes Succeeded without acting. It is not part of the intent.
+                maxLength: 128
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1445,7 +1773,29 @@ spec:
                   (<repo>@sha256:<digest>), the revision provisioned before and the one
                   running now, never deploy-artifact digests.
                 properties:
+                  claim:
+                    description: Claim is the secrets-store offering claim a rotate-secret
+                      rotates.
+                    type: string
+                  expiresAt:
+                    description: ExpiresAt is when a scale-override is reverted (RFC
+                      3339).
+                    type: string
                   from:
+                    type: string
+                  key:
+                    description: Key is the key of Claim a rotate-secret rotates.
+                      Never a value.
+                    type: string
+                  minutes:
+                    description: Minutes is how long a break-glass elevation lasts.
+                    format: int32
+                    maximum: 1440
+                    minimum: 1
+                    type: integer
+                  namespace:
+                    description: 'Namespace is where a break-glass elevates: the Stage''s
+                      own.'
                     type: string
                   planDigest:
                     description: |-
@@ -1486,6 +1836,13 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  replicas:
+                    description: Replicas is the replica count a scale-override sets
+                      until ExpiresAt.
+                    format: int32
+                    maximum: 1000
+                    minimum: 0
+                    type: integer
                   restore:
                     description: Restore is what a restore operation brings back and
                       where.
@@ -1513,6 +1870,10 @@ spec:
                     required:
                     - configuration
                     type: object
+                  role:
+                    description: Role is the fixed role a break-glass elevates to
+                      (BreakGlassRoles).
+                    type: string
                   sandbox:
                     description: |-
                       Sandbox, on a provision, asks for a sandbox instance of an offering
@@ -1601,6 +1962,77 @@ spec:
                 - issuer
                 - subject
                 type: object
+              source:
+                description: |-
+                  Source is the source switch an adopt or release asks for, bound by
+                  the intent digest so an approval covers exactly this switch.
+                properties:
+                  from:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                  to:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                required:
+                - from
+                - to
+                type: object
               stage:
                 description: |-
                   Stage is the name of a Stage in the operation's namespace; empty on
@@ -1620,11 +2052,19 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/adopt
+                - delivery.pacto.trianalab.io/release
+                - delivery.pacto.trianalab.io/restart
+                - delivery.pacto.trianalab.io/scale-override
+                - delivery.pacto.trianalab.io/rotate-secret
+                - delivery.pacto.trianalab.io/pause
+                - delivery.pacto.trianalab.io/resume
+                - delivery.pacto.trianalab.io/break-glass
                 type: string
               witnessed:
                 description: |-
-                  Witnessed marks an override the promoter raised for an edit it saw but
-                  did not make. Only the promoter may set it.
+                  Witnessed marks an override or an unplanned-change the promoter raised
+                  for an edit it saw but did not make. Only the promoter may set it.
                 type: boolean
             required:
             - actor
@@ -1825,6 +2265,104 @@ spec:
                     type: string
                   intentDigest:
                     type: string
+                  objects:
+                    description: |-
+                      Objects is what a promote or a rollback applies differently from
+                      what runs now: added, removed and changed objects, and what Pacto
+                      could not compare.
+                    properties:
+                      added:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      addedCount:
+                        type: integer
+                      changed:
+                        items:
+                          description: |-
+                            ObjectChange is an object both sides apply with different content, and the
+                            paths that differ.
+                          properties:
+                            object:
+                              description: ObjectRef names one Kubernetes object a
+                                revision applies.
+                              properties:
+                                kind:
+                                  type: string
+                                name:
+                                  type: string
+                                namespace:
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            paths:
+                              items:
+                                type: string
+                              maxItems: 20
+                              type: array
+                          required:
+                          - object
+                          type: object
+                        maxItems: 50
+                        type: array
+                      changedCount:
+                        type: integer
+                      completeness:
+                        type: string
+                      removed:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      removedCount:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      unknown:
+                        description: |-
+                          Unknown says, per object or per document, what Pacto could not
+                          compare: never counted as unchanged.
+                        items:
+                          type: string
+                        maxItems: 50
+                        type: array
+                      unknownCount:
+                        type: integer
+                    required:
+                    - addedCount
+                    - changedCount
+                    - completeness
+                    - removedCount
+                    - unchanged
+                    - unknownCount
+                    type: object
                   order:
                     description: |-
                       Order says what must move first when a consumer running in this
@@ -2130,6 +2668,77 @@ spec:
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
+                  source:
+                    description: |-
+                      Source is the source switch an adopt or a release asks for, as its
+                      spec binds it.
+                    properties:
+                      from:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                      to:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                    required:
+                    - from
+                    - to
+                    type: object
                   to:
                     type: string
                   toVersion:
@@ -2404,6 +3013,29 @@ spec:
                               operation is held for a human (a Go duration, default 5m). Re-checks
                               after release judge the same length of time.
                             type: string
+                        type: object
+                      vulnerabilities:
+                        description: |-
+                          Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the
+                          gate is off.
+                        properties:
+                          maxScanAge:
+                            description: MaxScanAge is how old a scan may be, as a
+                              Go duration (default 168h).
+                            pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                            type: string
+                          minSeverity:
+                            description: |-
+                              MinSeverity is the lowest severity that refuses a promote. A finding
+                              of unknown severity meets every threshold.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - minSeverity
                         type: object
                     type: object
                   records:

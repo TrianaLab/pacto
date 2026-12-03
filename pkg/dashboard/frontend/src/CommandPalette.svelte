@@ -6,7 +6,7 @@
   import { myTeams } from './lib/scope.svelte.ts';
   import Glyph from './components/figure/Glyph.svelte';
 
-  let { open = false, services = [], fleet = false, delivery = false, onClose, onAction } = $props();
+  let { open = false, services = [], fleet = false, delivery = false, blocks = false, onClose, onAction } = $props();
 
   let query = $state('');
   let selectedIdx = $state(0);
@@ -39,7 +39,7 @@
     try { localStorage.setItem(RECENTS, JSON.stringify(recents)); } catch { /* private mode: kept for this page */ }
   }
 
-  let groups = $derived(buildCommands(query, services, fleet, delivery, { mine: mineRows, recents, found: foundRows }));
+  let groups = $derived(buildCommands(query, services, fleet, delivery, { mine: mineRows, recents, found: foundRows }, blocks));
   let flat = $derived(flattenCommands(groups));
 
   // The typed text, marked where it matches a row's label.

@@ -10,7 +10,7 @@ instead for hosts that are not reachable from the internet.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.certManager.install=true --set idp.gateway.install=true
+     --set platform.certManager.install=true --set platform.gateway.install=true
    ```
 
 2. Point each allowed domain at the public Gateway's address (with the
@@ -34,7 +34,7 @@ instead for hosts that are not reachable from the internet.
                parentRefs: [{name: <public gateway>, namespace: <gateway namespace>, kind: Gateway}]
    EOF
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set 'idp.allowed.issuers={letsencrypt}' --set 'idp.allowed.domains={apps.example.com}'
+     --set 'platform.allowed.issuers={letsencrypt}' --set 'platform.allowed.domains={apps.example.com}'
    ```
 
 ## Check the setup

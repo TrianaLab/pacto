@@ -220,7 +220,7 @@ func providerConfigs(res detect.Result, state fleet.SourceState) []fleet.Provide
 	if inst == nil || len(inst.ProviderConfigs)+len(inst.ProviderConfigKinds) == 0 {
 		return nil
 	}
-	return []fleet.ProviderConfigObservation{{Cluster: res.Cluster, AsOf: res.AsOf, IDP: detect.IDPProfile(inst.Profile),
+	return []fleet.ProviderConfigObservation{{Cluster: res.Cluster, AsOf: res.AsOf, Platform: slices.Contains(inst.Profile, "platform"),
 		Stale: state.Status == fleet.SourceStale, Kinds: slices.Clone(inst.ProviderConfigKinds), Rows: slices.Clone(inst.ProviderConfigs)}}
 }
 

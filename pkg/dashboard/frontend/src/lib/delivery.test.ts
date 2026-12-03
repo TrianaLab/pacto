@@ -33,6 +33,8 @@ describe('delivery labels', () => {
     expect(typeLabel('delivery.pacto.trianalab.io/freeze')).toBe('Freeze');
     expect(typeLabel('delivery.pacto.trianalab.io/acknowledge')).toBe('Acknowledge upstream');
     expect(typeLabel('delivery.pacto.trianalab.io/trust')).toBe('Confirm publisher');
+    // A history row names an adopt in a word, not its long type (layout-matrix delivery history).
+    expect(typeLabel('delivery.pacto.trianalab.io/adopt')).toBe('Adopt');
     expect(typeLabel('example.com/migrate')).toBe('example.com/migrate');
     expect(typeLabel(undefined)).toBe('Change');
     expect(decisionLabel('accept-unknown')).toBe('Accept the unknown');

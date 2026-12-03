@@ -19,7 +19,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
   const { sessionApi } = await import('../testkit.svelte.ts');
   return {
     ...actual,
-    api: {
+    api: { deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }),
       ...sessionApi(() => fns.session(), actual.ApiError), deliveryInbox: (...a: unknown[]) => fns.inbox(...a), deliveryEnvironments: (...a: unknown[]) => fns.environments(...a),
       deliveryPublished: (...a: unknown[]) => fns.published(...a), deliveryLifecycle: (...a: unknown[]) => fns.lifecycle(...a), deliveryHistory: (...a: unknown[]) => fns.history(...a),
       deliveryOperation: (...a: unknown[]) => fns.operation(...a), deliveryPlan: (...a: unknown[]) => fns.plan(...a),
@@ -1751,7 +1751,7 @@ describe('change detail', () => {
     r.destroy();
 
     const own = heldOperation({ actions: ['cancel'] });
-    own.operation.spec = { ...own.operation.spec, actor: { user: 'agent-bot' }, onBehalfOf: { user: ' https://IDP#Carol' } } as typeof own.operation.spec;
+    own.operation.spec = { ...own.operation.spec, actor: { user: 'agent-bot' }, onBehalfOf: { user: ' https://Idp#Carol' } } as typeof own.operation.spec;
     fns.operation.mockResolvedValueOnce(own);
     auth.loaded = false;
     fns.session.mockResolvedValue(shared({ caller: human(['team-checkout']) }));

@@ -3,7 +3,7 @@ import {
   serviceUrl, ownerUrl, graphUrl, ownersUrl, readinessUrl, compareDiffUrl,
   fleetOverviewUrl, fleetServicesUrl, fleetUrl, fleetTeamsUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl,
   fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl, fleetFeedUrl, buildUrl, glossaryUrl,
-  deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl,
+  deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl, settingsUrl,
 } from './router';
 import { ownerKey, ownerKeyLabel, ownerKeyKind, ownerMatchesFilter } from './owners';
 import { metricsNavItem } from './nav';
@@ -58,7 +58,6 @@ const METRICS: Command = {
 };
 const FLEET_TAIL: Command[] = [
   { kind: 'view', label: 'Data sources', href: fleetSourcesUrl() },
-  { kind: 'view', label: 'Settings', href: '#/settings', keywords: ['configuration', 'installation'] },
   { kind: 'view', label: 'Services', hint: HOME, href: fleetServicesUrl() },
   { kind: 'view', label: 'Teams', hint: HOME, href: fleetTeamsUrl(), keywords: ['team', 'owners'] },
   { kind: 'view', label: 'Domains', hint: HOME, href: fleetDomainsUrl(), keywords: ['business domain'] },
@@ -78,6 +77,9 @@ const START: Command[] = [
   { kind: 'action', label: 'Use an offering', hint: 'Offerings', href: fleetOfferingsUrl(), keywords: ['consume', 'request', 'claim an offering'] },
   { kind: 'action', label: 'Create a building block', hint: 'Build', href: buildUrl(), keywords: ['new block', 'offering', 'golden path'] },
 ];
+
+// Settings has no sidebar item: the palette reaches it where the host serves the block routes.
+const SETTINGS: Command = { kind: 'view', label: 'Settings', href: settingsUrl(), keywords: ['installation', 'chart values', 'configuration', 'profile', 'level'] };
 
 const LEGACY_VIEWS: Command[] = [
   { kind: 'view', label: 'Services', href: '#/' },
@@ -116,7 +118,7 @@ export interface PaletteEntities {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function buildCommands(query: string, services: any[], fleet = false, delivery = false, ents: PaletteEntities = {}): CommandGroup[] {
+export function buildCommands(query: string, services: any[], fleet = false, delivery = false, ents: PaletteEntities = {}, blocks = false): CommandGroup[] {
   const q = query.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
   const groups: CommandGroup[] = [];
@@ -138,7 +140,7 @@ export function buildCommands(query: string, services: any[], fleet = false, del
     if (ents.found?.length) groups.push({ label: 'Found', items: ents.found });
   }
 
-  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL] : LEGACY_VIEWS).filter(hit);
+  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL, ...(blocks ? [SETTINGS] : [])] : LEGACY_VIEWS).filter(hit);
   if (views.length) groups.push({ label: 'Views', items: views });
 
   // The legacy service/owner search links to legacy detail routes, which are superseded

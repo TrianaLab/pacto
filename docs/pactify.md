@@ -213,7 +213,7 @@ Delivery is opt-in: without it, Pacto never changes what runs.
 With delivery on, Pacto creates each environment's [Stage](glossary.md#stage)
 from the installation ladder (`staging`, then `production`) once a signed
 version is published, on the Argo CD or Flux object that runs the workload. In
-IDP mode it creates the Flux objects, suspended until a person approves the
+platform mode it creates the Flux objects, suspended until a person approves the
 first promote. See [Environments and the installation ladder](integrations/kubernetes/delivery-environments.md).
 
 `delivery/pacto.yaml` tells the operator to check the service. It ships inside

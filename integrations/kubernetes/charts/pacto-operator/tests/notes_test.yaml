@@ -168,16 +168,16 @@ tests:
 
   - it: hardened with registry says delivery is off by profile
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       registry: ghcr.io/acme
     asserts:
       - matchRegexRaw:
-          pattern: "Delivery is off: profile hardened renders no Pacto delivery"
+          pattern: "Delivery is off: scope namespace renders no Pacto delivery"
       - notMatchRegexRaw:
           pattern: "delivery.enabled=true"
       - matchRegexRaw:
-          pattern: "Profile hardened: no ClusterRole, no managed dashboard, no node agent, no Pacto\ndelivery and no namespace created by the chart"
+          pattern: "Scope namespace: no ClusterRole, no managed dashboard, no node agent, no Pacto\ndelivery and no namespace created by the chart"
       - matchRegexRaw:
           pattern: "Pacto reads the cluster id through Role pacto-operator-pacto-operator-system-cluster-identity in kube-system"
       - notMatchRegexRaw:
@@ -185,7 +185,7 @@ tests:
 
   - it: names the kept delivery namespace once delivery no longer renders
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
     kubernetesProvider:
       scheme:
@@ -221,46 +221,46 @@ tests:
       - notMatchRegexRaw:
           pattern: "was kept with its trust config"
 
-  - it: idp names what it adds
-    set: {profile: idp}
+  - it: platform names what it adds
+    set: {profile: platform}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile idp: probing and metrics observation are on and Pacto delivery is on.\nIt adds the cluster-wide read of ServiceMonitors and PodMonitors and Pacto\ndelivery's cluster roles."
-  - it: idp with watchNamespaces names the per-namespace monitor read
-    set: {profile: idp, controller.watchNamespaces: [payments]}
+          pattern: "Profile platform: probing and metrics observation are on and Pacto delivery is on.\nIt adds the cluster-wide read of ServiceMonitors and PodMonitors and Pacto\ndelivery's cluster roles."
+  - it: platform with watchNamespaces names the per-namespace monitor read
+    set: {profile: platform, controller.watchNamespaces: [payments]}
     asserts:
       - matchRegexRaw:
           pattern: "It adds the read of ServiceMonitors and PodMonitors in each watched namespace\nand Pacto delivery's cluster roles."
-  - it: hardened and idp says delivery stays off
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments]}
+  - it: hardened and platform says delivery stays off
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile idp with hardened: probing and metrics observation are on and Pacto\ndelivery stays off."
+          pattern: "Profile platform with scope namespace: probing and metrics observation are on and Pacto\ndelivery stays off."
       - notMatchRegexRaw:
-          pattern: "Profile idp:"
-  - it: idp names only the observation modes that render on
-    set: {profile: idp, controller.probing: "off", controller.metricsObservation: "off"}
+          pattern: "Profile platform:"
+  - it: platform names only the observation modes that render on
+    set: {profile: platform, controller.probing: "off", controller.metricsObservation: "off"}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile idp: probing and metrics observation are off and Pacto delivery is on.\nIt adds Pacto delivery's cluster roles."
+          pattern: "Profile platform: probing and metrics observation are off and Pacto delivery is on.\nIt adds Pacto delivery's cluster roles."
       - notMatchRegexRaw:
           pattern: "ServiceMonitors"
-  - it: idp with metrics observation off names probing only
-    set: {profile: idp, controller.metricsObservation: "off"}
+  - it: platform with metrics observation off names probing only
+    set: {profile: platform, controller.metricsObservation: "off"}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile idp: probing is on and Pacto delivery is on.\nIt adds Pacto delivery's cluster roles."
-  - it: hardened and idp with metrics observation off names no monitor read
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], controller.metricsObservation: "off"}
+          pattern: "Profile platform: probing is on and Pacto delivery is on.\nIt adds Pacto delivery's cluster roles."
+  - it: hardened and platform with metrics observation off names no monitor read
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], controller.metricsObservation: "off"}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile idp with hardened: probing is on and Pacto\ndelivery stays off."
+          pattern: "Profile platform with scope namespace: probing is on and Pacto\ndelivery stays off."
       - notMatchRegexRaw:
           pattern: "ServiceMonitors"
   - it: the default profile names no profile
     asserts:
       - notMatchRegexRaw:
-          pattern: "Profile (idp|hardened)"
+          pattern: "(Profile platform|Scope namespace)"
 
   - it: prints the MCP client snippet and the viewer token export by default
     asserts:
@@ -361,26 +361,26 @@ tests:
       - notMatchRegexRaw:
           pattern: "pending member|snapshotKeyID|dashboard.ociSecrets"
 
-  # 515-S2: under profile idp, one line for the Evidence Server and one for
-  # the recorder, plus the upgrade order when idp turned the recorder on.
-  - it: idp names the Evidence Server's prerequisites and the trust Secret
-    set: {profile: idp, registry: ghcr.io/acme}
+  # 515-S2: under profile platform, one line for the Evidence Server and one for
+  # the recorder, plus the upgrade order when platform turned the recorder on.
+  - it: platform names the Evidence Server's prerequisites and the trust Secret
+    set: {profile: platform, registry: ghcr.io/acme}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
       - matchRegexRaw:
           pattern: "Evidence Server: on when the registry serves OCI Referrers and Secret\\n.*pacto-operator-evidence-trust holds a public key; see pacto fleet providers\\."
 
-  - it: idp with evidence.enabled prints no Evidence Server line
-    set: {profile: idp, registry: ghcr.io/acme, evidence.enabled: true, evidence.registry.subjectPrefixes: ["oci://ghcr.io/acme/"]}
+  - it: platform with evidence.enabled prints no Evidence Server line
+    set: {profile: platform, registry: ghcr.io/acme, evidence.enabled: true, evidence.registry.subjectPrefixes: ["oci://ghcr.io/acme/"]}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
       - notMatchRegexRaw:
           pattern: "Evidence Server: on when"
 
-  - it: idp with a signer says the recorder is on and names the upgrade order
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+  - it: platform with a signer says the recorder is on and names the upgrade order
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
@@ -389,8 +389,8 @@ tests:
       - matchRegexRaw:
           pattern: "Upgrade CLIs and promoters before the recorder signs records; set\\ndelivery.recorder.enabled=false to keep it off\\."
 
-  - it: idp with recorder.enabled=true prints no upgrade order
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.enabled: true, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+  - it: platform with recorder.enabled=true prints no upgrade order
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.enabled: true, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
@@ -399,8 +399,8 @@ tests:
       - notMatchRegexRaw:
           pattern: "Upgrade CLIs and promoters"
 
-  - it: idp without a signer says why the recorder is off
-    set: {profile: idp, registry: ghcr.io/acme}
+  - it: platform without a signer says why the recorder is off
+    set: {profile: platform, registry: ghcr.io/acme}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
@@ -409,27 +409,27 @@ tests:
       - notMatchRegexRaw:
           pattern: "Upgrade CLIs and promoters"
 
-  - it: idp without a registry says the recorder needs a streams repository
-    set: {profile: idp}
+  - it: platform without a registry says the recorder needs a streams repository
+    set: {profile: platform}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
       - matchRegexRaw:
           pattern: "Recorder: off: the recorder needs a streams repository: set registry or delivery.recorder.streamsRepository\\."
 
-  - it: idp with recorder.enabled=false says it is off
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.enabled: false, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+  - it: platform with recorder.enabled=false says it is off
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.enabled: false, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     capabilities:
       apiVersions: [admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy]
     asserts:
       - matchRegexRaw:
-          pattern: "Recorder: off: delivery.recorder.enabled is false \\(an upgrade with --reuse-values carries the false an earlier chart defaulted to\\); set it to null to let profile idp decide\\."
+          pattern: "Recorder: off: delivery.recorder.enabled is false \\(an upgrade with --reuse-values carries the false an earlier chart defaulted to\\); set it to null to let profile platform decide\\."
 
-  - it: hardened and idp say delivery is off for the recorder
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments]}
+  - it: hardened and platform say delivery is off for the recorder
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
       - matchRegexRaw:
-          pattern: "Recorder: off: profile hardened renders no Pacto delivery\\."
+          pattern: "Recorder: off: scope namespace renders no Pacto delivery\\."
 
   - it: the default profile prints no Evidence Server or recorder line
     set: {registry: ghcr.io/acme}
@@ -449,7 +449,7 @@ tests:
           pattern: "dashboard.repositories is deprecated"
   - it: repositories set without a managed dashboard prints none
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       dashboard.repositories: [oci://ghcr.io/acme/go-http-postgres]
     asserts:
@@ -581,3 +581,24 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: "storage migration"
+
+  - it: observe says Pacto writes nothing outside its namespace and where to look
+    set: {profile: observe}
+    asserts:
+      - matchRegexRaw:
+          pattern: "Profile observe: Pacto reads the cluster and writes nothing outside pacto-operator-system\\."
+      - matchRegexRaw:
+          pattern: "See the first risks on My work: kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 3000:3000, then open http://127.0.0.1:3000/"
+      - matchRegexRaw:
+          pattern: "Ask from the CLI or an agent: pacto fleet overview, or the MCP tool pacto_fleet_attention\\."
+  - it: observe without the dashboard names only the CLI and MCP
+    set: {profile: observe, dashboard.enabled: false}
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "See the first risks on My work"
+      - matchRegexRaw:
+          pattern: "pacto fleet overview"
+  - it: the other profiles print no observe lines
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "Profile observe"

@@ -7,11 +7,22 @@
       "type": "object",
       "additionalProperties": false,
       "description": "One signer: issuer compared exactly, subject a pattern anchored with ^ and $.",
-      "required": ["issuer", "subject"],
+      "required": [
+        "issuer",
+        "subject"
+      ],
       "properties": {
-        "name": { "type": "string" },
-        "issuer": { "type": "string", "minLength": 1 },
-        "subject": { "type": "string", "pattern": "^\\^.*\\$$" }
+        "name": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "^\\^.*\\$$"
+        }
       }
     },
     "optionalDuration": {
@@ -59,34 +70,100 @@
             "type": "string",
             "minLength": 1
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "podSecurityContext": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
+        "fsGroup": {
+          "type": "integer"
+        },
+        "fsGroupChangePolicy": {
+          "type": "string",
+          "enum": [
+            "OnRootMismatch",
+            "Always"
+          ]
+        },
+        "runAsGroup": {
+          "type": "integer"
+        },
         "runAsNonRoot": {
           "type": "boolean"
         },
+        "runAsUser": {
+          "type": "integer"
+        },
+        "seLinuxOptions": {
+          "$ref": "#/$defs/seLinuxOptions"
+        },
+        "seLinuxChangePolicy": {
+          "type": "string"
+        },
         "seccompProfile": {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string"
-            }
+          "$ref": "#/$defs/seccompProfile"
+        },
+        "appArmorProfile": {
+          "$ref": "#/$defs/appArmorProfile"
+        },
+        "supplementalGroups": {
+          "type": "array",
+          "items": {
+            "type": "integer"
           }
+        },
+        "supplementalGroupsPolicy": {
+          "type": "string",
+          "enum": [
+            "Merge",
+            "Strict"
+          ]
+        },
+        "sysctls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ]
+          }
+        },
+        "windowsOptions": {
+          "$ref": "#/$defs/windowsOptions"
         }
       }
     },
     "securityContext": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "allowPrivilegeEscalation": {
           "type": "boolean"
         },
         "capabilities": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "drop": {
               "type": "array",
               "items": {
@@ -95,22 +172,54 @@
             }
           }
         },
+        "privileged": {
+          "type": "boolean"
+        },
+        "procMount": {
+          "type": "string",
+          "enum": [
+            "Default",
+            "Unmasked"
+          ]
+        },
         "readOnlyRootFilesystem": {
           "type": "boolean"
+        },
+        "runAsGroup": {
+          "type": "integer"
         },
         "runAsNonRoot": {
           "type": "boolean"
         },
         "runAsUser": {
           "type": "integer"
+        },
+        "seLinuxOptions": {
+          "$ref": "#/$defs/seLinuxOptions"
+        },
+        "seccompProfile": {
+          "$ref": "#/$defs/seccompProfile"
+        },
+        "appArmorProfile": {
+          "$ref": "#/$defs/appArmorProfile"
+        },
+        "windowsOptions": {
+          "$ref": "#/$defs/windowsOptions"
         }
       }
     },
     "resources": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "limits": {
           "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "maxProperties": 16,
           "additionalProperties": {
             "type": [
               "string",
@@ -120,10 +229,35 @@
         },
         "requests": {
           "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "maxProperties": 16,
           "additionalProperties": {
             "type": [
               "string",
               "number"
+            ]
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "request": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
             ]
           }
         }
@@ -182,10 +316,7 @@
           "type": "boolean"
         },
         "annotations": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
+          "$ref": "#/$defs/stringMap"
         },
         "name": {
           "type": "string"
@@ -228,12 +359,13 @@
           "type": "string"
         },
         "annotations": {
-          "type": "object"
+          "$ref": "#/$defs/stringMap"
         },
         "hosts": {
           "type": "array",
           "items": {
             "type": "object",
+            "additionalProperties": false,
             "properties": {
               "host": {
                 "type": "string"
@@ -242,12 +374,18 @@
                 "type": "array",
                 "items": {
                   "type": "object",
+                  "additionalProperties": false,
                   "properties": {
                     "path": {
                       "type": "string"
                     },
                     "pathType": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "Prefix",
+                        "Exact",
+                        "ImplementationSpecific"
+                      ]
                     }
                   }
                 }
@@ -256,7 +394,22 @@
           }
         },
         "tls": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "secretName": {
+                "type": "string"
+              },
+              "hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -268,7 +421,37 @@
           "type": "boolean"
         },
         "parentRefs": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sectionName": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
         },
         "hostnames": {
           "type": "array",
@@ -277,7 +460,9 @@
           }
         },
         "rules": {
-          "type": "array"
+          "type": "array",
+          "x-pacto-passthrough": "kubernetes: Gateway API HTTPRouteRule",
+          "description": "HTTPRoute rules as Gateway API defines them; empty routes every request to the Service."
         }
       }
     },
@@ -298,8 +483,385 @@
     },
     "stringMap": {
       "type": "object",
+      "description": "A map of names to strings, such as labels or annotations.",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 317
+      },
+      "maxProperties": 128,
       "additionalProperties": {
         "type": "string"
+      }
+    },
+    "seLinuxOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      }
+    },
+    "seccompProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "RuntimeDefault",
+            "Unconfined",
+            "Localhost"
+          ]
+        },
+        "localhostProfile": {
+          "type": "string"
+        }
+      }
+    },
+    "appArmorProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "RuntimeDefault",
+            "Unconfined",
+            "Localhost"
+          ]
+        },
+        "localhostProfile": {
+          "type": "string"
+        }
+      }
+    },
+    "windowsOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gmsaCredentialSpecName": {
+          "type": "string"
+        },
+        "gmsaCredentialSpec": {
+          "type": "string"
+        },
+        "runAsUserName": {
+          "type": "string"
+        },
+        "hostProcess": {
+          "type": "boolean"
+        }
+      }
+    },
+    "toleration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string",
+          "enum": [
+            "Exists",
+            "Equal"
+          ]
+        },
+        "value": {
+          "type": "string"
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "",
+            "NoSchedule",
+            "PreferNoSchedule",
+            "NoExecute"
+          ]
+        },
+        "tolerationSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "labelSelector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "matchLabels": {
+          "$ref": "#/$defs/stringMap"
+        },
+        "matchExpressions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operator": {
+                "type": "string",
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "key",
+              "operator"
+            ]
+          }
+        }
+      }
+    },
+    "nodeSelectorTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operator": {
+                "type": "string",
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist",
+                  "Gt",
+                  "Lt"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "key",
+              "operator"
+            ]
+          }
+        },
+        "matchFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operator": {
+                "type": "string",
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist",
+                  "Gt",
+                  "Lt"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "key",
+              "operator"
+            ]
+          }
+        }
+      }
+    },
+    "podAffinityTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/$defs/labelSelector"
+        },
+        "namespaceSelector": {
+          "$ref": "#/$defs/labelSelector"
+        },
+        "namespaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "topologyKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "matchLabelKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mismatchLabelKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "topologyKey"
+      ]
+    },
+    "affinity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nodeAffinity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "nodeSelectorTerms": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/nodeSelectorTerm"
+                  }
+                }
+              },
+              "required": [
+                "nodeSelectorTerms"
+              ]
+            },
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "weight": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "preference": {
+                    "$ref": "#/$defs/nodeSelectorTerm"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "preference"
+                ]
+              }
+            }
+          }
+        },
+        "podAffinity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/podAffinityTerm"
+              }
+            },
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "weight": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "podAffinityTerm": {
+                    "$ref": "#/$defs/podAffinityTerm"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "podAffinityTerm"
+                ]
+              }
+            }
+          }
+        },
+        "podAntiAffinity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/podAffinityTerm"
+              }
+            },
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "weight": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "podAffinityTerm": {
+                    "$ref": "#/$defs/podAffinityTerm"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "podAffinityTerm"
+                ]
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -328,7 +890,8 @@
     "registry": {
       "type": "string",
       "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
-      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$"
+      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
+      "x-pacto-restart": true
     },
     "hub": {
       "type": "object",
@@ -360,7 +923,8 @@
           "type": "string",
           "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "clusterInventory": {
       "type": "object",
@@ -383,11 +947,11 @@
       }
     },
     "profile": {
-      "description": "Installation profile: default, hardened or idp, or a list of them (hardened wins where they disagree).",
+      "description": "What Pacto may write: observe, govern or platform. default, hardened and idp, the old names, are refused with the new spelling (hardened is now scope: namespace).",
       "oneOf": [
         {
           "type": "string",
-          "pattern": "^$|^(default|hardened|idp)(,(default|hardened|idp))*$"
+          "pattern": "^$|^(observe|govern|platform|default|hardened|idp)(,(observe|govern|platform|default|hardened|idp))*$"
         },
         {
           "type": "array",
@@ -395,16 +959,31 @@
           "items": {
             "type": "string",
             "enum": [
+              "observe",
+              "govern",
+              "platform",
               "default",
               "hardened",
               "idp"
             ]
           }
         }
-      ]
+      ],
+      "x-pacto-tier": "sensitive-person",
+      "x-pacto-restart": true
     },
-    "idp": {
-      "description": "Pieces profile idp installs with this release on a person's confirmation.",
+    "scope": {
+      "description": "Where Pacto acts: cluster, or namespace (only controller.watchNamespaces, no ClusterRole). Combines with any profile level.",
+      "type": "string",
+      "enum": [
+        "cluster",
+        "namespace"
+      ],
+      "x-pacto-tier": "sensitive-person",
+      "x-pacto-restart": true
+    },
+    "platform": {
+      "description": "Pieces profile platform installs with this release on a person's confirmation.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -414,7 +993,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile idp and Flux; refused when Envoy Gateway is already installed."
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed."
             }
           }
         },
@@ -424,7 +1003,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream cert-manager through Flux. Needs profile idp and Flux; refused when cert-manager is already installed."
+              "description": "Install upstream cert-manager through Flux. Needs profile platform and Flux; refused when cert-manager is already installed."
             }
           }
         },
@@ -434,7 +1013,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream external-dns through Flux, limited to idp.allowed.domains. Needs profile idp, Flux, provider and an allowed domain."
+              "description": "Install upstream external-dns through Flux, limited to platform.allowed.domains. Needs profile platform, Flux, provider and an allowed domain."
             },
             "provider": {
               "type": "string",
@@ -442,8 +1021,7 @@
               "description": "The external-dns provider, such as aws, google, azure or cloudflare."
             },
             "serviceAccountAnnotations": {
-              "type": "object",
-              "additionalProperties": {"type": "string"},
+              "$ref": "#/$defs/stringMap",
               "description": "Annotations on the external-dns ServiceAccount that grant it the DNS zone through federated identity."
             },
             "ownerID": {
@@ -453,7 +1031,7 @@
             },
             "credentialsSecret": {
               "type": "string",
-              "description": "A Secret of static DNS provider keys. Refused under profile idp."
+              "description": "A Secret of static DNS provider keys. Refused under profile platform."
             }
           }
         },
@@ -463,7 +1041,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream Crossplane with this release. Needs profile idp; refused when Crossplane is already installed."
+              "description": "Install upstream Crossplane with this release. Needs profile platform; refused when Crossplane is already installed."
             }
           }
         },
@@ -478,7 +1056,7 @@
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                 "maxLength": 63
               },
-              "description": "Namespaces, besides pacto-environments, where the chart renders the ServiceAccount pacto-composition-installer, its Role and RoleBinding. Needs profile idp."
+              "description": "Namespaces, besides pacto-environments, where the chart renders the ServiceAccount pacto-composition-installer, its Role and RoleBinding. Needs profile platform; under scope namespace the chart renders no installer, so this does nothing."
             }
           }
         },
@@ -486,15 +1064,21 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "install": { "type": "boolean", "description": "Install upstream Flux with this release (profile idp only)." }
+            "install": {
+              "type": "boolean",
+              "description": "Install upstream Flux with this release (profile platform only)."
+            }
           }
         },
         "namespaceGuard": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile idp only).",
+          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile platform only).",
           "properties": {
-            "enabled": { "type": "boolean", "description": "Run the namespace guard under profile idp." },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run the namespace guard under profile platform."
+            },
             "crossplaneNamespace": {
               "type": "string",
               "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
@@ -503,19 +1087,27 @@
           }
         },
         "allowed": {
-          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile idp only). An empty list allows nothing.",
+          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile platform only). An empty list allows nothing.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "domains": {
               "type": "array",
               "maxItems": 50,
-              "items": { "type": "string", "maxLength": 253, "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" }
+              "items": {
+                "type": "string",
+                "maxLength": 253,
+                "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+              }
             },
             "issuers": {
               "type": "array",
               "maxItems": 50,
-              "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+              "items": {
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+              }
             },
             "models": {
               "type": "array",
@@ -528,25 +1120,62 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name", "issuer", "clientID", "clientSecret"],
+                "required": [
+                  "name",
+                  "issuer",
+                  "clientID",
+                  "clientSecret"
+                ],
                 "properties": {
-                  "name": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" },
-                  "issuer": { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s@]+$" },
-                  "clientID": { "type": "string", "minLength": 1, "maxLength": 256 },
-                  "jwksURI": { "type": "string", "maxLength": 512, "pattern": "^https://[^\\s@]+$" },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                  },
+                  "issuer": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^https://[^\\s@]+$"
+                  },
+                  "clientID": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "jwksURI": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^https://[^\\s@]+$"
+                  },
                   "clientSecret": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["name", "key"],
+                    "required": [
+                      "name",
+                      "key"
+                    ],
                     "properties": {
-                      "name": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" },
-                      "key": { "type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[-._a-zA-Z0-9]+$" }
+                      "name": {
+                        "type": "string",
+                        "maxLength": 253,
+                        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 253,
+                        "pattern": "^[-._a-zA-Z0-9]+$"
+                      }
                     }
                   },
                   "namespaces": {
                     "type": "array",
                     "maxItems": 64,
-                    "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+                    "items": {
+                      "type": "string",
+                      "maxLength": 63,
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                    }
                   }
                 }
               }
@@ -554,7 +1183,7 @@
           }
         },
         "environments": {
-          "description": "Environments built from offerings (profile idp only): the ProviderConfigs Pacto may read to check their targets and those allowed static keys.",
+          "description": "Environments built from offerings (profile platform only): the ProviderConfigs Pacto may read to check their targets and those allowed static keys.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -590,13 +1219,23 @@
           }
         },
         "member": {
-          "description": "The operator chart a member environment installs inside itself (profile idp only).",
+          "description": "The operator chart a member environment installs inside itself (profile platform only).",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "chart": { "type": "string", "pattern": "^oci://[^\\s@]+$" },
-            "chartDigest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
-            "values": { "type": "object" }
+            "chart": {
+              "type": "string",
+              "pattern": "^oci://[^\\s@]+$"
+            },
+            "chartDigest": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "values": {
+              "type": "object",
+              "x-pacto-passthrough": "the member's pacto-operator chart schema",
+              "description": "Values for the member's operator chart, validated by that chart."
+            }
           }
         }
       }
@@ -621,15 +1260,22 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run Pacto's Crossplane provider adapter under profile idp while Crossplane is served, the Evidence Server runs and the delivery recorder is on."
+              "description": "Run Pacto's Crossplane provider adapter under profile platform while Crossplane is served, the Evidence Server runs and the delivery recorder is on."
             },
             "providerRepositories": {
               "type": "array",
               "description": "Provider repositories (registry/path prefixes, lowercase, no trailing slash) the adapter's key may report ResourceProvisioned about; empty is registry.",
-              "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9._:-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$" }
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9._:-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$"
+              }
             },
             "resources": {
-              "allOf": [{ "$ref": "#/$defs/cpuMemory" }],
+              "allOf": [
+                {
+                  "$ref": "#/$defs/cpuMemory"
+                }
+              ],
               "description": "Resource requests and limits for the provider adapter container"
             }
           }
@@ -646,7 +1292,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run Pacto's producer installer under profile idp while pkg.crossplane.io/v1 is served; needs registry."
+              "description": "Run Pacto's producer installer under profile platform while pkg.crossplane.io/v1 is served; needs registry."
             },
             "publishers": {
               "type": "array",
@@ -740,7 +1386,8 @@
       "minimum": 1
     },
     "image": {
-      "$ref": "#/$defs/image"
+      "$ref": "#/$defs/image",
+      "x-pacto-restart": true
     },
     "imagePullSecrets": {
       "$ref": "#/$defs/imagePullSecrets"
@@ -765,7 +1412,8 @@
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "x-pacto-restart": true
     },
     "serviceAccount": {
       "$ref": "#/$defs/serviceAccount"
@@ -783,14 +1431,18 @@
       "$ref": "#/$defs/securityContext"
     },
     "resources": {
-      "$ref": "#/$defs/resources"
+      "$ref": "#/$defs/resources",
+      "x-pacto-restart": true
     },
     "controller": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "watchNamespaces": {
-          "type": ["array", "null"],
+          "type": [
+            "array",
+            "null"
+          ],
           "uniqueItems": true,
           "maxItems": 256,
           "items": {
@@ -803,7 +1455,10 @@
           "type": "string"
         },
         "secretGrants": {
-          "type": ["array", "null"],
+          "type": [
+            "array",
+            "null"
+          ],
           "maxItems": 256,
           "items": {
             "type": "string",
@@ -814,11 +1469,25 @@
           "type": "string"
         },
         "probing": {
-          "enum": ["", "auto", "on", "off", true, false],
+          "enum": [
+            "",
+            "auto",
+            "on",
+            "off",
+            true,
+            false
+          ],
           "description": "Active probing: auto (on in namespaces labelled pacto.trianalab.io/observe=probing), on or off; true and false mean on and off. Empty means auto, or the deprecated enableProbing when it is set."
         },
         "metricsObservation": {
-          "enum": ["", "auto", "on", "off", true, false],
+          "enum": [
+            "",
+            "auto",
+            "on",
+            "off",
+            true,
+            false
+          ],
           "description": "Metrics observation: auto (on in namespaces labelled pacto.trianalab.io/observe=metrics), on or off; true and false mean on and off. ServiceMonitor discovery needs on. Empty means auto, or the deprecated enableMetricsObservation when it is set."
         },
         "interfaceNameMatchDiscovery": {
@@ -835,17 +1504,32 @@
           "description": "Deprecated: use controller.metricsObservation. Applies only while controller.metricsObservation is empty."
         },
         "egressGatewayLogs": {
-          "enum": ["auto", "on", "off", true, false],
+          "enum": [
+            "auto",
+            "on",
+            "off",
+            true,
+            false
+          ],
           "description": "Istio egress gateway access logs: auto (find gateways and propose on), on (read their access log tail; adds pods/log get in istio-system) or \"off\" (quoted: a bare off is YAML false); true means on and false keeps meaning auto."
         },
         "terraformStates": {
           "type": "array",
           "maxItems": 16,
-          "items": {"type": "string", "pattern": "^(s3|gs|azurerm)://[A-Za-z0-9._/?=-]+$"},
+          "items": {
+            "type": "string",
+            "pattern": "^(s3|gs|azurerm)://[A-Za-z0-9._/?=-]+$"
+          },
           "description": "Remote Terraform or OpenTofu states the operator reads managed resources from through its workload identity: s3://<bucket>/<key>?region=<region>, gs://<bucket>/<object> or azurerm://<account>/<container>/<key>."
         },
         "cloudInventory": {
-          "enum": ["off", "aws", "gcp", "azure", false],
+          "enum": [
+            "off",
+            "aws",
+            "gcp",
+            "azure",
+            false
+          ],
           "description": "The cloud whose inventory the operator reads through its workload identity: aws, gcp, azure or \"off\" (quoted: a bare off is YAML false, which also means off)."
         },
         "kernelEvidence": {
@@ -853,7 +1537,13 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "enum": ["auto", "on", "off", true, false],
+              "enum": [
+                "auto",
+                "on",
+                "off",
+                true,
+                false
+              ],
               "description": "Kernel evidence: on, \"off\" (quoted: a bare off is YAML false) or auto, which follows nodeAgent.enabled; false keeps meaning auto."
             },
             "namespace": {
@@ -871,7 +1561,8 @@
             }
           }
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "leaderElection": {
       "type": "object",
@@ -947,15 +1638,27 @@
                 "issuerURL": {
                   "type": "string"
                 },
-                "internalIssuerURL": { "type": "string", "pattern": "^$|^https?://[^/?#]+" },
-                "displayName": { "type": "string" },
+                "internalIssuerURL": {
+                  "type": "string",
+                  "pattern": "^$|^https?://[^/?#]+"
+                },
+                "displayName": {
+                  "type": "string"
+                },
                 "caBundle": {
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "configMap": { "type": "string" },
-                    "secret": { "type": "string" },
-                    "key": { "type": "string", "minLength": 1 }
+                    "configMap": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 },
                 "clientID": {
@@ -973,37 +1676,87 @@
                     }
                   }
                 },
-                "redirectURL": { "type": "string" },
-                "extraScopes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-                "usernameClaim": { "type": "string" },
-                "usernamePrefix": { "type": "string" },
-                "groupsClaim": { "type": "string" },
-                "groupsPrefix": { "type": "string" },
-                "signClientID": { "type": ["string", "null"] },
-                "signClientSecretRef": {
-                  "type": ["object", "null"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": { "type": ["string", "null"] },
-                    "key": { "type": ["string", "null"] }
+                "redirectURL": {
+                  "type": "string"
+                },
+                "extraScopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
-                "signRedirectURL": { "type": ["string", "null"] }
+                "usernameClaim": {
+                  "type": "string"
+                },
+                "usernamePrefix": {
+                  "type": "string"
+                },
+                "groupsClaim": {
+                  "type": "string"
+                },
+                "groupsPrefix": {
+                  "type": "string"
+                },
+                "signClientID": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signClientSecretRef": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "signRedirectURL": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
               }
             },
             "session": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "idleTimeout": { "$ref": "#/$defs/optionalDuration" },
-                "maxAge": { "$ref": "#/$defs/optionalDuration" }
+                "idleTimeout": {
+                  "$ref": "#/$defs/optionalDuration"
+                },
+                "maxAge": {
+                  "$ref": "#/$defs/optionalDuration"
+                }
               }
             },
             "tokenSignIn": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "enabled": { "type": "boolean" }
+                "enabled": {
+                  "type": "boolean"
+                },
+                "fleetReadSecret": {
+                  "type": "string",
+                  "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+                  "maxLength": 253
+                }
               }
             },
             "tokenLogin": {
@@ -1011,10 +1764,14 @@
               "additionalProperties": false,
               "description": "Deprecated and ignored: use tokenSignIn.enabled.",
               "properties": {
-                "enabled": { "type": "boolean" }
+                "enabled": {
+                  "type": "boolean"
+                }
               }
             },
-            "allowAnonymous": { "type": "boolean" }
+            "allowAnonymous": {
+              "type": "boolean"
+            }
           }
         },
         "mcp": {
@@ -1022,9 +1779,16 @@
           "additionalProperties": false,
           "description": "MCP for AI agents at /mcp on the dashboard, with the dashboard's sign-in.",
           "properties": {
-            "enabled": { "type": "boolean" },
-            "url": { "type": "string", "pattern": "^$|^https?://[^/?#]+/mcp$" },
-            "exchangeAudience": { "type": "string" }
+            "enabled": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/?#]+/mcp$"
+            },
+            "exchangeAudience": {
+              "type": "string"
+            }
           }
         },
         "delivery": {
@@ -1032,17 +1796,27 @@
           "additionalProperties": false,
           "description": "What the dashboard's delivery views read: where delivery runs, how its records are verified and where Mira answers.",
           "properties": {
-            "namespace": { "type": "string" },
+            "namespace": {
+              "type": "string"
+            },
             "trust": {
               "type": "object",
               "additionalProperties": false,
               "description": "The trust config the dashboard verifies delivery records with, so History reads signed records.",
               "properties": {
-                "configMap": { "type": "string" },
-                "key": { "type": "string", "minLength": 1 }
-              }
+                "configMap": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "x-pacto-tier": "sensitive-person"
             },
-            "miraURL": { "type": "string" }
+            "miraURL": {
+              "type": "string"
+            }
           }
         },
         "backstage": {
@@ -1050,42 +1824,83 @@
           "additionalProperties": false,
           "description": "The Backstage catalog the dashboard reads inferred owners, systems and dependencies from. The token is only for a configured url.",
           "properties": {
-            "url": { "type": "string", "pattern": "^$|^https?://" },
+            "url": {
+              "type": "string",
+              "pattern": "^$|^https?://"
+            },
             "tokenSecret": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "name": { "type": "string" },
-                "key": { "type": "string", "minLength": 1 }
+                "name": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
           "if": {
-            "properties": { "tokenSecret": { "properties": { "name": { "minLength": 1 } }, "required": ["name"] } },
-            "required": ["tokenSecret"]
+            "properties": {
+              "tokenSecret": {
+                "properties": {
+                  "name": {
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "required": [
+              "tokenSecret"
+            ]
           },
           "then": {
-            "properties": { "url": { "minLength": 1 } },
-            "required": ["url"]
+            "properties": {
+              "url": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "url"
+            ]
           }
         },
         "declare": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "description": "Declare in the dashboard: the push Secret its writer alone uses.",
           "properties": {
             "registryCredentials": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "additionalProperties": false,
               "properties": {
-                "secretName": { "type": ["string", "null"] }
+                "secretName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
               }
             }
           }
         },
         "index": {
           "type": "string",
-          "enum": ["auto", "none"],
+          "enum": [
+            "auto",
+            "none"
+          ],
           "description": "The organization index the dashboard reads: auto reads <registry>/pacto-index when registry is set, none reads none."
         },
         "audit": {
@@ -1199,7 +2014,8 @@
           ],
           "description": "Resource requests and limits for the dashboard container"
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "evidence": {
       "type": "object",
@@ -1244,7 +2060,8 @@
               "description": "A key of the trust Secret holding a structured trust config; the server reads it as one by its .yaml or .yml extension.",
               "pattern": "^$|^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(yaml|yml)$"
             }
-          }
+          },
+          "x-pacto-tier": "sensitive-person"
         },
         "service": {
           "$ref": "#/$defs/service"
@@ -1308,7 +2125,8 @@
             }
           }
         }
-      ]
+      ],
+      "x-pacto-restart": true
     },
     "nodeAgent": {
       "type": "object",
@@ -1345,7 +2163,8 @@
           ],
           "description": "Resource requests and limits for the node agent container"
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "fingerprints": {
       "type": "object",
@@ -1501,11 +2320,11 @@
     "tolerations": {
       "type": "array",
       "items": {
-        "type": "object"
+        "$ref": "#/$defs/toleration"
       }
     },
     "affinity": {
-      "type": "object"
+      "$ref": "#/$defs/affinity"
     },
     "delivery": {
       "type": "object",
@@ -1545,6 +2364,8 @@
             },
             "ladder": {
               "type": "array",
+              "readOnly": true,
+              "description": "Seeds the installation ladder until a platform map is published; the platform map then holds every ladder. Change the ladders with pacto block plan ladder.",
               "minItems": 1,
               "uniqueItems": true,
               "items": {
@@ -1562,6 +2383,7 @@
             },
             "offerings": {
               "type": "object",
+              "maxProperties": 50,
               "propertyNames": {
                 "maxLength": 63,
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
@@ -1579,9 +2401,7 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "values": {
-                    "type": "object"
-                  }
+                  "values": {"type": "object", "maxProperties": 64, "propertyNames": {"maxLength": 63}, "additionalProperties": {"type": ["string", "number", "integer", "boolean"]}}
                 }
               }
             }
@@ -1623,7 +2443,8 @@
               "type": "boolean"
             },
             "upstreamTrust": {
-              "type": "string"
+              "type": "string",
+              "x-pacto-tier": "sensitive-person"
             },
             "registryCredentials": {
               "type": "object",
@@ -1657,10 +2478,15 @@
             },
             "trustedRootNamespaces": {
               "type": "array",
-              "items": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63},
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "maxLength": 63
+              },
               "uniqueItems": true
             }
-          }
+          },
+          "x-pacto-tier": "sensitive-person"
         },
         "recorder": {
           "type": "object",
@@ -1750,14 +2576,16 @@
                 "publicKey": {
                   "type": "string"
                 }
-              }
+              },
+              "x-pacto-tier": "sensitive-person"
             },
             "operationTTL": {
               "type": "string",
               "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
             },
             "trust": {
-              "type": "string"
+              "type": "string",
+              "x-pacto-tier": "sensitive-person"
             },
             "cdeventsSink": {
               "type": "string"
@@ -1772,7 +2600,105 @@
               }
             },
             "extraEnv": {
-              "type": "array"
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "valueFrom": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "secretKeyRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ]
+                      },
+                      "configMapKeyRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ]
+                      },
+                      "fieldRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "apiVersion": {
+                            "type": "string"
+                          },
+                          "fieldPath": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "fieldPath"
+                        ]
+                      },
+                      "resourceFieldRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "containerName": {
+                            "type": "string"
+                          },
+                          "resource": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "divisor": {
+                            "type": [
+                              "string",
+                              "number"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "resource"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
             },
             "resources": {
               "$ref": "#/$defs/resources"
@@ -1846,6 +2772,38 @@
                   },
                   "allowPlainHTTP": {
                     "type": "boolean"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "writeOnly": true,
+                    "description": "The provider's credential, a key of a Secret in `delivery.namespace` sent as a bearer token. Never a literal.",
+                    "additionalProperties": false,
+                    "required": [
+                      "secretKeyRef"
+                    ],
+                    "properties": {
+                      "secretKeyRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "key"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 253,
+                            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 253,
+                            "pattern": "^[-._a-zA-Z0-9]+$"
+                          }
+                        }
+                      }
+                    }
                   },
                   "signers": {
                     "type": "array",
@@ -1968,7 +2926,8 @@
                     }
                   }
                 ]
-              }
+              },
+              "x-pacto-tier": "sensitive-person"
             },
             "caBundle": {
               "type": "object",
@@ -1981,6 +2940,27 @@
                   "type": "string",
                   "minLength": 1
                 }
+              }
+            }
+          }
+        },
+        "breakGlass": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "windowMinutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            },
+            "namespaces": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
@@ -2004,7 +2984,10 @@
               }
             },
             "teamGroupPrefix": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "requireOwnerTeam": {
               "type": "boolean"
@@ -2025,19 +3008,39 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["issuer", "subjects"],
+                "required": [
+                  "issuer",
+                  "subjects"
+                ],
                 "properties": {
-                  "issuer": {"type": "string", "minLength": 1},
-                  "clientID": {"type": "string"},
-                  "usernamePrefix": {"type": "string"},
-                  "subjects": {"type": "string", "minLength": 1},
-                  "fulcioURL": {"type": "string"},
-                  "timestampURL": {"type": "string"},
-                  "trustedRoot": {"type": "string"}
+                  "issuer": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "clientID": {
+                    "type": "string"
+                  },
+                  "usernamePrefix": {
+                    "type": "string"
+                  },
+                  "subjects": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fulcioURL": {
+                    "type": "string"
+                  },
+                  "timestampURL": {
+                    "type": "string"
+                  },
+                  "trustedRoot": {
+                    "type": "string"
+                  }
                 }
               }
             }
-          }
+          },
+          "x-pacto-tier": "sensitive-person"
         },
         "insecureRegistries": {
           "type": "array",
@@ -2051,7 +3054,11 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "enum": ["auto", true, false]
+              "enum": [
+                "auto",
+                true,
+                false
+              ]
             }
           }
         },
@@ -2060,19 +3067,34 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "enum": ["auto", true, false]
+              "enum": [
+                "auto",
+                true,
+                false
+              ]
             }
           }
         },
         "manifestInspector": {
-          "oneOf": [{ "type": "boolean" }, { "const": "auto" }]
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto"
+            }
+          ]
         },
         "remote": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "enum": ["auto", true, false]
+              "enum": [
+                "auto",
+                true,
+                false
+              ]
             },
             "allow": {
               "type": "object",
@@ -2080,15 +3102,26 @@
               "properties": {
                 "services": {
                   "type": "array",
-                  "items": { "type": "string", "minLength": 1 }
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 },
                 "namespaces": {
                   "type": "array",
-                  "items": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63 }
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "maxLength": 63
+                  }
                 },
                 "environments": {
                   "type": "array",
-                  "items": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63 }
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "maxLength": 63
+                  }
                 }
               }
             }
@@ -2115,7 +3148,8 @@
                 "type": "string"
               }
             }
-          }
+          },
+          "x-pacto-tier": "sensitive-person"
         },
         "podSecurityContext": {
           "$ref": "#/$defs/podSecurityContext"
@@ -2132,11 +3166,11 @@
         "tolerations": {
           "type": "array",
           "items": {
-            "type": "object"
+            "$ref": "#/$defs/toleration"
           }
         },
         "affinity": {
-          "type": "object"
+          "$ref": "#/$defs/affinity"
         },
         "podAnnotations": {
           "$ref": "#/$defs/stringMap"
@@ -2144,37 +3178,158 @@
         "podLabels": {
           "$ref": "#/$defs/stringMap"
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "declare": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "description": "Who may set a service owner with pacto block publish, beside the owner's members.",
       "properties": {
         "defaultApprovers": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "properties": {
-            "bootstrap": { "type": ["array", "null"], "items": { "$ref": "#/$defs/ownerSignerRule" } }
-          }
+            "bootstrap": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/ownerSignerRule"
+              }
+            }
+          },
+          "x-pacto-tier": "sensitive-person"
         },
         "teams": {
-          "type": ["object", "null"],
-          "additionalProperties": { "type": ["array", "null"], "items": { "$ref": "#/$defs/ownerSignerRule" } }
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/$defs/ownerSignerRule"
+            }
+          },
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "maxProperties": 256,
+          "x-pacto-tier": "sensitive-person"
         },
-        "emailIssuers": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
-        "trustedRoot": { "type": ["string", "null"], "description": "A Sigstore trusted_root.json owner changes are verified against; empty falls back to delivery.publishers.trustedRoot, else public-good Sigstore." },
+        "emailIssuers": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "trustedRoot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A Sigstore trusted_root.json owner changes are verified against; empty falls back to delivery.publishers.trustedRoot, else public-good Sigstore.",
+          "x-pacto-tier": "sensitive-person"
+        },
         "signing": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "description": "The Sigstore a person's declaration is signed with in the dashboard; empty uses public-good Sigstore.",
           "properties": {
-            "fulcioURL": { "type": ["string", "null"] },
-            "rekorURL": { "type": ["string", "null"] },
-            "timestampURL": { "type": ["string", "null"] }
+            "fulcioURL": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rekorURL": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timestampURL": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         }
       }
+    },
+    "adoption": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "description": "Declarative adoption: which Argo CD Applications and Flux objects declare the impact gate without an annotation.",
+      "properties": {
+        "gate": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "selector": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 1024,
+              "description": "Label selector: every Application, Kustomization and HelmRelease it matches declares the impact gate."
+            },
+            "namespaceSelector": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 1024,
+              "description": "Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say."
+            }
+          }
+        },
+        "flux": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "gate": {
+              "type": "boolean",
+              "description": "Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while its impact reads blocked."
+            },
+            "allowUnverified": {
+              "type": "boolean",
+              "description": "Lift the Flux gate's hold when the impact reads unverified."
+            }
+          }
+        }
+      },
+      "x-pacto-restart": true
     },
     "zot": {
       "description": "The bundled zot registry. Every key besides enabled passes through to the upstream chart.",
@@ -2183,7 +3338,8 @@
         "enabled": {
           "type": "boolean"
         }
-      }
+      },
+      "x-pacto-passthrough": "the upstream zot chart"
     },
     "dex": {
       "description": "The bundled Dex identity provider. Every key besides enabled passes through to the upstream chart.",
@@ -2192,7 +3348,8 @@
         "enabled": {
           "type": "boolean"
         }
-      }
+      },
+      "x-pacto-passthrough": "the upstream Dex chart"
     }
   }
 }

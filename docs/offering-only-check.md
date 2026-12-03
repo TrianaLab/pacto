@@ -4,7 +4,7 @@ One end-to-end check stands behind "infrastructure only through offerings;
 every change planned and checked before it applies". It runs as two required
 legs of the kind job, `ci-e2e-kind (agent-infra)` and
 `ci-e2e-kind (agent-infra-refusals)`, on every change to the code an agent
-reaches. Each leg starts a kind cluster with `profile: idp`, Crossplane, Flux
+reaches. Each leg starts a kind cluster with `profile: platform`, Crossplane, Flux
 and the starter catalog.
 
 The agent connects only to the dashboard's `/mcp` with its own

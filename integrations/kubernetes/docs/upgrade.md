@@ -328,7 +328,7 @@ Moving from a cluster-wide install to a namespace list leaves the
 `pacto-dashboard` ClusterRole and ClusterRoleBinding behind: the
 operator may no longer delete them. The `helm upgrade` notes and a
 `StaleClusterRBAC` Warning event on the dashboard Deployment report them,
-also when the namespace-list install runs no dashboard (the `hardened`
+also when the namespace-list install runs no dashboard (the `scope: namespace`
 profile). Delete them:
 
 ```bash

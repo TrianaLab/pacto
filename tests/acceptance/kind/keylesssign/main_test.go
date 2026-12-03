@@ -139,3 +139,23 @@ func TestServedPersonSignsOnlyAfterALogin(t *testing.T) {
 		t.Errorf("the login reads as %s (%s), not a person", id.Class, id.ClassifiedBy)
 	}
 }
+
+// TestServeWithoutAPersonWritesRootAndURLs: -serve without -person names the
+// private Sigstore a person's pacto command signs against with any token.
+func TestServeWithoutAPersonWritesRootAndURLs(t *testing.T) {
+	dir := t.TempDir()
+	rootFile, env := filepath.Join(dir, "root.json"), filepath.Join(dir, "sigstore.env")
+	if err := serve(env, rootFile, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(env)
+	if !strings.HasPrefix(string(got), "FULCIO_URL=http://") || !strings.Contains(string(got), "\nTSA_URL=http://") || strings.Contains(string(got), "OIDC_ISSUER") {
+		t.Fatalf("%q", got)
+	}
+	if raw, _ := os.ReadFile(rootFile); len(raw) == 0 {
+		t.Fatal("the trusted root was not written")
+	}
+	if serve(env, "", "") == nil {
+		t.Fatal("serve without -root wrote nothing and said nothing")
+	}
+}

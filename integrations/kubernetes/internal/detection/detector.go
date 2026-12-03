@@ -108,8 +108,8 @@ type Detector struct {
 	Wake <-chan struct{}
 	// Readers are the egress readers the operator started with.
 	Readers Readers
-	// Pieces are the profile idp rows (the Evidence Server, the recorder, the
-	// provisioner and the namespace guard), read on every run; nil outside idp.
+	// Pieces are the profile platform rows (the Evidence Server, the recorder, the
+	// provisioner and the namespace guard), read on every run; nil outside platform.
 	Pieces func(context.Context) []detect.Entry
 	// Inventory is the cluster inventory a person turned on; off, the
 	// Detector only proposes the namespaces to grant.
@@ -151,7 +151,7 @@ type Readers struct {
 	// ProviderConfigResources are the ProviderConfig resources the operator
 	// may read to check environment targets (--provider-config-resources);
 	// AllowStaticCredentials the ProviderConfig names that may use static
-	// keys under profile idp (--allow-static-credentials).
+	// keys under profile platform (--allow-static-credentials).
 	ProviderConfigResources []schema.GroupResource
 	AllowStaticCredentials  []string
 }
@@ -319,8 +319,8 @@ func (d *Detector) detect(ctx context.Context) (detect.Result, *detect.Clusters)
 	fluxServed, fluxErr := d.Served(fluxGV)
 	helmServed, helmErr := d.Served(fluxHelmGV)
 	argoServed, argoErr := d.Served(argoGV)
-	idp := d.Installation != nil && detect.IDPProfile(d.Installation.Profile)
-	if e, ok := detect.Applier(fluxServed || helmServed, argoServed, classed(errors.Join(fluxErr, helmErr, argoErr)), idp); ok {
+	platform := d.Installation != nil && detect.PlatformProfile(d.Installation.Profile)
+	if e, ok := detect.Applier(fluxServed || helmServed, argoServed, classed(errors.Join(fluxErr, helmErr, argoErr)), platform); ok {
 		res.Entries = append(res.Entries, e)
 	}
 	inv, clusters := d.inventory(ctx, argoServed, fluxServed, helmServed, argoErr, errors.Join(fluxErr, helmErr))
@@ -395,9 +395,9 @@ func (d *Detector) crossplane(ctx context.Context) detect.Entry {
 	if c.APIErr == nil {
 		c.Version, c.Controller = d.crossplaneController(ctx)
 	}
-	// Profile hardened refuses the bootstrap the hint proposes.
-	idp := d.Installation != nil && slices.Contains(d.Installation.Profile, "idp") && !slices.Contains(d.Installation.Profile, "hardened")
-	return detect.Crossplane(c, idp)
+	// Scope namespace refuses the bootstrap the hint proposes.
+	platform := d.Installation != nil && detect.PlatformProfile(d.Installation.Profile)
+	return detect.Crossplane(c, platform)
 }
 
 // crossplaneController is the image tag of the Crossplane core Deployment and

@@ -278,7 +278,7 @@ Every request carries a bearer token:
 Nobody approves over MCP. Writes use the caller's own token, so admission
 records the ServiceAccount; nothing is impersonated. At most 8 reviews run
 at once; a verdict is kept up to 30 seconds and a refusal not at all.
-`profile: hardened` has no managed dashboard and so no `/mcp`.
+`scope: namespace` has no managed dashboard and so no `/mcp`.
 
 ## Bearer readers
 

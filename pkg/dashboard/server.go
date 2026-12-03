@@ -128,6 +128,10 @@ type Options struct {
 	// API bound to the request's own identity, or a *DeliveryError saying why
 	// there is none. Nil on hosts without a cluster: no delivery routes.
 	Delivery func(*http.Request) (DeliveryAPI, error)
+	// Adoptions lists the declared adoptions the request's reader may list
+	// in namespace ("" for every one), each kind and namespace they may not
+	// list named. Nil answers an unknown, empty list.
+	Adoptions func(r *http.Request, namespace string) (*delivery.AdoptionList, error)
 	// DeliveryInstalled reports whether the cluster serves the delivery API
 	// group; an error means the cluster could not be asked. Nil means it does.
 	DeliveryInstalled func(context.Context) (bool, error)
@@ -442,6 +446,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerFeedOperations(api)
 	s.registerHistoryOperations(api)
 	s.registerDeliveryOperations(api)
+	s.registerAdoptionOperations(api)
 	s.registerStatsOperations(api)
 	s.registerAuditOperations(api)
 	s.registerClusterOperations(api)

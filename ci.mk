@@ -13,8 +13,8 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -139,13 +139,14 @@ ci-perf-envtest:
 test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
 	test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
 	test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege \
-	test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review \
+	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege \
+	test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review \
 	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
 	test-acceptance-kind-producer-install test-acceptance-kind-producer-member \
 	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
-	test-acceptance-kind-environment-offerings
+	test-acceptance-kind-environment-offerings \
+	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux
 
 test-acceptance-kind-dashboard:
 	bash tests/acceptance/kind/dashboard-modes.sh
@@ -159,16 +160,24 @@ test-acceptance-kind-least-privilege:
 
 # Installation profiles on a real API server: profile hardened renders no
 # cluster-scoped privilege, refuses a missing namespace list and delivery, and
-# reads the cluster id through one kube-system Role; hardened with idp turns
+# reads the cluster id through one kube-system Role; hardened with platform turns
 # observation on and stays namespaced; dropping delivery keeps its namespace;
-# idp runs delivery and the dashboard's capability answer says so.
+# platform runs delivery and the dashboard's capability answer says so.
 test-acceptance-kind-profiles:
 	bash tests/acceptance/kind/profiles.sh
 
-# Profile idp on a real API server: the Evidence Server runs only once the
+# First value in under ten minutes, read-only: Argo CD and three workloads no
+# contract describes, then helm install --set profile=observe; pacto_fleet_overview
+# over /mcp names the inferred fleet, its owners and the first risks within
+# PACTO_OBSERVE_BUDGET seconds (600), and the API server's audit log holds no
+# write by a ServiceAccount of the release namespace outside it.
+test-acceptance-kind-observe:
+	bash tests/acceptance/kind/observe.sh
+
+# Profile platform on a real API server: the Evidence Server runs only once the
 # registry serves OCI Referrers and the trust Secret holds a key, the recorder
-# stays off without a signer and the detected rows say why; idp.crossplane.install
-# bootstraps upstream Crossplane; profile default then removes every idp piece
+# stays off without a signer and the detected rows say why; platform.crossplane.install
+# bootstraps upstream Crossplane; profile default then removes every platform piece
 # and keeps observation, the target snapshot push and delivery, while the
 # Crossplane CRDs and resources stay.
 test-acceptance-kind-idp:
@@ -192,7 +201,7 @@ test-acceptance-kind-managed-resources:
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh
 
-# Producers on a real API server (515-S5b): at profile idp the producer
+# Producers on a real API server (515-S5b): at profile platform the producer
 # installer installs a provider a person published by digest, with
 # dependency resolution off, under the guarded identity its runtime config
 # names; an unsigned producer and an uninstall while an offering uses it are
@@ -218,8 +227,8 @@ test-acceptance-kind-producer-member:
 test-acceptance-kind-idp-starter-vcluster:
 	bash tests/acceptance/kind/idp-starter-vcluster.sh
 
-# IDP mode with the starter catalog from an empty cluster: one helm install
-# with profile idp, Dex and the allowed lists, the catalog copied with pacto
+# platform mode with the starter catalog from an empty cluster: one helm install
+# with profile platform, Dex and the allowed lists, the catalog copied with pacto
 # block plan --start catalog: and pacto block publish, a service created from
 # a golden path gets a Ready PostgreSQL and an HTTPS route with a certificate
 # and an OIDC login in staging; an internal route stays on the internal proxy,
@@ -229,7 +238,7 @@ test-acceptance-kind-idp-starter-vcluster:
 test-acceptance-kind-idp-starter:
 	bash tests/acceptance/kind/idp-starter.sh
 
-# Extending IDP mode with no Pacto change: with no catalog the operator runs
+# Extending platform mode with no Pacto change: with no catalog the operator runs
 # and the offering lists are empty and complete; the organization's own
 # offerings (an inferred XRD it accepts, one it pushes) are listed and
 # consumed like the copied starter ones; a starter offering is replaced and
@@ -384,6 +393,24 @@ test-acceptance-kind-evidence:
 test-acceptance-kind-gitops-flux:
 	bash tests/acceptance/kind/gitops-flux.sh
 
+# pacto export helm round trip: export, delete, install the export, export again.
+test-acceptance-kind-export-helm:
+	bash tests/acceptance/kind/export-helm.sh
+
+# Declarative, staged adoption (#632) on Argo CD: an Application delivered from
+# an in-cluster Git host moves gate -> OCIOps -> revert through two annotations,
+# each source switch behind a person's approval; an agent approves nothing, a
+# control-plane Application and an app-of-apps child are refused, and with the
+# promoter down the Application keeps its digest and reads paused.
+test-acceptance-kind-adoption-argocd:
+	bash tests/acceptance/kind/adoption-argocd.sh
+
+# The same adoption on a Flux Kustomization from Git: Pacto creates the pointer
+# OCIRepository verifying against the trusted root Secret, repoints the
+# Kustomization, and removing the annotation returns it to its GitRepository.
+test-acceptance-kind-adoption-flux:
+	bash tests/acceptance/kind/adoption-flux.sh
+
 # The same verdict on Argo CD's surface: the health customization the same page
 # publishes, judged first offline against every contract status (the argocd CLI's
 # own Lua sandbox, no cluster) and then inside a real Argo CD serving an
@@ -424,8 +451,8 @@ test-acceptance-kind-gitops-kargo:
 test-acceptance-kind-delivery-argocd:
 	bash tests/acceptance/kind/delivery-argocd.sh
 
-# Profile idp from an empty cluster: Flux arrives only through the Pacto
-# release's idp.flux.install value (vendored upstream, first at upgradeFrom),
+# Profile platform from an empty cluster: Flux arrives only through the Pacto
+# release's platform.flux.install value (vendored upstream, first at upgradeFrom),
 # manifests, Kustomize and Helm ship through it, helm upgrade moves Flux to the
 # pinned version with the workloads untouched, the manifest inspector refuses a
 # ClusterRoleBinding with a signed record, and turning the value off or
@@ -435,7 +462,7 @@ test-acceptance-kind-delivery-idp-flux:
 	$(MAKE) -C integrations/kubernetes flux-vendor-verify
 	bash tests/acceptance/kind/delivery-idp-flux.sh
 
-# The installation ladder under profile idp: services published with no
+# The installation ladder under profile platform: services published with no
 # environments[] get managed Stages on suspended Flux objects that a person's
 # first approval unlocks, a Helm-owned workload and a namespace of another team
 # are never taken, a confirmed preview rung gets a leaf Stage in a namespace
@@ -445,6 +472,11 @@ test-acceptance-kind-delivery-idp-flux:
 # uninstall deletes only the namespace Pacto recorded creating, when asked.
 test-acceptance-kind-delivery-environments:
 	bash tests/acceptance/kind/delivery-environments.sh
+
+# A platform map with two ladders that share dev and production: each service
+# gets its Stages along the ladder the map assigns it, by its team or by default.
+test-acceptance-kind-delivery-ladders:
+	bash tests/acceptance/kind/delivery-ladders.sh
 
 # The day-one budget: a first install asks a person for no configuration value,
 # sees the running workloads as inferred services within one fleet refresh with

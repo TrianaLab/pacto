@@ -12,6 +12,14 @@ the contract only points at them (`publish.deploy`). The contract says what
 the service is. Provisioning runs in your platform's tools; Pacto validates the
 request and shows the result.
 
+Already running Argo CD or Flux? Keep it. Install Pacto with
+`--set profile=observe` to see your fleet and its first risks with no
+contract written, then gate and move one application at a time to signed
+artifacts with annotations you commit: see
+[From GitOps to OCIOps](gitops-to-ociops.md),
+[Pacto with Argo CD](pacto-with-argo-cd.md) and
+[Pacto with Flux](pacto-with-flux.md).
+
 ---
 
 ## Your workflow
@@ -201,8 +209,8 @@ with `pacto init --from`, and the fleet links each one back to its path. See
 - [Diff and change classification](contract-reference/diff.md): what counts as breaking
 - [Put it in your repository](ci.md): using Pacto in pipelines
 - [GitHub Actions integration](github-actions.md): the reusable workflow
-- [Sit on top of any IDP](any-idp.md): ranges, impact and conformance in the
-  IDP you already run
+- [Sit on top of any platform](any-platform.md): ranges, impact and conformance in the
+  platform you already run
 - [Fleet views](fleet-tools.md): all your services at once (dashboard and `pacto fleet`)
 - [Kubernetes operator](integrations/kubernetes/overview.md): checks running
   services against their contracts, including

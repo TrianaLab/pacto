@@ -13,8 +13,8 @@ import (
 
 func TestTier0Types(t *testing.T) {
 	ts := Types()
-	if len(ts) != 11 {
-		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision and restore, got %d", len(ts))
+	if len(ts) != 20 {
+		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, restore, adopt, release the six day-2 types and unplanned-change, got %d", len(ts))
 	}
 	ts[0].ID = "mutated"
 	if p, _ := TypeByID(TypePromote); p.ID != TypePromote {
@@ -425,5 +425,96 @@ func TestInTeamsNarrowing(t *testing.T) {
 func TestDefaultPolicyRequiresNoTeam(t *testing.T) {
 	if d := DefaultClassPolicy(); d.RequireOwnerTeam || d.TeamNarrowing {
 		t.Fatalf("defaults narrow or require a team: %+v", d)
+	}
+}
+
+func TestAdoptAndReleaseAreInverse(t *testing.T) {
+	adopt, ok := TypeByID(TypeAdopt)
+	release, ok2 := TypeByID(TypeRelease)
+	if !ok || !ok2 {
+		t.Fatal("adopt and release must be registered")
+	}
+	if adopt.Inverse != TypeRelease || release.Inverse != TypeAdopt {
+		t.Fatalf("inverses: adopt -> %q, release -> %q", adopt.Inverse, release.Inverse)
+	}
+	for _, typ := range []OperationType{adopt, release} {
+		if typ.Facet != FacetSource || !reflect.DeepEqual(typ.Params, []string{"from", "to"}) || typ.Cancellable != "until the source moves" {
+			t.Errorf("%s: facet %q params %v cancellable %q", typ.ID, typ.Facet, typ.Params, typ.Cancellable)
+		}
+	}
+}
+
+func TestAdoptRaisersAreControllerOnly(t *testing.T) {
+	for _, id := range []string{TypeAdopt, TypeRelease} {
+		for _, class := range []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass, ClassController} {
+			if got := MayRaise(id, class, false); got != (class == ClassController) {
+				t.Errorf("MayRaise(%s, %s) = %v", id, class, got)
+			}
+		}
+		if MayRaise(id, ClassController, true) {
+			t.Errorf("%s is never witnessed", id)
+		}
+	}
+}
+
+func TestAdoptPreGatesIncludeReadiness(t *testing.T) {
+	want := []string{GatePublished, GateApplier, GateManifests, GateImpact, GateEnvironment, GateReadiness}
+	for _, id := range []string{TypeAdopt, TypeRelease} {
+		typ, _ := TypeByID(id)
+		if !reflect.DeepEqual(typ.PreGates, want) {
+			t.Errorf("%s pre-gates %v, want %v", id, typ.PreGates, want)
+		}
+	}
+}
+
+// TestAdoptFloorIsAlwaysAPerson: an autonomous Stage still asks a person,
+// and neither an agent's nor the promoter's approval answers it.
+func TestAdoptFloorIsAlwaysAPerson(t *testing.T) {
+	const controller = "system:serviceaccount:pacto-delivery:pacto-operator-delivery"
+	policy := DefaultClassPolicy()
+	policy.ControllerUser = controller
+	sw := &SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.example/payments.git", Revision: "main", Path: "deploy"},
+		To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: dA}}
+	for _, id := range []string{TypeAdopt, TypeRelease} {
+		typ, _ := TypeByID(id)
+		if !strings.Contains(typ.ApprovalFloor, "always one person") {
+			t.Errorf("%s floor %q", id, typ.ApprovalFloor)
+		}
+		spec := OperationSpec{Type: id, Stage: "payments-staging", Facet: FacetSource, Source: sw, Actor: Actor{User: controller}}
+		in := PlanInput{Spec: spec, Class: ClassController,
+			Stage:  StageSpec{Service: ServiceRef{Name: "payments"}, StartLevel: LevelAutonomous},
+			Status: StageStatus{Level: LevelAutonomous}}
+		p := PlanFor(context.Background(), in)
+		if !p.Floor.Human || p.Floor.Decision != Approve || p.Predicted != PredictHeld || p.Question == "" {
+			t.Fatalf("%s on an autonomous Stage: floor %+v predicted %s question %q", id, p.Floor, p.Predicted, p.Question)
+		}
+		spec.IntentDigest = p.IntentDigest
+		st := OperationStatus{Phase: PhaseHeld, Plan: &p, ActorClass: ClassController}
+		for _, a := range []ApprovalSpec{
+			{By: "deploy-bot", Groups: []string{"pacto:agents"}},
+			{By: controller},
+		} {
+			a.OperationUID, a.IntentDigest, a.Decision = "u1", p.IntentDigest, Approve
+			if code, _ := ApprovalRefusal(spec, st, "u1", a, time.Now(), policy, 0, WorkloadAccess{Allowed: true}); code == "" {
+				t.Errorf("%s: %s's approval counted", id, a.By)
+			}
+		}
+	}
+}
+
+// TestAdoptPlanCarriesSourceAndObjects: an adopt plan shows the switch its
+// spec binds and the objects the adoption pass read; none read is unknown.
+func TestAdoptPlanCarriesSourceAndObjects(t *testing.T) {
+	sw := &SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.example/payments.git", Revision: "main"},
+		To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: dA}}
+	objects := &ObjectsDiff{Unchanged: 2, Completeness: "complete"}
+	in := PlanInput{Spec: OperationSpec{Type: TypeAdopt, Stage: "payments-staging", Facet: FacetSource, Source: sw},
+		Class: ClassController, Stage: StageSpec{Service: ServiceRef{Name: "payments"}}, AdoptionObjects: objects}
+	if p := PlanFor(context.Background(), in); p.Source != sw || p.Objects != objects {
+		t.Fatalf("plan source %+v objects %+v", p.Source, p.Objects)
+	}
+	in.AdoptionObjects = nil
+	if p := PlanFor(context.Background(), in); p.Objects == nil || p.Objects.Completeness != "partial" || len(p.Objects.Unknown) != 1 {
+		t.Fatalf("unread objects %+v", p.Objects)
 	}
 }

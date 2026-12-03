@@ -55,8 +55,8 @@ the path instead.
 
 A dashboard with a fleet serves `GET /api/backstage/entities`, the same YAML
 `pacto export backstage` writes over the same sources, with only what the
-reader may read, so Backstage needs no file or sync job. Any IDP reads
-the same route: [Sit on top of any IDP](any-idp.md).
+reader may read, so Backstage needs no file or sync job. Any platform reads
+the same route: [Sit on top of any platform](any-platform.md).
 
 On a dashboard with sign-in, the reader is a ServiceAccount: the chart's
 `pacto-viewer`, or one you bind to `get` and `list` on

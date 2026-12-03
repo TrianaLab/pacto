@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Source is a fleet-owned ingestion seam. A source produces raw revision and
@@ -239,7 +240,7 @@ type StageTie struct {
 	Namespace, Domain, Service string
 }
 
-// RawServiceFact is what a source outside every contract (an IDP's catalog)
+// RawServiceFact is what a source outside every contract (a platform's catalog)
 // reports for one service it names. [Build] matches it to a service by
 // ServiceKey when set, else by Name, and never guesses: a name that matches
 // more than one service gives no value.
@@ -335,6 +336,9 @@ type RawInferredService struct {
 	// to a viewer allowed to list every one of them, and an empty namespace to
 	// none. Empty when the reason names no object.
 	RepositoryUnknownFrom []WorkloadScope `json:"-"`
+	// Team is the workload's metadata.labels.team, the owner a person
+	// labelled it with: an inferred owner, never an owner claim.
+	Team string `json:"-"`
 }
 
 // WorkloadRef names the workload a Kubernetes target runs as.
@@ -520,6 +524,13 @@ type RawRevision struct {
 	// producer's contribution repository and verified its signature. Build
 	// reads such a revision as a contributed, inferred service.
 	Contributor *Contributor
+	// Evidence is the vulnerability evidence a source read for the
+	// revision's images (SBOMs, scans and VEX statements attached to each
+	// image digest, each with its signature verdict), or nil when the source
+	// reads none. Exceptions are the person-signed acceptances of single
+	// vulnerabilities attached to the revision.
+	Evidence   *vuln.Evidence
+	Exceptions []vuln.Exception
 }
 
 // Contributor is the producer whose contribution repository a revision was
@@ -555,16 +566,16 @@ type OfferingObservation struct {
 
 // ProviderConfigObservation is what one installation advertised of the
 // ProviderConfigs environment targets map to: the cluster it runs in, when
-// it read them, whether it runs profile idp, the kinds it listed in full
+// it read them, whether it runs profile platform, the kinds it listed in full
 // (envoffering.KindOf) and the rows it read. Stale says its detection is
 // older than the freshness window, so nothing it read is current.
 type ProviderConfigObservation struct {
-	Cluster string
-	AsOf    time.Time
-	IDP     bool
-	Stale   bool
-	Kinds   []string
-	Rows    []envoffering.ProviderConfigRow
+	Cluster  string
+	AsOf     time.Time
+	Platform bool
+	Stale    bool
+	Kinds    []string
+	Rows     []envoffering.ProviderConfigRow
 }
 
 // OwnerView is raw as the owner rule reads it, before Build: its service,

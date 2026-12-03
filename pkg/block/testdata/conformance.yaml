@@ -17,7 +17,7 @@
 # check reads no installation list: a field closed against one is a note
 # (ALLOWED_LIST_UNCHECKED) there, and the plan judges it against the
 # installation's lists. check runs under the platform profile (pacto block
-# check --profile idp), where an unpinned offering reference is an error.
+# check --profile platform), where an unpinned offering reference is an error.
 rows:
   - name: out of range
     kinds: [service, offering]
@@ -175,15 +175,15 @@ rows:
     kind: OfferingSchemaOpen
   - name: default out of range
     kinds: [offering]
-    fixture: default-out-of-range
-    input: "an offering whose sizeGi default is 900 against a maximum of 64"
+    fixture: ""
+    input: "a wrapped draft whose replicas default 0 is below its minimum 1"
     form: n/a
-    mcp: DefaultOutOfRange
-    check: DefaultOutOfRange
+    mcp: n/a
+    check: n/a
     plan: DefaultOutOfRange
     admission: n/a
     after_apply: n/a
-    kind: DefaultOutOfRange
+    kind: n/a
   - name: schema too large
     kinds: [offering]
     fixture: schema-too-large
@@ -534,6 +534,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: member in use
+    kinds: [cluster-member]
+    fixture: ""
+    input: "deleting member eu-prod of the hub while environment prod is placed on it, or while the hub's members were not read whole"
+    form: n/a
+    mcp: EnvironmentInUse
+    check: n/a
+    plan: EnvironmentInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: unbound parameter
     kinds: [offering]
     fixture: ""
@@ -751,7 +762,7 @@ rows:
     kind: ProviderConfigMissing
   - name: static credentials refused
     kinds: [environment-offering]
-    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile idp, not listed in idp.environments.allowStaticCredentials"
+    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile platform, not listed in platform.environments.allowStaticCredentials"
     form: n/a
     mcp: n/a
     check: n/a
@@ -780,6 +791,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: EnvironmentDeleteNeedsPerson
+  - name: environment offering at scope namespace
+    kinds: [environment-offering]
+    input: "pacto block plan environment-offering/pr-482 --detected naming an installation that advertises profile [platform, namespace]"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EnvironmentNeedsPlatform
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: overlay adds a property
     kinds: [offering]
     fixture: overlay-adds-property
@@ -835,3 +856,81 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: WrapWouldChangeWorkload
+  - name: adoption target ambiguous
+    kinds: [adoption]
+    fixture: ""
+    input: "pacto block plan adoption/payments where an Application and a Kustomization are both named payments"
+    form: n/a
+    mcp: AdoptionTargetAmbiguous
+    check: n/a
+    plan: AdoptionTargetAmbiguous
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: settings key not declared
+    kinds: [settings, agent-access, ladder, placement]
+    fixture: ""
+    input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterNotDeclared
+    check: n/a
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: placement in a system namespace
+    kinds: [placement]
+    fixture: ""
+    input: "pacto block plan placement/staging-team-a with environment: staging, target: {cluster: team-a, namespace: kube-system}"
+    form: "pending: #600 environment create flow"
+    mcp: NamespaceNotOwned
+    check: n/a
+    plan: NamespaceNotOwned
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: settings value out of range
+    kinds: [settings]
+    fixture: ""
+    input: "pacto block plan settings/acme with replicaCount: 0 against a minimum of 1"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: setting needs a person
+    kinds: [settings, agent-access, ladder, policy]
+    fixture: ""
+    input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
+    form: "pending: 511-S9 P15"
+    mcp: SettingNeedsPerson
+    check: n/a
+    plan: SettingNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 511-S9 P14"
+  - name: settings owned by GitOps
+    kinds: [settings]
+    fixture: ""
+    input: "pacto block publish settings with replicaCount: 2 while an Argo CD Application applies Pacto's own release"
+    form: "pending: 511-S9 P15"
+    mcp: SourceOwnedByParent
+    check: n/a
+    plan: n/a
+    publish: SourceOwnedByParent
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 511-S9 P14"
+  - name: gate declaration open
+    kinds: [policy]
+    fixture: ""
+    input: "pacto block plan policy/prod-readiness with type: readiness, minScore: 80 and url: https://x, a field no gate type declares"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterNotDeclared
+    check: n/a
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

@@ -996,6 +996,7 @@ type Overview struct {
 	Attention      AttentionPreview `json:"attention"`
 	RecentEvidence EvidencePreview  `json:"recentEvidence"`
 	EntryPoints    []EntryPoint     `json:"entryPoints"`
+	FirstRisks     FirstRisks       `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
 }
 
 // Overview is the product landing summary, computed once per query (every
@@ -1092,6 +1093,7 @@ func (q *Query) buildOverview() *Overview {
 	sum.CrossEnvironmentCalls, sum.crossEnvironmentSeverity = crossEnvironmentTally(items)
 	al := q.attentionList(items, AttentionFilter{Limit: overviewAttentionLimit})
 	ov.Attention = attentionPreviewFromList(al)
+	ov.FirstRisks = q.firstRisks(items)
 	// The recent-evidence preview carries the TRUE recent count (== sum.RecentEvidence),
 	// not merely the first overviewEvidenceLimit sliced off it.
 	sortEvidenceDesc(recent)

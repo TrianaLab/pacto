@@ -74,6 +74,10 @@ func (pl environmentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 // floor options.
 func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*EnvironmentPlan, error) {
 	bc := BlockCallerOf(ctx)
+	if s.scopeNamespaced(ctx, bc.Declare.Detected) {
+		return nil, refusal.New(refusal.EnvironmentNeedsPlatform, "environments["+c.Name+"]", "the installation "+bc.Declare.Detected+
+			" runs at scope namespace, with no promoter to propose the environment and no adapter to create it: environment offerings need profile platform at scope cluster")
+	}
 	snap, err := s.environmentFleet(ctx, cmp.Or(c.Registry, bc.Declare.Registry), bc.Declare.Detected)
 	if err != nil {
 		return nil, err
@@ -115,6 +119,22 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 	ep.Reasons, ep.Target = floorReasons(ep.Plan), targetLine(in)
 	ep.Refusals = environmentRefusals(c.Name, ep)
 	return ep, nil
+}
+
+// scopeNamespaced says the installation detected names advertises scope
+// namespace (formerly profile hardened, still read for an older operator),
+// where no environment is provisioned. An installation it cannot read is
+// no refusal: the plan reads the rest and the promoter decides.
+func (s *Service) scopeNamespaced(ctx context.Context, detected string) bool {
+	if detected == "" {
+		return false
+	}
+	read := s.InstallationConfig(detected)
+	if read == nil {
+		return false
+	}
+	d, _ := read(ctx)
+	return d != nil && (slices.Contains(d.Profile, fleet.ScopeNamespace) || slices.Contains(d.Profile, "hardened"))
 }
 
 // environmentFleet is the caller's fleet view: the declare request's

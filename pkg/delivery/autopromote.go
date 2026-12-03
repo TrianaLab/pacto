@@ -13,6 +13,8 @@ func AutoPromoteHold(spec StageSpec, status StageStatus) string {
 		return "the Stage's level is " + string(level) + ": a person proposes each promote"
 	case status.Frozen:
 		return "the Stage is frozen: " + status.FrozenReason
+	case status.PausedReason != "":
+		return "delivery on the Stage is paused: " + status.PausedReason
 	case status.AutoHold:
 		return "the Stage is on auto-hold: a person rolled back or promoted back to a version it verified, so the promoter " +
 			"does not promote on its own until someone unfreezes it"

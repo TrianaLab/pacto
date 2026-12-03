@@ -611,4 +611,11 @@ func TestFleetFederationEndpoint(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	expectStatus(t, base+"/api/fleet/installations?installation=nope", http.StatusNotFound)
+	// E77: one child service by name or text, as fleet get and search read it.
+	res = fleet.InstallationsResult{}
+	if getJSON(t, base+"/api/fleet/installations?installation=eu&service=api", http.StatusOK, &res); res.Items[0].Domains[0].Services[0].Name != "api" {
+		t.Fatalf("by service %+v", res)
+	}
+	expectStatus(t, base+"/api/fleet/installations?installation=eu&text=zzz-none", http.StatusOK)
+	expectStatus(t, base+"/api/fleet/installations?installation=eu&service=nope", http.StatusNotFound)
 }

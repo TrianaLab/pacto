@@ -1,0 +1,109 @@
+# Declarative adoption (511-S9), Flux half: adoption.flux.gate lets the
+# operator hold a declared Kustomization or HelmRelease by spec.suspend and the
+# pacto.trianalab.io/held annotation. Off by default; when on it adds patch on
+# the two kinds, a flag and an admission policy that narrows the operator's
+# account to those two fields on declared, unadopted objects.
+suite: adoption flux gate
+templates:
+  - templates/deployment.yaml
+  - templates/clusterrole.yaml
+  - templates/adoption-flux-admission.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+tests:
+  - it: TestFluxGateOffByDefault
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/adoption-flux-admission.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --adoption-flux-gate
+        template: templates/deployment.yaml
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            resources: [kustomizations]
+            verbs: [get, list, watch, patch]
+        template: templates/clusterrole.yaml
+
+  - it: TestFluxGateOnAddsPatchFlagsAndPolicy
+    set:
+      adoption.flux.gate: true
+      adoption.flux.allowUnverified: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --adoption-flux-gate
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --adoption-flux-allow-unverified
+        template: templates/deployment.yaml
+      - contains:
+          path: rules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            resources: [kustomizations]
+            verbs: [get, list, watch, patch]
+        template: templates/clusterrole.yaml
+      - contains:
+          path: rules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            resources: [helmreleases]
+            verbs: [get, list, watch, patch]
+        template: templates/clusterrole.yaml
+      - hasDocuments:
+          count: 2
+        template: templates/adoption-flux-admission.yaml
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator' && request.namespace != 'pacto-operator-system'"
+        documentIndex: 0
+        template: templates/adoption-flux-admission.yaml
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "!\\('delivery.pacto.trianalab.io/apply-ref' in variables.oldLabels\\) &&\\s+\\('pacto.trianalab.io/held'"
+        documentIndex: 0
+        template: templates/adoption-flux-admission.yaml
+
+  - it: TestFluxGateUnverifiedStaysHeldByDefault
+    set:
+      adoption.flux.gate: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --adoption-flux-allow-unverified
+        template: templates/deployment.yaml
+
+  - it: TestFluxGatePolicyCannotReadSelectorDeclarations
+    set:
+      adoption.flux.gate: true
+      adoption.gate.selector: gated=true
+    asserts:
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "\\(true \\|\\|"
+        documentIndex: 0
+        template: templates/adoption-flux-admission.yaml
+
+  - it: TestFluxGateRefusedUnderObserve
+    set:
+      profile: observe
+      adoption.flux.gate: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile observe writes nothing outside its namespace: set adoption.flux.gate=false"
+        template: templates/deployment.yaml
+
+  - it: TestFluxGateRefusedWhenScoped
+    set:
+      adoption.flux.gate: true
+      controller.watchNamespaces: [web]
+    asserts:
+      - failedTemplate:
+          errorMessage: "adoption.flux.gate judges the Pactos of the whole cluster and holds Flux objects in any namespace: leave controller.watchNamespaces empty"
+        template: templates/adoption-flux-admission.yaml

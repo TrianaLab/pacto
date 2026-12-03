@@ -24,6 +24,7 @@
   import ShowingChip from '../components/ShowingChip.svelte';
   import WaitingStrip from '../components/WaitingStrip.svelte';
   import TeamList from '../components/TeamList.svelte';
+  import FirstValueCard from '../components/FirstValueCard.svelte';
   import HelpTip from '../components/HelpTip.svelte';
   import PostureBars from '../components/viz/PostureBars.svelte';
   import DistributionBar from '../components/viz/DistributionBar.svelte';
@@ -53,6 +54,8 @@
   // needs attention listed beside it (509-S12): a #/fleet/attention link opens this page
   // with that list open and filtered. `params` is the map's state from the hash query.
   let { refreshTick = 0, params = {}, delivery = false, portal = null, stats: statsOn = false, installation = null } = $props();
+  // The installation's profile names, for the First value card a read-only observe install shows.
+  const profile = $derived(installation?.profile?.value ?? []);
 
   let overview = $state(null);
   // The "How does Pacto know?" explainer opens on request: it explains, it reports nothing.
@@ -313,6 +316,9 @@
     <KnowledgeBanner {knowledge} noun="overview" sources={overview.meta?.sources || []} tone={knowledge.level === 'unavailable' ? 'warn' : ''} />
     {#if refreshError}<StaleRefreshNotice noun="overview" onRetry={load} />{/if}
   </div>
+  {#if overview.firstRisks && (profile.includes('observe') || (totalServices === 0 && inferred > 0))}
+    <FirstValueCard summary={s} risks={overview.firstRisks} />
+  {/if}
   {@render kpis()}
   </Fold>
   {/if}
