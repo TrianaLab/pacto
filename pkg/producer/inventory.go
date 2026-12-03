@@ -247,15 +247,24 @@ func (w *inventory) add(g GVK, at string) {
 }
 
 // Allowed refuses every kind of inv the binding does not allow: one that
-// grants access always, a Secret unless the binding gives connection keys,
-// and any other kind not in creates (matched by group and kind), each one
-// ProducerResourceNotAllowed at the file and path it was read at.
+// grants access always; a composed Secret unless it is the connection Secret
+// the binding's outputs declare (ConnectionSecret), a Secret a function only
+// reads unless the binding gives connection keys; and any other kind not in
+// creates (matched by group and kind), each one ProducerResourceNotAllowed
+// at the file and path it was read at.
 func Allowed(inv []Found, b Binding) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, f := range inv {
 		why := Denied(f.GVK)
+		secret := f.Group == "" && f.Kind == "Secret"
 		switch {
-		case f.Group == "" && f.Kind == "Secret" && len(b.Outputs.Keys) > 0:
+		case secret && f.Object != nil && !ConnectionSecret(f, b.Outputs):
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, f.File+":"+f.Path,
+				"the producer composes a Secret the offering's outputs do not declare").
+				WithCLI("compose only the connection Secret: name it from the composite's metadata.name, in its namespace, holding exactly outputs.keys " +
+					fmt.Sprint(b.Outputs.Keys) + ", or declare its keys in outputs.keys of the offering's producers file"))
+			continue
+		case secret && (f.Object != nil || len(b.Outputs.Keys) > 0):
 			continue
 		case why == "" && slices.ContainsFunc(b.Creates, func(c GVK) bool { return c.Group == f.Group && c.Kind == f.Kind }):
 			continue
