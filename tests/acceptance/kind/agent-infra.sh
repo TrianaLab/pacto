@@ -404,7 +404,7 @@ phase_happy() {
   touch "$HS/APPROVED"
   pass "$PERSON_B approved the agent's promote $op: $STAGE runs invoices 0.2.0"
   prov="$(request PROVISION)"
-  approved "${prov#*/}" Succeeded/Unknown
+  approved "${prov#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED"
   pass "$PERSON_B approved the provision $prov the promoter raised"
   graded
@@ -501,11 +501,11 @@ phase_wrap() {
   touch "$HS/APPROVED-wrap"
   pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
   op="$(request PROVISION-wrap)"
-  approved "${op#*/}" Succeeded/Unknown
+  approved "${op#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED-wrap"
   pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
   op="$(request MANAGE-wrap)"
-  approved "${op#*/}" Succeeded/Unknown
+  approved "${op#*/}" Succeeded/Unverified
   touch "$HS/MANAGED-wrap"
   pass "$PERSON_B approved the agent's switch $op of web and shop to managed"
   graded
