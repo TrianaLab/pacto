@@ -164,7 +164,9 @@ export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
   status: Status | null; state: string; meta: Meta;
   consumers: (Row & { name: string; state: string })[]; hiddenConsumers: number; deps: Dep[];
-  targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string })[];
+  // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
+  // revision you can see is linked to it, match '' when none is)
+  targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
   completeness: [string, string][]; sources: { key: string; status: string }[]; capabilities: string[];
   limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string };
   offering?: string; problems: Problem[]; problemsTotal: number; code: CodeSpec;
@@ -176,6 +178,8 @@ export type ServiceModel = {
   // the workload the current revision declares, what one of its targets runs (null: no target Pacto could read) and the
   // environments its Stages run in (null: the delivery read did not answer)
   workload: string; observed: TargetModel | null; stages: string[] | null;
+  // the ladders its Stages follow (null: the delivery read did not answer)
+  ladders: Pick<components['schemas']['DeliveryLadder'], 'id' | 'name' | 'provenance' | 'source'>[] | null;
   // the newest CI gate records of the service (clear, blocked or unverified); null when Pacto read no run records
   runs: Run[] | null;
   // where runtime details live: the contract's own observability readiness claim (a URL it declares), never a provider Pacto reads
@@ -186,7 +190,7 @@ export type ServiceModel = {
 export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
   ((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : '').find((e) => /^https?:\/\//.test(e)) ?? '';
 export type Run = { id: string; kind: string; rev: string; at: string; verdict: string; outcome: string; consumers: number | null };
-export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; runs?: Run[] | null };
+export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; ladders?: ServiceModel['ladders']; runs?: Run[] | null };
 // recentRuns: the five newest gate records of one service, one read per verdict; any read that fails makes it unknown
 export async function recentRuns(name: string): Promise<Run[] | null> {
   const reads = await Promise.all(['clear', 'blocked', 'unverified'].map((metric) => cached(`runs:${name}:${metric}`, () => api.statsRecords({ metric: metric as 'clear', service: name, limit: 5 })).catch(() => null)));
@@ -211,7 +215,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),
     consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: stateOf(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
-    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown' }; }),
+    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
@@ -219,7 +223,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
-    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, runs: x.runs ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
   };
 }
 
@@ -284,7 +288,9 @@ export async function loadService(name: string) {
   const [t0, dlv, runs] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), recentRuns(name)]);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
-  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages, runs }) } };
+  // the ladders the delivery read lists for this one service: the ones its Stages follow
+  const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
+  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────

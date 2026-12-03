@@ -85,10 +85,28 @@ describe('the entity pages', () => {
     expect(text('.headline')).toContain(m.status!.headline);
     expect(text('figure .fa, figure details p.fa')).toContain(m.status!.headline);
     expect(text('.plist .k a')).toBe('payments-service');
-    expect(text('.plist')).toContain('prod on production');
+    expect(text('.plist')).toContain('Namespace prod on production');
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     expect(document.querySelector('.ph .code-btn')).not.toBeNull();
+  });
+
+  it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
+    const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
+    const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
+    const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [run, tag] } } };
+    const lad = { id: 'staging>production', name: 'staging → production', provenance: 'declared', source: 'the Stages\' upstream links' };
+    const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'], ladders: [lad as never] });
+    app = mount(ViewService, { target: document.body, props: { m } });
+    flushSync();
+    expect(text('#s-where .agg')).toContain('Stage production on cluster production');
+    // qa is an environment no Stage delivers: it reads as an environment, never a Stage
+    expect(text('#s-where .agg')).toContain('Environment qa on cluster production');
+    expect(text('.plist')).toContain('2.1.0 · exact digest match');
+    expect(text('.plist')).toContain('2 findings: IMAGE_DIGEST_MISMATCH');
+    expect(text('.plist')).toContain('2.0.0 · matched by tag, not by digest');
+    expect(text('.plist')).toContain('no finding');
+    expect(text('.lad-line')).toBe("Follows the staging → production ladder (rule: the Stages' upstream links)");
   });
 
   it('target: the header word is the compliance the body reads, the cluster by its name', () => {
