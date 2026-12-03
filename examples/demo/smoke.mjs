@@ -396,5 +396,29 @@ check("the delete of pr-301 waits for a person with EnvironmentDeleteNeedsPerson
   del.status?.phase === "Held" && (del.status?.verdicts || []).some((v) => v.citation?.code === "EnvironmentDeleteNeedsPerson"),
   `status=${delRes.status} phase=${del.status?.phase}`);
 
+// The engine survives every read the API offers (the maintainer saw "Go program has already exited" in the tab): each
+// GET operation is called bare and with the dashboard's usual parameters; a panic answers 500 and is reported on the
+// console, so none may be reported, and the engine still answers afterwards.
+{
+  const spec = JSON.parse(await readFile("../../pkg/dashboard/frontend/src/lib/generated/openapi.json", "utf8"));
+  const panics = [];
+  const err0 = console.error;
+  console.error = (...a) => { const m = a.join(" "); if (/panicked/.test(m)) panics.push(m.split("\n")[0]); else err0(...a); };
+  let exited = "";
+  const fill = (p) => p.replace("{name}", "payments-service").replace("{version}", "2.1.0").replace("{kind}", "service").replace("{id}", "alice@example.com").replace("{namespace}", "pacto-system").replace("{name}", "x");
+  const extra = ["?kind=service&key=payments-service", "?scope=teams&teams=team:payments", "?text=pay&limit=5", "?groupBy=team", "?service=payments-service"];
+  for (const [path, ops] of Object.entries(spec.paths)) {
+    if (!ops.get) continue;
+    for (const q of ["", ...extra]) {
+      try { call("GET", fill(path) + q); } catch (e) { exited ||= String(e); }
+    }
+  }
+  console.error = err0;
+  check("no API read panics the engine", panics.length === 0, panics.slice(0, 5).join(" | "));
+  let health = 0;
+  try { health = call("GET", "/health").status; } catch (e) { exited ||= String(e); }
+  check("the engine still answers after every read", !exited && health === 200, exited || `health=${health}`);
+}
+
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
