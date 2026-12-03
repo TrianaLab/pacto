@@ -456,6 +456,7 @@ spec:
                 - delivery.pacto.trianalab.io/pause
                 - delivery.pacto.trianalab.io/resume
                 - delivery.pacto.trianalab.io/break-glass
+                - delivery.pacto.trianalab.io/unplanned-change
                 type: string
               witnessed:
                 description: |-
@@ -2060,6 +2061,7 @@ spec:
                 - delivery.pacto.trianalab.io/pause
                 - delivery.pacto.trianalab.io/resume
                 - delivery.pacto.trianalab.io/break-glass
+                - delivery.pacto.trianalab.io/unplanned-change
                 type: string
               witnessed:
                 description: |-
