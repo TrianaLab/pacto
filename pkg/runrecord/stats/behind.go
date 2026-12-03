@@ -22,13 +22,14 @@ import (
 //   - leadTime: the first verified promotions that joined a publish record,
 //     with those publish records
 //   - coverage: the coverage records in the window
-var MetricNames = []string{"breaking", "protected", "clear", "blocked", "unverified", "held", "failed", "rolledBack", "verificationFailed", "leadTime", "coverage"}
+var MetricNames = []string{"breaking", "protected", "changes", "clear", "blocked", "unverified", "held", "failed", "rolledBack", "verificationFailed", "leadTime", "coverage"}
 
 // behindMetrics lists, per metric, the entries behind it among the window's
 // entries; history is every visible record lead times join against.
 var behindMetrics = map[string]func(entries, history []Entry) []Entry{
 	"breaking":           breakingRecords,
 	"protected":          gateRecords(runrecord.VerdictBlocked),
+	"changes":            gateRecords(runrecord.VerdictClear, runrecord.VerdictBlocked, runrecord.VerdictUnverified),
 	"clear":              gateRecords(runrecord.VerdictClear),
 	"blocked":            gateRecords(runrecord.VerdictBlocked),
 	"unverified":         gateRecords(runrecord.VerdictUnverified),
@@ -88,13 +89,13 @@ func breakingRecords(entries, _ []Entry) []Entry {
 	return out
 }
 
-// gateRecords is the newest gate record of each change whose verdict is
-// verdict.
-func gateRecords(verdict string) func(entries, _ []Entry) []Entry {
+// gateRecords is the newest gate record of each change whose verdict is one
+// of verdicts.
+func gateRecords(verdicts ...string) func(entries, _ []Entry) []Entry {
 	return func(entries, _ []Entry) []Entry {
 		var out []Entry
 		for _, recs := range changesOf(entries) {
-			if g := newestGate(recs); g != nil && g.Record.Gate.Verdict == verdict {
+			if g := newestGate(recs); g != nil && slices.Contains(verdicts, g.Record.Gate.Verdict) {
 				out = append(out, *g)
 			}
 		}

@@ -92,7 +92,7 @@ type statsScopeInput struct{ Scope, Teams string }
 
 type statsRecordsInput struct {
 	Window      string    `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks"`
-	Metric      string    `query:"metric" enum:"breaking,protected,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
+	Metric      string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
 	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
 	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
 	Offset      int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
