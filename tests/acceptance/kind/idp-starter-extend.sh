@@ -372,9 +372,10 @@ to_dex() { [[ "$(https_via "$LOCAL_PUBLIC_PORT")" == "302 $DEX_ISSUER/"* ]]; }
 eventually 100 to_dex || fail "an unauthenticated GET https://$HOST/ on Envoy Gateway was not sent to Dex: $(https_via "$LOCAL_PUBLIC_PORT")"
 pass "$P_INV: invoices serves https://$HOST/ on Envoy Gateway with the run's CA, sends a visitor to Dex, and its redis-cache reads Ready"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
-# invoices' own revision too: a provisioning report names it, and the fleet
-# drops a report whose revision it never read.
-REFS=(--oci "$(c invoices 0.1.0)" --oci "$(own redis-cache 1.0.0)")
+# invoices' and orders' own revisions too: each provisioning report names
+# its consumer's, and the fleet notes a report whose revision it never read
+# as PROVISIONING_UNMATCHED.
+REFS=(--oci "$(c invoices 0.1.0)" --oci "$(c orders 0.1.0)" --oci "$(own redis-cache 1.0.0)")
 for e in http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }
 provisioning_items() { fleet attention --service invoices --output-format json | jq -c '[.. | objects | select((.code? // "") | startswith("PROVISIONING_")) | {code, label}]' 2>/dev/null; }
