@@ -64,14 +64,14 @@ service:
   name: checkout-web
   version: 0.9.0
   owner:
-    team: team-payments
+    team: payments
   summary: The checkout pages, previewed per pull request
 environments:
 - name: ` + demoPreviewEnv + `
   lifetime: temporary
   expires: "%[1]s"
   owner:
-    team: team-payments
+    team: payments
   offering:
     ref: %[2]s
     compatibility: ^1.0.0
