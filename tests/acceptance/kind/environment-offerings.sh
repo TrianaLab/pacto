@@ -155,20 +155,25 @@ clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --output-form
 # member_row UID — the row of UID in pacto cluster list.
 member_row() { clusters 2>/dev/null | jq -c --arg u "$1" 'first(.clusters[]? | select(.uid == $u)) // {}'; }
 row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
+# signing_root — --trusted-root with the signing runs' root once one wrote
+# it: the plan verifies the CI's signatures as the hub does.
+signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
 # block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
 # JSON, read with the operator's detection; prints it, failing or not.
 block_plan() {
-  local name="$1"; shift
+  local name="$1" root; shift
+  mapfile -t root < <(signing_root)
   (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" -o json "$@" 2>&1) || true
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1) || true
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
 # detection; prints its output and keeps its exit status.
 block_publish() {
-  local name="$1"; shift
+  local name="$1" root; shift
+  mapfile -t root < <(signing_root)
   (cd "$WORK" && reg "$PACTO" block publish "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" -o json "$@" 2>&1)
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1)
 }
 # env_targets OFFERING — the targets pacto fleet entity reads for OFFERING.
 env_targets() {
@@ -348,7 +353,7 @@ joinsign_run() { local cmd="$1"; shift; reg "$JOINSIGN" "$cmd" -registry "$REG_H
 # with no person, raised as the controller for the payments publisher; sets OP.
 created() {
   OP="$(wait_env_op "$1" create)"
-  wait_concluded "$DNS" "$OP" Succeeded/Unknown
+  wait_concluded "$DNS" "$OP" Succeeded/Unverified
   eop "$OP" | jq -e --arg s "$CI_SUBJECT" '(.spec.actor.user | test("controller|pacto-operator-delivery")) and .spec.requestedBy.subject == $s
     and .spec.stage == null and .spec.environment != null' >/dev/null \
     || fail "$OP is not the controller's Stage-less environment Operation requested by $CI_SUBJECT: $(eop "$OP" | jq -c '{actor: .spec.actor, requestedBy: .spec.requestedBy, stage: .spec.stage}')"
@@ -568,7 +573,7 @@ phase_retire() {
   # The expiry is up to EXPIRES_IN after the publish: wait up to 30 minutes.
   eventually 600 has_env_op "$ENV" delete || fail "the promoter raised no delete of $ENV after it expired at $EXPIRES"
   del="$(env_op "$ENV" delete)"
-  wait_concluded "$DNS" "$del" Succeeded/Unknown
+  wait_concluded "$DNS" "$del" Succeeded/Unverified
   [ -z "$(kubectl -n "$DNS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$del" '.items[] | select(.spec.operation == $o) | .metadata.name')" ] \
     || fail "the expiry delete $del was approved by someone: it needs no person"
   eventually 200 composite_gone "$VCXRD" "$ENV" || fail "the VCluster of $ENV is still there after $del"
@@ -656,7 +661,7 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
   reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
     --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run approves qa-1" >/dev/null \
     || fail "carol could not approve $DNS/$op"
-  wait_concluded "$DNS" "$op" Succeeded/Unknown
+  wait_concluded "$DNS" "$op" Succeeded/Unverified
   has_composite() { [ -n "$(composite "$CLOUD_XRD" qa-1)" ]; }
   eventually 100 has_composite || fail "the adapter wrote no composite for qa-1"
   before="$(inventory)"
