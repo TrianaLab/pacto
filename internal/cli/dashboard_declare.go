@@ -528,6 +528,10 @@ func draftViews(in []app.DraftView) []dashboard.DeclareDraft {
 // write.
 func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	ctx := dashboardActor(r)
+	if in.Mode == "withdraw" {
+		// ponytail: a draft is a registry tag; this host does not delete tags, so the person removes it there
+		return &dashboard.DeclareAcceptAnswer{Refusal: refused(refusal.NotAllowed, "this dashboard does not withdraw drafts: delete the draft's tag in its registry, the workload stays inferred", "")}, nil
+	}
 	if rf, err := d.templateGate(ctx, w); err != nil || rf != nil {
 		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}

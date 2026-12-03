@@ -223,3 +223,13 @@ describe('the compare of two revisions', () => {
     expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retryBudget');
   });
 });
+
+// contracts-23: a change names its operation and field, never a raw JSON path
+describe('pathWords', () => {
+  it('reads an OpenAPI path as words and keeps any other path', async () => {
+    const { pathWords } = await import('./changes.ts');
+    expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
+    expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
+    expect(pathWords('service.version')).toBe('service.version');
+  });
+});

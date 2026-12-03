@@ -233,7 +233,7 @@ func TestOpenAPIDeclareSchemas(t *testing.T) {
 		want          []string
 	}{
 		{"DeclareSigning", "mode", sortedSet("fresh-login", "none")},
-		{"DeclareAcceptInput", "mode", sortedSet("sign", "draft")},
+		{"DeclareAcceptInput", "mode", sortedSet("sign", "draft", "withdraw")},
 	} {
 		if got := sortedKeys(schemaFieldEnum(t, doc, c.schema, c.field)); !equalStrs(got, c.want) {
 			t.Errorf("%s.%s enum = %v, want %v", c.schema, c.field, got, c.want)

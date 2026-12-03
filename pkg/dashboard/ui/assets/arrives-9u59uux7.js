@@ -1,8 +1,12 @@
 <<<<<<<< HEAD:pkg/dashboard/ui/assets/arrives-9u59uux7.js
+<<<<<<<< HEAD:pkg/dashboard/ui/assets/arrives-9u59uux7.js
 import{c as e,u as t}from"./preload-helper-CrtqMDEx.js";import{I as n,Y as r,n as i,ut as a}from"./next-DjbAVwDR.js";import{n as o}from"./offerings-DwH7X2gX.js";var s=`# The source of a catalog pack: its name and its entries. Each entry is a
 ========
 import{c as e,u as t}from"./preload-helper-CrtqMDEx.js";import{L as n,X as r,dt as i,n as a}from"./next-C9GkcrUQ.js";import{n as o}from"./offerings-DGTM2Mh6.js";var s=`# The source of a catalog pack: its name and its entries. Each entry is a
 >>>>>>>> feat/600-fix-delivery:pkg/dashboard/ui/assets/arrives-BCrxnE8t.js
+========
+import{c as e,u as t}from"./preload-helper-CrtqMDEx.js";import{I as n,Y as r,n as i,ut as a}from"./next-B4mQmkEa.js";import{n as o}from"./offerings-6rIpCp2y.js";var s=`# The source of a catalog pack: its name and its entries. Each entry is a
+>>>>>>>> feat/600-fix-contracts:pkg/dashboard/ui/assets/arrives-BbNfssxx.js
 # directory holding a Pacto bundle (an offering or a golden path) or a
 # Crossplane Configuration package, and the version it is published under.
 # A published entry version never changes: change an entry, raise its

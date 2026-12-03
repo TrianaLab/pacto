@@ -117,7 +117,7 @@ type DeclareAcceptInput struct {
 	ServiceKey   string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
 	Accept       []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	IntentDigest string    `json:"intentDigest" minLength:"1" doc:"The intent digest of the plan the person reviewed: a plan that moved since is refused with PlanStale"`
-	Mode         string    `json:"mode" enum:"sign,draft" doc:"sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later"`
+	Mode         string    `json:"mode" enum:"sign,draft,withdraw" doc:"sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later; withdraw: close the draft fromDraft names, the workload stays inferred"`
 	FromDraft    *DraftRef `json:"fromDraft,omitempty" doc:"Accept this draft: its tag must still name the digest the plan showed"`
 	ClaimInput
 	OfferingAcceptance *OfferingInput `json:"offeringAcceptance,omitempty" doc:"The offering acceptance the plan was made for"`

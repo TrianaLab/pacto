@@ -78,7 +78,8 @@ func accept(t *testing.T, h http.Handler, in dashboard.DeclareAcceptInput) dashb
 }
 
 // TestDemoDeclarePlanRows: legacy-billing plans version 0.1.0 with no
-// deploy artifact, a person signs with the simulated login, and one row per observed call proposes the
+// deploy artifact, a person signs through the tab's simulated fresh login,
+// and one row per observed call proposes the
 // range production runs, each unknown until a person accepts it.
 func TestDemoDeclarePlanRows(t *testing.T) {
 	who := "alice@example.com"
@@ -200,8 +201,8 @@ func TestDemoDeclareDraftNumbering(t *testing.T) {
 }
 
 // TestDemoDeclareAcceptDraft: accepting a draft loads its own plan with the
-// command that accepts it, a person signs it with the simulated login, a draft that
-// moved is not found and a plan that moved is stale.
+// command that accepts it, a person signs it as 0.1.0, a draft that moved is
+// not found and a plan that moved is stale.
 func TestDemoDeclareAcceptDraft(t *testing.T) {
 	who := "alice@example.com"
 	h := declareDemo(t, &who)
@@ -220,8 +221,27 @@ func TestDemoDeclareAcceptDraft(t *testing.T) {
 	moved := plan(t, h, dashboard.DeclareInput{FromDraft: &dashboard.DraftRef{Tag: "draft-1", Digest: "sha256:" + strings.Repeat("0", 64)}})
 	stale := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("1", 64), Mode: "draft"})
 	got := []string{code(signed.Refusal), signed.Tag, code(moved.Refusal), code(stale.Refusal)}
-	if want := []string{"", "0.1.0", "DraftNotFound", "PlanStale"}; !slices.Equal(got, want) || stale.Plan == nil {
+	if want := []string{"", "0.1.0", "DraftNotFound", "PlanStale"}; !slices.Equal(got, want) || stale.Plan == nil || !signed.Signed {
 		t.Fatalf("got %v, want %v (stale plan %v)", got, want, stale.Plan)
+	}
+}
+
+// TestDemoDeclareWithdraw: withdrawing a draft closes it and the next plan
+// no longer lists it; a draft that is not there is not found, and an agent
+// is never offered a signature.
+func TestDemoDeclareWithdraw(t *testing.T) {
+	who := "alice@example.com"
+	h := declareDemo(t, &who)
+	saveDraft(t, h, []string{"payments-service"})
+	ref := &dashboard.DraftRef{Tag: "draft-1", Digest: plan(t, h, dashboard.DeclareInput{}).Drafts[0].Digest}
+	w := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("2", 64), Mode: "withdraw", FromDraft: ref})
+	again := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("2", 64), Mode: "withdraw", FromDraft: ref})
+	if w.Refusal != nil || w.Tag != "draft-1" || code(again.Refusal) != "DraftNotFound" || plan(t, h, dashboard.DeclareInput{}).DraftsTotal != 0 {
+		t.Fatalf("withdraw %+v, again %+v", w, again)
+	}
+	agent := "system:serviceaccount:pacto:agent"
+	if a := plan(t, declareDemo(t, &agent), dashboard.DeclareInput{}); a.Signing.Mode != "none" || a.Signing.Reason != demoNoSignIn {
+		t.Fatalf("an agent is offered %+v", a.Signing)
 	}
 }
 

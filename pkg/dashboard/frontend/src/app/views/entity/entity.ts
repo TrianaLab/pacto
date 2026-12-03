@@ -25,8 +25,12 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
       // the mockup's diffFor: ?compare=a..b opens What changed from a to b at the top of the contract page
       const [a, b] = (r.query.get('compare') ?? '').split('..');
       // the mockup's historySection: the whole history read for the address (window, filters, jump), beside the contract
-      const [c, cmp, hread] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch(() => null) : null, loadHistory(name, r.query).catch(() => null)]);
-      return { ...base, ...('model' in c ? { ...c, model: { ...c.model, ...(cmp ? { cmp } : {}), hread } } : c) };
+      // a compare that does not answer says so, never draws nothing
+      const [c, cmp, hread] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : null, loadHistory(name, r.query).catch(() => null)]);
+      // a version the service never had is a missing version of a service that exists, not a missing service
+      if (!('model' in c) && 'version' in c && c.version) return { ...base, noun: 'contract version', name: `${name} ${c.version}` };
+      const cmpPart = !cmp ? {} : 'err' in cmp ? { cmpErr: { a, b, why: cmp.err } } : { cmp };
+      return { ...base, ...('model' in c ? { ...c, model: { ...c.model, ...cmpPart, hread } } : c) };
     }
     case 'targets': return { ...base, name: r.seg.slice(1).join('/'), ...(await loadTarget(r.seg.slice(1))) };
     case 'externals': return { ...base, ...(sub ? notyet : await loadExternal(name)) };

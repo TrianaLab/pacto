@@ -209,8 +209,9 @@ describe('the entity pages', () => {
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8);
-    // Declare it is a header action; a range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
-    expect(document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
+    // Declare it is a header action, never the primary (the mockup's header has none, so it carries no second Agent
+    // prompt); a range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
+    expect(document.querySelector<HTMLAnchorElement>('.ph-actions a.btn:not(.primary)')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
     expect(document.querySelector('.actions .btn.primary')!.hasAttribute('title')).toBe(false);
   });
@@ -407,5 +408,13 @@ describe('the mockup frame on every entity page', () => {
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(document.querySelector('[data-act="claim:stripe"]')!.textContent).toBe('Take ownership of stripe');
+  });
+});
+
+// contracts-20: the server's range verdict reads in the page's words, so every dependency counts under one filter
+describe('rangeOf', () => {
+  it('maps satisfied and unsatisfied and keeps anything else unknown', async () => {
+    const { rangeOf } = await import('./entity.ts');
+    expect(['satisfied', 'unsatisfied', 'unknown', undefined, 'weird'].map(rangeOf)).toEqual(['in-range', 'out-of-range', 'unknown', 'unknown', 'unknown']);
   });
 });

@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing/fstest"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -54,6 +56,9 @@ type demoDeclarer struct {
 	mu     sync.Mutex
 	drafts map[string][]demoDraft // per service key, oldest first
 	claims map[fleet.ExternalKey]demoClaim
+	// declared are the inferred services a person declared in the tab, by
+	// workload key: each replaces its inferred service in the fleet.
+	declared map[string]fleet.RawRevision
 	// claimed refolds the fleet with every claimed revision of the tab; nil
 	// leaves the fleet as it is.
 	claimed func([]fleet.RawRevision) error
@@ -67,7 +72,7 @@ type demoDraft struct {
 }
 
 func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
-	return &demoDeclarer{who: who, drafts: map[string][]demoDraft{}, claims: map[fleet.ExternalKey]demoClaim{}}
+	return &demoDeclarer{who: who, drafts: map[string][]demoDraft{}, claims: map[fleet.ExternalKey]demoClaim{}, declared: map[string]fleet.RawRevision{}}
 }
 
 // seedDrafts gives legacy-billing the drafts the story left waiting for its
@@ -146,8 +151,12 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 		ans.Refusal = dashboard.Refused(refusal.New(refusal.RangeNotProposed, dashboard.RequestPath, "the cluster read proposes no range for "+bad).WithCLI(demoCommand(w, nil, "")))
 		return ans, nil
 	}
-	ans.Plan = demoPlan(w, accept, d.who(r), from)
-	signFor(ans, d.who(r), in.IntentDigest)
+	who := d.who(r)
+	ans.Plan = demoPlan(w, accept, who, from)
+	signFor(ans, who, in.IntentDigest)
+	if w.Template == nil && person(who) && from != nil {
+		ans.Plan.Notes[0] = "A draft is accepted only with a person's signature: Declare signs it as " + who
+	}
 	ans.Drafts, ans.DraftsTotal = d.views(w), len(d.drafts[w.Key])
 	ans.Command = demoCommand(w, accept, ans.Plan.IntentDigest)
 	if w.Template == nil {
@@ -165,9 +174,9 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	return ans, nil
 }
 
-// Accept implements dashboard.Declarer: a person signs with the simulated
-// login; Save draft writes the next draft-<n>, unless the newest draft is
-// this one again.
+// Accept implements dashboard.Declarer: Save draft writes the next
+// draft-<n>, unless the newest draft is this one again; a person signs a
+// workload's declaration (sign) and anyone withdraws a draft (withdraw).
 func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
 		return d.acceptClaim(d.who(r), id, in)
@@ -175,7 +184,14 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 	if w.Offering != "" {
 		return acceptOffering(w, in, person(d.who(r))), nil
 	}
-	if in.Mode == "sign" && person(d.who(r)) {
+	who := d.who(r)
+	if in.Mode == "withdraw" {
+		return d.withdraw(w, in.FromDraft), nil
+	}
+	if in.Mode == "sign" && w.Template == nil && person(who) {
+		return d.sign(r, w, in, who)
+	}
+	if in.Mode == "sign" && person(who) {
 		p, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept, FromDraft: in.FromDraft})
 		if err != nil || p.Refusal != nil {
 			return &dashboard.DeclareAcceptAnswer{Refusal: p.Refusal}, err
@@ -185,7 +201,6 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 	if in.Mode != "draft" || in.FromDraft != nil {
 		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn).WithCLI(demoCommand(w, in.Accept, in.IntentDigest)))}, nil
 	}
-	who := d.who(r)
 	p, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept})
 	if err != nil || p.Refusal != nil {
 		return &dashboard.DeclareAcceptAnswer{Refusal: p.Refusal}, err
@@ -204,6 +219,80 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 	dr.digest = digestOf(dr.tag + "\n" + p.Plan.Contract.Text + p.Plan.Record.Text)
 	d.drafts[w.Key] = append(list, dr)
 	return draftAnswer(w, dr), nil
+}
+
+// withdraw closes the draft ref names: it leaves the panel, and the
+// workload stays inferred.
+func (d *demoDeclarer) withdraw(w dashboard.DeclareWorkload, ref *dashboard.DraftRef) *dashboard.DeclareAcceptAnswer {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if ref == nil || d.draft(w.Key, *ref) == nil {
+		tag := "the draft"
+		if ref != nil {
+			tag = ref.Tag
+		}
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, tag+" is not a draft of "+w.Name+" with the digest shown"))}
+	}
+	d.drafts[w.Key] = slices.DeleteFunc(d.drafts[w.Key], func(dr demoDraft) bool { return dr.tag == ref.Tag })
+	return &dashboard.DeclareAcceptAnswer{Tag: ref.Tag, Draft: true}
+}
+
+// sign publishes the plan who reviewed as w's declared 0.1.0, signed by who
+// through the simulated fresh login: the revision replaces the inferred
+// service in the tab's fleet, the drafts it settles close, and nothing
+// reaches a registry.
+func (d *demoDeclarer) sign(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, who string) (*dashboard.DeclareAcceptAnswer, error) {
+	p, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept, FromDraft: in.FromDraft})
+	if err != nil || p.Refusal != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: p.Refusal}, err
+	}
+	if p.Plan.IntentDigest != in.IntentDigest {
+		return &dashboard.DeclareAcceptAnswer{Plan: p, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, p.Plan.IntentDigest))}, nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var from *demoDraft
+	if in.FromDraft != nil {
+		from = d.draft(w.Key, *in.FromDraft)
+	}
+	_, rec := demoPlanRecord(w, in.Accept, who, from)
+	rev, err := declaredRevision(w, p.Plan.Contract.Text, rec, who)
+	if err != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.ArgumentInvalid, dashboard.RequestPath, err.Error()).WithCLI(demoCommand(w, in.Accept, in.IntentDigest)))}, nil
+	}
+	d.declared[w.Key] = rev
+	delete(d.drafts, w.Key)
+	if err := d.refoldLocked(); err != nil {
+		return nil, err
+	}
+	return &dashboard.DeclareAcceptAnswer{Published: rev.ResolvedRef, Tag: p.Plan.Version, Signed: true}, nil
+}
+
+// declaredRevision is w's contract text and record rec, declared by who, as
+// the fleet reads it from the default registry: the record names the
+// workload, so the fleet lists one service and records that it replaced the
+// inferred one (as demoHandover does).
+func declaredRevision(w dashboard.DeclareWorkload, text string, rec *contract.InferredRecord, who string) (fleet.RawRevision, error) {
+	decl := rec.Declaration
+	decl.State, decl.OnBehalfOf = contract.DeclarationDeclared, ""
+	decl.Asker = contract.InferredSigner{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}
+	decl.Accepted, decl.Requested = decl.Requested, nil
+	fsys := fstest.MapFS{"pacto.yaml": {Data: []byte(text)}, contract.InferredRecordFile: {Data: rec.Marshal()}}
+	ct, doc, err := contract.ParseDocument([]byte(text))
+	if err != nil {
+		return fleet.RawRevision{}, fmt.Errorf("the planned contract of %s does not parse: %w", w.Name, err)
+	}
+	h, err := lock.HashFS(fsys)
+	if err != nil {
+		return fleet.RawRevision{}, err
+	}
+	return fleet.RawRevision{
+		Bundle: &contract.Bundle{Contract: ct, RawYAML: []byte(text), FS: fsys}, Document: doc,
+		RequestedRef: requestedRef(demoRegistry, w.Name, ct.Service.Version), ResolvedRef: demoRegistry + w.Name + "@" + h, Digest: h,
+		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
+			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
+			Source:  "local", CheckedAt: demoNow()},
+	}, nil
 }
 
 // acceptOffering accepts the inferred offering w: a person signs it with
@@ -361,6 +450,12 @@ func templateCommand(w dashboard.DeclareWorkload, intent string) string {
 		" --backstage-url " + demoBackstageBase + " --registry " + demoDeclareRegistry + intent
 }
 
+// clusterReadAt is when the plan says the cluster was read: the start of the
+// demo's day, so a plan, its intent digest and its command stay the same
+// across loads of the same day.
+// ponytail: day-granular; read the target snapshot's own time if the demo ever records one.
+func clusterReadAt() time.Time { return demoNow().Truncate(24 * time.Hour) }
+
 func digestOf(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return "sha256:" + hex.EncodeToString(sum[:])
@@ -373,6 +468,12 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 	if w.Template != nil {
 		return demoTemplatePlan(w, who)
 	}
+	p, _ := demoPlanRecord(w, accept, who, from)
+	return p
+}
+
+// demoPlanRecord is demoPlan of a workload and the record it writes.
+func demoPlanRecord(w dashboard.DeclareWorkload, accept []string, who string, from *demoDraft) (*dashboard.DeclarePlan, *contract.InferredRecord) {
 	props := demoProposals[w.Name]
 	var b strings.Builder
 	fmt.Fprintf(&b, "pactoVersion: %q\nservice:\n  name: %s\n  version: 0.1.0\n", contract.Current(), w.Name)
@@ -389,7 +490,7 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 	}
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: "4.6.0", Discovery: "1",
-			Cluster: &contract.InferredClusterInput{AsOf: demoNow().Format(time.RFC3339), Object: w.Namespace + "/" + w.Kind + "/" + w.Name, CallWindow: "24h"}},
+			Cluster: &contract.InferredClusterInput{AsOf: clusterReadAt().Format(time.RFC3339), Object: w.Namespace + "/" + w.Kind + "/" + w.Name, CallWindow: "24h"}},
 		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDraft, Asker: unsignedAsker, OnBehalfOf: who,
 			InferredFrom: fleet.K8sCaller("", w.Namespace, w.Kind, w.Name), Cluster: w.Cluster},
 	}
@@ -432,7 +533,7 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 	}
 	plan.ClusterAsOf = rec.Inputs.Cluster.AsOf
 	plan.IntentDigest = digestOf(intent)
-	return plan
+	return plan, rec
 }
 
 // demoTemplatePlan is what accepting the golden path w names would publish,

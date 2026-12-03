@@ -21,7 +21,8 @@ export type Lines = string[] & { small?: boolean };
 export const wrapAt = (t: string, px: number, cw: number): Lines => {
   if (fitW(t, cw) <= px) return [t]; let k = t.length - 1; while (k > 1 && fitW(t.slice(0, k), cw) > px) k--;
   const cut = Math.max(...[' ', '-', '_', '/', ':', '.'].map((c) => t.lastIndexOf(c, k - 1))); const at = cut > k / 2 ? cut + 1 : k;
-  return [t.slice(0, at).trimEnd(), fitTxt(t.slice(at).trimStart(), px, cw)];
+  // the first line keeps one space it broke at, so the label reads as one phrase to a screen reader and a text copy
+  return [t.slice(0, at).replace(/\s+$/, ' '), fitTxt(t.slice(at).trimStart(), px, cw)];
 };
 // Two lines at most; when the second still needs an ellipsis, the label steps down one font size first.
 export const wrap2 = (t0: unknown, px: number, cw: number): Lines => {

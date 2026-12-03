@@ -112,14 +112,18 @@ export async function audAbout(objs: string[], label: string, match?: string): P
 
 // A claim is a dependency on a provider of a platform offering (the mockup's offUse). Its phase is the provisioning status
 // that provider reports for this consumer (fleet-entities consumes= and phase=); none reported is unknown.
-export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string };
+// pin: the provider's current version and digest, the revision the claim resolves to ('' when Pacto read none)
+export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string; version?: string; digest?: string };
 const PHASES = ['ready', 'provisioning', 'requested', 'failed', 'deleting'] as const;
 export async function claimsOf(deps: Dep[], svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
   return Promise.all(cs.map(async (d) => {
     const hits = await Promise.all(PHASES.map((ph) => cached(`claim:${d.offering}:${ph}:${name}`, () => api.fleetEntities({ kinds: ['service'], consumes: d.offering, phase: ph, text: name, limit: 5 })).then((a) => (a.entities ?? []).some((e) => e.key === svcKey)).catch(() => false)));
     const i = hits.indexOf(true);
-    return { offering: d.offering!, provider: d.name, phase: i < 0 ? 'unknown' : PHASES[i], required: d.required, compatibility: d.compatibility };
+    const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
+    const cur = pd && isServiceDetail(pd) ? pd.service.currentRevision : undefined;
+    const digest = cur?.key?.includes('@sha256:') ? cur.key.slice(cur.key.indexOf('@') + 1) : '';
+    return { offering: d.offering!, provider: d.name, phase: i < 0 ? 'unknown' : PHASES[i], required: d.required, compatibility: d.compatibility, version: cur?.version ?? '', digest };
   }));
 }
 
@@ -153,7 +157,9 @@ export const refName = (r?: Ref) => r?.label ?? r?.key ?? '';
 // The cluster and namespace of a target key (<cluster uid>/<namespace>/<Kind>/<name>) and the cluster's name from its label.
 export const targetParts = (key: string, label = '') => { const [cl = '', ns = '', kind = '', ...rest] = key.split('/'); return { cl, ns, kind, name: rest.join('/'), clusterName: label.split(' / ')[0] || cl }; };
 
-export type Dep = Row & { name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string };
+// The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
+export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
+export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string };
 export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
   status: Status | null; state: string; meta: Meta;
@@ -194,12 +200,15 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   const rel = s.relationships?.items ?? [];
   const deps: Dep[] = rel.filter((r) => r.relation === 'dependency' && r.from?.key === key && r.to).map((r) => {
     const c = r.declaredClaims?.items?.[0];
-    return { name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering };
+    return { key: r.to!.key, name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering };
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
-  const o = s.origin;
+  // the golden path and its revision are entity references (label, key, version), never strings
+  const og = s.origin;
+  const o = og ? { goldenPath: og.goldenPath ? refName(og.goldenPath) : '', revision: og.revision?.label.split(' ').pop() || '', digest: og.digest, path: '', version: '' } : undefined;
   return {
-    kind: 'service', name, key, team: s.ownership?.owner ?? '', domain: s.domain || d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
+    kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
+    domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),
     consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: stateOf(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown' }; }),
@@ -285,6 +294,8 @@ export type ContractModel = {
   kind: 'contract'; name: string; version: string; revKey: string; current: boolean; valid: boolean; meta: Meta; status: Status | null;
   team: string; digest: string; pactoVersion: string; completeness: [string, string][];
   ifaces: (Row & { name: string; type: string; ref: string; visibility: string; ops: number | null })[];
+  // the operations derived from the interface documents (a bounded preview: opsShown of the ops counts)
+  operations: { iface: string; method: string; path: string; summary: string; mutating: boolean }[];
   deps: Dep[]; hiddenDeps: number; configs: { name: string; ref: string; schema: string; required: boolean }[];
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
   readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
@@ -319,7 +330,7 @@ export function fieldsOf(f?: components['schemas']['Fleet.FieldsPreview']): Fiel
 }
 export function contractModel(d: RevisionDetail, name: string, history: HistoryWindow | null, code: CodeSpec, fields?: components['schemas']['Fleet.FieldsPreview'], aud: Aud = { page: null, objs: [name], label: name }): ContractModel {
   const r = d.revision, revKey = d.entity.key;
-  const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering }; });
+  const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering }; });
   const acc = r.provenance?.bundle?.acceptances;
   const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean } | undefined;
   return {
@@ -328,6 +339,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     completeness: (r.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     ifaces: (r.interfaces?.items ?? []).map((i) => { const x = i as { name?: string; type?: string; ref?: string; visibility?: string; operationsKnown?: boolean; operations?: { total?: number } }; return { name: x.name ?? '', type: x.type ?? '', ref: x.ref ?? '', visibility: x.visibility ?? '', ops: x.operationsKnown ? (x.operations?.total ?? 0) : null }; }),
     deps, hiddenDeps: r.hiddenDependencies ?? 0,
+    operations: (r.interfaces?.items ?? []).flatMap((i) => ((i as { operations?: { items?: { name?: string; interface?: string; method?: string; path?: string; summary?: string; mutating?: boolean }[] } }).operations?.items ?? []).map((o) => ({ iface: o.interface || (i as { name?: string }).name || '', method: (o.method || '').toUpperCase(), path: o.path || o.name || '', summary: o.summary ?? '', mutating: !!o.mutating }))),
     configs: (r.configurations?.items ?? []).map((c) => { const x = c as { name?: string; ref?: string; schema?: string; required?: boolean }; return { name: x.name ?? '', ref: x.ref ?? '', schema: x.schema ?? '', required: !!x.required }; }),
     findings: (r.validation?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),
     stages: ((r.stages ?? []) as { name?: string; status?: string }[]).map((s) => ({ name: s.name ?? '', status: s.status ?? '' })),
@@ -379,7 +391,11 @@ export async function loadContract(name: string, version?: string) {
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
   const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
-  return { model: { ...contractModel(d, name, hist, code, svc?.currentRevision?.key === revKey ? svc.fields : undefined, aud), consumers: svc?.dependents?.total ?? 0 } };
+  const cm = contractModel(d, name, hist, code, svc?.currentRevision?.key === revKey ? svc.fields : undefined, aud);
+  // the current revision reads the same observed workload as the service page: its targets' kinds, when no target
+  // matches this revision's digest exactly
+  const observed = cm.observed.length || !cm.current ? cm.observed : [...new Set((svc?.deployments?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))];
+  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0 } };
 }
 
 // ── target ───────────────────────────────────────────────────────────────────
