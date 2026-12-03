@@ -709,7 +709,7 @@ routes:
       - Copy confidential
   - id: target
     mock: '#/targets/hub/team-billing/Deployment/invoices'
-    dashboard: '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service'
+    dashboard: '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'
     view: fleet-entity
     landmarks:
       - id: title

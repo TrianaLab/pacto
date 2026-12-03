@@ -178,7 +178,7 @@ const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
   ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['D-31.5', 'cluster', '#/clusters/eu-prod'], ['D-31.6', 'external', '#/externals/stripe'],
   ['D-31.7', 'golden-path', '#/golden-paths/http-service'], ['D-31.8', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments-team'],
-  ['D-31.10', 'domain', '#/domains/payments'], ['D-31.11', 'person', '#/people/james.wilson'], ['D-31.12', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service'],
+  ['D-31.10', 'domain', '#/domains/payments'], ['D-31.11', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['D-31.13', 'repository', '#/repositories/github.com/trianalab/payments-service'], ['', 'service-inferred', `#/services/${INF}`],
 ];
 test.describe('UC-EXPLAIN-CAUSE', () => {
