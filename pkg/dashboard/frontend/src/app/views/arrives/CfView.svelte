@@ -13,7 +13,7 @@
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
   type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null };
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null }: Props = $props();
@@ -125,7 +125,9 @@
         <p class="more" id="cf-own-r">{k === 'offer' ? 'A signed catalog of offerings: Pacto checks its signature and every offering in it when it plans.' : 'A template your catalog holds, as namespace/name: Pacto reads it when it plans.'}</p>
         <div class="actions"><button type="button" class="btn" data-cfuseown="1" disabled={!d.ownRef.trim()} onclick={() => pick(cfOwnPick(k, d.ownRef.trim()))}>Continue with this {k === 'offer' ? 'catalog' : 'template'}</button></div>
       {:else if d.tab === 'starter'}
-        <ul class="cf-cards">{#each starters as it (it.id)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>
+        {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
+        {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more">{items.length}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
+        {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto found no offering running that is not in the catalog yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}

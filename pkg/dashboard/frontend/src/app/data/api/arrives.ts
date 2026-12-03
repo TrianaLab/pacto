@@ -84,6 +84,13 @@ export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.ki
 export const cfOwnPick = (goal: string, ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: goal === 'offer' ? 'a signed catalog you point to' : 'a template you point to', tag: 'your own', start: goal === 'offer' ? { catalog: ref } : { inferred: ref }, params: [] });
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: 'helm', name: r.name, namespace: r.ns } }, params: [] });
+// The mockup's STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
+// new one in catalog/starter shows up before this list learns it.
+const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['http-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
+export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
+  const named = new Set(STARTER_GRP.flatMap((g) => g[2]));
+  return [...STARTER_GRP.map(([k, l, ids]) => [k, l, ids.map((id) => items.find((x) => x.id === id)).filter((x): x is CfPick => !!x)] as [string, string, CfPick[]]), ['other', 'Other', items.filter((x) => !named.has(x.id))] as [string, string, CfPick[]]].filter((g) => g[2].length);
+}
 // A target's label is "cluster / namespace / name", or "namespace/kind/name" where its cluster is unnamed.
 export function releaseOf(label: string): Release | null {
   const a = label.split(' / ');
