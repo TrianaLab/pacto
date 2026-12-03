@@ -384,6 +384,16 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod 2 targets');
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
+    // the mockup's opsGroup: the first changing service's Operations are requested from the card
+    expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod');
+    expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
+  });
+
+  it('shows no Operations for a quiet environment rather than borrowing a service', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, moving: [] }, null), recent: [], route: route('/delivery?focus=env:lab') } });
+    await settle();
+    expect(document.querySelector('.mt-card .mt-ch')).not.toBeNull();
+    expect(document.querySelector('.mt-card .ops')).toBeNull();
   });
 
   it('says a partial answer leaves what is missing unknown', async () => {
