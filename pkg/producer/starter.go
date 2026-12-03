@@ -31,8 +31,9 @@ const (
 const starterGroup = "producers.pacto.trianalab.io"
 
 // Starter is the first draft of the hosted producer name on base. For a
-// Composition: a namespaced v2 XRD whose spec.parameters is closed, one
-// object per picked kind with its top-level spec.forProvider fields typed,
+// Composition: a namespaced v2 XRD whose spec.parameters is structural
+// (Kubernetes refuses additionalProperties beside properties in a CRD, and
+// prunes unknown fields anyway), one object per picked kind with its top-level spec.forProvider fields typed,
 // enumerated and defaulted as the provider's schema s reads them, and a
 // patch-and-transform Composition composing each kind from a base that
 // carries labels, patched from those parameters. For a chart: Chart.yaml,
@@ -63,7 +64,7 @@ func Starter(name, base string, s Schema, kinds []string, labels map[string]stri
 			patches = append(patches, map[string]any{"type": "FromCompositeFieldPath",
 				"fromFieldPath": "spec.parameters." + key + "." + f.name, "toFieldPath": "spec.forProvider." + f.name})
 		}
-		params[key] = closed(props)
+		params[key] = object(props)
 		apiVersion := k[:strings.LastIndex(k, "/")]
 		resources = append(resources, map[string]any{"name": key, "patches": patches, "base": map[string]any{"apiVersion": apiVersion,
 			"kind": k[len(apiVersion)+1:], "metadata": map[string]any{"labels": labels}, "spec": map[string]any{"forProvider": map[string]any{}}}})
@@ -76,7 +77,7 @@ func Starter(name, base string, s Schema, kinds []string, labels map[string]stri
 		"metadata": map[string]any{"name": plural + "." + starterGroup},
 		"spec": map[string]any{"scope": "Namespaced", "group": starterGroup, "names": map[string]any{"kind": kind, "plural": plural},
 			"versions": []any{map[string]any{"name": "v1alpha1", "served": true, "referenceable": true, "schema": map[string]any{"openAPIV3Schema": map[string]any{
-				"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object", "properties": map[string]any{"parameters": closed(params)}}}}}}}}}
+				"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object", "properties": map[string]any{"parameters": object(params)}}}}}}}}}
 	composition := map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "kind": "Composition", "metadata": map[string]any{"name": name},
 		"spec": map[string]any{"compositeTypeRef": map[string]any{"apiVersion": starterGroup + "/v1alpha1", "kind": kind}, "mode": "Pipeline",
 			"pipeline": []any{map[string]any{"step": "patch-and-transform", "functionRef": map[string]any{"name": "function-patch-and-transform"},
@@ -115,9 +116,17 @@ func forProviderFields(s Schema, kind string) []starterField {
 	return out
 }
 
-// closed is an object schema node with props and no other property.
+// object is a CRD object schema node with props: a CRD refuses
+// additionalProperties beside them, and prunes unknown fields anyway.
+func object(props map[string]any) map[string]any {
+	return map[string]any{"type": "object", "properties": props}
+}
+
+// closed is a JSON Schema object node with props and no other property.
 func closed(props map[string]any) map[string]any {
-	return map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+	n := object(props)
+	n["additionalProperties"] = false
+	return n
 }
 
 // starterNames are the kind and plural of the composite a starter for

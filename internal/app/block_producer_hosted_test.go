@@ -62,7 +62,7 @@ func TestProducerPlanHostedComposition(t *testing.T) {
 		t.Fatal(d.Spec)
 	}
 	def, comp := string(p.Files[producer.StarterDefinition]), string(p.Files[producer.StarterComposition])
-	if !strings.Contains(def, "additionalProperties: false") || !strings.Contains(def, "- eu-west-1") || !strings.Contains(comp, "pacto.trianalab.io/block: rds") {
+	if strings.Contains(def, "additionalProperties") || !strings.Contains(def, "- eu-west-1") || !strings.Contains(comp, "pacto.trianalab.io/block: rds") {
 		t.Fatal(def, comp)
 	}
 	// The plan names every file it publishes.
