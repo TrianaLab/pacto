@@ -315,9 +315,11 @@ func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
 // signatures read every image's index coverage unknown (indexIncomplete).
 //
 // ponytail: one budget per pass, so a refresh takes at most twice
-// ProvenanceBudget; measured over the in-process registry, eight revisions
-// of one image repository read their evidence in well under one second
-// (TestEvidenceBudgetOfItsOwn), so 20s leaves a slow registry ample room.
+// ProvenanceBudget. Measured over the in-process test registry, eight
+// revisions read their evidence (an images record, one signed scan and
+// their exceptions each) in 29ms cold and 14ms warm, at once; 20s leaves a
+// slow registry three orders of magnitude of room. Sync each image
+// repository once per refresh if a registry ever spends it.
 func (s *OCISource) readEvidence(ctx context.Context, col *fleet.Collection) {
 	if s.Evidence == nil {
 		return
