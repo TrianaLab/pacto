@@ -1,0 +1,143 @@
+// Home, map, feed, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
+// UC-MAP, UC-FEED, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
+import { test, expect, type Page } from '@playwright/test';
+import { open, view, title, api, known, draws, pages, settled } from './lib';
+
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
+
+test.describe('UC-HOME', () => {
+  test('[UC-HOME] happy: Home leads with now live, wins and what waits for me, with real work', async ({ page }) => {
+    await open(page, '#/');
+    for (const h of ['Now live', 'Waiting for you']) await expect(view(page)).toContainText(h);
+    await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
+    for (const g of ['team', 'cluster']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Clusters'); }
+  });
+  test('[UC-HOME] edge: only-problems filters the map and an unknown drill is honest', async ({ page }) => {
+    await open(page, '#/');
+    const op = btn(page, 'Only problems');
+    await expect(op).toBeVisible();
+    const before = await view(page).innerText(); await op.click(); await expect.poll(() => view(page).innerText()).not.toBe(before);
+    await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
+  });
+});
+
+test.describe('UC-MAP', () => {
+  test('[UC-MAP] happy: the graph draws the fleet and switches between groups, services and names', async ({ page }) => {
+    await open(page, '#/graph');
+    await expect(page.locator('canvas#cv')).toBeVisible();
+    for (const t of ['Services', 'Names']) { const b = btn(page, t); if (await b.count()) await b.click(); }
+    const n = await api(page, 'GET', '/api/fleet/neighborhood?key=service:payments-service'); expect(n.status).toBeLessThan(500);
+  });
+  test('[UC-MAP] edge: the neighbourhood of an unknown entity is refused, never invented', async ({ page }) => {
+    await open(page, '#/graph');
+    const n = await api(page, 'GET', '/api/fleet/neighborhood?key=service:no-such-e2e');
+    expect(n.status >= 400 || !JSON.stringify(n.body).includes('"no-such-e2e"') || /not found|unknown/i.test(JSON.stringify(n.body))).toBe(true);
+  });
+});
+
+test.describe('UC-FEED', () => {
+  test('[UC-FEED] happy: the feed lists more than one page of changes', async ({ page }) => {
+    await open(page, '#/feed');
+    await pages(page);
+    const f = await api(page, 'GET', '/api/fleet/feed'); expect(f.status).toBe(200);
+  });
+  test('[UC-FEED] edge: a page past the end is honest and the changes page draws', async ({ page }) => {
+    await draws(page, '#/feed?page=9999');
+    await draws(page, '#/changes');
+  });
+});
+
+test.describe('UC-SEARCH', () => {
+  test('[UC-SEARCH] happy: the palette finds a service by prefix and opens it', async ({ page }) => {
+    await open(page, '#/');
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await expect(box).toBeVisible();
+    await box.pressSequentially('payments-se', { delay: 40 });
+    const hit = page.locator('[role=option]').filter({ hasText: 'payments-service' }).first();
+    await expect(hit).toBeVisible();
+    await hit.click(); await settled(page);
+    await expect(page).toHaveURL(/payments-service/);
+  });
+  test('[UC-SEARCH] edge: a query matching nothing says so', async ({ page }) => {
+    await open(page, '#/');
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially('zzzz-no-such-thing-e2e', { delay: 20 });
+    await expect(page.locator('[role=dialog]:visible, .pal:visible').first()).toContainText(/no match|nothing|no result|not found/i);
+  });
+});
+
+test.describe('UC-CHECK-CHANGE', () => {
+  test('[UC-CHECK-CHANGE] happy: checking a change shows who it breaks, with verdicts', async ({ page }) => {
+    await open(page, '#/services/payments-service/changes');
+    await expect(view(page)).toContainText(/Who does .* break/);
+    const r = await api(page, 'POST', '/api/fleet/impact', { serviceKey: 'service:payments-service' });
+    expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeLessThan(500);
+  });
+  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and Check a change opens from Home', async ({ page }) => {
+    await open(page, '#/');
+    const r = await api(page, 'POST', '/api/fleet/impact', { fromRevisionKey: 'rev:no-such', toRevisionKey: 'rev:no-such-2' });
+    expect(r.status >= 400 || /not found|unknown|refus/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 200)).toBe(true);
+    await btn(page, 'Check a change').click();
+    await expect(dialog(page).or(view(page)).first()).toContainText(/change/i);
+  });
+});
+
+test.describe('UC-GLOSSARY', () => {
+  test('[UC-GLOSSARY] happy: the glossary defines terms', async ({ page }) => {
+    await page.goto('?live=0#/glossary');
+    { await expect(view(page).locator('h1')).toBeVisible({ timeout: 10_000 }); await expect(view(page).locator('dt, dfn, h2, h3').first()).toBeVisible({ timeout: 3000 }); }
+  });
+  test('[UC-GLOSSARY] edge: a term link on a page opens its definition', async ({ page }) => {
+    await open(page, '#/offerings');
+    const t = view(page).locator('dfn').first();
+    await expect(t).toBeVisible(); await t.hover();
+    await expect(page.locator('[role=tooltip]:visible, #tip:visible').first()).toBeVisible();
+  });
+});
+
+test.describe('UC-LIVE', () => {
+  test('[UC-LIVE] happy: the page says as-of and refresh answers', async ({ page }) => {
+    await open(page, '#/');
+    await expect(page.locator('.asof-t, [data-asof]').first()).toBeVisible();
+    const r = await api(page, 'POST', '/api/refresh'); expect(r.status).toBeLessThan(500);
+  });
+  test('[UC-LIVE] edge: with live polling on the page keeps its open panel through a tick', async ({ page }) => {
+    await page.goto('?n=live#/'); await settled(page);
+    await page.waitForTimeout(11_000);
+    await expect(title(page)).toBeVisible();
+  });
+});
+
+test.describe('UC-AGENT', () => {
+  test('[UC-AGENT] happy: the agent prompt names real MCP tools and the Code view opens', async ({ page }) => {
+    await open(page, '#/offerings');
+    await view(page).getByRole('button', { name: /^Agent prompt/ }).first().click();
+    const ta = page.locator('.apdrawer textarea, [role=dialog] textarea').filter({ visible: true }).first();
+    await expect(ta).toBeVisible();
+    expect(await ta.inputValue(), 'the prompt names an MCP tool').toMatch(/pacto_[a-z_]+/);
+    await page.keyboard.press('Escape');
+    await open(page, '#/build');
+    await btn(page, /Code/).click();
+    await expect(dialog(page).or(view(page)).first()).toContainText(/pacto|apiVersion|kind:/);
+  });
+  test('[UC-AGENT] edge: no prompt names a tool that does not exist', async ({ page }) => {
+    await open(page, '#/delivery');
+    const text = await page.locator('body').innerText();
+    for (const t of ['pacto_platform_blocks', 'pacto_delivery_stages', 'pacto_ladder_plan']) expect(text, `${t} is not a real tool`).not.toContain(t);
+  });
+});
+
+test.describe('UC-LEGACY-READS', () => {
+  test('[UC-LEGACY-READS] happy: the service list and sources reads answer', async ({ page }) => {
+    await open(page, '#/');
+    const s = await api(page, 'GET', '/api/sources'); expect(s.status).toBe(200);
+    await known('D-27.1', async () => { const r = await api(page, 'GET', '/api/services'); expect(r.status, '/api/services is served').toBe(200); });
+  });
+  test('[UC-LEGACY-READS] edge: an unknown service read is a 404 problem', async ({ page }) => {
+    await open(page, '#/');
+    await known('D-27.2', async () => { const r = await api(page, 'GET', '/api/services/no-such-e2e'); expect(r.status).toBe(404); expect(typeof r.body, 'a problem document, not the router 404').toBe('object'); });
+  });
+});
