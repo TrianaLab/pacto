@@ -235,8 +235,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // toolsListCeiling is the most tools/list may weigh on the largest server:
 // the size before refusal schemas (about 125 KB; about 300 KB with them) plus 300 KB. 510-S10
 // tightens it for its token budgets; the wave-8 merge of 511-S9 (pacto_export,
-// the installation's own kinds, day-2 parameters) raised it by 10 KB.
-const toolsListCeiling = 435_000
+// the installation's own kinds, day-2 parameters) raised it by 10 KB; the
+// merge of 515-S15 raised it by 15 KB: pacto_fleet_affected (about 8 KB) and
+// four refusal codes in the refusal schema every tool repeats (about 100 bytes
+// on each of 55 tools).
+const toolsListCeiling = 450_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

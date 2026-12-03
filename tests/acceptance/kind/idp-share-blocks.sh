@@ -391,6 +391,10 @@ TIMING_PHASE=federation
 # (E87); a parent reads it through whatever syncs its Secrets.
 helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set dashboard.auth.tokenSignIn.fleetReadSecret=pacto-fleet-read \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with dashboard.auth.tokenSignIn.fleetReadSecret did not roll out"
+# The upgrade replaces the dashboard Pod, which ends its port-forward.
+kill "$DASH_PF_PID" 2>/dev/null || true
+wait_ready pacto-dashboard 180s >/dev/null || fail "the dashboard never rolled out after the upgrade"
+DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)" || fail "the dashboard port-forward did not come back after the upgrade"
 minted_token() { kubectl -n "$NS" get secret pacto-fleet-read -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null; }
 minted() { [ -n "$(minted_token)" ] && kubectl -n "$NS" get secret pacto-fleet-read -o jsonpath='{.metadata.annotations.pacto\.trianalab\.io/expires-at}' | grep -q .; }
 eventually 120 minted || fail "B's operator minted no fleet-read token into Secret pacto-fleet-read: $(kubectl -n "$NS" get secret pacto-fleet-read -o yaml 2>&1 | head -20)"

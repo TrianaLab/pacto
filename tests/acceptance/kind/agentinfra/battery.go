@@ -50,9 +50,9 @@ const (
 	revisionEnvironment = "0.4.0"
 	revisionRaw         = "0.5.0"
 	revisionUnpinned    = "0.6.0"
-	// revisionSpace holds the values outside an offering's parameter space:
-	// the promote's pacto.environment refuses them (delivery.PromoteRefuses),
-	// so they never land for the provision gate to judge.
+	// revisionSpace holds the environment values outside an offering's
+	// parameter space: the promote's pacto.environment refuses them
+	// (delivery.PromoteRefuses), so they never land for the provision gate.
 	revisionSpace = "0.7.0"
 	// atProvision: the promote lands and the provision the promoter raises
 	// refuses; atPromote: the promote itself refuses.
@@ -302,8 +302,11 @@ func (b *battery) plan(row conformanceRow, dir string, revs map[string]*revision
 			envs = map[string]map[string]any{"production": f.Production}
 		}
 		kc.add(layerMCP, reach{Layer: layerMCP, Tool: toolBlockCheck, Ref: "@ref:" + offeringPG + "@", Values: f.Values, Envs: envs})
+		// The promote's pacto.environment judges only the values an
+		// environment gives: a row whose fixture sets none lands for the
+		// provision gate.
 		rev := revs[revisionParameters]
-		if delivery.PromoteRefuses(row.Kind) {
+		if delivery.PromoteRefuses(row.Kind) && f.Production != nil {
 			rev = revs[revisionSpace]
 		}
 		kc.addConfig(layerGate, rev, consumerConfig{Name: row.Fixture, Ref: "@ref:" + offeringPG + "@", Values: f.Values}, f.Production)

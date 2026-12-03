@@ -300,7 +300,7 @@ eo_setup() {
   MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
   MEMBER_DIGEST="$(awk '/^Digest:/ {print $2}' <<<"$pushed")"
   [[ "$MEMBER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "helm push printed no chart digest: $pushed"
-  PACK="$(idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
+  PACK="$(IDP_CATALOG_MIRROR=1 idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
   idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
   kubectl apply -f "$FIX/crossplane-compose-vcluster.yaml" >/dev/null
   idp_configurations "$plan" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed"

@@ -63,7 +63,7 @@ pass "no Secret value is in any rendered file"
 
 section "delete what Pacto installed, then install the export"
 helm uninstall pacto-operator -n "$NS" --wait --timeout 180s
-for sel in "app.kubernetes.io/managed-by in (pacto-operator,pacto-delivery-recorder)" "app.kubernetes.io/part-of=pacto"; do
+for sel in "app.kubernetes.io/managed-by in (pacto,pacto-operator,pacto-delivery-recorder)" "app.kubernetes.io/part-of=pacto"; do
   kubectl delete clusterrole,clusterrolebinding -l "$sel" --ignore-not-found >/dev/null
 done
 kubectl delete ns "$NS" --wait --timeout=180s

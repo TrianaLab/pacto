@@ -428,7 +428,7 @@ phase_happy() {
   dashboard_sees() {
     mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | grep -qF "${1##*@}"
   }
-  eventually 60 dashboard_sees "$(c invoices 0.1.0)" || fail "the dashboard's fleet view never read invoices 0.1.0 ($(c invoices 0.1.0)), which carol pushed and indexed"
+  eventually 60 dashboard_sees "$(c invoices 0.1.0)" || fail "the dashboard's fleet view never read invoices 0.1.0 ($(c invoices 0.1.0)), which carol pushed and indexed; the agent's view answered: $(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | head -c 4000)"
   c invoices 0.1.0 > "$HS/ACCEPTED"
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
   op="$(request OP)"

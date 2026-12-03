@@ -184,7 +184,8 @@ func concludedOn(s delivery.StageStatus, uid types.UID) *delivery.Concluded {
 // writeConcluded writes op's conclusion, retrying a conflict on a fresh read:
 // the seq is already taken on the Stage, so running finish again would take
 // another and leave a gap in the stream. Only this reconciler writes the
-// status of an operation that has not concluded, so ours is the one to keep.
+// status of an operation that has not concluded, so ours is the one to keep,
+// except the recorder's own fields.
 func (r *OperationReconciler) writeConcluded(ctx context.Context, op *dv1.Operation) error {
 	status := op.Status
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -195,7 +196,13 @@ func (r *OperationReconciler) writeConcluded(ctx context.Context, op *dv1.Operat
 		if gerr := r.APIReader.Get(ctx, client.ObjectKeyFromObject(op), op); gerr != nil {
 			return gerr
 		}
+		// status.record and status.intentRecord belong to the recorder (the
+		// delivery-records policy refuses anyone else changing them): keep
+		// what it wrote meanwhile, or the retry erases it, is refused and
+		// the plan is lost with it.
+		record, intent := op.Status.Record, op.Status.IntentRecord
 		op.Status = status
+		op.Status.Record, op.Status.IntentRecord = record, intent
 		return err
 	})
 }

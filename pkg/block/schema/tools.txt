@@ -32,6 +32,7 @@ pacto_delivery_undo_plan
 pacto_edit
 pacto_export
 pacto_feedback
+pacto_fleet_affected
 pacto_fleet_attention
 pacto_fleet_clusters
 pacto_fleet_cost

@@ -120,7 +120,12 @@ func TestScanTempFileFails(t *testing.T) {
 // alone, and output over the bound is refused.
 func TestToolVersionAndOutputBound(t *testing.T) {
 	t.Parallel()
-	if v := toolVersion(context.Background(), "/bin/true"); v != "" {
+	// GNU true answers --version, so the silent tool is a script of our own.
+	silent := filepath.Join(t.TempDir(), "silent")
+	if err := os.WriteFile(silent, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if v := toolVersion(context.Background(), silent); v != "" {
 		t.Fatalf("version: %q", v)
 	}
 	var b cappedBuffer
