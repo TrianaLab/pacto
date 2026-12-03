@@ -5,7 +5,10 @@ import type { Route } from '../../router.ts';
 import { legacyHref } from '../../router.ts';
 import { compareOf, loadHistory } from '../../data/api/changes.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, loadOwners, loadDomains } from '../../data/api/entity.ts';
+import { installClaim } from '../../data/api/claim.ts';
 export { default } from './EntityPage.svelte';
+
+installClaim();
 
 const NOUN: Record<string, string> = { services: 'service', externals: 'external system', owners: 'owner', people: 'person', domains: 'domain', clusters: 'cluster', targets: 'target' };
 

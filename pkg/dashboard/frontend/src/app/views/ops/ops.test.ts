@@ -92,10 +92,10 @@ describe('Data sources model', () => {
     expect(k8s.I[1].miss).toBe('edge cluster unreachable');
     expect(srcConnected(K)).toBe(1);
   });
-  it('leaves a kind no read answers empty and OpenCost arriving with 515-S14', () => {
+  it('leaves a kind no read answers empty, OpenCost a kind to connect like any other', () => {
     const K = srcModel(src([]));
     expect(K.find((k) => k.id === 'ci')!.I).toEqual([]);
-    expect(K.find((k) => k.id === 'opencost')!.arrives).toBe('515-S14');
+    expect(K.find((k) => k.id === 'opencost')!.I).toEqual([]);
     expect(srcConnected(K)).toBe(0);
   });
 });
@@ -128,6 +128,19 @@ describe('Source page', async () => {
     expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
     expect(connectCheck('')?.code).toBe('ParameterRequired');
     expect(connectCheck('https://argocd.example')).toBeNull();
+    expect(connectCheck('oci://ghcr.io/acme', 'ref')).toBeNull();
+    expect(connectCheck('https://ghcr.io/acme', 'ref')?.code).toBe('ParameterOutOfRange');
+  });
+  it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
+    const { sourceDoc, sourceName } = await import('./ops.ts');
+    const q = (s: string) => new URLSearchParams(s);
+    expect(sourceDoc('argocd', q('ep=https://argocd.example&project=default&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', project: 'default', cluster: 'eu-prod', namespace: 'billing' });
+    expect(sourceDoc('flux', q(''), 'hub')).toEqual({ type: 'flux', cluster: 'hub', namespace: '*' });
+    expect(sourceDoc('k8s', q(''), 'eu-prod')).toEqual({ type: 'kubernetes', member: 'eu-prod' });
+    expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
+    expect(sourceDoc('backstage', q('ep=https://b.example&as=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
+    expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
+    expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
   });
 });
 
