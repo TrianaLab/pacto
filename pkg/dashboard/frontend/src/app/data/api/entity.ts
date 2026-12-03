@@ -203,9 +203,11 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     return { key: r.to!.key, name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering };
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
-  // the golden path and its revision are entity references (label, key, version), never strings
-  const og = s.origin;
-  const o = og ? { goldenPath: og.goldenPath ? refName(og.goldenPath) : '', revision: og.revision?.label.split(' ').pop() || '', digest: og.digest, path: '', version: '' } : undefined;
+  // the origin's golden path and revision are refs ({key, label}) on the product detail, plain strings on older answers
+  type R = string | { label?: string; key?: string; version?: string } | undefined;
+  const o0 = s.origin as { goldenPath?: R; path?: R; revision?: R; version?: string; digest?: string } | undefined;
+  const txt = (r: R, ver = false) => (typeof r === 'string' ? r : (ver ? r?.version || r?.label?.split('@').pop() : r?.label?.split('@')[0]) || r?.key || '');
+  const o = o0 && { goldenPath: txt(o0.goldenPath), path: txt(o0.path), revision: txt(o0.revision, true), version: o0.version, digest: o0.digest };
   return {
     kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,

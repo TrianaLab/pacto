@@ -83,6 +83,20 @@ describe('SchemaForm', () => {
     expect(check).toHaveBeenLastCalledWith({ size: 3 });
   });
 
+  it('marks a required field on a fresh form and refuses it only once the person sets a value (catalog-02)', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['storageGi'], properties: { storageGi: { type: 'integer', minimum: 10, maximum: 500 }, class: { type: 'string', enum: ['small', 'large'] } } };
+    const check = vi.fn(async () => [{ code: 'ParameterRequired', path: 'values.storageGi', message: 'set storageGi' }]);
+    const el = show({ schema, vals: held({}), check });
+    await waitCheck();
+    expect(check).toHaveBeenCalled();
+    expect(el.querySelector('.ferr')).toBeNull();
+    expect(el.querySelector('[name="p.storageGi"]')!.closest('label')!.querySelector('span')!.textContent).toBe('storageGi *');
+    const c = el.querySelector<HTMLSelectElement>('[name="p.class"]')!;
+    c.value = 'large'; c.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    await waitCheck();
+    expect(el.querySelector('.ferr[data-err="storageGi"]')?.textContent).toContain('ParameterRequired');
+  });
   it('secretsNeverInCode: a writeOnly field takes no literal and shows none, even one an address carried', () => {
     const el = show({ schema: { type: 'object', properties: { password: { type: 'string', writeOnly: true } } }, vals: held({ password: 'hunter2' }), check: null });
     const c = el.querySelector<HTMLInputElement>('[name="p.password"]')!;

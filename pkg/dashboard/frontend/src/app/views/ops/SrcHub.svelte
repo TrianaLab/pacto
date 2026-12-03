@@ -1,14 +1,18 @@
 <script lang="ts">
   // The mockup's srcHub(): one page around one diagram, Pacto in the middle and what it reads or applies around it, by
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
-  // answers is not connected, an unreachable one is Unknown as of its last read, and OpenCost arrives with 515-S14.
+  // answers is not connected and an unreachable one is Unknown as of its last read. Touched by Pacto lists the objects
+  // Pacto manages, adopts, wraps or observes (TouchedLens).
   // Approve hands you the command to sign as yourself: the dashboard never signs.
   import Tabs from '../../kit/Tabs.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
+  import TouchedLens from './TouchedLens.svelte';
+  import { frame } from '../../data/frame.svelte.ts';
   import { withQ, detailHref, plural, asOfText } from '../../kit/kit.ts';
   import { approveCommand } from '../../../lib/clusters.ts';
+  import { forget } from '../../data/core.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -56,8 +60,8 @@
 </script>
 
 {#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/snippet}
-{#snippet node(k: SrcKind)}{@const A = srcAgg(k)}{@const st = k.arrives ? ['unknown', 'arrives with OpenCost'] : A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}><b>{srcTitle(k)}</b><span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
-{#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>hub</b><span class="more">control plane</span></button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
+{#snippet node(k: SrcKind)}{@const A = srcAgg(k)}{@const st = A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}><b>{srcTitle(k)}</b><span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
+{#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>{CL.hub.name || 'hub'}</b><span class="more">control plane</span></button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
 {#snippet map(under: boolean)}<div class="srcmap" id={under ? undefined : 'src-cards'} role="group" aria-label="What Pacto reads and applies, by role" aria-hidden={under ? 'true' : undefined} data-vqa-overlay={under ? '1' : undefined}><div class="sm-col">{#each ['clu', 'dlv', 'prv'] as g (g)}{@render grp(g)}{/each}</div><div class="sm-col sm-mid">{@render grp('reg')}<button type="button" tabindex={zoomed ? -1 : undefined} class="sm-core{f === 'core' ? ' on' : ''}" data-srcz="core" onclick={() => !zoomed && go('core')}><b>Pacto</b><span class="more">hub {CL?.hub.name || ''} · reads {conn} of {K.length} kinds</span></button>{@render grp('ci')}</div><div class="sm-col">{#each ['por', 'inv', 'obs', 'ins'] as g (g)}{@render grp(g)}{/each}</div><svg class="sm-lines" aria-hidden="true"></svg></div>{/snippet}
 {#snippet card()}
   <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={wq('#/sources', { focus: '' })} data-mup="1" aria-label="Back to Pacto">← Pacto</a>
@@ -70,25 +74,24 @@
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">Pacto <span class="more">hub {CL?.hub.name || ''}</span></h2><p class="more">pacto-evidence receives and verifies evidence and keeps nothing itself; the registry stores it as referrers.</p>
     {:else if byId[f]}{@const k = byId[f]}{@const A = srcAgg(k)}
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{srcTitle(k)} <span class="more">{k.g}</span></h2>
-      {#if k.arrives}<p class="empty" data-arrives={k.arrives}><b>OpenCost arrives with cost</b>Pacto reads no cost source yet, so it shows no cost figure.</p>
-      {:else}<p class="src-st"><Sw status={A.n ? A.worst : 'unknown'} word={A.text || 'not connected'} />{#if A.read} · newest read {ago(A.read)}{/if}</p>
+      <p class="src-st"><Sw status={A.n ? A.worst : 'unknown'} word={A.text || 'not connected'} />{#if A.read} · newest read {ago(A.read)}{/if}</p>
         {#if k.id === 'oci'}<p class="more">Evidence is stored here as referrers; pacto-evidence receives and verifies it and keeps nothing itself. <a href="#/audit">Open the audit log</a></p>{/if}
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
-        {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more">covers {x.scope.join(', ')} · <Sw status={s[0]} word={s[1]} />{#if x.prov} · {x.prov}{/if}{#if x.read} · last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">No {k.t} is connected. Connect one and Pacto reads {k.g} from it.</p>{/if}
-        <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>{/if}
+        {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov} · {x.prov}{/if}{#if x.read} · last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
+        <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
     {/if}
   </section>
 {/snippet}
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the page header as PageHeader draws it, with the mockup's second action group: What Pacto found at install sits on its own line -->
-<div class="ph"><h1>Data sources</h1><span class="n">{conn} of {K.length} kinds connected</span><span class="asof">{#if asOfText(src.providers.meta.asOf)}{' '}<span class="asoflbl">as of <span class="asof-t">{asOfText(src.providers.meta.asOf)}</span></span>{/if}</span><span class="ph-actions">{@render actions()}</span><span class="ph-actions"><a class="btn" href="#/welcome">What Pacto found at install</a></span></div><p class="purpose">Where this knowledge comes from.</p>
+<div class="ph"><h1>Data sources</h1><span class="n">{conn} of {K.length} kinds connected{#if frame.sources} · {frame.sources.current} of {frame.sources.total} sources current{/if}</span><span class="asof">{#if asOfText(src.providers.meta.asOf)}{' '}<span class="asoflbl">as of <span class="asof-t">{asOfText(src.providers.meta.asOf)}</span></span>{/if}</span><span class="ph-actions">{@render actions()}</span><span class="ph-actions"><a class="btn" href="#/welcome">What Pacto found at install</a></span></div><p class="purpose">Where this knowledge comes from.</p>
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), null, 'touched']]} cur={lens} />
 <!-- one suggestion, as the mockup draws it: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
-{#if lens === 'touched'}<div class="empty" role="status" data-arrives="511-S9"><b>Touched by Pacto arrives with blocks</b>When Pacto manages, adopts or wraps objects through blocks, this lens lists each object and how Pacto relates to it.</div>{/if}
-<Cli s="pacto fleet status" mcp="pacto_fleet_status" />
+{#if lens === 'touched'}<TouchedLens {route} />{/if}
+{#if lens === 'touched'}<Cli s="pacto block list --touched --relation managed,adopted,wrapped,observed" mcp="pacto_block_list" />{:else}<Cli s="pacto fleet status" mcp="pacto_fleet_status" />{/if}
 {#if approving}
-  <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you run it, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div><footer><a class="btn" href={close}>Cancel</a></footer></div>
+  <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you run it, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div><footer><a class="btn primary" href="#/sources/add-cluster?cl={encodeURIComponent(clName(approving))}" onclick={() => forget()}>I ran it: check again</a><a class="btn" href={close}>Cancel</a></footer></div>
 {/if}

@@ -3,9 +3,11 @@
   // by step. Picking the offering and its closed parameters come from the catalog: the service field suggests the
   // services a person may request for, and every parameter is a control within its schema field, checked as the server
   // checks it (the refusal code shows inline). Review the change previews the contract change from the server's snippet
-  // with those values; the impact, publishing the request and what follows arrive with the platform builder's plan
-  // (510-S10), so those steps say so and nothing is written. The Code view holds the snippet the server writes. The values
-  // are SchemaForm over the offering's input_schema: POST /api/block/check judges them, never this page (M10b).
+  // with those values. The request is a change to the service's own contract, so its owners publish it as they publish
+  // any contract change (the gate checks it): Review the impact says what the change touches, Publish the request hands
+  // over the exact change, and Applied and Evidence read the fleet for the service using the offering and its state,
+  // unknown until Pacto reads it. The values are SchemaForm over the offering's input_schema: POST /api/block/check judges
+  // them, never this page (M10b).
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -17,14 +19,18 @@
   import SchemaForm, { valuesOf } from '../../kit/SchemaForm.svelte';
   import { withQ, pathOf, detailHref, GLOSS } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, type Off, type SvcChoice, type Tune } from '../../data/api/offerings.ts';
+  import Sw from './Sw.svelte';
+  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, usersOf, type Off, type SvcChoice, type Tune } from '../../data/api/offerings.ts';
+  import { copyText } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
   let { off, offerings, name, route }: { off: Off | null; offerings: Off[]; name: string; route: Route } = $props();
   const CI2 = ['What', 'Choices', 'Review the change', 'Review the impact', 'Publish the request', 'Applied', 'Evidence'];
-  const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', null, 'See evidence', null];
-  const s = $derived(Math.min(6, Math.max(0, +(route.query.get('step') ?? '') || 0)));
+  const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', 'I published it', 'See evidence', null];
   const svc = $derived(route.query.get('svc') || '');
+  // the step the address asks for, held at Choices until a service is named and the offering is one you may consume, so
+  // the stepper never ticks a step that did not pass
+  const s = $derived.by(() => { const want = Math.min(6, Math.max(0, +(route.query.get('step') ?? '') || 0)); return want > 1 && (!svc || !off?.requestable) ? 1 : want; });
   const code = $derived<CodeSpec | null>(off?.snippet ? { title: off.n, ref: off.snippet.ref, digest: off.snippet.digest, cmd: 'pacto fleet offerings --consumable', mcp: 'pacto_fleet_entities', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: off.snippet.yaml }] } : null);
   // a step's address from the route, so its link carries what the address holds now (svc, p.<path>), not what it held
   // when the link first rendered
@@ -63,17 +69,28 @@
   let refused = $state<number | null | undefined>(undefined);
   let rseq = 0;
   $effect(() => {
-    if (s !== 2) return;
+    if (s !== 2 && s !== 3) return;
     const held = untrack(() => vals), my = ++rseq;
     const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, valuesOf(c.schema, { ...Object.fromEntries(c.tune.flatMap((t) => (t.def == null ? [] : [[t.k, t.def]]))), ...held })) : Promise.reject(new Error('no pinned reference'))));
     refused = undefined;
     Promise.all(runs).then((r) => { if (my === rseq) refused = r.flat().length; }, () => { if (my === rseq) refused = null; });
   });
+  // Applied and Evidence: the offering's users read again from the fleet, the service among them in its state
+  let users = $state<{ n: string; st: string }[] | null | undefined>(undefined);
+  let useq = 0;
+  async function readUsers() { const my = ++useq; users = undefined; const u = await usersOf(off?.key ?? ''); if (my === useq) users = u ?? null; }
+  $effect(() => { if ((s === 5 || s === 6) && off) untrack(() => readUsers()); });
+  const mine = $derived(users?.find((u) => u.n === svc));
+  const already = $derived(!!off?.cs?.some((u) => u.n === svc));
+  const team = $derived(svcs.find((c) => c.n === svc)?.team || '');
+  // forward is refused until the request can pass: a service named, no value refused, an offering you may consume
+  const blocked = $derived(s >= 1 && (!off?.requestable || (s <= 3 && (!svc || !!refused))));
+  const STW: Record<string, string> = { ok: 'compliant', err: 'not compliant', warn: 'warning', unknown: 'Unknown', reference: 'not evaluated' };
 </script>
 
 {#if !off && s > 0}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span><a class="btn" href="#/offerings">Back to Offerings</a></div>
+  <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Back to Offerings</a></div>
 {:else}
   {#if s === 0}<Crumb parts={svc ? [['Services', '#/services'], [svc, detailHref('svc', svc)], ['Use an offering']] : [['Services', '#/services'], ['Use an offering']]} />{:else if off}<Crumb parts={[['Offerings', '#/offerings'], [off.n, '#/offerings/' + encodeURIComponent(off.n)], ['Use in a service']]} />{/if}
   <PageHeader title={s === 0 || !off ? `Use an offering in ${svc || 'a service'}` : `Use ${off.n} in a service`} code={s === 0 ? null : code} />
@@ -83,16 +100,35 @@
     <ol class="pipe" aria-label="Steps">{#each CI2 as l, i (i)}<li class={i < s ? 'done' : i === s ? 'cur' : ''} aria-current={i === s ? 'step' : undefined}>{#if i <= s}<a href={stepHref(i)}><span class="pn">{i < s ? '✓' : i + 1}</span><span>{l}</span></a>{:else}<span class="locked" aria-disabled="true"><span class="pn">{i + 1}</span><span>{l}</span></span>{/if}</li>{/each}</ol>
     <div class="ci-body">
       {#if s === 0}<OffPicker {offerings} {svc} />
+      {:else if s >= 1 && off && !off.requestable}
+        <div class="callout warn" role="alert"><b>You cannot request {off.n}.</b> {off.prov === 'inferred' ? 'It was found running and is not accepted yet: the platform team reviews it first.' : 'It is not accepted for you, or its providers declare no closed parameters.'} <a href="#/offerings/{encodeURIComponent(off.n)}">Open {off.n}</a></div>
       {:else if s === 1 && off}
-        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label><p class="more">Environments arrive with the platform map: the values below apply wherever the service runs.</p>{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
+        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label><p class="more">The values below apply wherever the service runs.</p>{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
       {:else if s === 2 && off}
         {#if refused}<div class="callout warn" role="alert"><b>Fix {refused === 1 ? 'one value' : `${refused} values`} first.</b> <a href={stepHref(1)}>Back to the choices</a></div>
-        {:else}{#if refused === null}<p class="more" role="status" data-checked="0">Pacto could not check these values, so they are not checked.</p>{/if}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}: this page writes nothing. Publishing the request arrives with the platform builder's plan (510-S10).</p>{/if}
-      {:else}
-        <div class="empty" data-arrives="510-S10"><b>{CI2[s]} arrives with the platform builder's plan</b><span>You cannot plan, check or publish a request from this page yet. Add the snippet in Code to the service's contract: the change goes through the gate like any other contract change.</span></div>
+        {:else}{#if refused === null}<p class="more" role="status" data-checked="0">Pacto could not check these values, so they are not checked.</p>{/if}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}. Nothing exists until it passes the gate.</p>{/if}
+      {:else if s === 3 && off}
+        {#if refused}<div class="callout warn" role="alert"><b>Fix {refused === 1 ? 'one value' : `${refused} values`} first.</b> <a href={stepHref(1)}>Back to the choices</a></div>
+        {:else}<ul class="rows ci-impact">
+          <li><span class="t1"><Sw status={refused === 0 ? 'ok' : 'unknown'} word={refused === 0 ? 'every value allowed' : refused === null ? 'not checked' : 'checking'} /> Offering schema</span><span class="s">{refused === 0 ? `Pacto checked each value against ${off.n}'s schema.` : refused === null ? 'Pacto could not check these values, so they are not checked.' : 'Pacto is checking the values.'}</span></li>
+          <li><span class="t1"><Sw status="ok" word="adds a claim" /> {svc || 'The service'}'s contract</span><span class="s">{already ? `${svc} already uses ${off.n}: the change sets its values.` : `The change adds ${off.n} to its configurations and changes none of its interfaces.`}</span></li>
+          <li><span class="t1"><Sw status="unknown" word="the gate decides" /> Who may publish</span><span class="s">{svc ? `${svc}'s owners${team ? ` (${team})` : ''} publish it as they publish any contract change; the gate checks it there.` : 'Pick the service first.'}</span></li>
+        </ul>{/if}
+      {:else if s === 4 && off}
+        <p class="lede">Add this to {svc || 'the service'}'s contract and publish it as you publish any contract change. CI checks it, publishes it signed and the gate checks it before it reaches an environment.</p>
+        {#if plan}<div class="su-cmd"><pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre><button type="button" class="btn sm" onclick={() => copyText(plan, 'Copied the change')}>Copy</button></div>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot write the change for you.</p>{/if}
+        <p class="more">From your terminal, in the service's folder: <span class="mono">pacto publish</span>. An agent prepares the same change with the Code view's snippet; a person publishes it.</p>
+      {:else if s === 5 && off}
+        {#if users === undefined}<p class="more" role="status">Pacto is reading who uses {off.n}…</p>
+        {:else if mine}<div class="gate"><Sw status="ok" word="applied" /><div><b>{svc} uses {off.n}.</b> Pacto read it in {svc}'s published contract.</div></div>
+        {:else}<div class="gate"><Sw status="unknown" word="not seen yet" /><div><b>Pacto has not seen {svc || 'the service'} use {off.n} yet.</b> {users === null ? 'Pacto could not read who uses it, so this is unknown.' : 'It shows here once Pacto reads the published contract.'}</div></div><div class="actions"><button type="button" class="btn" onclick={readUsers}>Check again</button></div>{/if}
+      {:else if s === 6 && off}
+        {#if users === undefined}<p class="more" role="status">Pacto is reading {svc || 'the service'}'s state…</p>
+        {:else if mine}<div class="gate"><Sw status={mine.st} word={STW[mine.st] ?? 'Unknown'} /><div><b>{svc} with {off.n} is {STW[mine.st] ?? 'Unknown'}.</b> {mine.st === 'unknown' ? 'No signed evidence says the resource is Ready yet: Ready means a signed report says so.' : `From ${svc}'s evidence, as Pacto last read it.`}</div></div><dl class="kv"><dt>Visible on</dt><dd><a href={detailHref('svc', svc)}>{svc}</a> under its resources, and on <a href={'#/offerings/' + encodeURIComponent(off.n)}>{off.n}</a></dd></dl>
+        {:else}<div class="gate"><Sw status="unknown" word="Unknown" /><div><b>No evidence yet.</b> Pacto has not seen {svc || 'the service'} use {off.n}, so whether it is Ready is unknown.</div></div>{/if}
       {/if}
     </div>
   </Fig>
-  <div class="actions">{#if s > 0}<a class="btn" href={stepHref(s - 1)}>Back</a>{/if}{#if NEXT[s]}<a class="btn primary big" href={stepHref(s + 1)} data-cinext="1">{NEXT[s]}</a>{/if}</div>
+  <div class="actions">{#if s > 0}<a class="btn" href={stepHref(s - 1)}>Back</a>{/if}{#if NEXT[s]}<a class="btn primary big" href={stepHref(s + 1)} data-cinext="1" onclick={(e) => { if (blocked) e.preventDefault(); }} aria-disabled={blocked ? 'true' : undefined}>{NEXT[s]}</a>{:else if s === 6 && svc}<a class="btn primary big" href={detailHref('svc', svc)}>Open {svc}</a>{/if}</div>
   <Cli s="pacto fleet offerings --consumable" mcp="pacto_fleet_entities" />
 {/if}

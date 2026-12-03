@@ -65,6 +65,10 @@
   };
   let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.' }: Props = $props();
   const fields = $derived(leaves(schema));
+  // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
+  // or the form arrived with values (a shared link, Back from Review), never on a fresh form (catalog-02)
+  let touched = $state(untrack(() => Object.values(vals).some((v) => v != null && v !== '')));
+  const shown = (r: Refusal) => touched || r.code !== 'ParameterRequired';
   // a field with no value starts at its schema default
   $effect(() => { for (const l of fields) if (vals[l.k] == null && l.s.default != null) untrack(() => (vals[l.k] = String(l.s.default))); });
 
@@ -84,14 +88,14 @@
   });
   // a refusal at one of this form's fields shows there; one at none of them shows above the fields, in the form of the values
   // set once (an environment's form shows only its own)
-  const at = (k: string) => (refusals ?? []).filter((r) => r.path === prefix + k);
+  const at = (k: string) => (refusals ?? []).filter((r) => r.path === prefix + k && shown(r));
   const keys = $derived(new Set(fields.map((l) => prefix + l.k)));
-  const loose = $derived((refusals ?? []).filter((r) => !keys.has(r.path) && (env ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
+  const loose = $derived((refusals ?? []).filter((r) => shown(r) && !keys.has(r.path) && (env ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
   const eid = (k: string) => 'sf-e-' + (env ? env + '-' : '') + k.replace(/\W+/g, '-');
   const tunable = (s: JsonSchema) => s['x-pacto-tier'] === 'tunable';
   const lo = (s: JsonSchema) => s.minimum ?? s.exclusiveMinimum;
   const hi = (s: JsonSchema) => s.maximum ?? s.exclusiveMaximum;
-  const set = (k: string, v: string) => { vals[k] = v; onset?.(k, v); };
+  const set = (k: string, v: string) => { touched = true; vals[k] = v; onset?.(k, v); };
 </script>
 
 <fieldset class="fld ci-envv" data-cienv={env || undefined} data-schemaform="1"><legend>{env ? `Values in ${env}` : 'Values'}</legend>
@@ -100,9 +104,9 @@
   {#each fields as l (l.k)}{@const s = l.s}{@const t = typeOf(s)}{@const er = at(l.k)}{@const once = !!env && !tunable(s)}{@const tier = once ? 'set once in the contract' : !env && !tunable(s) ? 'set once, the same in every environment' : ''}
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {l.k}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean'}{@const opts = s.enum?.length ? [...new Set(s.enum.map(String))] : ['true', 'false']}{@const v = vals[l.k] ?? ''}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}</span><select name={name(l.k)} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if !l.required || !v}<option value=""></option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)}>{tier}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}{l.required ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if !l.required || !v}<option value=""></option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)}>{tier}</small></label>
     {:else}{@const num = t === 'integer' || t === 'number'}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}</span><input name={name(l.k)} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={!num && !t ? 'any value' : undefined} autocomplete="off" spellcheck="false" aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => (vals[l.k] = (e.target as HTMLInputElement).value)} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)}>{#if num && lo(s) != null && hi(s) != null}{lo(s)} to {hi(s)}{tier ? '; ' : ''}{/if}{tier}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}{l.required ? ' *' : ''}</span><input name={name(l.k)} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={!num && !t ? 'any value' : undefined} autocomplete="off" spellcheck="false" aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)}>{#if num && lo(s) != null && hi(s) != null}{lo(s)} to {hi(s)}{tier ? '; ' : ''}{/if}{tier}</small></label>
     {/if}
     {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k}><b>{r.code}</b> {r.message}</p>{/each}
   {/each}

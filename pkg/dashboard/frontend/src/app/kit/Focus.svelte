@@ -66,7 +66,9 @@
   });
 
   const said = (n: FocusNode, grp: boolean) => `${grp && n.grp ? n.grp + ', ' : ''}${n.label}${n.edge?.label ? ' (' + n.edge.label + ')' : ''}${n.tone && GL[n.tone] ? ', ' + SAY[n.tone] : ''}`;
-  const summary = $derived(`${spec.center.label}, ${spec.center.sub || ''}. ${spec.lt ? spec.lt + ': ' : ''}${(spec.left || []).map((n) => said(n, true)).join('; ')}. ${spec.rt ? spec.rt + ': ' : ''}${(spec.right || []).map((n) => said(n, false)).join('; ')}.`);
+  // a side with nothing on it says none, never an empty list ("Teams that call it: .")
+  const side = (t: string | undefined, l: FocusNode[] | undefined, inc: boolean) => { const s = (l || []).map((n) => said(n, inc)).join('; '); return t ? `${t}: ${s || 'none'}.` : s ? `${s}.` : ''; };
+  const summary = $derived([`${spec.center.label}${spec.center.sub ? `, ${spec.center.sub}` : ''}.`, side(spec.lt, spec.left, true), side(spec.rt, spec.right, false)].filter(Boolean).join(' '));
   const hrefOf = (n: FocusNode) => (n.drill ? withQ(pathOf(), { dp: dp.concat(n.drill).join(',') }) : n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null));
   const marker = `url(#ar-${id})`;
 </script>

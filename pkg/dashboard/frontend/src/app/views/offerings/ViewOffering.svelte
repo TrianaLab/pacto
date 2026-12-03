@@ -3,8 +3,8 @@
   // what a consumer may set, its consumers, its cost, the fields the next provider version drops, its Audit log and its
   // History. A declared offering reads fleet-entity-detail; an inferred one is only its catalog card until a person
   // accepts it (?accept=1, through fleet-declare and fleet-declare-accept). The engine that provisions it comes from the
-  // fleet's provider detection. Cost arrives with the OpenCost read (515-S14) and the next provider version's fields with
-  // producer upgrades (510-S10): both say so and show nothing invented.
+  // fleet's provider detection. Cost and the next provider version's fields are Unknown until a source answers them:
+  // both say so and show nothing invented.
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
@@ -45,7 +45,7 @@
   const ENV_TONE: Record<string, string> = { available: 'ok', unavailable: 'err' };
   const left = $derived<FocusNode[]>(cs.slice(0, 7).map((c) => ({ label: c.consumer.label, sub: c.compatibility ? `accepts ${c.compatibility}` : '', tone: toneOf(c.consumer.status), ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object)
-  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment, sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
+  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', edge: { label: 'read from', style: 'dash' } }] : envs.map((e) => ({ label: e.environment || 'unnamed environment', sub: `${e.reporting} of ${e.targets} reporting${e.state === 'available' ? '' : ' · ' + e.state}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: e.state === 'available' ? 'solid' : 'dash' } })));
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     : `${plural(d.consumers.total, 'service')} request it${d.hiddenConsumers ? ` and ${plural(d.hiddenConsumers, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
   const del = $derived<DelItem[]>(o ? [
@@ -106,7 +106,7 @@
 </script>
 
 {#if !o}
-  <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span><a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
+  <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
   <div class="ph"><h1 class={inferred ? 'inferred-h' : undefined}>{name}</h1><PubChip {o} /><span class="asof">{o.xrd ? `Crossplane, made by ${o.src}` : o.src}</span><span class="ph-actions">{#if !inferred}<a class="btn primary" href="#/offerings/{encodeURIComponent(name)}/create?step=1" title="A claim adds {name} to the service's contract, pinned by digest">Use in a service</a>{:else}<a class="btn primary" href={withQ(pathOf(), { accept: '1' })}>Review and accept</a>{/if}<DelActions items={del} copyRef={ref} auditHref={withQ('#/audit', { obj: name })} />{#if code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
@@ -115,12 +115,12 @@
   <!-- the mockup's wrapper inserts the provisioning line after the answer's paragraph, inside the Why? disclosure -->
   {#snippet why()}{#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="provider" text="provider" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}{/snippet}
   <Fig question="Who uses {name}, and where do its resources run?" {answer} {why}>
-    <Focus spec={{ center: { label: name, sub: `${o.v || 'not accepted'} · ${o.fixed.length} fixed, ${o.tune.length} tunable`, tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
+    <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
   </Fig>
   <div class="folds"><details class="fold" open><summary><b>What a consumer may set</b><span class="more">{plural(o.tune.length, 'parameter')}; anything else is refused</span></summary><div class="fold-b"><Shape {o} big /></div></details></div>
   <Tv n="{cs.length} rows"><Table label="Consumers" page={pageN} rows={cs} cols={[{ l: 'Service', w: '50%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '50%', v: (c) => c.compatibility || 'any version' }]} /></Tv>
-  {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}" data-arrives="515-S14"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each envs as e (e.environment)}<li><span class="t1">{e.environment} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}</ul><p class="more">Cost arrives with the OpenCost read (515-S14): until then every figure is Unknown, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>
-  <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="provider" text="provider" /> version drops</h2><p class="more">Which fields the next version drops is unknown: Pacto compares the installed and the next version once producer upgrades arrive with the platform builder (510-S10). Requests keep working on the installed version.</p></section>{/if}
+  {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}" data-arrives="515-S14"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'unnamed environment'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}</ul><p class="more">Every figure is Unknown until OpenCost prices it, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>
+  <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="provider" text="provider" /> version drops</h2><p class="more">Which fields the next version drops is unknown until a next version is published: Pacto then compares it with the installed one. Requests keep working on the installed version.</p></section>{/if}
   <AudSection page={page!.audit} objs={[name]} ref="offering/{name}" />
   {#if !inferred && ref}<SetupPanel {ref} tool={name} />{/if}
   <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
