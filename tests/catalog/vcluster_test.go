@@ -223,7 +223,7 @@ func TestVClusterProducesCluster(t *testing.T) {
 	if hub["url"] != "https://hub.acme.io" || hub["caConfigMap"] != "hub-ca" || values["registry"] != "reg.acme.io/pacto" || values["registryPullSecret"] != "pull" ||
 		pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "trunk" || pubs["policy"] != "ghcr.io/acme/policy:current" ||
 		pubs["policySigners"] != "keys: []" || pubs["trustedRoot"] != `{"mediaType":"root"}` || !slices.Equal(envs, []any{"pr-482"}) ||
-		values["idp"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
+		values["platform"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
 		t.Errorf("member values %v", values)
 	}
 	vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
