@@ -167,3 +167,46 @@ func TestRunPublishesThePlatformMap(t *testing.T) {
 		t.Error("-map with no registry ran")
 	}
 }
+
+// With -placement the command publishes the placement after the map, in the
+// same run so one root verifies both: the next <name>-<n> of
+// <registry>/pacto-placements, a placement declaration a person signed; a
+// placement the map refuses publishes neither.
+func TestRunPublishesThePlacement(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	reg := strings.TrimPrefix(srv.URL, "http://") + "/acme"
+	dir := t.TempDir()
+	mapFile, plFile, rootFile := filepath.Join(dir, "ladder.yaml"), filepath.Join(dir, "sandbox.yaml"), filepath.Join(dir, "trusted_root.json")
+	_ = os.WriteFile(mapFile, []byte("environments: [{name: dev}, {name: sandbox, limits: {defaultDeny: true}}]\nladders: [{name: lab, path: [dev, sandbox]}]\n"), 0o600)
+	doc := "environment: sandbox\ntarget: {cluster: kind, namespace: team-a}\n"
+	_ = os.WriteFile(plFile, []byte(doc), 0o600)
+	req := request{root: rootFile, platformMap: mapFile, placement: plFile, registry: reg, email: "alice@acme.test", issuer: "https://idp.acme.test"}
+	var out bytes.Buffer
+	if err := run(t.Context(), testutil.New(t), req, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "published the placement as "+reg+"/pacto-placements:sandbox-1 (sha256:") {
+		t.Errorf("output %q", out.String())
+	}
+	repo, _ := ocireferrer.Open(reg+"/pacto-placements", ocireferrer.Options{})
+	bundle, _, err := ocireferrer.Fetch(t.Context(), repo, "sandbox-1", delivery.SettingsArtifactType, 2*delivery.MaxSettingsBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := os.ReadFile(rootFile)
+	d, err := delivery.OpenDeclaration(bundle, "placement", func(b []byte) error {
+		_, _, err := signing.VerifyPerson(b, req.issuer, string(root))
+		return err
+	})
+	if err != nil || d.Values != doc || d.Agent {
+		t.Fatalf("declaration %+v: %v", d, err)
+	}
+	_ = os.WriteFile(plFile, []byte("environment: qa\ntarget: {cluster: kind, namespace: team-a}\n"), 0o600)
+	if err := run(t.Context(), testutil.New(t), req, io.Discard); err == nil || !strings.Contains(err.Error(), "does not check") {
+		t.Errorf("a placement the map refuses: %v", err)
+	}
+	if _, _, err := ocireferrer.Fetch(t.Context(), repo, "sandbox-2", delivery.SettingsArtifactType, 2*delivery.MaxSettingsBytes); err == nil {
+		t.Error("a refused placement was published")
+	}
+}

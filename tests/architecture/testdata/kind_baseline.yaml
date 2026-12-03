@@ -92,4 +92,4 @@ kinds:
       admission: "n/a: the promoter creates the objects only in a namespace it creates"
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 kind leg, an environment on kind/team-a gets its quota and default deny at platform and code at govern"
+    e2e: delivery-ladders.sh

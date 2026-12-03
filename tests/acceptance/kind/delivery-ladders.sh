@@ -9,7 +9,7 @@
 # The publisher signatures are keyless against a private Sigstore
 # (tests/acceptance/kind/keylesssign) and the map is signed as
 # `pacto block publish` signs it, as a person, through
-# tests/acceptance/kind/laddersign -map and its own private Sigstore, whose
+# tests/acceptance/kind/laddersign -map (and -placement) and its own private Sigstore, whose
 # issuer and root the chart lists among the approver signers. Both Sigstores
 # live only while they sign, so everything is published before Pacto is
 # installed.
@@ -20,7 +20,13 @@
 #      from payments-staging, and no Stage in qa;
 #   2. search (rule default) gets search-dev from the registry, search-qa from
 #      search-dev and search-production from search-qa, and no Stage in
-#      staging.
+#      staging;
+#   3. reports (team-reports, ladder lab: dev > sandbox) runs sandbox where
+#      the placement sandbox alice published says, the namespace team-a of
+#      this cluster: under profile platform the promoter creates team-a with
+#      the quota and default deny the map's sandbox limits name, and
+#      `pacto block plan placement/sandbox`, the code a person applies
+#      under govern, renders those objects and reads them on the cluster.
 set -euo pipefail
 # No environment token (dev, qa, staging, prod) in the name: the cluster
 # would then host only the rungs its name advertises.
@@ -143,12 +149,13 @@ YAML
 }
 service payments 1.0.0
 service search 1.0.0
+service reports 1.0.0
 git -C "$REPO" add -A
 git -C "$REPO" -c user.email=ci@e.com -c user.name=ci commit -qm "two services"
 out="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)" || { echo "$out" >&2; fail "pacto ci --publish failed"; }
 digest() { oras resolve --plain-http "127.0.0.1:${LOCAL_REG_PORT}/acme/$1" 2>/dev/null || true; }
 refs=()
-for s in payments search; do
+for s in payments search reports; do
   b="$(digest "$s:1.0.0")" d="$(digest "apps/$s:1.0.0")"
   [ -n "$b" ] && [ -n "$d" ] || { echo "$out" >&2; fail "pacto ci --publish left no bundle or deploy artifact for $s"; }
   refs+=("acme/$s@$b" "acme/apps/$s@$d")
@@ -157,21 +164,36 @@ KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
 "$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "127.0.0.1:${LOCAL_REG_PORT}" -subject "$CI_SUBJECT" -repository "$SOURCE" "${refs[@]}" \
   || fail "signing the run's versions failed"
-pass "payments and search 1.0.0 are published, indexed and signed by $CI_SUBJECT"
+pass "payments, search and reports 1.0.0 are published, indexed and signed by $CI_SUBJECT"
 
-section "alice publishes the platform map: ladders web and data share dev and production"
+section "alice publishes the platform map (ladders web and data share dev and production) and the placement sandbox"
 cat > "$WORK/ladder.yaml" <<'YAML'
-environments: [{name: dev}, {name: staging}, {name: qa}, {name: production}]
+environments:
+  - {name: dev}
+  - {name: staging}
+  - {name: qa}
+  - {name: production}
+  - {name: sandbox, limits: {resourceQuota: {hard: {pods: "20"}}, defaultDeny: true}}
 ladders:
   - {name: web, path: [dev, staging, production]}
   - {name: data, path: [dev, qa, production]}
+  - {name: lab, path: [dev, sandbox]}
 assignments:
   - {ladder: web, team: team-payments}
+  - {ladder: lab, team: team-reports}
   - {ladder: data, default: true}
 YAML
-out="$(reg "$LADDER_BIN" -root "$WORK/map-root.json" -map "$WORK/ladder.yaml" -registry "$REG_HOST/acme" -email alice@acme.test -issuer "$MAP_ISSUER" 2>&1)" \
-  || { echo "$out" >&2; fail "laddersign could not publish the platform map"; }
+# The promoter names a cluster no node label names by its kube-system UID's
+# first 8 characters (pkg/kubecluster Identify).
+CNAME="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}' | cut -c1-8)"
+[ -n "$CNAME" ] || fail "the kube-system namespace has no UID"
+mkdir -p "$WORK/placements"
+printf 'environment: sandbox\ntarget: {cluster: %s, namespace: team-a}\n' "$CNAME" > "$WORK/placements/sandbox.yaml"
+out="$(reg "$LADDER_BIN" -root "$WORK/map-root.json" -map "$WORK/ladder.yaml" -placement "$WORK/placements/sandbox.yaml" \
+  -registry "$REG_HOST/acme" -email alice@acme.test -issuer "$MAP_ISSUER" 2>&1)" \
+  || { echo "$out" >&2; fail "laddersign could not publish the platform map and the placement"; }
 grep -q "pacto-ladder:ladder-1 " <<<"$out" || fail "the platform map is not ladder-1: $out"
+grep -q "pacto-placements:sandbox-1 " <<<"$out" || fail "the placement is not sandbox-1: $out"
 SIGNERS="$(jq -nc --arg i "$MAP_ISSUER" --rawfile r "$WORK/map-root.json" '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
 pass "$out"
 
@@ -185,7 +207,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform --set platform
   --set delivery.createNamespace=false --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-  --set delivery.environments.enabled=true --set-json "delivery.identities.signers=$SIGNERS" \
+  --set delivery.environments.enabled=true --set delivery.environments.createNamespaces=true --set-json "delivery.identities.signers=$SIGNERS" \
   --set delivery.uninstall.wait=30s \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set "delivery.publishers.trustedRootNamespaces={$(IFS=,; echo "${ENVS[*]}")}" \
@@ -227,4 +249,32 @@ section "STEP 2: search, on ladder data by default, promotes dev > qa > producti
 along search dev qa production
 always 5 no_stages search staging || fail "search got a Stage in staging, which ladder data does not step through"
 pass "search-dev (registry), search-qa (from search-dev), search-production (from search-qa); nothing in staging"
+section "STEP 3: sandbox runs on $CNAME/team-a: its quota and default deny under platform, its code under govern"
+eventually 80 kubectl get namespace team-a >/dev/null 2>&1 \
+  || fail "the promoter did not create team-a: $(placements | jq -c '[.[] | select(.service == "reports")]') $(view | jq -c '{completeness, completenessReason}')"
+placements | jq -e '.[] | select(.service == "reports" and .environment == "sandbox") | .placement
+  | .namespace == "team-a" and .provenance == "declared" and (.evidence | contains("placement/sandbox"))' >/dev/null \
+  || fail "reports in sandbox is not placed in team-a by the placement sandbox: $(placements | jq -c '[.[] | select(.service == "reports")]')"
+kubectl get namespace team-a -o json | jq -e '.metadata.labels["app.kubernetes.io/managed-by"] == "pacto"' >/dev/null \
+  || fail "team-a does not carry the environment's labels: $(kubectl get namespace team-a -o jsonpath='{.metadata.labels}')"
+eventually 30 kubectl -n team-a get resourcequota pacto-sandbox >/dev/null 2>&1 || fail "team-a has no ResourceQuota pacto-sandbox"
+[ "$(kubectl -n team-a get resourcequota pacto-sandbox -o jsonpath='{.spec.hard.pods}')" = 20 ] \
+  || fail "the quota of team-a is not the map's: $(kubectl -n team-a get resourcequota pacto-sandbox -o jsonpath='{.spec.hard}')"
+eventually 30 kubectl -n team-a get networkpolicy pacto-sandbox >/dev/null 2>&1 || fail "team-a has no default deny NetworkPolicy pacto-sandbox"
+kubectl -n team-a get networkpolicy pacto-sandbox -o json | jq -e '.spec.podSelector == {} and (.spec.policyTypes | sort) == ["Egress", "Ingress"]' >/dev/null \
+  || fail "pacto-sandbox is no default deny: $(kubectl -n team-a get networkpolicy pacto-sandbox -o jsonpath='{.spec}')"
+pass "the promoter created team-a with the quota (pods 20) and default deny of sandbox, placed by the placement alice published"
+# Under govern the plan's objects are the code a person applies: the plan
+# reads the target cluster through the kubeconfig context named like it.
+KC="$WORK/kubeconfig"
+kubectl config view --raw --minify > "$KC"
+kubectl --kubeconfig "$KC" config rename-context "$(kubectl --kubeconfig "$KC" config current-context)" "$CNAME" >/dev/null
+plan="$(KUBECONFIG="$KC" reg "$PACTO" block plan placement/sandbox --values "$WORK/placements/sandbox.yaml" --registry "$REG_HOST/acme" -o json 2>"$WORK/plan.err")" \
+  || { cat "$WORK/plan.err" >&2; fail "pacto block plan placement/sandbox failed: $plan"; }
+jq -e '(.refusals // []) == [] and ([.detail.objects.objects[] | select(.namespace == "team-a" or .kind == "Namespace") | .kind] | sort)
+  == ["Namespace", "NetworkPolicy", "ResourceQuota"]' <<<"$plan" >/dev/null \
+  || fail "the plan does not render team-a, its quota and default deny: $(jq -c '{refusals, notes, detail}' <<<"$plan" 2>/dev/null || echo "$plan")"
+jq -e '[.detail.objects.objects[].state] | all(. != "missing")' <<<"$plan" >/dev/null \
+  || fail "the plan does not read what the promoter created: $(jq -c .detail.objects <<<"$plan")"
+pass "pacto block plan placement/sandbox renders team-a, its quota and default deny, and reads each on $CNAME"
 kill "$REG_PF_PID" 2>/dev/null || true

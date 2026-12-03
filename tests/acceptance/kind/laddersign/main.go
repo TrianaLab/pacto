@@ -25,6 +25,14 @@
 // With -map it publishes, as `pacto block publish` does for the ladder kind,
 // the platform map in FILE (a ladder.yaml) instead: signed the same way as
 // -email, it goes to <registry>/pacto-ladder as the next ladder-<n>.
+//
+//	laddersign ... -map FILE -placement FILE
+//
+// With -placement too it then publishes, as `pacto block publish` does for
+// the placement kind, the placement in that FILE, checked against the map
+// and signed in the same run (so one root verifies both): it goes to
+// <registry>/pacto-placements as the next <name>-<n>, its name the file's
+// base name without the extension.
 package main
 
 import (
@@ -36,6 +44,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -63,7 +72,7 @@ func (tb) Fatal(args ...any)            { log.Fatal(args...) }
 func (tb) Fatalf(f string, args ...any) { log.Fatalf(f, args...) }
 
 // request is one confirmation as the flags name it.
-type request struct{ root, view, cluster, email, issuer, namespaces, platformMap, registry string }
+type request struct{ root, view, cluster, email, issuer, namespaces, platformMap, placement, registry string }
 
 func main() {
 	var r request
@@ -75,6 +84,7 @@ func main() {
 	flag.StringVar(&r.namespaces, "namespaces", "", "the namespace candidates, comma separated, the person lets Pacto create")
 	flag.StringVar(&r.platformMap, "map", "", "a platform map (ladder.yaml) to publish signed instead of confirming the ladder")
 	flag.StringVar(&r.registry, "registry", "", "with -map, the registry (host/path) whose pacto-ladder repository it goes to")
+	flag.StringVar(&r.placement, "placement", "", "with -map, a placement (<name>.yaml) to publish signed after the map")
 	flag.Parse()
 	if err := run(context.Background(), testutil.New(tb{}), r, os.Stdout); err != nil {
 		log.Fatal(err)
@@ -148,18 +158,15 @@ func signer(ss *testutil.Sigstore, r request) (delivery.Signer, error) {
 }
 
 // publishMap signs the platform map in r.platformMap as r.email and pushes
-// it as the next ladder-<n> of <r.registry>/pacto-ladder, once it checks.
+// it as the next ladder-<n> of <r.registry>/pacto-ladder, once it checks,
+// then the placement in r.placement, if any, checked against it.
 func publishMap(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) error {
 	if r.root == "" || r.registry == "" || r.email == "" {
-		return errors.New("usage: laddersign -root FILE -map FILE -registry HOST/PATH -email EMAIL [-issuer URL]")
+		return errors.New("usage: laddersign -root FILE -map FILE -registry HOST/PATH -email EMAIL [-issuer URL] [-placement FILE]")
 	}
-	raw, err := os.ReadFile(r.platformMap)
+	raw, values, err := readDoc(r.platformMap)
 	if err != nil {
 		return err
-	}
-	var values map[string]any
-	if err := yaml.Unmarshal(raw, &values); err != nil {
-		return fmt.Errorf("%s: %w", r.platformMap, err)
 	}
 	m, err := block.ParsePlatformMap(values)
 	if err != nil {
@@ -168,29 +175,74 @@ func publishMap(ctx context.Context, ss *testutil.Sigstore, r request, out io.Wr
 	if rs := m.Check(); len(rs) > 0 {
 		return fmt.Errorf("%s does not check: %s: %s", r.platformMap, rs[0].Code, rs[0].Message)
 	}
+	var placement []byte
+	if r.placement != "" {
+		var pv map[string]any
+		if placement, pv, err = readDoc(r.placement); err != nil {
+			return err
+		}
+		p, err := block.ParsePlacement(pv)
+		if err != nil {
+			return fmt.Errorf("%s: %w", r.placement, err)
+		}
+		if rs := m.CheckPlacement(p); len(rs) > 0 {
+			return fmt.Errorf("%s does not check: %s: %s", r.placement, rs[0].Code, rs[0].Message)
+		}
+	}
 	s, err := signer(ss, r)
 	if err != nil {
 		return err
 	}
-	bundle, err := delivery.SignSettings(ctx, s, delivery.SettingsDeclaration{Values: string(raw), Kind: string(block.KindLadder)})
+	if err := push(ctx, s, r, oci.LadderRepository, delivery.LadderTagPrefix, block.KindLadder, raw, out); err != nil || placement == nil {
+		return err
+	}
+	name := strings.TrimSuffix(filepath.Base(r.placement), filepath.Ext(r.placement))
+	return push(ctx, s, r, oci.PlacementsRepository, name+"-", block.KindPlacement, placement, out)
+}
+
+// readDoc is the YAML document in file, raw and decoded.
+func readDoc(file string) ([]byte, map[string]any, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	var values map[string]any
+	if err := yaml.Unmarshal(raw, &values); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return raw, values, nil
+}
+
+// push signs raw as a kind declaration and pushes it as the next
+// <prefix><n> of <r.registry>/<repository>, as pacto block publish does.
+func push(ctx context.Context, s delivery.Signer, r request, repository, prefix string, kind block.Kind, raw []byte, out io.Writer) error {
+	bundle, err := delivery.SignSettings(ctx, s, delivery.SettingsDeclaration{Values: string(raw), Kind: string(kind)})
 	if err != nil {
 		return err
 	}
-	path := oci.InstallationRepository(r.registry, oci.LadderRepository)
+	path := oci.InstallationRepository(r.registry, repository)
 	repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
 	if err != nil {
 		return err
 	}
-	tags, err := ocireferrer.Tags(ctx, repo, delivery.LadderTagPrefix)
+	tags, err := ocireferrer.Tags(ctx, repo, prefix)
 	if err != nil && !ocireferrer.RepositoryNotFound(err) {
 		return err
 	}
-	_, n := delivery.NewestTag(tags, delivery.LadderTagPrefix)
-	tag := delivery.LadderTagPrefix + strconv.Itoa(n+1)
+	_, n := delivery.NewestTag(tags, prefix)
+	tag := prefix + strconv.Itoa(n+1)
 	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
 	if err := ocireferrer.PushWriteOnce(ctx, repo, art, tag); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "published the platform map as %s:%s (%s), signed as %s\n", path, tag, art.ManifestDesc.Digest, r.email)
+	_, err = fmt.Fprintf(out, "published the %s as %s:%s (%s), signed as %s\n", kindName(kind), path, tag, art.ManifestDesc.Digest, r.email)
 	return err
+}
+
+// kindName is how the output names a declaration of kind.
+func kindName(kind block.Kind) string {
+	if kind == block.KindLadder {
+		return "platform map"
+	}
+	return string(kind)
 }
