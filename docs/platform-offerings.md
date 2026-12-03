@@ -139,13 +139,11 @@ newest readable revision:
 - a `policies` entry named after the provider when the provider declares a
   policy or ships `policy/schema.json`, and neither entry above applies.
 
-On the offering page and in each provider's `consume` of `pacto_fleet_entity`,
-the snippet carries the same entries twice: as YAML in `yaml` and as
-structured contract entries in `entries` (`dependency`, `configurations` and
-`policy`), so an agent can add them without parsing YAML. A row of the
-[consumable list](#offerings-you-may-consume) carries `yaml` only. The
+The snippet carries its entries as YAML in `yaml` and, on the offering page
+and in `pacto_fleet_entity`, as contract entries in `entries` (`dependency`,
+`configurations` and `policy`) an agent adds without parsing YAML. The
 dependency `ref` is the provider's registry repository without a tag or
-digest. A deprecated current revision adds a comment saying so. A provider
+digest. A deprecated current revision adds a comment. A provider
 no registry publishes has no snippet.
 
 ## Offerings you may consume
@@ -168,9 +166,7 @@ providers in your view whose newest revision is accepted, with:
 - `classes`: the enum of the `class` property;
 - `guarantees`: the interfaces that declare guarantees;
 - `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
-  `pacto validate` accepts as is once every field the YAML comments ask for
-  has a value. Each provider's `consume` of `pacto_fleet_entity` on the
-  offering carries `entries` and `missingValues`.
+  `pacto validate` accepts once every field its comments ask for has a value.
 
 Acceptance covers the listed digest; run pacto lock to pin it.
 
