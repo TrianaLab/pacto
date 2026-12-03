@@ -90,8 +90,8 @@ func (x demoXRD) schema() string {
 // with the offering section, the schema, the source object and classes and
 // the record citing them.
 func (x demoXRD) files() fstest.MapFS {
-	pacto := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\nconfigurations:\n- name: provisioning\n  schema: %s\n  required: true\n",
-		x.slug, x.version(), x.slug, x.summary, demoOfferingSchema)
+	pacto := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\nconfigurations:\n- name: provisioning\n  schema: %s\n  required: true\n",
+		contract.Current(), x.slug, x.version(), x.slug, x.summary, demoOfferingSchema)
 	object := fmt.Sprintf("apiVersion: apiextensions.crossplane.io/v1\nkind: %s\nmetadata:\n  name: %s\n  generation: %d\n", x.kind, x.name, x.generation)
 	var classes strings.Builder
 	classes.WriteString("compositions:\n")
@@ -169,8 +169,9 @@ func demoOfferingRow() fleet.Provider {
 	return row
 }
 
-// demoObjectstorePacto is objectstore 1.0.0 as dana accepted it.
-const demoObjectstorePacto = `pactoVersion: "2.5"
+// demoObjectstorePacto is objectstore 1.0.0 as dana accepted it, at the
+// current pactoVersion.
+var demoObjectstorePacto = `pactoVersion: "` + contract.Current() + `"
 service:
   name: objectstore
   version: 1.0.0
