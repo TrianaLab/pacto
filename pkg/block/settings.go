@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -156,7 +157,62 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 	var schema map[string]any
 	_ = json.Unmarshal(doc, &schema) // the embedded documents are JSON objects
 	schema, values = branch(schema, values)
-	return Check(ctx, Input{Block: Block{Params: prune(schema, values)}, Values: values})
+	// A key's name says nothing about these documents: writeOnly marks each
+	// credential, so the name rule of Check is dropped for it, and a
+	// sensitive literal is that one mistake, never also its type.
+	sensitive := sensitiveLiterals(schema, values, "values")
+	out := slices.DeleteFunc(Check(ctx, Input{Block: Block{Params: prune(schema, values)}, Values: values}), func(r refusal.Refusal) bool {
+		return r.Code == refusal.ParameterSensitive || slices.ContainsFunc(sensitive, func(s refusal.Refusal) bool {
+			return r.Path == s.Path || strings.HasPrefix(r.Path, s.Path+".")
+		})
+	})
+	return append(out, sensitive...)
+}
+
+// sensitiveLiterals refuses, with ParameterSensitive at its path, each
+// value under a writeOnly node of node that is not a Secret reference
+// ({secretKeyRef: {name, key}}), and each string that is a URL carrying a
+// credential (schemax.SensitiveValue), lists included, so a settings
+// declaration never carries a secret into the registry.
+func sensitiveLiterals(node map[string]any, v any, path string) []refusal.Refusal {
+	if node["writeOnly"] == true {
+		if v == nil || secretKeyRef(v) {
+			return nil
+		}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterSensitive, path, path+" is a credential: set it through a Secret reference, {secretKeyRef: {name, key}}, never a literal")}
+	}
+	var out []refusal.Refusal
+	switch v := v.(type) {
+	case string:
+		if schemax.SensitiveValue(v) {
+			out = append(out, *refusal.New(refusal.ParameterSensitive, path, path+" holds a URL that carries a credential"))
+		}
+	case map[string]any:
+		props, _ := node["properties"].(map[string]any)
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			child, _ := props[k].(map[string]any)
+			if child == nil {
+				child, _ = node["additionalProperties"].(map[string]any)
+			}
+			out = append(out, sensitiveLiterals(child, v[k], path+"."+k)...)
+		}
+	case []any:
+		items, _ := node["items"].(map[string]any)
+		for i, e := range v {
+			out = append(out, sensitiveLiterals(items, e, path+"."+strconv.Itoa(i))...)
+		}
+	}
+	return out
+}
+
+// secretKeyRef reports whether v is exactly {secretKeyRef: {name, key}}
+// with two non-empty strings.
+func secretKeyRef(v any) bool {
+	m, _ := v.(map[string]any)
+	ref, _ := m["secretKeyRef"].(map[string]any)
+	name, _ := ref["name"].(string)
+	key, _ := ref["key"].(string)
+	return len(m) == 1 && len(ref) == 2 && name != "" && key != ""
 }
 
 // branch is the member of schema's oneOf whose type constant values name,

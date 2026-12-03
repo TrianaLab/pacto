@@ -254,3 +254,45 @@ func TestGetReadsAKindDocumentWithNoRegistry(t *testing.T) {
 		t.Fatal("a kind with no document answers one")
 	}
 }
+
+// TestSettingsCredentialsAreWriteOnly: the chart marks a gate provider's
+// credential writeOnly, so a literal there is ParameterSensitive and a
+// Secret reference passes; a key named like a secret that holds a Secret's
+// name passes, and a URL carrying a password is refused anywhere, lists
+// included.
+func TestSettingsCredentialsAreWriteOnly(t *testing.T) {
+	provider := func(cred any) map[string]any {
+		p := map[string]any{"name": "checks", "type": "http", "url": "https://checks.example"}
+		if cred != nil {
+			p["credential"] = cred
+		}
+		return map[string]any{"delivery": map[string]any{"gates": map[string]any{"providers": []any{p}}}}
+	}
+	codes := func(values map[string]any) map[string]refusal.Code {
+		out := map[string]refusal.Code{}
+		for _, r := range CheckDocument(t.Context(), settingsDocument, values) {
+			if r.Code == refusal.ParameterSensitive {
+				out[r.Path] = r.Code
+			}
+		}
+		return out
+	}
+	at := "values.delivery.gates.providers.0.credential"
+	if got := codes(provider("hunter2")); got[at] != refusal.ParameterSensitive {
+		t.Fatalf("a literal credential: %v", got)
+	}
+	if got := codes(provider(map[string]any{"secretKeyRef": map[string]any{"name": "checks", "key": "token"}})); len(got) != 0 {
+		t.Fatalf("a Secret reference is refused: %v", got)
+	}
+	if got := codes(map[string]any{"registryPullSecret": "pacto/pull", "evidence": map[string]any{"registry": map[string]any{"credentialsSecret": "zot"}}}); len(got) != 0 {
+		t.Fatalf("a Secret's name is refused for its key's name: %v", got)
+	}
+	leaked := provider(nil)
+	leaked["delivery"].(map[string]any)["gates"].(map[string]any)["providers"].([]any)[0].(map[string]any)["url"] = "https://u:p@checks.example"
+	if got := codes(leaked); got["values.delivery.gates.providers.0.url"] != refusal.ParameterSensitive {
+		t.Fatalf("a credential URL: %v", got)
+	}
+	if !strings.Contains(string(settingsDocument), `"writeOnly": true`) {
+		t.Fatal("the settings copy carries no writeOnly key")
+	}
+}

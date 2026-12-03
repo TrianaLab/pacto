@@ -215,3 +215,20 @@ func TestGateWouldHoldChangesNow(t *testing.T) {
 		t.Fatalf("countHeld = %d, want the two open promotes into production", n)
 	}
 }
+
+// TestSettingsPlanRefusesACredentialLiteral: the settings planner refuses a
+// literal for a key the chart marks writeOnly with ParameterSensitive, the
+// one mistake, and plans the Secret reference.
+func TestSettingsPlanRefusesACredentialLiteral(t *testing.T) {
+	with := func(cred any) map[string]any {
+		return map[string]any{"delivery": map[string]any{"gates": map[string]any{"providers": []any{
+			map[string]any{"name": "checks", "type": "http", "url": "https://checks.example", "credential": cred}}}}}
+	}
+	p, err := planDocument(t, block.KindSettings, with("hunter2"))
+	if refusedWith(err) != refusal.ParameterSensitive || len(p.Refusals) != 1 || p.Refusals[0].Path != "values.delivery.gates.providers.0.credential" {
+		t.Fatalf("%+v %v", p.Refusals, err)
+	}
+	if p, err := planDocument(t, block.KindSettings, with(map[string]any{"secretKeyRef": map[string]any{"name": "checks", "key": "token"}})); err != nil || len(p.Refusals) != 0 {
+		t.Fatalf("%+v %v", p.Refusals, err)
+	}
+}
