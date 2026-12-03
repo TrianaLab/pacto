@@ -3,6 +3,7 @@ package fleet
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestWorkloadReadsSecretConformance pins the wired value of a keys output:
@@ -62,6 +63,23 @@ func TestWorkloadReadsSecretConformance(t *testing.T) {
 				t.Errorf("items = %+v", items)
 			}
 		})
+	}
+}
+
+// TestUnwiredNeverHidesAnExpiry: a resource that expires soon and whose
+// Secret no workload reads raises PROVISIONING_EXPIRING, the more urgent
+// item, in place of the unwired one.
+func TestUnwiredNeverHidesAnExpiry(t *testing.T) {
+	ordersKey := NewServiceKeyDomain(acme, "orders")
+	snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(func(r *RawProvisioning) {
+		r.ConnectionSecret = "orders-db-production"
+		at := fixedNow().Add(5 * 24 * time.Hour)
+		r.ExpiresAt = &at
+	})})
+	snap.secretReaders = map[ServiceKey]*secretReading{ordersKey: {secrets: map[string]bool{}, read: true}}
+	items := provisioningItems(t, NewQuery(snap))
+	if len(items) != 1 || items[0].Code != codeProvisioningExpiring {
+		t.Errorf("items = %+v", items)
 	}
 }
 
