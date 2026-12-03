@@ -923,7 +923,8 @@ func (in ManifestInspection) Verdict() Verdict {
 	}
 	refused, unread := in.Refused, in.Unread
 	if in.RefuseInfra && len(in.Infra) > 0 {
-		refused, v.Citation["code"] = slices.Concat(refused, in.Infra), string(refusal.RawInfraInArtifact)
+		e, _ := refusal.Lookup(refusal.RawInfraInArtifact)
+		refused, v.Citation["code"], v.Citation["next"] = slices.Concat(refused, in.Infra), string(e.Code), e.Next
 	} else {
 		unread = slices.Concat(unread, in.Infra)
 	}

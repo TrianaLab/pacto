@@ -641,10 +641,10 @@ func environmentGate(in PlanInput, p *Plan, ins ManifestInspection) bool {
 		errs = []string{fmt.Sprintf("version %s declares no environment %s for Stage %s (it declares %s)",
 			c.Service.Version, env, in.Spec.Stage, strings.Join(names, ", "))}
 	}
-	code, refused := parameterRefusal(codes)
+	code, next, refused := parameterRefusal(codes)
 	switch {
 	case refused:
-		v.Result, v.Citation["code"], v.Message = Fail, string(code), strings.Join(errs, "; ")
+		v.Result, v.Citation["code"], v.Citation["next"], v.Message = Fail, code, next, strings.Join(errs, "; ")
 		return false
 	case len(errs) > 0:
 		v.Message = strings.Join(errs, "; ")
@@ -685,10 +685,10 @@ func offeringRefused(in PlanInput, p *Plan) bool {
 		return false
 	}
 	errs, codes, _ := environmentFindings(c, in.To.Bundle.FS, in.To.ConfigRefs, i)
-	code, refused := parameterRefusal(codes)
+	code, next, refused := parameterRefusal(codes)
 	if refused {
 		p.Verdicts = append(p.Verdicts, Verdict{Gate: GateEnvironment, Phase: "pre", Result: Fail, Message: strings.Join(errs, "; "),
-			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": string(code)}})
+			Citation: map[string]string{"environment": env, "contract": in.To.ContractRef, "code": code, "next": next}})
 	}
 	return refused
 }
@@ -787,15 +787,26 @@ func chartConfiguration(c *contract.Contract) (string, bool) {
 	return names[0], true
 }
 
-// parameterRefusal is the first of codes that refuses values outside an
-// offering's parameter space, and whether there is one.
-func parameterRefusal(codes []string) (refusal.Code, bool) {
+// parameterRefusal is every code of codes that refuses values outside an
+// offering's parameter space, comma separated as the provision gate cites
+// them, their catalog next steps, and whether there is one.
+func parameterRefusal(codes []string) (code, next string, refused bool) {
+	var cited, nexts []string
 	for _, c := range codes {
-		if code, _ := refusal.Parse(c); slices.Contains(spaceCodes, code) {
-			return code, true
+		if PromoteRefuses(c) {
+			e, _ := refusal.Lookup(refusal.Code(c))
+			cited, nexts = appendNew(cited, c), appendNew(nexts, e.Next)
 		}
 	}
-	return "", false
+	return strings.Join(cited, ","), strings.Join(nexts, "; "), len(cited) > 0
+}
+
+// PromoteRefuses reports whether pacto.environment refuses a promote whose
+// values give code: values outside a tiered offering's parameter space,
+// which no person can approve, so they never reach the provision gate.
+func PromoteRefuses(code string) bool {
+	rc, _ := refusal.Parse(code)
+	return slices.Contains(spaceCodes, rc)
 }
 
 // spaceCodes are the codes of values outside an offering's parameter space,

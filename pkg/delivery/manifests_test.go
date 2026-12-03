@@ -418,7 +418,8 @@ func TestInspectRawInfra(t *testing.T) {
 			t.Errorf("%s: no code outside idp: %+v", c.name, v.Citation)
 		}
 		in.RefuseInfra = true
-		if v := wantVerdict(t, c.name+" idp", in, Fail, c.sentence); v.Citation["code"] != string(refusal.RawInfraInArtifact) || !strings.Contains(v.Citation["refused"], c.sentence) {
+		if v := wantVerdict(t, c.name+" idp", in, Fail, c.sentence); v.Citation["code"] != string(refusal.RawInfraInArtifact) || !strings.Contains(v.Citation["refused"], c.sentence) ||
+			v.Citation["next"] != "move the infrastructure into an offering and consume it from the contract" {
 			t.Errorf("%s: idp refuses with the code: %+v", c.name, v.Citation)
 		}
 	}
