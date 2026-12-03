@@ -2132,5 +2132,24 @@
   actor: A4
   scenario: Evidence envelopes (pacto evidence keygen), the installation key that signs target snapshots and the member link hello sign with raw Ed25519 in Pacto's own formats, which take no ML-DSA key -> once a quantum computer can forge Ed25519, a forged envelope, snapshot or hello verifies, and requirePostQuantum does not reach them.
   owner: 512-S7
-  files: [pkg/evidenceenvelope/envelope.go, integrations/kubernetes/internal/installkey/installkey.go, pkg/memberlink/hub.go, pkg/delivery/clusterjoin.go]
-  status: open
+  files: [pkg/evidenceenvelope/envelope.go, internal/app/evidence.go, internal/app/contributions.go, internal/fleetsrc/detection.go, integrations/kubernetes/internal/installkey/installkey.go, integrations/kubernetes/cmd/main.go, integrations/kubernetes/charts/pacto-operator/values.yaml, pkg/memberlink/hub.go, pkg/memberlink/member.go, pkg/delivery/clusterjoin.go, internal/cli/member_hub.go]
+  status: fixed
+  fix: 7fc48f4e2
+  tests:
+    - pkg/evidenceenvelope.TestSignVerifyMLDSA
+    - pkg/evidenceenvelope.TestPublicKeyBytesRoundTrip
+    - internal/app.TestEvidenceKeygenMLDSASignsAndVerifies
+    - internal/app.TestLoadEvidenceKeysRefuseOtherAlgorithms
+    - internal/app.TestContributionReaderTakesMLDSAKey
+    - internal/cli.TestDeliveryTargetsPublishAcceptsEvidenceKeygenKey
+    - internal/cli.TestPostQuantumRuleOnEverySurface
+    - internal/fleetsrc.TestDetectionOfferingsMLDSAInstallationKey
+    - integrations/kubernetes/internal/installkey.TestEnsureCreatesMLDSAKeyWhenOptedIn
+    - integrations/kubernetes/internal/installkey.TestEnsureRaceRefusesOtherAlgorithm
+    - integrations/kubernetes/cmd.TestAddTargetSnapshotMLDSAKey
+    - pkg/memberlink.TestMemberLinksWithMLDSAKey
+    - pkg/memberlink.TestVerifyHello
+    - pkg/delivery.TestSnapshotJoinCheck
+    - chart:tests/registry_test.yaml#installationKeyAlgorithm ml-dsa-65 renders the post-quantum installation key flag
+    - kind:security-attacks#post_quantum_trust_rule
+  mutation: the check that an envelope's signature algorithm is its trusted key's (Verify) replaced by false; TestSignVerifyMLDSA went red (an ML-DSA signature labelled Ed25519 verified under its own key), restored green.
