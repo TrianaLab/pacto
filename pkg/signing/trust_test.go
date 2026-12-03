@@ -3,6 +3,7 @@ package signing
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/json"
 	"net/http"
@@ -166,6 +167,11 @@ func TestPolicyOf(t *testing.T) {
 	ss := testutil.New(t)
 	if p, err := PolicyOf(delivery.TrustedKey{Identity: "ci@acme", Issuer: "https://issuer", TrustedRoot: string(ss.RootJSON)}); err != nil || p.Identity != "ci@acme" || p.Root == nil {
 		t.Fatalf("keyless: %+v %v", p, err)
+	}
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA87())
+	mlPEM, _ := delivery.PublicKeyPEM(ml.Public())
+	if p, err := PolicyOf(delivery.TrustedKey{PublicKey: mlPEM}); err != nil || !ml.PublicKey().Equal(p.Key) {
+		t.Fatalf("ML-DSA-87 keyed: %+v %v", p, err)
 	}
 	if _, err := PolicyOf(delivery.TrustedKey{}); err == nil {
 		t.Fatal("an empty key built a policy")
