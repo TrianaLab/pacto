@@ -159,7 +159,7 @@ export const SRC_DOC: Record<string, SrcDoc> = {
   tfstate: { type: 'terraform-state', ep: 'url', token: true, f: [] },
   cloud: { type: 'cloud-inventory', f: [['provider', 'Provider', 'aws', 'provider', ['aws', 'gcp', 'azure']], ['account', 'Account', '123456789012', 'account']] },
   traces: { type: 'grafana', ep: 'url', token: true, f: [['datasource', 'Data source', 'tempo', 'datasource']] },
-  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'Clusters it prices', 'eu-prod, us-west', 'clusters']] },
+  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'Clusters it prices', 'cluster-a, cluster-b', 'clusters']] },
   pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
 };
 const EP_HINT = { url: 'an https:// URL', issuer: 'an https:// URL', ref: 'a registry and path, such as ghcr.io/acme' } as const;
