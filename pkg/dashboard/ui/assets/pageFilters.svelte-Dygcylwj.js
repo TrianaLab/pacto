@@ -1,1 +1,0 @@
-import"./preload-helper-G0aC-2ym.js";import{E as e}from"./index-CvNjnz7T.js";import{t}from"./lens-Bixtq89X.js";var n={get lens(){let n=e(`lens`);return t.includes(n)?n:`both`},get window(){return e(`window`)}};export{n as t};

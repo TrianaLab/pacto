@@ -3,6 +3,7 @@
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
 import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
+import { readTeams } from '../../data/api/home.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 
@@ -26,7 +27,8 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (seg0 === 'metrics') {
     if (p.get('lens') === 'cost' || !statsOn()) return { stats: null };
-    return { stats: await readStats(windowOf(p.get('window'))) };
+    const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams()]);
+    return { stats, teams };
   }
   if (seg0 === 'audit') {
     const query = auditQuery(p);

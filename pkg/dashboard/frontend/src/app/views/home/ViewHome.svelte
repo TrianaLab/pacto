@@ -22,7 +22,7 @@
   import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { SCOPE } from '../../kit/scope.ts';
-  import { problemsOf, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
+  import { problemsOf, itemPk, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
@@ -39,6 +39,8 @@
   const group = $derived((['domain', 'team', 'cluster', 'env'].includes(p.get('group') ?? '') ? p.get('group') : 'domain') as string);
   const groupBy = $derived((group === 'env' ? 'environment' : group) as GroupBy);
   const lens = $derived((['expected', 'observed'].includes(p.get('show') ?? '') ? p.get('show') : 'both') as 'both' | 'expected' | 'observed');
+  // show also carries the scope (Showing: everything is show=all), as in the mockup: Both is the pressed choice only on
+  // the default scope, and pressing it there leads back to it
   const only = $derived(p.get('only') === '1');
   const sec = $derived(p.get('lens') === 'security');
   const inf = $derived(p.get('inf') !== '0');
@@ -80,6 +82,14 @@
     return () => document.body.classList.remove('me-mode');
   });
   const probs = $derived(problemsOf(items));
+  // the queue's highlighted item on the map (the mockup's meHi): pan counts the moves that fly to it
+  let hiPk = $state<string | null>(null);
+  let hiPan = $state(0);
+  const hi = $derived.by(() => {
+    const it = hiPk && !fleet && !fs ? items.find((x) => itemPk(x) === hiPk) : undefined, pb = it && probs.find((x) => x.pk === hiPk);
+    return it && pb ? { name: pb.v.name, label: attentionCategoryLabel(it.category), pan: hiPan } : null;
+  });
+  const onhi = (pk: string | null, pan: boolean) => { hiPk = pk; if (pan) hiPan++; };
   const Fo = $derived(focus.L);
   const fi = $derived(focus.item);
 </script>
@@ -135,7 +145,7 @@
       </span></span>
     <span class="grp"><span class="k" id="lens-k">Show</span>
       <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
-        <button type="button" data-v="both" aria-pressed={lens === 'both'} title="What contracts declare and what runs, with the differences marked" onclick={() => ovGo({ show: '' })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => ovGo({ show: 'expected' })}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => ovGo({ show: 'observed' })}>Observed</button>
+        <button type="button" data-v="both" aria-pressed={!p.get('show')} title="What contracts declare and what runs, with the differences marked" onclick={() => ovGo({ show: '' })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => ovGo({ show: 'expected' })}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => ovGo({ show: 'observed' })}>Observed</button>
       </span></span>
     <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => ovGo({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Colour services by their highest open vulnerability; Unknown is hatched" onclick={() => ovGo({ lens: sec ? '' : 'security', only: '' })}>Security</button>
     <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => ovGo({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(T?.inferred ?? 0)})</span></label>
@@ -145,11 +155,11 @@
   <div class="modebar" id="modebar" hidden={!sec && !Fo} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi} · <span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1} · one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid} · {fmt(hid)} not shown{/if}
       <button type="button" class="btn" data-hops aria-pressed={Fo.hops > 1} onclick={() => focusService(Fo.focus.key, { item: fi, hops: Fo.hops > 1 ? 1 : 2 })}>{Fo.hops > 1 ? 'Direct neighbours only' : 'Show one more hop'}</button>
       <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.focus.name, external: Fo.focus.external }))}>Open service</button>
-      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}Pacto reads no vulnerability source yet, so every service's security is unknown. Vulnerabilities arrive with the vulnerability index (515-S15).{/if}</div>
+      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}Pacto reads no vulnerability source yet, so every service's security is unknown. Vulnerabilities arrive with the vulnerability index (515-S15). <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
 
   <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
 
-  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>

@@ -56,6 +56,9 @@ var Domains = []struct {
 	{"payments", "payments", []string{"card-tokens", "fx-rates", "payment-limits", "payment-methods", "wallet-service", "disputes-service",
 		"billing-cycles", "subscription-billing", "ledger-exports", "merchant-accounts", "payment-links", "installments-service",
 		"fee-calculator", "payout-scheduler"}},
+	// receipts, whose service-wide raise team payments decides (the demo's
+	// raiseRamp); last, so no other service's place moves
+	{"payments", "payments", []string{"receipts"}},
 }
 
 // Showcase is the generated service as full as the mockup's invoices:

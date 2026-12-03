@@ -58,7 +58,7 @@ describe('home data: sections', () => {
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null });
   });
 
   it('asks again for Now and what is in flight on every read, as they move without a new snapshot', async () => {

@@ -725,7 +725,7 @@
           </button>
         {/each}
       </div>
-    {:else}
+    {:else if mode.kind === 'missing'}
       <p><b>Missing contract sections.</b> Services that describe {mode.section === 'any' ? 'every section' : `their ${MISSING_SECTIONS[mode.section] ?? mode.section}`} are dimmed.</p>
     {/if}
     <button type="button" class="fm-clear" onclick={() => setMode(null)}>Show everything</button>

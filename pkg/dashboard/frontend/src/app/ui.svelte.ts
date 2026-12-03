@@ -20,7 +20,8 @@ export type Dialog =
   | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
 
 // act is the toast of an action just confirmed, with its Undo (the mockup's toastAct)
-export const ui = $state<{ dialog: Dialog | null; palette: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, toast: '', act: null });
+// drill is true while Home's drill (?drill=) covers the page: the shell behind it is inert, as under a dialog
+export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, drill: false, toast: '', act: null });
 
 // The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every

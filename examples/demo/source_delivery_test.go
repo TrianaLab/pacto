@@ -1163,7 +1163,7 @@ func TestDemoFiveLadders(t *testing.T) {
 	for _, g := range edge.Gates {
 		types = append(types, g.Type)
 	}
-	if !slices.Equal(types, []string{"check", "impact", "readiness"}) {
+	if !slices.Equal(types, []string{"check", "impact", "readiness", "soak"}) { // prod judges each release for 2h
 		t.Fatalf("edge gates %+v", edge.Gates)
 	}
 	if !slices.ContainsFunc(out.Moving, func(m dashboard.MovingChange) bool {

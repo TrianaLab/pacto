@@ -6,8 +6,8 @@
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
   import { withQ, pathOf, G } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillItems, drillItemsFor, drillNeighborhood } from '../../data/api/home.ts';
-  import { nav } from '../../ui.svelte.ts';
+  import { drillItems, drillNeighborhood, drillAttention, drillFindings, type DrillFinding } from '../../data/api/home.ts';
+  import { nav, ui } from '../../ui.svelte.ts';
   import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   // Home passes the fleet's attention list; any other page leaves it out and the drill reads its service's findings
@@ -15,10 +15,18 @@
 
   const p = $derived((nav.hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const key = $derived(p.get('drill') || '');
-  let own = $state<Item[]>([]);
-  $effect(() => { const k = key; if (fleet || !k) return; drillItemsFor(k).then((x) => { if (key === k) own = x; }).catch(() => (own = [])); });
-  const items = $derived(fleet ?? own);
+  // the service's own findings once read; until then (or if the read fails) the page's
+  let own = $state<{ svc: string; items: Item[] } | null>(null);
+  let finds = $state<DrillFinding[]>([]);
+  const svc0 = $derived(key.split(':')[1] || '');
+  $effect(() => {
+    const s = svc0;
+    own = null; finds = [];
+    if (s) drillAttention(s).then(async (r) => { if (svc0 !== s) return; own = { svc: s, items: r.items ?? [] }; const f = await drillFindings(own.items); if (svc0 === s) finds = f; }).catch(() => {});
+  });
+  const items = $derived(own?.svc === svc0 ? own.items : (fleet ?? []));
   const M = $derived(key ? drillItems(key, items) : null);
+  const FT: Record<string, string> = { error: 'err', warning: 'warn' };
   let nb = $state<ProductNeighborhood | null>(null);
   let nbErr = $state(false);
   $effect(() => {
@@ -44,24 +52,27 @@
     const center = { label: M.svc, sub: `${M.label}: ${M.items.length ? 'no' : 'unknown'}`, tone: worst, href: svcLink({ name: M.svc }) };
     if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? `${items.filter((i) => i.severity === 'error').length} errors` : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'needs someone', tone: worst } }] };
     if (cur === 'reach') return { center, lt: 'Calls it', rt: 'Owned by', left: callers.slice(0, 7).map((c) => node(c, { label: 'calls', tone: worst })), right: owner ? [{ label: owner, sub: 'owns it', tone: 'none', href: `#/owners/${encodeURIComponent(owner)}`, edge: { label: 'owns' } }] : [{ label: 'no owner', sub: 'nobody is asked to fix it', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } }] };
-    return { center, lt: 'Calls it', rt: 'Failing', left: callers.slice(0, 7).map((c) => node(c, { label: 'calls' })), right: M.items.map((it) => ({ label: it.code || it.check || it.label, sub: it.summary, tone: TONE[it.severity], drill: 'finding', edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
+    return { center, lt: 'Calls it', rt: 'Failing', left: callers.slice(0, 7).map((c) => node(c, { label: 'calls' })), right: M.dim === 'runtime' && finds.length ? finds.map((f) => ({ label: `${f.code} in ${f.env}`, sub: f.message, tone: FT[f.severity] ?? 'warn', drill: 'finding', mark: true, edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it) => ({ label: it.code || it.check || it.label, sub: it.summary, tone: TONE[it.severity], drill: 'finding', mark: true, edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);
-  $effect(() => { document.body.classList.toggle('drilling', !!key); return () => document.body.classList.remove('drilling'); });
+  // the mockup's renderDrill: the page behind is inert while the drill is open, so its controls leave the tab order and
+  // the accessibility tree; the drill lives outside #shell-wrap (on body) to stay usable
+  $effect(() => { document.body.classList.toggle('drilling', !!key); ui.drill = !!key; return () => { document.body.classList.remove('drilling'); ui.drill = false; }; });
+  const onBody = (n: HTMLElement) => { document.body.append(n); return { destroy: () => n.remove() }; };
   let h2 = $state<HTMLElement>();
   $effect(() => { void cur; void key; h2?.focus(); });
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && key) { e.preventDefault(); location.hash = dp.length > 2 ? dpHref(dp.slice(0, -1)) : close; } };
 </script>
 
 <svelte:window onkeydown={esc} />
-<div id="drill-root">{#if key}<div class="drill" role="dialog" aria-modal="true" aria-label="Drill: {title}">
+<div id="drill-root" use:onBody>{#if key}<div class="drill" role="dialog" aria-modal="true" aria-label="Drill: {title}">
    <div class="drill-head"><nav class="dcrumb" aria-label="Drill path">{#each dp as id, i (id)}{#if i}<span class="sep" aria-hidden="true">›</span>{/if}{#if i === dp.length - 1}<span aria-current="page">{crumbOf(id)}</span>{:else}<a href={dpHref(dp.slice(0, i + 1))}>{crumbOf(id)}</a>{/if}{/each}</nav>
     <span class="dact">{#if M}<a class="btn {LEVELS[cur].dir === 'out' ? '' : 'on'}" href={dpHref(hub.concat('finding'))} title="The contract field, change, evidence or cluster it comes from">Explain cause</a><a class="btn {LEVELS[cur].dir === 'out' ? 'on' : ''}" href={dpHref(hub.concat('reach'))} title="Consumers, Stages, environments and owners it reaches">Show impact</a>{/if}
     <span class="zbtn"><a class="btn" href={dp.length > 1 ? dpHref(dp.slice(0, -1)) : close} aria-label="Step back">−</a><a class="btn" href={dpHref(zin)} aria-label="Zoom in">+</a></span>
     <a class="icon-btn" href={close} aria-label="Close the drill">✕</a></span></div>
    <div class="drill-body"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
     {#if !M}<p class="lede">The drill key {key} names no service and dimension Pacto knows. <a href={close}>Close the drill</a>.</p>
-    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${M.items.length} finding${M.items.length === 1 ? '' : 's'}, each with its reason and the next step.` : 'Pacto reads no open finding here; a source that does not answer stays unknown.'}</p><div class="origin"><ol class="trace">{#each M.items as it, i (i)}<li class="cur"><b>{it.code || it.check || it.label}</b>{#if it.entity?.environment} in {it.entity.environment}{/if}: {it.reason || it.summary}{#if it.source} <span class="more">· seen by {it.source}</span>{/if}{#if it.nextStep}<br><span class="more">Next: {it.nextStep}</span>{/if}</li>{/each}</ol></div>
+    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${M.items.length} finding${M.items.length === 1 ? '' : 's'}, each with its reason and the next step.` : 'Pacto reads no open finding here; a source that does not answer stays unknown.'}</p><div class="origin"><ol class="trace">{#each finds as f, i (i)}<li class="cur"><b>{f.code}</b> in {f.env}: {f.message}{#if f.path} <span class="more">· contract path {f.path}</span>{/if}</li>{/each}{#each M.items as it, i (i)}<li class="cur"><b>{it.code || it.check || it.label}</b>{#if it.entity?.environment} in {it.entity.environment}{/if}: {it.reason || it.summary}{#if it.source} <span class="more">· seen by {it.source}</span>{/if}{#if it.nextStep}<br><span class="more">Next: {it.nextStep}</span>{/if}</li>{/each}</ol></div>
     {:else}<p class="lede">{cur === 'reach' ? `${callers.length} services call ${M.svc}${nb?.truncated ? ' (more than shown)' : ''}.` : cur === 'fleet' ? 'Select the service to zoom in.' : M.items.length ? `${M.items.length} findings fail. Select one to see its reason.` : 'No finding is open.'}{#if nbErr} Pacto could not read who calls it, so its callers are unknown.{/if}</p>{#if spec}<Focus {spec} {dp} />{/if}{/if}
     <p class="more dhint">Select a highlighted node to zoom in. + and − move one level; Escape steps back to where you started, then closes.</p></div></div></div>{/if}</div>

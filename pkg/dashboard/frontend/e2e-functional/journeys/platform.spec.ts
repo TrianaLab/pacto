@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pages, click, unknownEntity } from './lib';
+import { open, view, title, api, known, draws, pages, unknownEntity } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -104,7 +104,7 @@ test.describe('UC-AUDIT', () => {
     await pages(page);
     // an entity's Audit log draws its newest object's chain; a block opens its record in the Audit log
     await open(page, '#/services/payments-service');
-    await click(view(page).locator('.aud-mchain .ch-blk').first());
+    await view(page).locator('.aud-mchain .ch-blk').first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?.*focus=sha256/);
     await open(page, '#/audit');
     await pages(page);

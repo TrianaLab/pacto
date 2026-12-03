@@ -6,10 +6,11 @@ import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistor
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
+import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
-import { localStamp } from '../../kit/kit.ts';
+import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 
 type Env = DeliveryEnvironments;
@@ -34,10 +35,14 @@ export type Tok = {
   reach: number; step: { id: string; label: string } | null;
 };
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
-export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean };
+export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string };
+// a promote asks to confirm where the change lands (the mockup's per-type verb); every other held change asks to approve
+const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
-  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
+  // the environments the promoter proposes from what it found, not confirmed yet (none while its ladder records are unread)
+  proposed: { name: string; source: string }[];
+  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
@@ -47,7 +52,9 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 
 // A vulnerability gate reads unknown until Pacto reads scans (515-S15): it never counts as passed.
 // The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person), read from its rule.
-export function gateLabel(type: string, rule: string): string {
+// The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
+export function gateLabel(type: string, full: string): string {
+  const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
   if (type === 'readiness') { const m = rule.match(/(\d+)/); return m ? `readiness ${m[1]}` : 'readiness'; }
   if (type === 'vuln') return 'vulnerabilities';
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
@@ -150,8 +157,8 @@ export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h) => ({
     key: opKey(h.namespace, h.name),
     title: `${h.service}${h.toVersion ? ' ' + h.toVersion : ''} → ${envOfHeld(h)}: ${h.question || 'waits for your decision'}`,
-    ev: h.reason || '', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`,
-    acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
+    ev: h.reason || '', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
+    acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
   }));
 }
 
@@ -179,12 +186,26 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : [])];
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
+    proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
     toks: toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), movingTotal: env.movingTotal ?? 0, needs,
-    pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
+    pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null,
   };
 }
+
+// The Pacto itself fold's line (the mockup's "Pacto itself, on hub production · 4 services, 5.0.0 applied"): the hub when
+// a member cluster joined this one, the services and the one version they all run, applied once
+// every Stage verified it.
+export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
+  const svcs = new Set(p.stages.map((s) => s.service)).size, vers = [...new Set(p.stages.map((s) => s.version || '?'))];
+  const ver = vers.length > 1 ? plural(vers.length, 'version') : vers[0] === '?' ? 'version unknown' : `${vers[0]} ${p.stages.every((s) => s.verified) ? 'applied' : 'not verified yet'}`;
+  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
+}
+
+// The artifact's pull reference, as the mockup copies it: '' unless the repository and digest are known, the tag only
+// when the version is.
+export const pullRef = (repo: string, ver: string, digest: string): string => (repo && digest ? `oci://${repo}${ver ? `:${ver}` : ''}@${digest}` : '');
 
 // History newest first: every Stage's records, each named by its service, the version it moved to and the environment.
 export function historyOf(h: DeliveryHistory): HEntry[] {
@@ -193,10 +214,11 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const svc = sh.stage?.service?.name || sh.stage?.name || '';
     const env = sh.stage?.environment || '';
     const ver = (e.to && h.versions?.[e.to]) || '';
+    const repo = (e.to && h.repositories?.[e.to]) || '';
     const outcome: HEntry['outcome'] = e.outcome === 'Failed' || e.outcome === 'Rejected' || e.outcome === 'Errored' ? 'refused' : e.verification === 'Verified' ? 'verified' : e.outcome === 'Succeeded' ? 'unverified' : '';
     out.push({
       at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
-      by: e.actor || '', auto: e.actorClass === 'controller', ref: e.record || '', digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, e.to || ''), digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
   }
@@ -204,12 +226,14 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 }
 
 // The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
-const readRaw = () => cached('dlv:model', async () => {
-  const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(), api.deliveryInbox().catch(() => null), api.deliveryInflight().catch(() => null), api.deliveryAutonomy({ limit: 500 }).catch(() => null), readCaller()]);
+// Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
+// every other page reads every Stage.
+const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
+  const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox(sq).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller()]);
   return { env, inbox, inflight, autonomy };
-});
-export const readModel = async () => {
-  const { env, inbox, inflight, autonomy } = await readRaw();
+}); };
+export const readModel = async (scoped = false) => {
+  const { env, inbox, inflight, autonomy } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
   last = needsYou(modelOf(env, inbox, { inflight, autonomy }));
   return { model: last, inbox, env };
@@ -268,8 +292,11 @@ const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.u
 // The Audit log section of a Delivery view: the newest events about one object; null when the log cannot be read.
 export const readAudit = (object: string) => cached(`dlv:aud:${object}`, () => api.audit({ object: [object], limit: 5 })).catch(() => null);
 export type { AuditPage };
-export const readHistory = () => cached('dlv:history', () => api.deliveryHistory());
-export const readPublished = () => cached('dlv:published', () => api.deliveryPublished());
+// History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
+// number past the end reads the last page (the server's pageOf).
+export const HIST_PER = 25, PUB_PER = 15;
+export const readHistory = (pg = 1) => cached(`dlv:history:${pg}`, () => api.deliveryHistory('', '', { offset: (pg - 1) * HIST_PER, limit: HIST_PER }));
+export const readPublished = (pg = 1) => cached(`dlv:published:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER }));
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
 export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };
@@ -336,7 +363,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const key = `${ns}/${name}`;
   if (waiting) remember({ namespace: ns, name, service: svc, stage: op.spec.stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers: plan?.floor?.consumers, owners: plan?.floor?.owners });
   const acts: [string, string][] = [];
-  if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
+  if (waiting && may.has('approve')) acts.push([`approve:${key}`, approveVerb(op.spec.type)]);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Hold']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window

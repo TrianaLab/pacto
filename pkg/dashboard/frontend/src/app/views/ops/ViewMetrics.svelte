@@ -9,12 +9,13 @@
   import Cli from '../../kit/Cli.svelte';
   import LineChart from './LineChart.svelte';
   import CostLens from './CostLens.svelte';
+  import ShowChip from '../home/ShowChip.svelte';
   import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { bucketLabels, hours, type Stats } from './ops.ts';
 
-  let { stats, route }: { stats: Stats | null; route: Route } = $props();
+  let { stats, route, teams = [] }: { stats: Stats | null; route: Route; teams?: string[] } = $props();
   const p = $derived(route.query);
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const w = $derived(['7', '30', '90'].includes(p.get('window') || '') ? p.get('window')! : '90');
@@ -56,6 +57,7 @@
 {#snippet kpi(l: string, v: string, s?: string)}<div class="kpi"><div class="l">{l}</div><div class="v">{v}</div>{#if s}<div class="s">{s}</div>{/if}</div>{/snippet}
 
 <PageHeader title="Metrics" asOf={stats?.asOf} purpose="What Pacto caught, over time." />
+<ShowChip {teams} />
 {#if lensC}
   <p class="lede">Who spends what, from OpenCost.</p>{@render lensBar()}{@render winBar()}<CostLens />
 {:else}

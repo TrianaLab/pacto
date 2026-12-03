@@ -136,7 +136,7 @@
 <svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
 
 <a class="skip" href="#main">Skip to content</a>
-<div id="shell-wrap" inert={ui.dialog != null || ui.palette}>
+<div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
 <header class="topbar">
   <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>

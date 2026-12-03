@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -24,6 +25,10 @@ func TestDemoStatsServesTheStory(t *testing.T) {
 	want = append(want, org...)
 	if err != nil {
 		t.Fatal(err)
+	}
+	want = withCIRuns(want)
+	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish }); i < 0 || want[i].CIRunURL == "" {
+		t.Fatal("no publish record names the CI run that wrote it")
 	}
 	for _, tc := range []struct {
 		name     string

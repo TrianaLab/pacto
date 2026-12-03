@@ -52,6 +52,9 @@ func TestStoryRevisionsJoinStages(t *testing.T) {
 				continue
 			}
 			r := d.Describe(t.Context(), &st, dg)
+			if r.Repository == "" { // the dashboard copies its pull reference
+				t.Errorf("%s/%s %s names no repository", st.Metadata.Namespace, st.Metadata.Name, dg)
+			}
 			if synthetic(t, st, r, dg) {
 				continue
 			}

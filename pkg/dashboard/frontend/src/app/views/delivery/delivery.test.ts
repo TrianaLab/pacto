@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -116,6 +116,7 @@ describe('the Delivery data layer', () => {
 
   it('says the gate in the mockup words', () => {
     expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
+    expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
     expect(gateLabel('person', 'one approver')).toBe('person');
     expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
@@ -133,11 +134,13 @@ describe('the Delivery data layer', () => {
   });
 
   it('reads History newest first, naming each version and its outcome', () => {
-    const H = historyOf({ versions: { 'sha256:a': '1.5.0' }, histories: [{ stage: { service: { name: 'payments-service' }, environment: 'prod' }, entries: [
+    const H = historyOf({ versions: { 'sha256:a': '1.5.0' }, repositories: { 'sha256:a': 'ghcr.io/acme/pay', 'sha256:b': 'ghcr.io/acme/pay' }, histories: [{ stage: { service: { name: 'payments-service' }, environment: 'prod' }, entries: [
       { finished: '2026-11-30T09:00:00Z', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human' },
       { finished: '2026-11-30T09:30:00Z', to: 'sha256:b', outcome: 'Failed', actor: 'pacto-promoter', actorClass: 'controller' },
     ] }] } as unknown as DeliveryHistory);
     expect(H.map((h) => [h.text, h.outcome, h.auto])).toEqual([['payments-service → prod', 'refused', true], ['payments-service 1.5.0 → prod', 'verified', false]]);
+    // the pull reference when the repository and digest are known, tagged only when the version is
+    expect(H.map((h) => h.ref)).toEqual(['oci://ghcr.io/acme/pay@sha256:b', 'oci://ghcr.io/acme/pay:1.5.0@sha256:a']);
   });
 
   it('plans a decision from the inbox and writes it only after the undo window', async () => {
@@ -223,7 +226,7 @@ describe('a decision and a Stage', () => {
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
     expect(D.facts).toContainEqual(['readiness gate', '? unknown']);
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
-    expect(D.acts.map((a) => a[1])).toEqual(['Approve', 'Hold']);
+    expect(D.acts.map((a) => a[1])).toEqual(['Confirm placement', 'Hold']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');
     // the server offers no decision: no button, and the refusal says why
     const own = decisionOf({ ...OP, actions: ['cancel'], decisionRefusal: 'OwnChange' } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
@@ -299,8 +302,26 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#nu-n')!.textContent).toBe('1');
     expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
-    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 Stage');
+    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
     expect(document.querySelector('#jh-h + ol + p.more')!.textContent).toBe('No change recorded yet.');
+  });
+
+  it('names the Pacto itself fold by its hub, services and the version they run', () => {
+    const st = (service: string, version: string, verified = true) => ({ service, environment: 'prod', version, verified });
+    expect(pactoLine({ namespace: 'pacto-system', hub: 'production', stages: [st('a', '5.0.0'), st('b', '5.0.0')] })).toBe('Pacto itself, on hub production · 2 services, 5.0.0 applied');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '5.0.0', false)] })).toBe('Pacto itself · 2 services, 5.0.0 not verified yet');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · 2 services, 2 versions');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '')] })).toBe('Pacto itself · 1 service, version unknown');
+  });
+
+  it('draws the Showing filter and the Pacto itself fold on Now only, never on the Stages and autonomy tabs', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery'), teams: ['payments'] } });
+    await settle();
+    expect(document.querySelectorAll('#show-row .show-btn, .pself').length).toBe(2);
+    unmount(app); document.body.innerHTML = '';
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery/stages'), teams: ['payments'] } });
+    await settle();
+    expect(document.querySelectorAll('#show-row, .pself').length).toBe(0);
   });
 
   it('zooms to one ladder: only its stations lit and its steps in order in the card', async () => {
@@ -337,7 +358,7 @@ describe('Delivery pages', () => {
     app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null), id: 'payments-promote-2' } });
     await settle();
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
-    expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Approve', 'Hold']);
+    expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Confirm placement', 'Hold']);
     // Withdraw opens the delete-lifecycle dialog: impact, the change as Code, a prompt and the withdraw behind the kit's confirm
     const del = document.querySelector<HTMLButtonElement>('.ph-actions .ph-del[data-del]')!;
     expect(del.textContent).toBe('Withdraw request');
@@ -369,5 +390,14 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('.hday')].map((h) => h.textContent)).toEqual(['2026-01-05']);
     expect(document.querySelector('.hl3 li.h-err .stw')!.textContent).toBe('✕refused');
     expect(document.querySelector('.segb[aria-current="true"]')!.textContent).toBe('prod');
+  });
+
+  it('pages History by the server\'s page of Stages', async () => {
+    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
+    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 40, offset: 25, limit: 25 }, envs: [], asOf: '', route: route('/delivery/history?hp=2') } });
+    await settle();
+    expect(document.querySelector('.pager span')!.textContent).toBe('26–40 of 40 Stages');
+    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
   });
 });

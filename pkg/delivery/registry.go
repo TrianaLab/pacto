@@ -52,6 +52,7 @@ func ResolveRevision(ctx context.Context, reg Registry, repo, digest string) Rev
 	if digest == "" {
 		return r
 	}
+	r.Repository = repo
 	bounded, cancel := WithRegistryTimeout(ctx)
 	defer cancel()
 	timedOut := func(err error) string { return registryErr(ctx, err) }

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
@@ -131,6 +132,21 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 		sig := auditDemoDesc(srcPath, version+"-sig", auditSignature, "signed", ci, demoMeshID, pub.Digest, at(len(objects), r, 17*time.Minute))
 		reg.tags[srcPath][version], reg.tags[srcPath]["ref-"+version] = pub, sig
 		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
+	}
+	// What each persona the demo signs in as did today (Home's Done today
+	// fold reads the Audit log by actor since midnight): alice, the default,
+	// approved two promotions; pay-agent asked for one, as an agent may; carol
+	// approved one.
+	day := now.UTC().Truncate(24 * time.Hour)
+	for i, t := range []struct {
+		actor, action string
+	}{{story.Alice.User, "approved"}, {story.Alice.User, "approved"}, {story.PayAgent.User, "requested"}, {story.Carol.User, "approved"}} {
+		o := objects[i]
+		last := fmt.Sprintf("1.%d.0", o.revisions-1)
+		d := auditDemoDesc(o.path, last+"-today", auditDecision, t.action, t.actor, o.name, reg.tags[o.path][last].Digest,
+			day.Add(now.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
+		reg.tags[o.path]["ref-"+last+"-today"] = d
+		verdicts[d.Digest] = auditlog.VerdictVerified
 	}
 	// The deliberate breaks, each on a different object.
 	first := objects[0]

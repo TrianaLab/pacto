@@ -1590,6 +1590,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .ov-unowned { margin: 0 0 8px; font-size: var(--text-sm); }
 #ov-folds { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); }
 #ov-folds .ov-scope { margin: 0; }
+#ov-folds .ov-all { background: none; border: 0; padding: 0; font: inherit; color: var(--c-accent); text-decoration: underline; cursor: pointer; }
 #ov-list > summary .tv-ic { margin-inline-end: 4px; }
 #map-list .orow { min-width: 0; } #map-list .orow .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .hdr-assert { margin: 0 0 8px; padding: 6px 10px; border: 2px solid var(--c-err); color: var(--c-err); background: var(--c-err-bg); border-radius: var(--radius-sm); font-weight: var(--weight-semibold); }
