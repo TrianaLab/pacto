@@ -391,7 +391,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 
 // trustFileFlag registers --trust-file on f, into *path.
 func trustFileFlag(f *pflag.FlagSet, path *string) {
-	f.StringVar(path, "trust-file", "", "a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster")
+	f.StringVar(path, "trust-file", "", "a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster")
 }
 
 // trustFacts are the facts --trust-file gives: the list, read whole, or

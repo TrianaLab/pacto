@@ -308,6 +308,7 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"label":          {Type: "array", Items: "string", Description: "Target labels as key=value; every pair must match one target of the service"},
 			"limit":          {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
 			"offset":         {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
+			"installation":   {Type: "string", Description: installationArgNote + " text matches a child service's name or domain; the other filters do not apply"},
 		}), nil),
 	}
 }
@@ -335,6 +336,7 @@ type fleetSearchArgs struct {
 	Label          []string `json:"label"`
 	Limit          int      `json:"limit"`
 	Offset         int      `json:"offset"`
+	Installation   string   `json:"installation"`
 	pageArgs
 }
 
@@ -349,6 +351,14 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 			return nil, nil, err
 		}
 		a.Offset, a.Limit = pg.offset, pg.limit
+		if a.Installation != "" {
+			child, err := installationAnswer(q.Installations, fleet.InstallationQuery{Installation: a.Installation, Text: a.Text, Offset: a.Offset, Limit: a.Limit})
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := jsonResult(withNextCursor(child, pg, a.Offset+cmp.Or(a.Limit, fleet.DefaultSearchLimit), child.More))
+			return r, nil, err
+		}
 		res, err := q.Search(fleet.SearchFilter{
 			Text: a.Text, Owner: a.Owner, BusinessDomain: a.BusinessDomain, Offering: a.Offering, Status: a.Status, Compliance: a.Compliance,
 			Source: a.Source, Workload: a.Workload, Scope: a.Scope,
@@ -403,15 +413,17 @@ func fleetGetTool() *mcpsdk.Tool {
 			"the record read, its 'asOf' and whether it is 'stale', and it never clears a gate. A target's 'reportedBy' names the " +
 			"producer that reported it through an Evidence Server. " + fleetProvenanceNote + " Read-only.",
 		InputSchema: inputSchema(map[string]property{
-			"service": {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
-			"target":  {Type: "string", Description: "Operational target key or name (use instead of service)"},
+			"service":      {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
+			"target":       {Type: "string", Description: "Operational target key or name (use instead of service)"},
+			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name"},
 		}, nil),
 	}
 }
 
 type fleetGetArgs struct {
-	Service string `json:"service"`
-	Target  string `json:"target"`
+	Service      string `json:"service"`
+	Target       string `json:"target"`
+	Installation string `json:"installation"`
 }
 
 func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
@@ -421,6 +433,10 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 			err error
 		)
 		switch {
+		case a.Installation != "" && a.Service == "":
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the child service to get with installation")
+		case a.Installation != "":
+			res, err = installationAnswer(q.Installations, fleet.InstallationQuery{Installation: a.Installation, Service: a.Service})
 		case a.Target != "":
 			res, err = q.GetTarget(a.Target)
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
@@ -438,6 +454,23 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// installationArgNote says what the installation argument of the fleet
+// tools reads (A5): one child installation, answered installation > domain >
+// service with its asOf and completeness; an unread child answers its error
+// and partial, never an empty list.
+const installationArgNote = "One child installation this one reads (pacto_fleet_status lists them): the answer is that child's services by domain, with its asOf and completeness; an unread child answers its error and partial, never an empty list;"
+
+// installationAnswer reads one child installation through read
+// (Installations or InstallationDetail); a lookup that names no child is
+// ArgumentInvalid.
+func installationAnswer(read func(fleet.InstallationQuery) (*fleet.InstallationsResult, error), iq fleet.InstallationQuery) (*fleet.InstallationsResult, error) {
+	res, err := read(iq)
+	if invalid := new(fleet.InvalidQueryError); errors.As(err, &invalid) {
+		return nil, refusal.New(refusal.ArgumentInvalid, "installation", err.Error())
+	}
+	return res, err
 }
 
 func fleetGraphTool() *mcpsdk.Tool {
@@ -461,21 +494,32 @@ func fleetGraphTool() *mcpsdk.Tool {
 			"direction":  {Type: "string", Description: "Traversal direction (default dependencies, dependents for an external: root)", Enum: []string{"dependencies", "dependents"}},
 			"transitive": {Type: "boolean", Description: "Traverse transitively"},
 			"max_depth":  {Type: "integer", Description: "Maximum transitive depth (0 = unlimited)"},
+			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name; the answer is partial (" +
+				fleet.LimitationInstallationSummary + "): the child answers its own edges"},
 		}, nil),
 	}
 }
 
 type fleetGraphArgs struct {
-	Service    string `json:"service"`
-	Revision   string `json:"revision"`
-	Target     string `json:"target"`
-	Direction  string `json:"direction"`
-	Transitive bool   `json:"transitive"`
-	MaxDepth   int    `json:"max_depth"`
+	Service      string `json:"service"`
+	Revision     string `json:"revision"`
+	Target       string `json:"target"`
+	Direction    string `json:"direction"`
+	Transitive   bool   `json:"transitive"`
+	MaxDepth     int    `json:"max_depth"`
+	Installation string `json:"installation"`
 }
 
 func fleetGraphHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGraphArgs, any] {
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetGraphArgs) (*mcpsdk.CallToolResult, any, error) {
+		if a.Installation != "" {
+			res, err := installationAnswer(q.InstallationDetail, fleet.InstallationQuery{Installation: a.Installation, Service: a.Service})
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := jsonResult(res)
+			return r, nil, err
+		}
 		// Unset stays unset: dependencies for a service, dependents for an
 		// external: root, as on the CLI and the dashboard.
 		var dir fleet.Direction
@@ -635,6 +679,8 @@ func fleetExplainTool() *mcpsdk.Tool {
 			"subject": {Type: "string", Description: "Service name, operational target key/name, external:<identity> or environment/<name>; with kind, the entity's key"},
 			"kind":    {Type: "string", Description: "Resolve subject as this kind; absent resolves a service, then a target, or external:<identity>", Enum: explainKinds()},
 			"list":    {Type: "string", Description: "Page this one related list alone, with cursor and page_size", Enum: relatedListNames()},
+			"installation": {Type: "string", Description: installationArgNote + " subject is the child service's name or domain/name; the answer is partial (" +
+				fleet.LimitationInstallationSummary + "): the child answers its own reasons"},
 		}), []string{"subject"}),
 	}
 }
@@ -655,10 +701,11 @@ func relatedListNames() []string {
 }
 
 type fleetExplainArgs struct {
-	Subject string `json:"subject"`
-	Kind    string `json:"kind"`
-	List    string `json:"list"`
-	Detail  string `json:"detail"`
+	Subject      string `json:"subject"`
+	Kind         string `json:"kind"`
+	List         string `json:"list"`
+	Detail       string `json:"detail"`
+	Installation string `json:"installation"`
 	pageArgs
 }
 
@@ -675,6 +722,14 @@ func fleetExplainHandler(q *fleet.Query, served func(string) bool) mcpsdk.ToolHa
 		pg, err := a.resolve(ctx, a, 0, 0)
 		if err != nil {
 			return nil, nil, err
+		}
+		if a.Installation != "" {
+			res, err := installationAnswer(q.InstallationDetail, fleet.InstallationQuery{Installation: a.Installation, Service: a.Subject})
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := jsonResult(res)
+			return r, nil, err
 		}
 		full := a.Detail == detailFull
 		tries := explainSummaryItems

@@ -106,7 +106,15 @@ kinds:
       after_apply: "n/a: the installer verifies the declaration before it writes (515-S5b P5)"
     parity: block plan <kind>[/<name>]
     e2e: producer-install.sh
-  cluster-member: {pending: 515-S14}
+  cluster-member:
+    conformance:
+      check: "n/a: a member has no consumer values to check"
+      plan: member in use
+      publish: "n/a: a member leaves the hub by a person's signed removal (pacto cluster remove), never a published version"
+      admission: "n/a: the hub writes nothing to a member"
+      after_apply: "n/a: the hub writes nothing to a member"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 515-S14 kind step"
   catalog: {pending: 515-S14}
   placement:
     conformance:

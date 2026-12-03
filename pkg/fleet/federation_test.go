@@ -186,3 +186,35 @@ func TestFederationParentViewOfGrandchildren(t *testing.T) {
 		t.Fatalf("the parent shows grandchildren without services: %+v", kids)
 	}
 }
+
+// TestInstallationsFindsChildServices (A5, E77): one child's services by
+// text or by name, the way search, get, graph and explain read a child; a
+// name the child does not hold is not found, a lookup with no child named
+// is refused, and a graph or an explain of a child service is partial.
+func TestInstallationsFindsChildServices(t *testing.T) {
+	q := federated(t, NewQuery(childSnapshot()).Federation("key-eu", "5.0.0", nil))
+	byText, err := q.Installations(InstallationQuery{Installation: "eu", Text: "PAY"})
+	if err != nil || len(byText.Items[0].Domains) != 1 || len(byText.Items[0].Domains[0].Services) != 2 {
+		t.Fatalf("text over domain %+v %v", byText, err)
+	}
+	one, err := q.Installations(InstallationQuery{Installation: "eu", Service: "pay/db"})
+	if err != nil || one.Items[0].Domains[0].Services[0].Name != "db" || len(one.Items[0].Domains[0].Services) != 1 {
+		t.Fatalf("by domain/name %+v %v", one, err)
+	}
+	if _, err := q.Installations(InstallationQuery{Installation: "eu", Service: "nope"}); !errors.As(err, new(*NotFoundError)) {
+		t.Fatalf("an absent child service is not found: %v", err)
+	}
+	if _, err := q.Installations(InstallationQuery{Text: "pay"}); !errors.As(err, new(*InvalidQueryError)) {
+		t.Fatalf("a lookup names its child: %v", err)
+	}
+	if unread, err := q.Installations(InstallationQuery{Installation: "us", Service: "api"}); err != nil || unread.Items[0].Error.Code != InstallationUnread {
+		t.Fatalf("an unread child's service is unknown, never not found: %+v %v", unread, err)
+	}
+	d, err := q.InstallationDetail(InstallationQuery{Installation: "eu", Service: "orders"})
+	if err != nil || d.Completeness != CompletenessPartial || d.Meta.Limitations[len(d.Meta.Limitations)-1].Code != LimitationInstallationSummary {
+		t.Fatalf("detail %+v %v", d, err)
+	}
+	if _, err := q.InstallationDetail(InstallationQuery{Installation: "eu", Service: "nope"}); err == nil {
+		t.Fatal("detail of an absent service")
+	}
+}
