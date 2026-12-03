@@ -73,6 +73,19 @@ describe('Home', () => {
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
   });
 
+  it('names Waiting for you once under a team scope: the queue beside the map holds it (home-11)', () => {
+    show(mapAnswer(), attention(), '#/?show=payments', full);
+    expect([...document.querySelectorAll('h2')].filter((h) => h.textContent?.startsWith('Waiting for you')).length).toBe(1);
+    expect(document.querySelector('#wfy')).toBeNull();
+  });
+
+  it('keeps the team scope when the map lens moves to Expected (home-07)', () => {
+    show(mapAnswer(), attention(), '#/?show=payments', full);
+    (document.querySelector('#seg-lens [data-v="expected"]') as HTMLButtonElement).click();
+    expect(location.hash).toMatch(/show=payments/);
+    expect(location.hash).toMatch(/layer=expected/);
+  });
+
   it('says unknown when delivery, the feed and the run records do not answer', () => {
     show(mapAnswer(), attention(), '#/', none);
     expect(document.querySelector('#home-now')?.textContent).toMatch(/what is moving is unknown/);
@@ -158,7 +171,7 @@ describe('Home', () => {
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
   });
-  it('ends the whole fleet on the pillars with their links and More details, and leaves Both unpressed', () => {
+  it('ends the whole fleet on the pillars with their links and More details, and Both stays the lens under ?show=all (home-07: the scope no longer shares ?show= with the lens)', () => {
     const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
@@ -168,7 +181,7 @@ describe('Home', () => {
     expect(links['Review']).toBe('#/offerings?tab=offerings');
     expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
-    expect(document.querySelector('#seg-lens [data-v="both"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(document.querySelector('#seg-lens [data-v="both"]')?.getAttribute('aria-pressed')).toBe('true');
     expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
   });
 

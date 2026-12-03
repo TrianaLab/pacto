@@ -5,7 +5,7 @@
   // mockup: render, the minimap and the view math. Zoom, pan, the level ladder and fit are the mockup's handlers.
   import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import { FleetMapStore, type GroupBy, type MapScope } from '../data/api/map.ts';
-  import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform } from '../../lib/fleetMap/render';
+  import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type Lens, type MapGroup } from '../../lib/fleetMap/lens';
@@ -17,6 +17,7 @@
   import { areaHooks } from '../hooks.ts';
   import { svcLink } from '../kit/selection.ts';
   import { fmt } from '../kit/kit.ts';
+  import { countOf } from '../../lib/format';
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
@@ -24,8 +25,8 @@
   // hi is the item the queue beside the map highlights (the mockup's meHi): its service and direct neighbours stand out,
   // and pan (a new number each time) flies to the service; onclearhi drops it (Whole fleet, Escape)
   type Hi = { name: string; label: string; pan: number };
-  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; fs: boolean; items: Item[]; queue?: Snippet; hi?: Hi | null; onclearhi?: () => void; pick?: string };
-  let { store, groupBy, scope, lens, problems, fs, items, queue, hi = null, onclearhi, pick = '' }: Props = $props();
+  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; security?: boolean; fs: boolean; items: Item[]; queue?: Snippet; hi?: Hi | null; onclearhi?: () => void; pick?: string };
+  let { store, groupBy, scope, lens, problems, security = false, fs, items, queue, hi = null, onclearhi, pick = '' }: Props = $props();
   let railOpen = $state(false);
   const by = $derived(Object.fromEntries(['error', 'warning', 'info'].map((s) => [s, items.filter((it) => it.severity === s)])) as Record<string, Item[]>);
 
@@ -142,7 +143,7 @@
     if (subj && hi && hi.pan !== panned) { panned = hi.pan; cam.go(viewFor(vp, subj.x, subj.y, clampK(kForGap(56), fitk))); request(); }
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
     const t0 = performance.now();
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, mode: problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: security ? { kind: 'security' } : problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the first paint of the fleet, for the scale spec (fleet-map-scale.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
@@ -154,6 +155,17 @@
     away = !!fv && (Math.abs(v.k / fv.k - 1) > 0.02 || Math.abs(v.tx - fv.tx) + Math.abs(v.ty - fv.ty) > 4);
     const mctx = mini?.getContext('2d');
     if (mctx && a.bounds) miniT = drawMinimap(mctx, a.groups ?? [], a.bounds, cam.view, vp.w, vp.h, mini.width, mini.height, P);
+  }
+
+  // the screen areas the HUD covers (crumbs and ladder, Needs attention, minimap, full screen, zoom, an open rail): no
+  // card or name is drawn under them (home-17)
+  function reserved(): Rect[] {
+    if (!cv || !wrap) return [];
+    const c = cv.getBoundingClientRect();
+    return [...wrap.querySelectorAll<HTMLElement>('.graph > .hud, #rail-open, #mini, #map-fs, .graph > .zoom, #rail')].filter((el) => !el.hidden && el.offsetParent).map((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left - c.left - 6, r.top - c.top - 6, r.right - c.left + 6, r.bottom - c.top + 6] as Rect;
+    });
   }
 
   function resize() {
@@ -269,7 +281,7 @@
     if (g) { flown = k; flyToGroup(g); }
   }
   $effect(() => { void pick; if (store.answer) untrack(flyToPick); });
-  $effect(() => { void lens; void problems; void railOpen; void hi; request(); });
+  $effect(() => { void lens; void problems; void security; void railOpen; void hi; request(); });
   $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
 
   let ro: ResizeObserver | undefined;
@@ -343,7 +355,7 @@
       <dt>Depended on by</dt><dd>{v.in ?? nb.inc.length}{#if nb.inc.length}<ul>{#each nb.inc.slice(0, 5) as x (x.node.key)}<li><button type="button" onclick={() => (sel = x)}>{nameOf(x.node)}</button></li>{/each}</ul>{#if nb.inc.length > 5}<span class="more">and {nb.inc.length - 5} more</span>{/if}{:else}<span class="more">none in view</span>{/if}</dd>
     </dl>
     <button type="button" class="btn primary open" onclick={() => sel && openSvc(sel)}>Open {v.external ? 'external system' : 'service'}</button>{/if}</aside>
-    <div id="tip" hidden={!tip && !etip} style={etip ? `left:${etip.l}px;top:${etip.t}px` : tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if etip}{@const t = etip.e}<b>{t.title}</b>{#if t.problem}<span class={t.problem.sev === 2 ? 'e' : 'w'}>! {t.problem.text}</span><br>{/if}{#each t.lines as ln, i (i)}{#if i}<br>{/if}{ln}{/each}{:else if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{fmt(groupCount(g, lens))} services{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
+    <div id="tip" hidden={!tip && !etip} style={etip ? `left:${etip.l}px;top:${etip.t}px` : tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if etip}{@const t = etip.e}<b>{t.title}</b>{#if t.problem}<span class={t.problem.sev === 2 ? 'e' : 'w'}>! {t.problem.text}</span><br>{/if}{#each t.lines as ln, i (i)}{#if i}<br>{/if}{ln}{/each}{:else if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || `${LEVEL_NAMES[lv]} level`}</div>
   </div>
   <RenderRail {items} {by} bind:open={railOpen} />

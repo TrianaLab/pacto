@@ -21,7 +21,7 @@
   import RenderBelow from './RenderBelow.svelte';
   import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { SCOPE } from '../../kit/scope.ts';
+  import { SCOPE, LENS_SHOW } from '../../kit/scope.ts';
   import { problemsOf, itemPk, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
@@ -38,7 +38,10 @@
   const p = $derived(route.query);
   const group = $derived((['domain', 'team', 'cluster', 'env'].includes(p.get('group') ?? '') ? p.get('group') : 'domain') as string);
   const groupBy = $derived((group === 'env' ? 'environment' : group) as GroupBy);
-  const lens = $derived((['expected', 'observed'].includes(p.get('show') ?? '') ? p.get('show') : 'both') as 'both' | 'expected' | 'observed');
+  // the map lens is ?layer= (home-07): it once shared ?show= with the team scope, so picking Expected dropped the team;
+  // an old link's ?show=expected still reads as the lens, and a lens click clears it
+  const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
+  const layerGo = (v: string) => ovGo({ layer: v, ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
   // show also carries the scope (Showing: everything is show=all), as in the mockup: Both is the pressed choice only on
   // the default scope, and pressing it there leads back to it
   const only = $derived(p.get('only') === '1');
@@ -109,7 +112,8 @@
   </div>
   {#if !fs}<ShowChip teams={extra.teams} />
   <HomeNow inflight={extra.inflight} now={extra.now} />
-  {#if sc !== 'me'}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
+  <!-- the queue beside the map holds Waiting for you on any scope but the fleet's: two lists with one heading and two counts was home-11 -->
+  {#if fleet}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
   <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
   {#if fleet && !fs}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />
   <RenderOvLead {extra} />{/if}
@@ -152,7 +156,7 @@
       </span></span>
     <span class="grp"><span class="k" id="lens-k">Show</span>
       <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
-        <button type="button" data-v="both" aria-pressed={!p.get('show')} title="What contracts declare and what runs, with the differences marked" onclick={() => ovGo({ show: '' })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => ovGo({ show: 'expected' })}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => ovGo({ show: 'observed' })}>Observed</button>
+        <button type="button" data-v="both" aria-pressed={lens === 'both'} title="What contracts declare and what runs, with the differences marked" onclick={() => layerGo('')}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
       </span></span>
     <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => ovGo({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="Colour services by their highest open vulnerability; Unknown is hatched" onclick={() => ovGo({ lens: sec ? '' : 'security', only: '' })}>Security</button>
     <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => ovGo({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(T?.inferred ?? 0)})</span></label>
@@ -166,7 +170,7 @@
 
   <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>
 
-  <FleetMap {store} {groupBy} pick={p.get(group) ?? ''} scope={sq} {lens} problems={only} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} pick={p.get(group) ?? ''} scope={sq} {lens} problems={only} security={sec} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>
