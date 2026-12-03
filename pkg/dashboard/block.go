@@ -203,9 +203,20 @@ type BlockPlan struct {
 	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
 	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
 	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
+	Level        *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+}
+
+// BlockLevelChange is a settings change of profile: from and to on the
+// write scale (observe, govern, platform), what the higher level adds and
+// what the lower one stops doing.
+type BlockLevelChange struct {
+	From  string   `json:"from"`
+	To    string   `json:"to"`
+	Adds  []string `json:"adds,omitempty"`
+	Stops []string `json:"stops,omitempty"`
 }
 
 type blockPlanInput struct{ Body BlockChangeInput }
@@ -326,16 +337,18 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 }
 
 // documentDetail copies what a document kind's plan detail says (the keys
-// it changes, those only a person changes, who owns the release) onto out.
+// it changes, those only a person changes, who owns the release, the level
+// it moves to) onto out.
 // The detail is the planner's own type, read by its JSON shape.
 func documentDetail(detail any, out *BlockPlan) {
 	var d struct {
-		Changed     []string `json:"changed"`
-		NeedsPerson []string `json:"needsPerson"`
-		OwnedBy     string   `json:"ownedBy"`
+		Changed     []string          `json:"changed"`
+		NeedsPerson []string          `json:"needsPerson"`
+		OwnedBy     string            `json:"ownedBy"`
+		Level       *BlockLevelChange `json:"level"`
 	}
 	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
-		out.Changed, out.PersonKeys, out.OwnedBy = d.Changed, d.NeedsPerson, d.OwnedBy
+		out.Changed, out.PersonKeys, out.OwnedBy, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.Level
 	}
 }
 

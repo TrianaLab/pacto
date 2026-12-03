@@ -1687,6 +1687,12 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        BlockLevelChange: {
+            adds?: string[] | null;
+            from: string;
+            stops?: string[] | null;
+            to: string;
+        };
         BlockList: {
             /** @description The blocks of this page you may see */
             blocks: components["schemas"]["BlockView"][] | null;
@@ -1728,6 +1734,8 @@ export interface components {
             /** @description What POST /api/block/publish takes, with the same change */
             intentDigest?: string;
             kind: string;
+            /** @description For settings that change the profile: the write scale it moves along, what the new level adds and what stops */
+            level?: components["schemas"]["BlockLevelChange"];
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;

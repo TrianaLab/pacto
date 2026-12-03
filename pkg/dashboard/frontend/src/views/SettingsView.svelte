@@ -109,6 +109,13 @@
           <div class="sv-plan" data-testid="settings-plan">
             {#each plan.refusals ?? [] as r (r.code + r.path)}<RefusalNotice error={r} />{/each}
             {#if plan.changed?.length}<p class="t-meta">The plan changes {plan.changed.join(', ')}.</p>{/if}
+            {#if plan.level}
+              <div class="sv-callout" data-testid="settings-level">
+                <p class="t-body-2">Pacto's write scale moves from <b>{plan.level.from}</b> to <b>{plan.level.to}</b>.</p>
+                {#each plan.level.adds ?? [] as a (a)}<p class="t-body-2">Adds {a}</p>{/each}
+                {#each plan.level.stops ?? [] as s (s)}<p class="t-body-2">Stops {s}</p>{/each}
+              </div>
+            {/if}
             {#if plan.ownedBy}
               <p class="sv-callout t-body-2" data-testid="settings-gitops"><bdi>{plan.ownedBy}</bdi> applies Pacto's release, so Pacto applies nothing here: commit this change where it reads the release.</p>
             {:else if plan.personKeys?.length || personKeys.length}
@@ -170,7 +177,10 @@
                   <span class="t-meta"><code>{f.key}</code> · {sourceOf(current, f)}</span>
                 </div>
                 <div class="sv-c">
-                  {#if f.control === 'bool'}
+                  {#if f.readOnly}
+                    <output id={id(f.key)} class="sv-ro" data-testid="settings-readonly-field"><bdi>{show(v)}</bdi></output>
+                    <span class="t-meta">read-only here</span>
+                  {:else if f.control === 'bool'}
                     <input type="checkbox" role="switch" id={id(f.key)} checked={v === true} disabled={!canEdit} aria-describedby={f.help ? `${id(f.key)}-h` : undefined} onchange={(e) => set(f, e.currentTarget.checked)} />
                   {:else if f.control === 'enum'}
                     <select id={id(f.key)} disabled={!canEdit} aria-describedby={f.help ? `${id(f.key)}-h` : undefined} onchange={(e) => set(f, e.currentTarget.value)}>

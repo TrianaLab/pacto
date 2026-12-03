@@ -28,6 +28,8 @@ const schema = {
     delivery: { type: 'object', 'x-pacto-tier': 'sensitive-person', description: 'Who approves', properties: {
       approvers: { type: 'array', items: { type: 'string' } }, enabled: { type: 'boolean', default: false } } },
     dashboard: { type: 'object', properties: { auth: { type: 'object', properties: { mode: { type: 'string', 'x-pacto-tier': 'sensitive-person' } } }, extra: { type: 'object' } } },
+    profile: { type: 'string', enum: ['observe', 'govern', 'platform'], default: 'govern' },
+    environments: { type: 'object', properties: { ladder: { type: 'array', readOnly: true, items: { type: 'string' }, default: ['dev', 'prod'] } } },
   },
 };
 const REF = 'oci://reg.io/acme/pacto-settings:settings-3@sha256:abc';
@@ -65,8 +67,8 @@ describe('settings words', () => {
   });
   it('draws a field per leaf from the schema alone, top-level leaves under General', () => {
     const g = fieldsOf(schema);
-    expect(g.map((x) => x.title)).toEqual(['General', 'delivery', 'dashboard']);
-    expect(g[0].fields.map((f) => [f.key, f.control])).toEqual([['replicaCount', 'number'], ['logLevel', 'enum']]);
+    expect(g.map((x) => x.title)).toEqual(['General', 'delivery', 'dashboard', 'environments']);
+    expect(g[0].fields.map((f) => [f.key, f.control])).toEqual([['replicaCount', 'number'], ['logLevel', 'enum'], ['profile', 'enum']]);
     expect(g[1].fields.map((f) => [f.key, f.control, f.sensitive])).toEqual([['delivery.approvers', 'list', true], ['delivery.enabled', 'bool', true]]);
     expect(g[2].fields.find((f) => f.key === 'dashboard.extra')?.control).toBe('code');
   });
@@ -115,6 +117,26 @@ describe('SettingsView', () => {
     expect((by(t, 'settings-code') as HTMLDetailsElement).open).toBe(true);
     expect(by(t, 'settings-declarations').textContent).toContain('argocd:');
     expect(by(t, 'settings-apply')).toBeNull();
+  });
+
+  it('a change of profile says what the next level adds before anything is applied', async () => {
+    const t = await render({ capabilities: { settingsWrite: true } });
+    edit(t, 'profile', 'platform');
+    blockPlan.mockResolvedValue({ kind: 'settings', declarations: 'profile: platform\n', changed: ['profile'], intentDigest: 'sha256:l',
+      level: { from: 'govern', to: 'platform', adds: ['platform: applies and provisions (RBAC: the delivery ClusterRoles)'] } });
+    by(t, 'settings-preview').click();
+    await settle();
+    expect(by(t, 'settings-level').textContent).toContain('moves from govern to platform');
+    expect(by(t, 'settings-level').textContent).toContain('Adds platform: applies and provisions');
+  });
+
+  it('a readOnly key another document holds is shown, never edited', async () => {
+    const t = await render({ capabilities: { settingsWrite: true } });
+    edit(t, 'replicaCount', '2');
+    const ro = by(t, 'settings-readonly-field');
+    expect(ro.textContent).toContain('dev');
+    expect(ro.tagName).toBe('OUTPUT');
+    expect(fieldsOf(schema).flatMap((g) => g.fields).find((f) => f.key === 'environments.ladder')?.readOnly).toBe(true);
   });
 
   it('a sensitive key needs a second person: the page prepares the decision and publishes nothing', async () => {

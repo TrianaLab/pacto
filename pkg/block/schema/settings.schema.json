@@ -2637,12 +2637,14 @@
               "type": "boolean"
             },
             "ladder": {
+              "description": "Seeds the installation ladder until a platform map is published; the platform map then holds every ladder. Change the ladders with pacto block plan ladder.",
               "items": {
                 "maxLength": 63,
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                 "type": "string"
               },
               "minItems": 1,
+              "readOnly": true,
               "type": "array",
               "uniqueItems": true
             },

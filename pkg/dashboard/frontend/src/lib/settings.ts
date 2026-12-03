@@ -22,6 +22,8 @@ export interface Field {
   max?: number;
   def: unknown;
   sensitive: boolean;
+  /** The schema marks it readOnly: another document holds it, so the page shows it and edits nothing. */
+  readOnly: boolean;
 }
 
 export interface Group {
@@ -69,7 +71,7 @@ export function fieldsOf(schema: Schema): Group[] {
   const sensitive = sensitiveKeysFromSchema(schema);
   const field = (key: string, node: Schema): Field => ({
     key, label: key.split('.').at(-1)!, help: String(node.description ?? ''), def: node.default,
-    sensitive: needsPerson(sensitive, key), ...controlOf(node),
+    sensitive: needsPerson(sensitive, key), readOnly: node.readOnly === true, ...controlOf(node),
   });
   const leaves = (node: Schema, path: string, out: Field[]) => {
     const p = props(node);
