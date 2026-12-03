@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"oras.land/oras-go/v2/errdef"
@@ -64,9 +66,12 @@ type DocumentPlan struct {
 // Unknown says why Pacto could not count them; Changes is then nil, never
 // zero.
 type WouldHold struct {
-	Changes *int     `json:"changes,omitempty"`
-	Steps   []string `json:"steps"`
-	Unknown string   `json:"unknown,omitempty"`
+	Changes *int `json:"changes,omitempty"`
+	// Past30Days is how many promotes created on those Stages in the last
+	// 30 days, of those the cluster still lists, it would have held.
+	Past30Days *int     `json:"past30Days,omitempty"`
+	Steps      []string `json:"steps"`
+	Unknown    string   `json:"unknown,omitempty"`
 }
 
 // Plan checks the document c's values carry and names who decides it. No
@@ -194,9 +199,13 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
 	}
 	out, err := p.documentPlanner.Plan(ctx, c)
-	bc := BlockCallerOf(ctx)
-	if err != nil || len(out.Refusals) > 0 || bc.Map == nil {
+	if err != nil || len(out.Refusals) > 0 {
 		return out, err
+	}
+	out.Refusals, out.Notes = p.references(ctx, c)
+	bc := BlockCallerOf(ctx)
+	if len(out.Refusals) > 0 || bc.Map == nil {
+		return out, nil
 	}
 	types := map[string]string{}
 	maps.Copy(types, bc.Gates)
@@ -208,6 +217,73 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		out.Detail = d
 	}
 	return out, nil
+}
+
+// references is NotFound for what gate c names that the newest settings
+// declaration under c's registry does not hold: an external gate's
+// provider (delivery.gates.providers) and an approval gate's team:<name>
+// approvers (declare.teams, when Settings lists teams). With no registry,
+// no settings published or none readable, they stay unjudged, said as a
+// note. A person or a role an approval names is never judged here.
+func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusal.Refusal, []block.Note) {
+	v := c.Edit.Values
+	provider, _ := v["provider"].(string)
+	var teams []string
+	approvers, _ := v["approvers"].([]any) // decoded values: CheckDocument accepted a list of strings
+	for _, a := range approvers {
+		if t, ok := strings.CutPrefix(a.(string), "team:"); ok {
+			teams = append(teams, t)
+		}
+	}
+	if provider == "" && len(teams) == 0 {
+		return nil, nil
+	}
+	var settings map[string]any
+	var err error
+	if c.Registry != "" {
+		settings, _, err = p.s.readDeclaration(ctx, settingsStore(c.Registry), "")
+	}
+	if settings == nil {
+		why := "no settings declaration is published under the registry"
+		if err != nil {
+			why = "the settings declaration cannot be read: " + err.Error()
+		}
+		return nil, []block.Note{{Code: refusal.NotFound, Path: "provider", Message: why + ", so the provider and team approvers this gate names are not judged"}}
+	}
+	var out []refusal.Refusal
+	if provider != "" && !slices.Contains(settingNames(settings, "delivery", "gates", "providers"), provider) {
+		out = append(out, *refusal.New(refusal.NotFound, "provider", "the provider "+provider+" is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is"))
+	}
+	declared, _ := dig(settings, "declare", "teams").(map[string]any)
+	for _, t := range teams {
+		if _, ok := declared[t]; len(declared) > 0 && !ok {
+			out = append(out, *refusal.New(refusal.NotFound, "approvers", "the team "+t+" is not one of declare.teams in Settings: name a team it lists"))
+		}
+	}
+	return out, nil
+}
+
+// dig is the value at the keys path under m, nil when one is missing.
+func dig(m map[string]any, path ...string) any {
+	var cur any = m
+	for _, k := range path {
+		mm, _ := cur.(map[string]any)
+		cur = mm[k]
+	}
+	return cur
+}
+
+// settingNames is the name of each entry of the list at path in m.
+func settingNames(m map[string]any, path ...string) []string {
+	var out []string
+	list, _ := dig(m, path...).([]any)
+	for _, e := range list {
+		if e, ok := e.(map[string]any); ok {
+			name, _ := e["name"].(string)
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // wouldHoldNow counts the operations not yet concluded on the Stages of
@@ -231,25 +307,45 @@ func wouldHoldNow(ctx context.Context, d *Delivery, uses []block.Use) *WouldHold
 		h.Unknown = "the Stages cannot be listed: " + err.Error()
 		return h
 	}
-	ops, err := d.OperationsNotSucceeded(ctx, "")
+	ops, err := d.operationsWhere(ctx, "", fields.Everything(), func(delivery.OperationObject) bool { return true })
 	if err != nil {
 		h.Unknown = "the operations cannot be listed: " + err.Error()
 		return h
 	}
-	n := countHeld(stages, ops, envs)
-	h.Changes = &n
+	n, past := countHeld(stages, ops, envs), countSince(stages, ops, envs, time.Now().Add(-30*24*time.Hour))
+	h.Changes, h.Past30Days = &n, &past
 	return h
 }
 
-// countHeld is how many open operations that move a pointer run on a
-// Stage of one of envs.
-func countHeld(stages []delivery.StageObject, ops []delivery.OperationObject, envs map[string]bool) int {
+// countSince is how many operations that move a pointer on a Stage of one
+// of envs were created at or after since, whatever their phase.
+func countSince(stages []delivery.StageObject, ops []delivery.OperationObject, envs map[string]bool, since time.Time) int {
+	in := stagesIn(stages, envs)
+	n := 0
+	for _, o := range ops {
+		created, err := time.Parse(time.RFC3339, o.Metadata.CreationTimestamp)
+		if err == nil && !created.Before(since) && o.Spec.Facet == delivery.FacetPointer && in[o.Metadata.Namespace+"/"+o.Spec.Stage] {
+			n++
+		}
+	}
+	return n
+}
+
+// stagesIn is the namespace/name of each Stage of one of envs.
+func stagesIn(stages []delivery.StageObject, envs map[string]bool) map[string]bool {
 	in := map[string]bool{}
 	for _, st := range stages {
 		if envs[st.Spec.Environment] {
 			in[st.Metadata.Namespace+"/"+st.Metadata.Name] = true
 		}
 	}
+	return in
+}
+
+// countHeld is how many open operations that move a pointer run on a
+// Stage of one of envs.
+func countHeld(stages []delivery.StageObject, ops []delivery.OperationObject, envs map[string]bool) int {
+	in := stagesIn(stages, envs)
 	n := 0
 	for _, o := range ops {
 		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet == delivery.FacetPointer && in[o.Metadata.Namespace+"/"+o.Spec.Stage] {
