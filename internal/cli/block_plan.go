@@ -419,7 +419,10 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 	}
 	if c.Kind == block.KindEnvironmentOffering && dyn != nil {
 		// ponytail: the default delivery namespace; take --delivery-namespace when a hub moves it.
-		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+		// Its trust judges the revisions the plan reads as the promoter does: under
+		// the installation's publisher config, verified with --trusted-root.
+		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Policy: delivery.DefaultClassPolicy(),
+			Detected: req.Detected, TrustedRoot: req.Signing.TrustedRoot, Now: time.Now}
 	}
 	return bc, nil
 }

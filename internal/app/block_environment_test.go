@@ -276,6 +276,20 @@ func TestEnvironmentFleetReadsDetected(t *testing.T) {
 	}
 }
 
+// TestEnvironmentFleetOptionsJudgeAsTheHub: the plan reads the services of
+// the organization index beside the offerings, and with a hub client judges
+// each signature under the installation's trust and trusted root.
+func TestEnvironmentFleetOptionsJudgeAsTheHub(t *testing.T) {
+	o := environmentFleetOptions(nil, "oci://reg.example/acme/", "k8s:ns/d")
+	if o.ReadIndex != "reg.example/acme/pacto-index" || len(o.Discover) != 1 || o.Discover[0] != "reg.example/acme" || o.Detected != "k8s:ns/d" || o.Provenance != nil {
+		t.Fatalf("options without a hub: %+v", o)
+	}
+	o = environmentFleetOptions(&Delivery{TrustedRoot: "root.json"}, "reg.example/acme", "")
+	if o.Provenance == nil || o.Provenance.Trust == nil || o.Provenance.TrustedRoot != "root.json" {
+		t.Fatalf("a hub client judges no signature: %+v", o.Provenance)
+	}
+}
+
 // TestProposeEnvironmentRefusesAgentForNobody: an agent's environment
 // operation names the person it acts for; one that names nobody is
 // refused before it reaches the cluster, and a caller the apiserver

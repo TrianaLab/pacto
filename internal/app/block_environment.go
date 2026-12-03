@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -122,13 +123,29 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 // ProviderConfigs judge the targets; empty reads none, so a target with a
 // ProviderConfig reads unknown.
 func (s *Service) environmentFleet(ctx context.Context, registry, detected string) (*fleet.FleetSnapshot, error) {
-	if snap := BlockCallerOf(ctx).Declare.Fleet; snap != nil {
+	bc := BlockCallerOf(ctx)
+	if snap := bc.Declare.Fleet; snap != nil {
 		return snap, nil
 	}
 	if registry == "" {
 		return nil, refusal.New(refusal.NoRegistry, "registry", "planning an environment reads the accepted revisions of a registry: pass --registry")
 	}
-	return s.Fleet(ctx, FleetOptions{Discover: []string{registry}, Detected: detected})
+	return s.Fleet(ctx, environmentFleetOptions(bc.Delivery, registry, detected))
+}
+
+// environmentFleetOptions read the services of registry's organization
+// index (a declaring service is no offering, so the listing drops it) and
+// its offerings. With a hub client d each revision's signature is judged
+// under the installation's trust, as the promoter accepts it; with none no
+// revision is accepted.
+func environmentFleetOptions(d *Delivery, registry, detected string) FleetOptions {
+	registry = strings.TrimSuffix(contract.TrimOCIScheme(registry), "/")
+	opts := FleetOptions{ReadIndex: oci.InstallationRepository(registry, oci.IndexRepository), Discover: []string{registry}, Detected: detected}
+	if d != nil {
+		opts.Provenance = NewProvenanceChecker()
+		opts.Provenance.Trust, opts.Provenance.TrustedRoot = d.InstallationTrust, d.TrustedRoot
+	}
+	return opts
 }
 
 // environmentSpec is the operation an environment plan proposes.
