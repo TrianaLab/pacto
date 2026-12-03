@@ -1181,7 +1181,7 @@ export function installScaleFixture(): void {
         // Discovery at its longest: an owner read from an owner file that outranks three
         // long sources, and 20 findings of 100 (truncation first) with long sources.
         const longSource = (s: string) => `${longName(`deeply/nested/${s}`)}/${s}`;
-        (rev.inferred as unknown[]).push({ field: 'service.owner', value: longName('team-growth'), source: `${longSource('catalog-info.yaml')}:7`,
+        (rev.inferred as unknown[]).push({ field: 'service.owner', value: longName('growth-team'), source: `${longSource('catalog-info.yaml')}:7`,
           provenance: 'inferred', confidence: 'likely', class: 'ownerFile',
           outranks: [`repository:${longSource('CODEOWNERS')}:4`, `${longSource('deployment.yaml')}:6`, `${longSource('values.yaml')}:12`] });
         rev.inferredTotal = Math.max(Number(rev.inferredTotal ?? 0), (rev.inferred as unknown[]).length);

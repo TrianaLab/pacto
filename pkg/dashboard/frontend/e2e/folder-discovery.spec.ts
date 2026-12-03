@@ -45,7 +45,7 @@ test.describe('WASM demo — a service whose folder Pacto reads', () => {
     await expect(await note('ports[8080]')).toContainText('Source: Dockerfile:12.');
     await page.keyboard.press('Escape');
 
-    await expect(row('service.owner')).toContainText('team-growth');
+    await expect(row('service.owner')).toContainText('growth-team');
     const owner = await note('service.owner');
     await expect(owner).toContainText('Source: catalog-info.yaml:7.');
     // A verified CI identity signed the commit it was read at: attested, as the service page says.

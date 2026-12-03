@@ -4,5 +4,5 @@ metadata:
   name: newsletter-service
 spec:
   type: service
-  owner: group:default/team-growth
+  owner: group:default/growth-team
   lifecycle: experimental
