@@ -57,12 +57,16 @@ describe('Focus problem marks', () => {
     unmount(app); host.remove();
   });
 
-  // the drill's failing findings: their glyph is a problem mark, as the mockup draws it (inert inside the drill, as there)
-  it('a marked drill node draws a problem mark', () => {
+  // the drill's failing findings: their mark is a way in to Explain cause, the drill step the node itself opens
+  it('a marked drill node draws a problem mark that zooms to its step', () => {
+    history.replaceState(null, '', '#/?drill=checks:b:runtime&dp=fleet,svc');
     const host = document.createElement('div'); document.body.append(host);
     const app = mount(Focus, { target: host, props: { spec: { center: { label: 'c', tone: 'err' }, right: [{ label: 'a', tone: 'err', drill: 'finding', mark: true }] }, dp: ['fleet', 'svc'], width: 900 } });
     flushSync();
-    expect(host.querySelector('.fn-g')!.classList.contains('fn-gp')).toBe(true);
+    const g = host.querySelector<SVGGElement>('.fn-g')!;
+    expect(g.classList.contains('fn-gp') && g.getAttribute('role')).toBe('button');
+    g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(location.hash).toContain('dp=fleet%2Csvc%2Cfinding');
     unmount(app); host.remove();
   });
 });
