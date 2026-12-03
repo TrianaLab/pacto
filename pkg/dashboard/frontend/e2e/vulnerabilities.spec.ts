@@ -10,7 +10,7 @@ test('an advisory names the affected, the not affected (VEX) and the Unknown rev
   const v = view(page);
   await expect(v.locator('h1')).toHaveText(CVE);
   await expect(v.locator('.sev-b')).toHaveText('critical');
-  await expect(v).toContainText('1 service affected, 1 in production; 1 not affected (VEX)');
+  await expect(v).toContainText('1 service affected, 1 running; 1 not affected (VEX)');
   const rows = v.locator('#v-rows').locator('..').locator('ul.rows');
   await expect(rows.locator('li', { hasText: 'payments-reconciler' })).toContainText('affected');
   await expect(rows.locator('li', { hasText: 'payments-ledger' })).toContainText('not affected (VEX)');
@@ -43,7 +43,7 @@ test('the table view lists the revisions, and a second advisory reads its own pa
   const v = view(page);
   await expect(v).toContainText('httpkit');
   await v.locator('details.tv summary').click();
-  await expect(v.getByRole('region', { name: 'Affected revisions' })).toContainText('payments-batch');
+  await expect(v.getByRole('region', { name: 'Affected revisions', exact: true })).toContainText('payments-batch');
   noErrors(errs);
 });
 

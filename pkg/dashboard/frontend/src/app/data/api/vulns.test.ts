@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vGatesOf, gateVerdict, vCount, vLine, found, perService, type AffectedItem } from './vulns.ts';
+import { vGatesOf, gateVerdict, vCount, vLine, found, perService, whereOf, type AffectedItem } from './vulns.ts';
 import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
 
 const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
@@ -23,10 +23,14 @@ describe('vulns', () => {
     const a = { summary: { affected: 3, notAffected: 1, underInvestigation: 0, unknown: 4, notFound: 0 }, items: [
       item({ service: 'r', serviceKey: 'service:r', owner: 'pay', runsIn: [{ target: 't', environment: 'prod' }] }), item({ service: 'r', serviceKey: 'service:r', revision: { key: 'r@0' } }),
       item({ service: 'b', serviceKey: 'service:b' }), item({ service: 'l', serviceKey: 'service:l', status: 'notAffected' }), item({ service: 'w', serviceKey: 'service:w', status: 'unknown', reason: 'noSbom' })] } as unknown as ProductAffected;
-    expect(vCount(a)).toEqual({ aff: 2, prod: 1, none: 1, vex: 1, unk: 4, owners: ['pay'] });
+    expect(vCount(a)).toEqual({ aff: 2, run: 1, prod: 1, none: 1, vex: 1, unk: 4, owners: ['pay'] });
+    const noEnv = { ...a, items: a.items!.map((x) => ({ ...x, runsIn: (x.runsIn ?? []).map((r) => ({ ...r, environment: undefined })) })) };
+    expect(vLine(noEnv)).toBe('2 services affected, 1 running; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
     expect(vLine(a)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
     expect(perService(a.items!).map((x) => x.service)).toEqual(['r', 'b', 'l', 'w']);
     expect(found(a)).toBe(true);
+    expect(whereOf(item({ runsIn: [{ target: 'c1/payments-eu/Deployment/r' }, { target: 'c1/payments-us/Deployment/r' }], runsInTotal: 2 }))).toBe('2 targets: payments-eu, payments-us');
+    expect(whereOf(item({}))).toBe('');
     expect(found({ ...a, summary: { ...a.summary, affected: 0, notAffected: 0 } })).toBe(false);
   });
 });

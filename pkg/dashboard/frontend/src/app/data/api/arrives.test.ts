@@ -104,8 +104,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(w.breaks).toBeNull();
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
-    expect(await load(at('#/vulnerabilities/CVE-1'))).toEqual({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
-    expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1');
+    expect(await load(at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
+    expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 500, ['affected', 'underInvestigation', 'notAffected']);
+    expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 50, ['unknown']);
   });
 
   it('reads a repository by the key the address writes out, and says null for one Pacto does not know', async () => {

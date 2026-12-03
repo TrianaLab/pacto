@@ -27,10 +27,11 @@
   const spec = $derived({
     center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
     lt: 'What Pacto saw', rt: 'What the contract would say',
-    left: m.sources.map((s) => ({ label: s.key, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } })),
+    left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+      ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.key, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
     right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
-  const n = $derived(m.sources.length);
+  const n = $derived(spec.left.length);
   // the mockup's Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
   const dels = $derived<DelItem[]>(q().get('drafts') && m.declare?.drafts?.length ? [{ key: `withdraw:${m.declare.drafts[0].tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${m.declare.drafts[0].tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact' }] : []);
   // Declare signs as the person (their fresh login) or saves a draft; the server refuses what it cannot do and says why.

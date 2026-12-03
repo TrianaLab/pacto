@@ -13,8 +13,12 @@ export type VGate = { into: string; min: string; age: string; rule: string };
 export type Verdict = { v: 'pass' | 'blocked' | 'unknown'; code: string; why: string };
 
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
-// ponytail: one page of 200 revisions answers the page; the table says how many the advisory reaches past it
-export const readAffected = (id: string): Promise<ProductAffected | null> => cached(`vuln:${id}`, () => soft(api.fleetAffected(id)));
+// Every revision that carries the advisory (affected, under investigation or cleared by VEX), then the first 50 Unknown
+// ones: a fleet with no SBOMs answers hundreds of Unknown rows, which must never push a carrier off the page. The table
+// says how many Unknown revisions the read did not list.
+export const readAffected = (id: string): Promise<ProductAffected | null> => cached(`vuln:${id}`, () => soft(Promise.all([
+  api.fleetAffected(id, 500, ['affected', 'underInvestigation', 'notAffected']), api.fleetAffected(id, 50, ['unknown']),
+]).then(([a, u]) => ({ ...a, items: [...(a.items ?? []), ...(u.items ?? [])], total: a.total + u.total }))));
 export const readVGates = (): Promise<VGate[] | null> => cached('vuln:gates', () => soft(api.deliveryEnvironments({}).then(vGatesOf)));
 
 // vGatesOf: each ladder step whose Stages declare gates.vulnerabilities, once per environment, from the rule the server
@@ -46,23 +50,31 @@ export function gateVerdict(it: AffectedItem, g: VGate): Verdict {
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');
 export const revOf = (it: AffectedItem) => it.revision.version || it.revision.key.split('@').pop() || '';
 export const isProd = (env?: string) => /prod/i.test(env ?? '');
-// whereOf: where a revision runs, by environment; a revision no target runs is published, not deployed
-export const whereOf = (it: AffectedItem) => (it.runsIn ?? []).length ? [...new Set((it.runsIn ?? []).map((r) => r.environment || r.cluster || r.target))].join(', ') : '';
+// whereOf: where a revision runs, by environment, else by the namespace in the target key (cluster/namespace/kind/name);
+// a revision no target runs is published, not deployed
+export function whereOf(it: AffectedItem): string {
+  const R = it.runsIn ?? [];
+  if (!R.length) return '';
+  const at = [...new Set(R.map((r) => r.environment || r.target.split('/')[1] || r.target))];
+  return `${plural(it.runsInTotal || R.length, 'target')}: ${at.slice(0, 3).join(', ')}${at.length > 3 ? ` and ${at.length - 3} more` : ''}`;
+}
 // found: some revision carries the advisory (affected, under investigation or cleared by VEX); unknown rows alone say nothing
 export const found = (a: ProductAffected) => a.summary.affected + a.summary.underInvestigation + a.summary.notAffected > 0;
 const open = (it: AffectedItem) => it.status === 'affected' || it.status === 'underInvestigation';
 // perService: the first row of each service in the server's order (running first, then newest), so a service is one box
 export const perService = (L: AffectedItem[]) => L.filter((it, i) => L.findIndex((x) => x.serviceKey === it.serviceKey) === i);
 
-export type Counts = { aff: number; prod: number; none: number; vex: number; unk: number; owners: string[] };
+// prod is null when no target of an affected revision names its environment: production is then unknown, never 0
+export type Counts = { aff: number; run: number; prod: number | null; none: number; vex: number; unk: number; owners: string[] };
 export function vCount(a: ProductAffected): Counts {
   const L = perService((a.items ?? []).filter((it) => it.status !== 'notFound'));
   const A = L.filter(open);
-  return { aff: A.length, prod: A.filter((it) => (it.runsIn ?? []).some((r) => isProd(r.environment))).length, none: A.filter((it) => !(it.runsIn ?? []).length).length,
+  const known = A.some((it) => (it.runsIn ?? []).some((r) => r.environment));
+  return { aff: A.length, run: A.filter((it) => (it.runsIn ?? []).length).length, prod: known ? A.filter((it) => (it.runsIn ?? []).some((r) => isProd(r.environment))).length : null, none: A.filter((it) => !(it.runsIn ?? []).length).length,
     vex: L.filter((it) => it.status === 'notAffected').length, unk: a.summary.unknown, owners: [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))] };
 }
 // vLine: the mockup's summary line over the answer
 export function vLine(a: ProductAffected): string {
   const c = vCount(a);
-  return `${plural(c.aff, 'service')} affected, ${c.prod} in production${c.vex ? `; ${c.vex} not affected (VEX)` : ''}${c.unk ? `; ${plural(c.unk, 'revision')} Unknown (no SBOM or no fresh scan)` : ''}`;
+  return `${plural(c.aff, 'service')} affected, ${c.prod == null ? `${c.run} running` : `${c.prod} in production`}${c.vex ? `; ${c.vex} not affected (VEX)` : ''}${c.unk ? `; ${plural(c.unk, 'revision')} Unknown (no SBOM or no fresh scan)` : ''}`;
 }

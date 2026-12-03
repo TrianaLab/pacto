@@ -229,6 +229,9 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
 export type InferredModel = {
   kind: 'inferred'; name: string; key: string; label: string; scope: string; workload: string; image: string; meta: Meta;
   sources: { key: string; status: string }[]; fields: { path: string; accept: string; value: string; source: string; accepted: boolean }[];
+  // what Pacto saw, by kind of evidence (the mockup's Workload, Backstage ...): the workload a cluster source observed and
+  // each catalog record a source outside every contract reports, with the source that read it
+  seen: { label: string; sub: string; src: string; how: 'observed' | 'inferred' }[];
   declare: components['schemas']['DeclareAnswer'] | null; code: CodeSpec; aud: Aud; consumers?: number;
 };
 // a proposed service field as the mockup names it: service.owner team:x is owner.team x; it stays out of the contract
@@ -237,12 +240,21 @@ const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | '
   const [kind, name] = f.field === 'service.owner' && f.value.includes(':') ? f.value.split(/:(.*)/s) : ['', f.value];
   return { path: kind ? `owner.${kind}` : f.field, accept: f.field, value: name, source: f.source, accepted: true };
 });
+const SRC_KIND: Record<string, string> = { backstage: 'Backstage' };
+function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string): InferredModel['seen'] {
+  const out: InferredModel['seen'] = [];
+  if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
+  const f = s.inferredBusinessDomain;
+  if (f) out.push({ label: SRC_KIND[f.source] ?? f.source, sub: `system ${f.value}`, src: f.source, how: 'inferred' });
+  return out;
+}
 export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
   const s = d.service;
   const w = s.workload as { kind?: string; image?: string } | undefined;
   return {
     kind: 'inferred', name, key: d.entity.key, label: d.entity.label, scope: ref?.scope ?? '', workload: w?.kind ?? ref?.secondary ?? '', image: w?.image ?? ref?.image ?? '', meta: metaOf(d.meta),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })),
+    seen: seenOf(s, name, ref, w?.kind ?? ref?.secondary ?? ''),
     // what a contract would say: the owner a label or catalog proposes, each range the cluster read proposes and the
     // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
     // figure's cap never hides its mark

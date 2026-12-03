@@ -21,7 +21,8 @@
   import type { ProductAffected } from '../../../lib/api.ts';
   let { id, adv, gates }: { id: string; adv: ProductAffected | null; gates: VGate[] | null } = $props();
   const VLENS = '#/?show=all&lens=security';
-  const vHref = (o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), o);
+  // a drawer address names one drawer: opening or closing one clears the other's key
+  const vHref = (o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), { focus: '', do: '', ...o });
   const p = $derived(q());
   const f = $derived(p.get('focus') || '');
   const d = $derived(p.get('do') || '');
@@ -52,7 +53,7 @@
     right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
   });
   const seg = (n: number, cls: string, t: string) => ({ n, cls, t });
-  const segs = $derived(c ? [seg(c.prod, 'vl-prod', 'in production'), seg(c.aff - c.prod - c.none, 'vl-stg', 'running elsewhere'), seg(c.none, 'vl-none', 'not running'), seg(c.vex, 'vl-vex', 'not affected (VEX)'), seg(Math.min(c.unk, 3), 'vl-unk', 'Unknown')] : []);
+  const segs = $derived(c ? [seg(c.prod ?? 0, 'vl-prod', 'in production'), seg(c.run - (c.prod ?? 0), 'vl-stg', c.prod == null ? 'running, environment unknown' : 'running elsewhere'), seg(c.none, 'vl-none', 'not running'), seg(c.vex, 'vl-vex', 'not affected (VEX)'), seg(Math.min(c.unk, 3), 'vl-unk', 'Unknown')] : []);
   const segMax = $derived(Math.max(1, segs.reduce((x, s) => x + s.n, 0)));
   // the gate into production: each Stage step whose Stages declare gates.vulnerabilities, judged on the running revisions
   const G0 = $derived((gates ?? []).find((g) => isProd(g.into)) ?? (gates ?? [])[0]);
@@ -80,7 +81,7 @@
 {:else}
   <div class="ph"><h1>{id}</h1><span class="sev-b sev-{sev}">{sev}</span><span class="asof">{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}<AsOf asOf={adv.asOf} /></span><span class="ph-actions"><AgentPrompt spec={readSpec} /></span></div>
   <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box or a line for details." key={false}>
-    <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key"><span><i class="vl-s vl-prod"></i>{c?.prod} in production</span><span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
+    <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
     <div class="vfocus-w"><Focus {spec} /></div>
   </Fig>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Affected revisions <span class="more">{plural(S.length, 'service')}{unk.length ? ` · ${plural(adv.summary.unknown, 'revision')} Unknown` : ''}</span></h2>
