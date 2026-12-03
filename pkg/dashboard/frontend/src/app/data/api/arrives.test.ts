@@ -395,6 +395,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(edErrors(r, m)).toEqual([]);
     expect(mapYaml(edGraph(m, r), r)).toContain('  assignments:\n    - ladder: web\n      default: true\n    - ladder: data\n      domain: "data"');
     expect(edDiff(m, r)).toEqual(['web takes everything else', 'data takes domain = data']);
+    // Add to… (build-14): an environment's whole offerings list once the draft adds one there, written under it
+    const a = { ...d, avail: { prod: ['postgres', 'redis'] } };
+    expect(mapYaml(edGraph(m, a), a)).toContain('    - name: prod\n      offerings: [postgres, redis]\n');
+    expect(edDiff(m, a)).toEqual(['Offerings in prod: postgres, redis']);
 
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));

@@ -235,7 +235,7 @@ export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 export function mapYaml(m: NonNullable<PlatformMap>, d?: EdDraft): string {
   const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
   const lines = ['apiVersion: pacto.trianalab.io/v1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
-  for (const r of m.rungs) lines.push(`    - name: ${q(r.name)}`);
+  for (const r of m.rungs) { lines.push(`    - name: ${q(r.name)}`); const a = d?.avail?.[r.id]; if (a?.length) lines.push(`      offerings: [${a.map(q).join(', ')}]`); }
   lines.push(m.ladders.length ? '  ladders:' : '  ladders: []');
   for (const l of m.ladders) {
     lines.push(`    - name: ${q(l.name)}`, `      path: [${l.path.map(q).join(', ')}]`);
@@ -261,7 +261,10 @@ export const refusalOf = (e: unknown): { code: string; message: string } => e in
 // assignments. The read does not name it for a published ladder, so an unset rule keeps what is published and only a
 // rule set here is written.
 export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
-export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule }[] };
+// avail is an environment's whole offerings list once the draft adds one there (the mockup's Add to…): what the catalog
+// says is available plus what was added, written as the platform map's environments[].offerings. It is only set where
+// the catalog's availability for that environment is known, so the list never drops an offering Pacto could not see.
+export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
@@ -307,6 +310,7 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
     if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
+  Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
   return out;
 }
 // The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,
