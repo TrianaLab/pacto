@@ -4,6 +4,7 @@
   // ladders use, the recipes and the catalog's offerings; the golden paths shelf sits under the map. Code mode shows the
   // map as declarations, and Preview the impact plans it through POST /api/block/plan; Publish sends the reviewed plan to
   // POST /api/block/publish. A kind the kernel does not plan yet answers its refusal, shown as it comes.
+  import { untrack } from 'svelte';
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
@@ -87,6 +88,18 @@
   const gateSeg = (g: string) => { const i = g.lastIndexOf(':'); const lid = g.slice(0, i); const [a, b] = g.slice(i + 1).split('>'); return { lid, a, b, l: map?.ladders.find((x) => x.id === lid) }; };
   // the steps a gate type guards, over every ladder
   const gateUses = (type: string) => (map?.ladders ?? []).flatMap((l) => l.path.slice(1).map((b, i) => ({ key: `${l.id}:${l.path[i]}>${b}`, lid: l.id, name: l.name, a: l.path[i], b })).filter((u) => gatesAt(l, u.a, u.b).some((g) => g.type === type)));
+  // the mockup's mList(): every block on one list with its kind and what it gives, a found one tagged and opened in its
+  // create flow; Find a block filters it and keeps the words in ?lq= (replaceState: typing re-routes nothing)
+  type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
+  const blocks = $derived<Blk[]>(map ? [
+    ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments', gives: `an environment · ${offIn(r)} · ${plural(ladIn(r).length, 'ladder')}`, h: mFHref('env:' + r.id) })),
+    ...map.ladders.map((l) => ({ n: l.name, gt: 'Environments', gives: `a ladder: ${l.path.join(' → ')}`, h: mFHref('ladder:' + l.id) })),
+    ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'found running; not offered yet', h: cfHref('offer', 2) + '&use=' + encodeURIComponent(o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
+    ...golden.map((g) => ({ n: g.n, gt: 'Golden paths', gives: g.prov === 'inferred' ? `found in ${g.pub || 'a catalog'}` : 'a template new services start from', h: g.prov === 'inferred' && g.acceptable ? cfHref('golden-path', 2) + '&use=' + encodeURIComponent(g.n) : '#/golden-paths/' + encodeURIComponent(g.n), found: g.prov === 'inferred' })),
+    ...map.gates.map((g) => ({ n: g.type, gt: 'Gates and policies', gives: `${g.label !== g.type ? g.label + ' · ' : ''}holds changes on ${plural(g.steps, 'promotion step')}`, h: mFHref('gb:' + g.type) })),
+  ] : []);
+  let lq = $state(untrack(() => route.query.get('lq') ?? ''));
+  const listed = $derived(blocks.filter((b) => !lq.trim() || `${b.n} ${b.gt} ${b.gives}`.toLowerCase().includes(lq.trim().toLowerCase())));
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
   const NEW: [string, string][] = [['environment', '#/build/new?goal=environment&step=1'], ['ladder', '#/build/environments?step=2'], ['offering', '#/build/new?goal=offer&step=1'], ['golden path', '#/build/new?goal=golden-path&step=1'], ['gate', '#/build/new?goal=gate&step=1']];
@@ -116,7 +129,7 @@
     <section class="cv-main" aria-labelledby="cvd-h"><div class="mt-top"><h2 id="cvd-h" class="visually-hidden">Platform map</h2><nav class="mt-new" aria-label="Create a block from scratch"><span class="more">New:</span>{#each NEW as [w, h], i (w)}{#if i}<span aria-hidden="true">·</span>{/if}<a href={h}><span class="visually-hidden">New{' '}</span>{w}</a>{/each}</nav><span class="seg" role="group" aria-label="Show as"><button type="button" data-mlist="" aria-pressed={!list} onclick={() => go({ list: '' })}>Map</button><button type="button" data-mlist="1" aria-pressed={list} onclick={() => go({ list: '1' })}>List</button></span></div>
       {#if !map}<p class="more">Pacto could not read the environments: the map is unknown, not empty.</p>
       {:else if list}
-        <ul class="rows">{#each map.rungs as r (r.id)}<li><a class="t1" href={mFHref('env:' + r.id)}>{r.name}</a><span class="s">environment · {plural(ladIn(r).length, 'ladder')}</span></li>{/each}{#each map.ladders as l (l.id)}<li><a class="t1" href={mFHref('ladder:' + l.id)}>{l.name}</a><span class="s">ladder · {l.path.join(' → ')}</span></li>{/each}{#each map.gates as g (g.type)}<li><span class="t1">{g.type}</span><span class="s">gate · {g.label}</span></li>{/each}{#each offered as o (o.key)}<li><a class="t1" href="#/offerings/{encodeURIComponent(o.n)}">{o.n}</a><span class="s">offering</span></li>{/each}</ul>
+        <div class="mt-listv"><label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p><ul class="rows">{#each listed as b, i (i)}<li><span class="t1"><a href={b.h}>{b.n}</a>{#if b.found} <span class="tag dash">found</span>{/if}</span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/each}</ul></div>
       {:else if !map.rungs.length}<p class="more">No environment declares a Stage yet: create one with New environment.</p>
       {:else}
         {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{offIn(r)} · {plural(ls.length, 'ladder')}</span></button>{/snippet}
