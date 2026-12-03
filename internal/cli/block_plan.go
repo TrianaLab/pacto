@@ -323,7 +323,8 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 	if c.Kind == block.KindPlacement {
 		bc.OpenAPI = placementOpenAPI(placementCluster(c))
 	}
-	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement) {
+	namesLadder := c.Kind == block.KindGoldenPath && c.Edit != nil && c.Edit.Values["ladder"] != nil
+	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement && !namesLadder) {
 		return nil
 	}
 	var err error
