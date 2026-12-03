@@ -2353,7 +2353,7 @@
   claims_moved_to: null
   anatomy: false
   max_words: null
-  llms_full: true
+  llms_full: false
   phase: P5k
   done: true
   pending: 515-S12 P6a
