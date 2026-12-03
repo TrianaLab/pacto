@@ -142,7 +142,7 @@ export type DeliveryQuery<P extends keyof paths> =
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
 export type AdoptionPage = components['schemas']['AdoptionPage'];
-/** The building-block routes (/api/block/*): the same kernel pacto block and pacto_block_* call. */
+/** The building-block routes (/api/block/*): the same kernel the pacto block command and the MCP block tools call. */
 export type BlockList = components['schemas']['BlockList'];
 export type BlockPlan = components['schemas']['BlockPlan'];
 export type BlockChange = components['schemas']['BlockChangeInput'];
