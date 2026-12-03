@@ -14,7 +14,9 @@ import { colors, font_families, font_sizes, border_radiuses, box_shadows, z_inde
 import { CSS_BUDGET_OVER } from './cohesionAllowlist.ts';
 
 const DIR = join(process.cwd(), '../ui/assets');
-const bundle = readdirSync(DIR).filter((f) => f.endsWith('.css')).sort().map((f) => readFileSync(join(DIR, f), 'utf8')).join('\n');
+// The port's global stylesheet (next-*.css) is the approved mockup's CSS, kept verbatim with its own tokens (#600); the
+// budget holds the Svelte frontend's CSS to tokens.css.
+const bundle = readdirSync(DIR).filter((f) => f.endsWith('.css') && !f.startsWith('next-')).sort().map((f) => readFileSync(join(DIR, f), 'utf8')).join('\n');
 
 // Custom property declarations are the tokens; everything else is what rules write.
 const CUSTOM = /(?<=[{;])\s*--[\w-]+\s*:[^;}]*;?/g;
