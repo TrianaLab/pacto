@@ -325,7 +325,8 @@ the note says where that answer lives instead.
 | Why is this operation where it is? | `pacto delivery explain` | `pacto_delivery_explain` | - | The dashboard explains on its operation page |
 | How would I undo this operation? | `pacto delivery undo` | `pacto_delivery_undo_plan` | `GET /api/delivery/undo` | |
 | Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
-| Which operation types exist? | `pacto delivery describe` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| Which operation types exist? | `pacto delivery types` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| What does this operation type check? | `pacto delivery describe <type>` | `pacto_delivery_operation_types` with `type` | - | |
 | What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
 | Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |
