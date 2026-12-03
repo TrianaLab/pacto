@@ -94,8 +94,10 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 	objects = append(objects, extra...) // the organization's objects (source_org.go)
 	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
+	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
+	// (catalog-11): at most 1+11+16 = 28 days back, for at most five revisions
 	at := func(object, revision int, step time.Duration) time.Time {
-		return now.Add(-time.Duration(29-(object*2+revision*5)%29)*24*time.Hour + step).Truncate(time.Minute)
+		return now.Add(-time.Duration(1+(object*2)%12+(4-revision)*4)*24*time.Hour + step).Truncate(time.Minute)
 	}
 	for oi, o := range objects {
 		if reg.tags[o.path] == nil {
