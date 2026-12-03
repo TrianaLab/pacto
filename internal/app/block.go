@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"k8s.io/client-go/dynamic"
 	"maps"
 	"strconv"
 
@@ -72,6 +73,9 @@ type BlockCaller struct {
 	// OpenAPI reads the target cluster's OpenAPI a placement's limits are
 	// judged against; nil leaves them unchecked.
 	OpenAPI block.OpenAPIReader
+	// Objects reads the target cluster's dynamic client a placement's
+	// objects are compared with (their drift); nil leaves the drift unknown.
+	Objects dynamic.Interface
 	// Live is what Pacto's release runs with, for a settings plan's
 	// declared-versus-live drift; nil when it was not read.
 	Live *LiveValues

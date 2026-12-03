@@ -45,6 +45,9 @@ func TestPlacementReadsTheTargetClusterOpenAPI(t *testing.T) {
 	if _, err := read(t.Context(), "apis/networking.k8s.io/v1"); err == nil || !strings.Contains(err.Error(), "serves no apis/networking.k8s.io/v1") {
 		t.Fatalf("%v", err)
 	}
+	if placementObjects("team-a") == nil || placementObjects("") != nil || placementObjects("team-b") != nil {
+		t.Fatal("the target cluster's objects are read through the context named like it, and only that one")
+	}
 	if placementOpenAPI("") != nil || placementOpenAPI("team-b") != nil {
 		t.Fatal("no context named like the target reads nothing")
 	}

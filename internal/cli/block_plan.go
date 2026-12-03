@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
@@ -321,7 +322,7 @@ func settingsCaller(ctx context.Context, svc *app.Service, req app.DeclareReques
 // against a reachable registry everywhere.
 func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) error {
 	if c.Kind == block.KindPlacement {
-		bc.OpenAPI = placementOpenAPI(placementCluster(c))
+		bc.OpenAPI, bc.Objects = placementOpenAPI(placementCluster(c)), placementObjects(placementCluster(c))
 	}
 	namesLadder := c.Kind == block.KindGoldenPath && c.Edit != nil && c.Edit.Values["ladder"] != nil
 	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement && !namesLadder) {
@@ -761,6 +762,24 @@ func placementCluster(c block.Change) string {
 	t, _ := c.Edit.Values["target"].(map[string]any)
 	s, _ := t["cluster"].(string)
 	return s
+}
+
+// placementObjects is the dynamic client of the kubeconfig context named
+// like the target cluster, which a placement's objects are compared with;
+// nil when no such context is configured, which leaves the drift unknown.
+func placementObjects(cluster string) dynamic.Interface {
+	if cluster == "" {
+		return nil
+	}
+	var dyn *dynamic.DynamicClient
+	cfg, err := k8sclient.ConfigFor(cluster)
+	if err == nil {
+		dyn, err = dynamic.NewForConfig(cfg)
+	}
+	if err != nil {
+		return nil
+	}
+	return dyn
 }
 
 // placementOpenAPI reads the OpenAPI v3 of the kubeconfig context named

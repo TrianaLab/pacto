@@ -78,6 +78,9 @@ An environment's `limits` in the platform map say what its namespace carries:
 cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
 Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
 the promoter creates them with each namespace it creates. Under `govern` the
-plan's objects are the code you apply. A system namespace is refused with
+plan's objects are the code you apply. Through the same context the plan also
+reports each object as `missing`, `differs` or `same` on the cluster, which is
+all it does under `observe`. When the cluster cannot be read, the drift is
+unknown. A system namespace is refused with
 `NamespaceNotOwned`. On an environment offering target, `limits.offering`
 holds the offering's own values, checked against its schema.

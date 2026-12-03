@@ -55,6 +55,9 @@ type DocumentPlan struct {
 	// Drift is, for settings, each key the newest declaration sets
 	// differently from what the release runs with, and its source.
 	Drift *LiveDrift `json:"drift,omitempty"`
+	// Objects is, for a placement, what the target cluster runs against the
+	// objects it carries.
+	Objects *ObjectsDrift `json:"objects,omitempty"`
 	// AdoptedFrom is, for settings planned from what runs, the source of
 	// the live values the draft adopts. Those values are inferred, so
 	// every key they change needs a person.

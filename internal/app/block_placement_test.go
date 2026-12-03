@@ -2,7 +2,15 @@ package app
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -68,5 +76,49 @@ func TestPlacementPlanTargets(t *testing.T) {
 	}
 	if p, err = plan(map[string]any{"environment": "dev", "target": map[string]any{"cluster": "team-a"}}); err != nil || p.Render != nil {
 		t.Fatalf("a whole-cluster target writes no namespace: %+v %v", p, err)
+	}
+}
+
+// TestPlacementPlanReportsDrift: with the target cluster read, each object
+// the placement carries is missing, differs or same; unread, or a read
+// that fails, the drift is unknown, never none.
+func TestPlacementPlanReportsDrift(t *testing.T) {
+	m := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging", Limits: &block.EnvLimits{DefaultDeny: true}}, {Name: "dev"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev", "staging"}}}}
+	values := map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a", "namespace": "team-a-staging"}}
+	pl, _ := block.ParsePlacement(values)
+	objs := block.EnvironmentObjects("p", *m, pl)
+	plan := func(dyn dynamic.Interface) *ObjectsDrift {
+		t.Helper()
+		p, err := NewService(nil, nil).BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Map: m, Objects: dyn}),
+			block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: values}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Detail.(DocumentPlan).Objects
+	}
+	if d := plan(nil); d == nil || d.Objects != nil || d.Unknown == "" {
+		t.Fatalf("unread: %+v", d)
+	}
+	ns := &unstructured.Unstructured{Object: objs[0]}
+	np := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+		"metadata": map[string]any{"name": "pacto-staging", "namespace": "team-a-staging", "labels": objs[1]["metadata"].(map[string]any)["labels"]},
+		"spec":     map[string]any{"podSelector": map[string]any{}, "policyTypes": []any{"Egress"}}}}
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns, np)
+	d := plan(dyn)
+	if d == nil || len(d.Objects) != 2 || d.Objects[0].State != "same" || d.Objects[1].State != "differs" {
+		t.Fatalf("read: %+v", d)
+	}
+	if d := plan(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())); d.Objects[0].State != "missing" {
+		t.Fatalf("none created: %+v", d)
+	}
+	ns.SetLabels(map[string]string{"other": "x"})
+	if d := plan(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns)); d.Objects[0].State != "differs" {
+		t.Fatalf("labels moved: %+v", d)
+	}
+	failing := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	failing.PrependReactor("get", "namespaces", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if d := plan(failing); d.Objects != nil || !strings.Contains(d.Unknown, "forbidden") {
+		t.Fatalf("unreadable: %+v", d)
 	}
 }
