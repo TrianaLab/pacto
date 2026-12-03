@@ -5638,6 +5638,8 @@ export interface components {
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
             repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
+            /** @description On a target in a service detail's deployments: the version it runs, how that revision was linked and its findings */
+            running?: components["schemas"]["Fleet.TargetRunning"];
             scope?: string;
             secondary?: string;
             /** Format: int64 */
@@ -8972,6 +8974,15 @@ export interface components {
             sources?: string[] | null;
             stale: boolean;
         };
+        "Fleet.TargetRunning": {
+            /** Format: int64 */
+            findings: number;
+            /** @description The code of the target's first finding */
+            firstFinding?: string;
+            /** @enum {string} */
+            match?: "exact" | "inferred";
+            version?: string;
+        };
         "Fleet.TargetView": {
             meta: components["schemas"]["Fleet.Meta"];
             revision?: components["schemas"]["Fleet.ContractRevision"];
@@ -11362,6 +11373,8 @@ export interface components {
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
             repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
+            /** @description On a target in a service detail's deployments: the version it runs, how that revision was linked and its findings */
+            running?: components["schemas"]["Fleet.TargetRunning"];
             scope?: string;
             secondary?: string;
             /** Format: int64 */

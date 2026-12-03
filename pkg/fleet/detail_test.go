@@ -1301,3 +1301,44 @@ func TestRevisionEntityCapabilityCarriesCheck(t *testing.T) {
 		t.Errorf("check = %+v", chk)
 	}
 }
+
+// TestEntityDetail_ServiceDeploymentsCarryWhatRuns proves each target of a
+// service detail says the version it runs, how that revision was linked and its
+// findings, so the service page reads "1.0.0 · exact digest match" per target
+// without one target read each.
+func TestEntityDetail_ServiceDeploymentsCarryWhatRuns(t *testing.T) {
+	q := productFleet(t)
+	alpha, err := q.EntityDetail(KindService, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exact := false
+	for _, d := range alpha.Service.Deployments.Items {
+		if d.Running == nil {
+			t.Fatalf("deployment %s carries no running facts", d.Key)
+		}
+		if d.Running.Match == "exact" {
+			exact = true
+			if d.Running.Version != "1.0.0" {
+				t.Errorf("exact deployment %s version = %q, want 1.0.0", d.Key, d.Running.Version)
+			}
+		}
+	}
+	if !exact {
+		t.Error("alpha must run one exact-linked target")
+	}
+	beta, err := q.EntityDetail(KindService, "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := beta.Service.Findings.Items[0]
+	for _, d := range beta.Service.Deployments.Items {
+		if d.Key == want.Entity.Key {
+			if d.Running.Findings != 1 || d.Running.FirstFinding != string(want.Finding.Code) {
+				t.Errorf("deployment %s running = %+v, want 1 finding %s", d.Key, d.Running, want.Finding.Code)
+			}
+			return
+		}
+	}
+	t.Errorf("no deployment of beta is %s", want.Entity.Key)
+}

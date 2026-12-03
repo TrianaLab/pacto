@@ -1545,7 +1545,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		Revisions:          refPreview(chronologicalRevisionRefs(view.Revisions)),
 		ActiveRevisions:    refPreview(chronologicalRevisionRefs(active)),
 		Signatures:         revisionSignatures(active),
-		Deployments:        refPreview(targetRefs(view.Targets)),
+		Deployments:        refPreview(runningTargetRefs(view.Targets, view.Revisions)),
 		Placement:          q.placement(s.Key, view.Targets, cur, ownership, consumed),
 		Changes:            q.serviceChanges(s),
 		Dependencies:       refPreview(q.dependencyRefs(view.Dependencies)),
@@ -2465,6 +2465,28 @@ func targetRefs(targets []*TargetRecord) []EntityRef {
 	out := make([]EntityRef, 0, len(targets))
 	for _, t := range targets {
 		out = append(out, targetEntityRef(t))
+	}
+	return out
+}
+
+// runningTargetRefs is targetRefs with what each target runs: the version of
+// its linked revision among revisions (the ones the viewer may see), how it
+// was linked and its findings.
+func runningTargetRefs(targets []*TargetRecord, revisions []*ContractRevision) []EntityRef {
+	versions := make(map[RevisionKey]string, len(revisions))
+	for _, r := range revisions {
+		versions[r.Key] = r.Version
+	}
+	out := targetRefs(targets)
+	for i, t := range targets {
+		run := &TargetRunning{Match: t.RevisionMatch, Findings: len(t.Findings)}
+		if t.ContractRevision != "" {
+			run.Version = versions[t.ContractRevision]
+		}
+		if len(t.Findings) > 0 {
+			run.FirstFinding = string(t.Findings[0].Code)
+		}
+		out[i].Running = run
 	}
 	return out
 }
