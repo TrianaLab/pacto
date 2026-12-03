@@ -73,7 +73,8 @@ function instantiate(url, importObject) {
 
 var go = new Go();
 instantiate("app.wasm" + v, go.importObject)
-  .then(function (result) { go.run(result.instance); })
+  // go.run settles when the Go program ends; the page then starts a new engine on its next request (boot.js).
+  .then(function (result) { return go.run(result.instance).then(function () { postMessage({ type: "exited" }); }); })
   .catch(function (err) {
     console.error("Pacto engine failed to load:", err);
     postMessage({ type: "failed" });

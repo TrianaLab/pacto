@@ -15,7 +15,7 @@
 </script>
 
 <PageHeader title="What changed" n={plural(feed.total, 'change')} asOf={feed.asOf} purpose="Every change in your scope." />
-<p class="more">{scopeLabel()} · {#if lastVisit}since your last visit at {asOfText(lastVisit)}: {fresh} new{:else}this is your first visit, so no change is marked new{/if}{#if feed.hidden} · {plural(feed.hidden, 'change')} about entities you may not see{/if}</p>
+<p class="more">{scopeLabel()} · {#if lastVisit}since your last visit at {asOfText(lastVisit)}: {fresh} new{:else}this is your first visit, so no change is marked new{/if}{#if feed.hidden}{' · '}{plural(feed.hidden, 'change')} about entities you may not see{/if}</p>
 {#if !feed.complete}<p class="more">Pacto remembers changes from {asOfText(feed.since)}: an earlier change in this window is unknown.{#each feed.limitations as l (l)} {l}{/each}</p>{/if}
 <div class="bar"><span class="seg" role="group" aria-label="Window">{#each FEED_WINDOWS as x (x)}<a class="segb" href={withQ(pathOf(), { w: x, fp: '' })} aria-current={w === x ? 'true' : undefined}>Last {x}</a>{/each}</span><span class="agg">{#each FEED_TYPES as t (t)}<a class="aggb" href={withQ(pathOf(), { ty: ty === t ? '' : t, typ: '', fp: '' })} aria-current={ty === t ? 'true' : undefined}>{t} <b>{fmt(feed.counts[t] ?? 0)}</b></a>{/each}</span></div>
 <FeedList rows={feed.rows} total={feed.total} per={30} key="fp" {page} />

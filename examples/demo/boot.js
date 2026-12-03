@@ -29,14 +29,9 @@
     function canon(hash) { window.history.replaceState(null, "", hash); }
     // The ported dashboard (next.html, #600) keeps the approved mockup's addresses: Home is #/, and its own router lands
     // the old #/fleet addresses on the new ones.
-    // The demo opens Home on the whole fleet (Showing: Everything); the product's own default stays the reader's team, and
-    // the picker still moves to it. A Home address that already says what it shows is kept, and so is the mockup
-    // detector suite's (?live=0, make test-browser-mockup), which checks the approved mockup's own default.
-    if (PORT) {
-      var fleet = !/(^|[?&])live=0(&|$)/.test(window.location.search.slice(1));
-      if (h === "" || h === "#" || h === "#/") { canon(fleet ? "#/?show=all" : "#/"); }
-      return;
-    }
+    // Home opens on the reader's team, as the approved mockup does: the demo signs in as alice of the payments team,
+    // and Showing moves to everything.
+    if (PORT) { return; }
     if (h === "" || h === "#" || h === "#/") {
       canon("#/fleet");
       return;
@@ -64,8 +59,8 @@
 
   // Readiness gate: resolved once the engine in the worker is up and
   // __pactoServe is installed. API calls made before then queue on this promise.
-  var resolveReady;
-  window.__pactoReady = new Promise(function (resolve) { resolveReady = resolve; });
+  var resolveReady, rejectReady;
+  window.__pactoReady = new Promise(function (resolve, reject) { resolveReady = resolve; rejectReady = reject; });
 
   // Status strip. The Svelte shell paints in about a second, but app.wasm is tens
   // of megabytes and every API call queues behind it, so on an ordinary connection
@@ -377,7 +372,8 @@
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
   var org = new URLSearchParams(window.location.search).get("org"); // large or flat: Delivery's organization profile
   if (org) { engineURL.searchParams.set("org", org); }
-  var worker = new Worker(engineURL);
+  var worker;
+  var down = false;
   var calls = {};
   var nextCall = 0;
   function call(op, args) {
@@ -388,58 +384,89 @@
     });
   }
   function failed() { if (window.__pactoDemoFailed) { window.__pactoDemoFailed(); } }
-  worker.onmessage = function (e) {
-    var m = e.data;
-    if (m.id) {
-      var c = calls[m.id];
-      delete calls[m.id];
-      if ("error" in m) { c.reject(new Error(m.error)); } else { c.resolve(m.result); }
-    } else if (m.type === "size") {
-      if (window.__pactoDemoSize) { window.__pactoDemoSize(m.bytes); }
-    } else if (m.type === "refresh") {
-      window.dispatchEvent(new Event("pacto:refresh"));
-    } else if (m.type === "ready") {
-      window.__pactoDeliveryKey = m.deliveryKey;
-      window.__pactoPactifyPlan = m.pactifyPlan;
-      // __pactoPersona(name, fresh) resolves to "" or the reason it was refused.
-      if (m.persona) { window.__pactoPersona = function (name, fresh) { return call("persona", [name, !!fresh]); }; }
-      // __pactoServe(method, path, body?, headers?) resolves to { status, body,
-      // contentType }. A test may wrap it; the fetch shim reads it at call time.
-      window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
-      // The ported dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
-      // chip is never the demo default (?as=pay-agent or carol picks another persona).
-      if (PORT && m.persona) {
-        var as = new URLSearchParams(window.location.search).get("as") || "alice";
-        // The simulated sign-in a write asks for (signIn in lib/session.svelte.ts): the person signs in again as
-        // themselves, as the current dashboard's tours.js does, so a create, accept or declare reaches its signed end.
-        window.__pactoSignIn = function (hash, fresh) {
-          var dlg = document.createElement("dialog");
-          dlg.id = "pacto-signin";
-          dlg.setAttribute("aria-labelledby", "pacto-signin-title");
-          dlg.innerHTML = '<form method="dialog"><h2 id="pacto-signin-title">Simulated sign-in</h2>' +
-            "<p>A real install sends you to your company login, and Pacto signs with the identity it returns.</p>" +
-            '<p><button type="submit" class="btn primary" value="' + as + '">Sign in again as ' + as + "</button></p>" +
-            '<p><button type="submit" class="btn" value="">Cancel</button></p></form>';
-          dlg.addEventListener("close", function () {
-            var go = function () { if (hash && window.location.hash !== hash) { window.location.hash = hash; } };
-            if (dlg.returnValue) { Promise.resolve(call("persona", [dlg.returnValue, true])).then(go, go); }
-            dlg.parentNode.removeChild(dlg);
-          });
-          document.body.appendChild(dlg);
-          dlg.showModal();
-        };
-        call("persona", [as, false]).then(resolveReady, resolveReady);
-      } else {
-        resolveReady();
-      }
-    } else if (m.type === "failed") {
-      failed();
-    }
-  };
-  worker.onerror = function (e) {
-    console.error("Pacto engine failed to load:", e.message);
+  // The engine stopped (it did not load, or the Go program ended): every call waiting on it fails with a reason the
+  // page shows beside its Try again, and the next request starts a new engine (startEngine below).
+  var STOPPED = "the Pacto engine in this tab stopped. Try again starts it again.";
+  function engineDown(why) {
+    if (down) { return; }
+    down = true;
+    console.error("Pacto engine stopped:", why);
+    if (worker) { worker.terminate(); }
+    var waiting = calls;
+    calls = {};
+    Object.keys(waiting).forEach(function (id) { waiting[id].reject(new Error(STOPPED)); });
+    window.__pactoReady.catch(function () {});
+    rejectReady(new Error(STOPPED));
     failed();
-  };
+  }
+  function startEngine() {
+    down = false;
+    worker = new Worker(engineURL);
+    worker.onmessage = function (e) {
+      var m = e.data;
+      if (m.id) {
+        var c = calls[m.id];
+        delete calls[m.id];
+        if (!c) { return; }
+        if ("error" in m) {
+          c.reject(new Error(m.error));
+          if (/already exited/.test(m.error)) { engineDown(m.error); }
+        } else { c.resolve(m.result); }
+      } else if (m.type === "size") {
+        if (window.__pactoDemoSize) { window.__pactoDemoSize(m.bytes); }
+      } else if (m.type === "refresh") {
+        window.dispatchEvent(new Event("pacto:refresh"));
+      } else if (m.type === "ready") {
+        window.__pactoDeliveryKey = m.deliveryKey;
+        window.__pactoPactifyPlan = m.pactifyPlan;
+        // __pactoPersona(name, fresh) resolves to "" or the reason it was refused.
+        if (m.persona) { window.__pactoPersona = function (name, fresh) { return call("persona", [name, !!fresh]); }; }
+        // __pactoServe(method, path, body?, headers?) resolves to { status, body,
+        // contentType }. A test may wrap it; the fetch shim reads it at call time.
+        window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
+        // The ported dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
+        // chip is never the demo default (?as=pay-agent or carol picks another persona).
+        if (PORT && m.persona) {
+          var as = new URLSearchParams(window.location.search).get("as") || "alice";
+          // The simulated sign-in a write asks for (signIn in lib/session.svelte.ts): the person signs in again as
+          // themselves, as the current dashboard's tours.js does, so a create, accept or declare reaches its signed end.
+          window.__pactoSignIn = function (hash, fresh) {
+            var dlg = document.createElement("dialog");
+            dlg.id = "pacto-signin";
+            dlg.setAttribute("aria-labelledby", "pacto-signin-title");
+            dlg.innerHTML = '<form method="dialog"><h2 id="pacto-signin-title">Simulated sign-in</h2>' +
+              "<p>A real install sends you to your company login, and Pacto signs with the identity it returns.</p>" +
+              '<p><button type="submit" class="btn primary" value="' + as + '">Sign in again as ' + as + "</button></p>" +
+              '<p><button type="submit" class="btn" value="">Cancel</button></p></form>';
+            dlg.addEventListener("close", function () {
+              var go = function () { if (hash && window.location.hash !== hash) { window.location.hash = hash; } };
+              if (dlg.returnValue) { Promise.resolve(call("persona", [dlg.returnValue, true])).then(go, go); }
+              dlg.parentNode.removeChild(dlg);
+            });
+            document.body.appendChild(dlg);
+            dlg.showModal();
+          };
+          call("persona", [as, false]).then(resolveReady, resolveReady);
+        } else {
+          resolveReady();
+        }
+      } else if (m.type === "failed") {
+        engineDown("it did not load");
+      } else if (m.type === "exited") {
+        engineDown("the Go program ended");
+      }
+    };
+    worker.onerror = function (e) {
+      console.error("Pacto engine failed to load:", e.message);
+      engineDown(e.message);
+    };
+  }
+  startEngine();
+  // A request after the engine stopped starts a new one; the requests behind it wait for it as at load.
+  function restartEngine() {
+    window.__pactoReady = new Promise(function (resolve, reject) { resolveReady = resolve; rejectReady = reject; });
+    startEngine();
+  }
 
   // Only the dashboard's own endpoints are served by wasm; all other requests
   // (assets, lazy chunks) go to the network as usual.
@@ -474,6 +501,7 @@
     var headers = {};
     new Headers(isRequest ? input.headers : undefined).forEach(function (v, k) { headers[k] = v; });
     new Headers(init.headers || {}).forEach(function (v, k) { headers[k] = v; });
+    if (down && PORT) { restartEngine(); }
     return window.__pactoReady
       .then(function () { return bodyPromise; })
       .then(function (body) {

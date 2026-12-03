@@ -49,6 +49,7 @@ var handler http.Handler
 var version = "dev"
 
 func main() {
+	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
 	root, err := fs.Sub(embeddedBundles, "bundles")
 	if err != nil {
 		panic(err)
@@ -113,7 +114,7 @@ func main() {
 	// the change page moves with the promoter instead of at the next poll.
 	refresh := func() { dispatch("pacto:refresh") }
 	d, err := newDemoDelivery(time.Now, func(f func()) {
-		time.AfterFunc(1500*time.Millisecond, func() { f(); refresh() })
+		time.AfterFunc(1500*time.Millisecond, guarded("the delivery promoter", func() { f(); refresh() }))
 	})
 	if err != nil {
 		panic(err)
@@ -125,10 +126,10 @@ func main() {
 	// search-indexer keeps moving region by region (source_delivery_rollout.go).
 	// Its steps ask for pacto:moved, which the page reads only while Live is on.
 	d.rollout(func(f func()) {
-		time.AfterFunc(1500*time.Millisecond, func() {
+		time.AfterFunc(1500*time.Millisecond, guarded("the search-indexer rollout", func() {
 			f()
 			dispatch("pacto:moved")
-		})
+		}))
 	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
@@ -273,8 +274,10 @@ func dispatch(event string) {
 // Only the browser demo ticks, so it lives here, beside its one caller.
 func (w *orgWorld) live(period time.Duration, refresh func()) {
 	time.AfterFunc(period, func() {
-		w.tick(time.Now())
-		refresh()
+		guarded("the organization's promoter", func() {
+			w.tick(time.Now())
+			refresh()
+		})()
 		w.live(period, refresh)
 	})
 }

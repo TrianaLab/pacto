@@ -494,13 +494,14 @@ function drawDots(ctx: CanvasRenderingContext2D, s: Scene, a1: number, inView: (
   const fills = new Map<string, PlacedNode[]>();
   const ghosts: PlacedNode[] = [], dim: PlacedNode[] = [];
   const hollow: [PlacedNode[], string, readonly number[]][] = [[[], P.neutral, NODE_DASH.inferred], [[], P.text2, []], [[], P.info, NODE_DASH.expectedOnly]];
-  const errors: PlacedNode[] = [], warnings: PlacedNode[] = [];
+  const errors: PlacedNode[] = [], warnings: PlacedNode[] = [], unknown: PlacedNode[] = [];
   let n = 0;
   for (const p of s.nodes) {
     if (!p.vis || !inView(p.x, p.y)) continue;
     n++;
     if (p.vis === 2) { ghosts.push(p); continue; }
     if (isDim(s, p)) { dim.push(p); continue; }
+    if (s.mode?.kind === 'security') { unknown.push(p); continue; } // an external system is grey context: not judged
     if (p.node.inferred) { hollow[0][0].push(p); continue; }
     if (p.node.external) { hollow[1][0].push(p); continue; }
     if (s.lens === 'both' && p.node.match === 'expected-only') { hollow[2][0].push(p); continue; }
@@ -538,6 +539,15 @@ function drawDots(ctx: CanvasRenderingContext2D, s: Scene, a1: number, inView: (
     ctx.setLineDash(rpx > 2.5 ? [...dash] : []);
     ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
   }
+  // The Security lens's Unknown (the mockup's secDot): a hatched disc with a dotted ring, never a clean colour.
+  if (unknown.length) {
+    const r = rpx + 1.5;
+    path(unknown, r); ctx.fill();
+    ctx.save(); ctx.clip(); ctx.strokeStyle = P.neutral; ctx.lineWidth = 1; ctx.beginPath();
+    for (const p of unknown) { const [sx, sy] = toScreen(s.view, p.x, p.y); for (let k = -r * 2; k < r * 2; k += 3) { ctx.moveTo(sx + k - r, sy + r); ctx.lineTo(sx + k + r, sy - r); } }
+    ctx.stroke(); ctx.restore();
+    ctx.setLineDash(r > 2.5 ? [2, 2] : []); ctx.strokeStyle = P.neutral; ctx.lineWidth = 1.25; path(unknown, r); ctx.stroke(); ctx.setLineDash([]);
+  }
   // An error is a double ring with a soft glow, a warning a single ring: never colour alone.
   for (const p of errors) {
     const [sx, sy] = toScreen(s.view, p.x, p.y);
@@ -564,6 +574,10 @@ function clip(ctx: CanvasRenderingContext2D, s: string, font: string, max: numbe
   return `${t}…`;
 }
 
+/** Where a name with no free side moves to: rings out from the dot (px past its edge), diagonals first. */
+const FAR_STEPS = [26, 48, 72];
+const FAR_DIRS: readonly [number, number][] = [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]];
+
 /** labelNode names a service with its version beside its dot, or omits it when no side is free. */
 function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha: number, rpx: number, occ: Occ, halo: Halo): boolean {
   const P = s.palette, n = p.node;
@@ -574,9 +588,26 @@ function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha
   const wg = glyph ? textW(ctx, glyph, gf) + 4 : 0, w1 = textW(ctx, name, nf), w2 = ver ? textW(ctx, ver, vf) + 6 : 0;
   const w = wg + w1 + w2, h = 16, r0 = rpx + (glyph ? 6 : 0);
   const cands: [number, number][] = [[sx + r0 + 11, sy - h / 2], [sx - r0 - 11 - w, sy - h / 2], [sx - w / 2, sy - r0 - 7 - h], [sx - w / 2, sy + r0 + 7]];
-  for (const [x, y] of cands) {
-    // Generous padding: omit rather than squeeze.
-    if (!occ.tryAdd([x - 8, y - 4, x + w + 8, y + h + 4])) continue;
+  // A dot in a dense cluster has no free side (home-16): its name moves out along a leader line, diagonals first, so
+  // a problem or an inferred service, named first, is never left unnamed while room is a few steps away.
+  // ponytail: three rings of eight spots; a force-directed label layout if dense groups still leave names out
+  const placeAt = (x: number, y: number) => occ.tryAdd([x - 8, y - 4, x + w + 8, y + h + 4]);
+  let at = cands.find(([x, y]) => placeAt(x, y)) ?? null;
+  for (const d of at ? [] : FAR_STEPS) {
+    const hit = FAR_DIRS.find(([ux, uy]) => {
+      const ex = sx + ux * (r0 + d), ey = sy + uy * (r0 + d);
+      const x = ux > 0 ? ex + 4 : ux < 0 ? ex - 4 - w : ex - w / 2, y = uy > 0 ? ey : uy < 0 ? ey - h : ey - h / 2;
+      if (!placeAt(x, y)) return false;
+      const len = Math.hypot(ux, uy);
+      ctx.globalAlpha = alpha * 0.7; ctx.strokeStyle = P.text3; ctx.lineWidth = 1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(sx + (ux / len) * (r0 + 1), sy + (uy / len) * (r0 + 1)); ctx.lineTo(ex, ey); ctx.stroke();
+      at = [x, y];
+      return true;
+    });
+    if (hit) break;
+  }
+  if (at) {
+    const [x, y] = at;
     const dim = isDim(s, p);
     if (glyph) halo(glyph, x, y + h / 2, MIN_FONT, gf, n.severity === 'error' ? P.err : P.warn, alpha, 'left');
     halo(name, x + wg, y + h / 2, MIN_FONT, nf, dim ? P.text3 : n.inferred ? P.text2 : P.text, alpha * (dim ? 0.6 : 1), 'left');
@@ -688,7 +719,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const fs = Math.max(MIN_FONT, Math.min(19, R * 0.3)), cs = Math.max(MIN_FONT, Math.round(fs * 0.7));
   const tf = `600 ${fs}px ${P.display}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, 'service');
+  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;

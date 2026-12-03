@@ -6,6 +6,7 @@
   import { untrack } from 'svelte';
   import { live } from '../lib/live.svelte.ts';
   import type { Area, Resolved } from './router.ts';
+  import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();
 
@@ -31,6 +32,7 @@
     busy(true);
     try {
       const a = await r.load();
+      await scopeReady;
       const p = a.load ? await a.load(r.route) : {};
       if (my !== seq) return;
       area = a;

@@ -8,11 +8,15 @@ import { installSelection } from './kit/selection.ts';
 import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
 import { installHooks } from './hooks.ts';
+import { nav } from './ui.svelte.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
 import { installPalette } from './data/api/home.ts';
 
-if (!location.hash) history.replaceState(null, '', '#/');
+// a bare address is Home; replaceState fires no hashchange, so the address state the router reads is told too
+if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
+// the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
+void loadFrame();
 mount(Root, { target: document.body });
 // the glossary tooltip lives at the end of the page, as the mockup appends it at boot
 mount(GlossTip, { target: document.body });
@@ -22,7 +26,6 @@ installSelection();
 installActing();
 installPost();
 installHooks();
-void loadFrame();
 // the palette searches the fleet as you type
 installPalette();
 startLive();

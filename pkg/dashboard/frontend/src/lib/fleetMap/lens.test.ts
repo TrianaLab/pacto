@@ -49,6 +49,13 @@ describe('fleet map lens', () => {
     expect(groupCount({ ...g, kind: 'domain' }, 'observed')).toBe(0);
   });
 
+  it('the external group counts the external systems it opens to, and the summary leaves them out of its services (home-14)', () => {
+    const a = mapAnswer();
+    const ext = { ...a.groups![0], key: '(external)', label: 'External systems', kind: 'external', services: 0, inferred: 0, externals: 9 } as MapGroup;
+    expect(LENSES.map((l) => groupCount(ext, l))).toEqual([9, 9, 9]);
+    expect(summary({ ...a, groups: [...a.groups!, ext] }, 'both')).toBe(summary(a, 'both'));
+  });
+
   it('counts ribbons and groups per lens from the answer, so a lens switch never refetches', () => {
     const a = mapAnswer();
     const r = a.ribbons![0];

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The mockup's showChip(): the Showing filter on Home, one multi listbox over your teams and the other teams, in the
-  // address as ?show=. Child installations arrive with federation (515-S14), so their group is not offered yet.
+  // address as ?show=. Child installations are listed under Installations on Home; the map cannot scope to one, so they
+  // are not offered here.
   import Lbx from '../../kit/Lbx.svelte';
   import LbxChips from '../../kit/LbxChips.svelte';
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
