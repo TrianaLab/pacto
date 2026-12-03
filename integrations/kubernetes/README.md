@@ -21,7 +21,7 @@ The same chart ships an opt-in delivery component, its own Deployment, that deci
 
 | Component | Role |
 |-----------|------|
-| [**CLI**](https://github.com/TrianaLab/pacto) | Author, validate, diff, and publish contracts to OCI registries |
+| [**CLI**](https://github.com/TrianaLab/pacto) | Author, validate, diff and publish contracts to OCI registries |
 | **Operator** (this repo) | Continuously check runtime alignment between contracts and live workloads |
 | [**Dashboard**](https://pacto.run/latest/dashboard-docker/) | Visualize the service graph, dependency tree, and compliance status |
 
@@ -188,11 +188,11 @@ A `Pacto` resource binds a contract source to an optional runtime target:
   - **Unversioned** (`ghcr.io/org/name`): tracks the latest semver tag, re-resolved on every reconciliation.
   - **Tagged** (`ghcr.io/org/name:1.2.3`): pinned to that exact tag, no automatic updates.
   - **Digest** (`ghcr.io/org/name@sha256:abc...`): immutable, always resolves to that exact content.
-  - The resolved mode is reported in `status.resolutionPolicy` (`Latest`, `PinnedTag`, or `PinnedDigest`).
+  - The resolved mode is reported in `status.resolutionPolicy` (`Latest`, `PinnedTag` or `PinnedDigest`).
 - **Private registries**: set `spec.contractRef.pullSecretRef` to the name of a Kubernetes Secret (in the same namespace) containing OCI credentials. See [Private OCI Registries](#private-oci-registries).
 - **Target**: a Kubernetes Service (`spec.target.serviceName`) and workload (`spec.target.workloadRef`). If the workload ref is omitted, it defaults to a Deployment with the same name as the service.
 - **Reference mode**: when no target is specified, the Pacto is reference-only — the contract is resolved and stored, but no runtime validation runs. ContractStatus is `Reference`.
-- **Reconciliation frequency**: `spec.checkIntervalSeconds` is the requeue delay the operator returns after each reconciliation (default: 300, minimum: 30). The operator also reconciles immediately whenever the spec, status, or a referenced Secret changes, then requeues itself after this interval.
+- **Reconciliation frequency**: `spec.checkIntervalSeconds` is the requeue delay the operator returns after each reconciliation (default: 300, minimum: 30). The operator also reconciles immediately whenever the spec, status or a referenced Secret changes, then requeues itself after this interval.
 
 ### PactoRevision
 
@@ -214,7 +214,7 @@ The `status.phase` field has been removed. Use `status.contractStatus` instead.
 
 `kubectl get pactos` now shows a `STATUS` column (was `PHASE`).
 
-ContractStatus reflects **contract validation/compliance**, not runtime health. Update any scripts, dashboards, alerts, or integrations that read `.status.phase` to use `.status.contractStatus`.
+ContractStatus reflects **contract validation/compliance**, not runtime health. Update any scripts, dashboards, alerts or integrations that read `.status.phase` to use `.status.contractStatus`.
 
 ---
 
@@ -227,7 +227,7 @@ helm install pacto-operator oci://ghcr.io/trianalab/pacto/charts/pacto-operator 
   --namespace pacto-operator-system --create-namespace
 ```
 
-The dashboard is enabled by default. See the [chart README](charts/pacto-operator/) for all configuration options including Service type, Ingress, and Gateway API HTTPRoute.
+The dashboard is enabled by default. See the [chart README](charts/pacto-operator/) for all configuration options including Service type, Ingress and Gateway API HTTPRoute.
 
 ---
 
@@ -279,9 +279,9 @@ If the Secret is missing or cannot be read, the Pacto CR status is set to `Unkno
 
 The operator optionally manages a [Pacto Dashboard](https://pacto.run/latest/dashboard-docker/) instance. The dashboard provides a visual service graph showing dependencies, contract versions, readiness and compliance status across all Pacto resources in the cluster. A fleet overview surfaces compliance, readiness and the services that need attention at a glance, and a dedicated Service Readiness view shows per-service scores and check gaps (expired or invalid evidence).
 
-The operator handles the full dashboard lifecycle: Deployment, ClusterIP Service, ServiceAccount, and RBAC. The dashboard image is version-locked to the Pacto library bundled into the controller.
+The operator handles the full dashboard lifecycle: Deployment, ClusterIP Service, ServiceAccount and RBAC. The dashboard image is version-locked to the Pacto library bundled into the controller.
 
-Dashboard CPU/memory requests and limits can be overridden via the chart's `dashboard.resources` values (which set the controller's `--dashboard-cpu-request` / `--dashboard-cpu-limit` / `--dashboard-memory-request` / `--dashboard-memory-limit` flags). These accept standard Kubernetes [resource quantity](https://kubernetes.io/docs/reference/kubernetes-api/definitions/quantity-resource/) strings — `100m`, `256Mi`, `1Gi`, and so on. Every supplied value is parsed at operator startup, so an invalid quantity fails fast (the operator refuses to start) rather than panicking during the first reconciliation.
+Dashboard CPU/memory requests and limits can be overridden via the chart's `dashboard.resources` values (which set the controller's `--dashboard-cpu-request` / `--dashboard-cpu-limit` / `--dashboard-memory-request` / `--dashboard-memory-limit` flags). These accept standard Kubernetes [resource quantity](https://kubernetes.io/docs/reference/kubernetes-api/definitions/quantity-resource/) strings — `100m`, `256Mi`, `1Gi` and so on. Every supplied value is parsed at operator startup, so an invalid quantity fails fast (the operator refuses to start) rather than panicking during the first reconciliation.
 
 Network exposure is a chart-level concern. The Helm chart creates a separate configurable Service for external access, with optional Ingress and Gateway API HTTPRoute support. See the [chart README](charts/pacto-operator/#dashboard) for details.
 
@@ -319,7 +319,7 @@ kubectl apply -f config/prometheus/alerts.yaml
 
 - **Enforcement.** The operator controller is read-only and reports drift. Use admission webhooks or CI gates for enforcement. The opt-in delivery component guards only the promotions it makes, through its promoter and its own admission policies.
 - **Author or publish contracts.** That is the [CLI](https://github.com/TrianaLab/pacto)'s job.
-- **Modify workloads.** It never patches, scales, restarts, or deletes your resources.
+- **Modify workloads.** It never patches, scales, restarts or deletes your resources.
 - **Deep protocol validation.** It does not validate OpenAPI responses or run integration tests. It compares the contract's declared interfaces, capabilities, dependencies, configurations, workload type and persistence against observed runtime evidence; active endpoint probing is opt-in (`--enable-probing`).
 - **Replace monitoring.** It answers "does the workload match the contract?", not "is the workload healthy?". Use it alongside — not instead of — observability tools.
 
@@ -379,7 +379,7 @@ make test-e2e     # Run the e2e acceptance suite (envtest — no cluster require
 make lint         # Run golangci-lint
 ```
 
-`make ci` mirrors the CI pipeline's `static`, `unit-test`, and `chart` jobs. The `e2e` job runs separately via `make test-e2e`, which spins up an envtest control plane (no cluster required).
+`make ci` mirrors the CI pipeline's `static`, `unit-test` and `chart` jobs. The `e2e` job runs separately via `make test-e2e`, which spins up an envtest control plane (no cluster required).
 
 ### Local development
 

@@ -1646,7 +1646,7 @@ export interface components {
             /** @description What an agent does to install the producer on this member */
             prompt: string;
             /**
-             * @description installed, missing, or unread when the member's inventory was not read
+             * @description installed, missing or unread when the member's inventory was not read
              * @enum {string}
              */
             state: "installed" | "missing" | "unread";
@@ -3738,7 +3738,7 @@ export interface components {
             /** @description Why, in words */
             reason: string;
             /**
-             * @description What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing, or operator when only this installation's operator signed, which never makes a publisher
+             * @description What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing or operator when only this installation's operator signed, which never makes a publisher
              * @enum {string}
              */
             source: "rule" | "pin" | "policy" | "inferred" | "none" | "operator";
@@ -3946,7 +3946,7 @@ export interface components {
             missing: number;
             /**
              * Format: int64
-             * @description Every other line: in flight, cancelled, rejected, expired, superseded, or a change that moved nothing
+             * @description Every other line: in flight, cancelled, rejected, expired, superseded or a change that moved nothing
              */
             other: number;
             /**
@@ -3984,7 +3984,7 @@ export interface components {
             missing: number;
             /**
              * Format: int64
-             * @description Every other line: in flight, cancelled, rejected, expired, superseded, or a change that moved nothing
+             * @description Every other line: in flight, cancelled, rejected, expired, superseded or a change that moved nothing
              */
             other: number;
             /**

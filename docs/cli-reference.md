@@ -304,7 +304,7 @@ pacto block list [flags]
       --environment string        with --touched, keep only the objects of this environment
   -h, --help[=true|false]         help for list
       --installation string       with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial
-      --kind string               list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)
+      --kind string               list only blocks of this kind (service, offering, golden-path or source for the data source instances of --registry)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
       --q string                  keep only the blocks or objects whose name holds this text, ignoring case
@@ -2159,7 +2159,7 @@ pacto fleet cost [flags]
 
 ### `pacto fleet entities`
 
-Lists services, owners, business domains and platform offerings, paged, or the one --kind you name. A filter that applies to one kind only (--readiness, --scope, --source-kind, --source-health) lists that kind when --kind is empty. Use --kind owner to learn the owner keys (team:NAME, dri:NAME) that --owner-key takes.
+Lists services, owners, business domains and platform offerings one page at a time, or the one --kind you name. A filter that applies to one kind only (--readiness, --scope, --source-kind, --source-health) lists that kind when --kind is empty. Use --kind owner to learn the owner keys (team:NAME, dri:NAME) that --owner-key takes.
 
 ```
 pacto fleet entities [text] [flags]
@@ -2203,7 +2203,7 @@ pacto fleet entities [text] [flags]
       --service string                   this service and its revisions and targets, by service key
       --sort string                      order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)
       --source string                    entities read from this fleet source, by source key
-      --source-health string             sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)
+      --source-health string             sources by health (available, partial, stale or unavailable, or incomplete for any of the last three)
       --source-kind string               sources of this exact kind only (oci, kubernetes, evidence-http, ...)
       --stats-read-registry string       with --kind repository, the stats repository each repository's last CI plan is read from (unsigned statistics; default $PACTO_STATS_REGISTRY); it reads and never records. With none every plan is unknown
       --status string                    canonical compliance status

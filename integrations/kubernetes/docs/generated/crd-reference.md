@@ -665,7 +665,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.target.interfaceBindings[].interface` | `string` | yes |  |  | Interface is the contract interfaces[].name this binding resolves. |
 | `spec.target.interfaceBindings[].servicePort` | `object` | yes |  |  | ServicePort is the Service port name or number that serves the interface. |
 | `spec.target.serviceName` | `string` | no |  |  | ServiceName is the name of the Kubernetes Service to observe. |
-| `spec.target.workloadRef` | `object` | no |  |  | WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job, or CronJob). If omitted, defaults to name=serviceName, kind=Deployment. |
+| `spec.target.workloadRef` | `object` | no |  |  | WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job or CronJob). If omitted, defaults to name=serviceName, kind=Deployment. |
 | `spec.target.workloadRef.kind` | `string` | no |  | `Deployment`, `StatefulSet`, `ReplicaSet`, `Job`, `CronJob` | Kind of the workload resource. Left unspecified (empty) unless the author sets it explicitly; WORKLOAD_MISMATCH only fires when BOTH name AND kind were explicit (AR7). No default is applied here so the collector can distinguish "author asserted kind X" from "kind was defaulted for the GET". |
 | `spec.target.workloadRef.name` | `string` | yes |  |  | Name of the workload resource. |
 | `status` | `object` | no |  |  | status defines the observed state of Pacto. |
@@ -693,14 +693,14 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.contract` | `object` | no |  |  | Contract exposes parsed contract metadata. |
 | `status.contract.domain` | `string` | no |  |  | Domain is the business domain the contract declares (service.domain, pactoVersion 2.4). The operational graph groups services by it. Omitted when the contract declares none; readers trust that absence only from statusFormat 2 on. |
 | `status.contract.offering` | `string` | no |  |  | Offering is the platform offering the contract declares (service.offering, pactoVersion 2.4). Omitted when it declares none. |
-| `status.contract.owner` | `object` | no |  |  | Owner contains the structured ownership metadata from the contract (team, DRI, and contacts). |
+| `status.contract.owner` | `object` | no |  |  | Owner contains the structured ownership metadata from the contract (team, DRI and contacts). |
 | `status.contract.owner.contacts` | `[]object` | no |  |  | Contacts lists provider-neutral contact points. |
 | `status.contract.owner.contacts[].purpose` | `string` | no |  |  | Purpose describes what this contact is used for (e.g. escalation, support, oncall). |
 | `status.contract.owner.contacts[].type` | `string` | yes |  |  | Type is the contact channel type (e.g. email, chat, oncall). |
 | `status.contract.owner.contacts[].value` | `string` | yes |  |  | Value is the contact address or identifier. |
 | `status.contract.owner.dri` | `string` | no |  |  | DRI is the directly responsible individual. |
 | `status.contract.owner.team` | `string` | no |  |  | Team is the owning team name. |
-| `status.contract.ownerDisplay` | `string` | no |  |  | OwnerDisplay is the canonical display string derived from owner metadata. Precedence: team > DRI. Useful for printer columns, dashboards, and backward-compatible consumers. |
+| `status.contract.ownerDisplay` | `string` | no |  |  | OwnerDisplay is the canonical display string derived from owner metadata. Precedence: team > DRI. Useful for printer columns, dashboards and backward-compatible consumers. |
 | `status.contract.resolvedRef` | `string` | no |  |  | ResolvedRef is the fully-resolved OCI reference (with tag/digest). Empty for inline contracts. |
 | `status.contract.serviceName` | `string` | yes |  |  | ServiceName is the service name declared in the contract. |
 | `status.contract.summary` | `string` | no |  |  | Summary is the one-line purpose the contract declares (service.summary, pactoVersion 2.4). Omitted when it declares none. |
@@ -759,7 +759,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.findings[].evidenceRefs[].observedAt` | `string` | yes |  |  | ObservedAt is the ISO8601 timestamp when the evidence was collected. |
 | `status.findings[].evidenceRefs[].source` | `string` | yes |  |  | Source is the evidence source (e.g. "k8s"). |
 | `status.findings[].message` | `string` | yes |  |  | Message is a human-readable description. |
-| `status.findings[].severity` | `string` | yes |  | `error`, `warning`, `info`, `unknown` | Severity is error, warning, info, or unknown. |
+| `status.findings[].severity` | `string` | yes |  | `error`, `warning`, `info`, `unknown` | Severity is error, warning, info or unknown. |
 | `status.findings[].subject` | `string` | no |  |  | Subject identifies what the finding is about. |
 | `status.interfaces` | `[]object` | no |  |  | Interfaces lists the parsed interfaces from the contract. |
 | `status.interfaces[].compatibilityEpoch` | `integer` | no |  |  | CompatibilityEpoch is raised when the interface's behavior changes incompatibly while its specification stays the same. Absent is 0. |

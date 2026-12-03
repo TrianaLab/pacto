@@ -269,7 +269,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_status",
 		Annotations: readOnly(true),
-		Description: "Where each Stage of one service stands, as you can see it: the version and contract each runs, whether it is " +
+		Description: "Where each Stage of one service you may read stands: the version and contract each runs, whether it is " +
 			"verified and still watched after release (the newest re-check with its verdicts and citations), its Ready condition with " +
 			"what fixes it, the manager that applies each Stage's workloads (applier, observed, with evidence and asOf), " +
 			"which must read Adopted or Unmanaged for a promote, its candidate, frozen or auto-hold, changes waiting for a person, its level, and offers: each action " +

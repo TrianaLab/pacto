@@ -49,7 +49,7 @@ summary and annotations only, and posts no comment.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish`, or `setup` to install `pacto` only |
+| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish` or `setup` to install `pacto` only |
 | `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
 | `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the repository |
 | `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |

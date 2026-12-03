@@ -71,7 +71,7 @@ type InstallDetail struct {
 // ClusterInstall is what installing a producer takes on one member.
 type ClusterInstall struct {
 	Member    string         `json:"member"`
-	State     string         `json:"state" enum:"installed,missing,unread" doc:"installed, missing, or unread when the member's inventory was not read"`
+	State     string         `json:"state" enum:"installed,missing,unread" doc:"installed, missing or unread when the member's inventory was not read"`
 	Code      string         `json:"code,omitempty" doc:"ProducerNotInstalled when the member's inventory was read and lacks the producer"`
 	Next      string         `json:"next" doc:"The command that reads this member's install detail"`
 	Manifests string         `json:"manifests,omitempty" doc:"At the govern level, the objects to apply on this member, as YAML"`

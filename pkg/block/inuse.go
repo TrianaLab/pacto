@@ -33,7 +33,7 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 	r := removedRef(c)
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
-		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired")
+		return refusal.New(code, r.String(), "Pacto cannot check yet what uses a block of kind "+string(spec.Kind)+", so "+r.String()+" is not deleted or retired")
 	}
 	uses, err := spec.InUse(ctx, k, r)
 	switch {

@@ -71,7 +71,7 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 func TestInUseNilKeepsRefusal(t *testing.T) {
 	k := NewKernel(Options{Uses: (&usesPort{}).read})
 	r := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
-	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check what uses a ladder block yet") {
+	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check yet what uses a block of kind ladder") {
 		t.Fatal(r)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
