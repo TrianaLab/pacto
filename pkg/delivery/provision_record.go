@@ -286,6 +286,7 @@ func ProvisionTrust(signer, recordTrust []byte, clusterUID string) (TrustConfig,
 			return TrustConfig{}, err
 		}
 		if i == 1 {
+			out.RequirePostQuantum = t.RequirePostQuantum
 			out.Keys = append(out.Keys, t.HandoffKeys(clusterUID).Keys...)
 			t = t.ProvisionKeys(clusterUID)
 		}

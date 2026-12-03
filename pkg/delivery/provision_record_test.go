@@ -251,6 +251,9 @@ func TestProvisionTrust(t *testing.T) {
 			t.Fatalf("key %s scoped to %v", k.Name, k.Streams)
 		}
 	}
+	if tc, _ := ProvisionTrust(own, append([]byte("requirePostQuantum: [record]\n"), extra...), "cid"); !reflect.DeepEqual(tc.RequirePostQuantum, []string{KindRecord}) {
+		t.Fatalf("the record trust's requirePostQuantum is lost: %+v", tc)
+	}
 	if _, err := ProvisionTrust(nil, extra, "other"); err == nil {
 		t.Fatal("no key for cluster other, still a trust")
 	}

@@ -191,6 +191,10 @@ func TestPinRemoteRecorderKeyIgnored(t *testing.T) {
 	if l := re.readPins(nil, pinSignerYAML(t, pub, "    streams: ['pins/*/*']\n")); len(l.Pins) != 1 {
 		t.Fatalf("a recorder.trust key scoped to pins/: %+v", l)
 	}
+	pq := append([]byte("requirePostQuantum: [record]\n"), pinSignerYAML(t, pub, "    streams: ['pins/*/*']\n")...)
+	if l := re.readPins(nil, pq); len(l.Pins) != 0 {
+		t.Fatalf("an Ed25519 pin key under requirePostQuantum verified a pin: %+v", l)
+	}
 }
 
 func TestPinEmptyStreamsKeyIgnored(t *testing.T) {

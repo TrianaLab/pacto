@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
@@ -140,8 +141,10 @@ func keyless(cfg SigningConfig, own delivery.TrustedKey) (delivery.Signer, deliv
 
 // RecorderTrust is the trust config the recorder verifies a stream with before
 // it extends it: its own key for every stream, plus the keys file lists for
-// the streams it names, such as the old key during a rotation. A record
-// signed by any other key stops the stream.
+// the streams it names, such as the old key during a rotation, under the
+// file's requirePostQuantum rule. A record signed by any other key stops the
+// stream, and a rule that lists records stops a recorder whose own key is
+// classical at startup rather than at its first record.
 func RecorderTrust(own delivery.TrustedKey, file string) (delivery.TrustConfig, error) {
 	t := delivery.TrustConfig{Keys: []delivery.TrustedKey{own}}
 	if file != "" {
@@ -153,7 +156,11 @@ func RecorderTrust(own delivery.TrustedKey, file string) (delivery.TrustConfig, 
 		if err != nil {
 			return t, err
 		}
-		t.Keys = append(t.Keys, extra.Keys...)
+		t.Keys, t.RequirePostQuantum = append(t.Keys, extra.Keys...), extra.RequirePostQuantum
+	}
+	if slices.Contains(t.RequirePostQuantum, delivery.KindRecord) && !delivery.PostQuantumKey(own) {
+		return t, errors.New("the trust config's requirePostQuantum lists record and the recorder signs with a classical key: " +
+			"give the recorder an ML-DSA key (pacto key generate recorder --algorithm ml-dsa-65)")
 	}
 	_, err := signing.TrustVerifier(t)
 	return t, err

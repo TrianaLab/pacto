@@ -690,6 +690,7 @@ func PinVerifier(pinSigner, recordTrust []byte) (verify delivery.Verifier, ok bo
 		}
 		if i == 1 {
 			t = t.PinKeys()
+			keys.RequirePostQuantum = t.RequirePostQuantum
 		}
 		keys.Keys = append(keys.Keys, t.Keys...)
 	}

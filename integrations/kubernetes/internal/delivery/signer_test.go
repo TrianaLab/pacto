@@ -13,6 +13,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
@@ -20,6 +21,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sigstore/sigstore/pkg/signature"
@@ -94,6 +97,17 @@ func TestRecorderTrust(t *testing.T) {
 	}
 	if _, err := RecorderTrust(delivery.TrustedKey{}, ""); err == nil {
 		t.Fatal("trusted an empty key")
+	}
+	// requirePostQuantum: [record] stops a classical recorder at startup and
+	// carries the rule into the verifier of an ML-DSA recorder.
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	mlPEM, _ := delivery.PublicKeyPEM(ml.Public())
+	rule := writeFile(t, "pq.yaml", []byte("requirePostQuantum: [record]\nkeys:\n  - name: old\n    publicKey: "+strconv.Quote(pemKey)+"\n"))
+	if _, err := RecorderTrust(own, rule); err == nil || !strings.Contains(err.Error(), "classical key") {
+		t.Fatalf("a keyless recorder under the rule: %v", err)
+	}
+	if tr, err := RecorderTrust(delivery.TrustedKey{Name: "recorder", PublicKey: mlPEM}, rule); err != nil || !slices.Equal(tr.RequirePostQuantum, []string{delivery.KindRecord}) {
+		t.Fatalf("an ML-DSA recorder under the rule: %+v %v", tr, err)
 	}
 }
 
