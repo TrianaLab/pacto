@@ -1159,7 +1159,7 @@ func (s *Service) revisionAcceptances(prov *ProvenanceChecker) func(ctx context.
 		st := s.ownerRuled(newAcceptanceStore(ctx, s.env(), prov.Trust), nil)
 		judged, notes, err := st.readAcceptances(ctx, acceptanceQuery{Subject: repo + "@" + dgst, Repo: repo,
 			Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), c.Service.Name)), Version: c.Service.Version,
-			Owner: declaredOwner(c, nil), Contract: c, Wants: func(impact.Acceptance) bool { return false }})
+			Owner: delivery.DeclaredOwner(c, nil), Contract: c, Wants: func(impact.Acceptance) bool { return false }})
 		switch {
 		case err != nil:
 			out.Unavailable = capReason("The acceptance records could not be read: " + err.Error())
