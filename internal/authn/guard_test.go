@@ -427,3 +427,24 @@ func TestNeedsSessionCoversBadge(t *testing.T) {
 		t.Error("needsSession covers exactly the /badge/ prefix")
 	}
 }
+
+// TestBearerReaderReadsFederation (KB-S14-4): a parent reads the federation
+// route with the fleet-read token this installation minted for it (a
+// dashboard-audience token, no cluster credential), only by GET, only at
+// that exact path; every other route still asks for a session.
+func TestBearerReaderReadsFederation(t *testing.T) {
+	f := &bearerFake{}
+	var got State
+	h := bearerDashboard(f).Middleware(echo(&got))
+	rec := serve(h, bearerReq(http.MethodGet, "/api/fleet/federation", "link"))
+	expect(t, rec.Code == http.StatusTeapot && got.SignedIn && got.Method == "bearer" && got.Token == "", "federation read: %d %+v", rec.Code, got)
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		rec := serve(h, bearerReq(m, "/api/fleet/federation", "link"))
+		expect(t, rec.Code == http.StatusMethodNotAllowed, "%s with the fleet-read token: %d", m, rec.Code)
+	}
+	for _, p := range []string{"/api/fleet/federation/x", "/api/fleet/federation/../snapshot", "/api/fleet/installations", "/api/block/publish"} {
+		rec := serve(h, bearerReq(http.MethodPost, p, "link"))
+		expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "LoginRequired"), "%s: %d %s", p, rec.Code, rec.Body)
+	}
+	expect(t, f.calls == 1, "the reviewer was called %d times", f.calls)
+}

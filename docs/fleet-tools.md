@@ -221,6 +221,17 @@ A parent installation reads each child that a `pacto-installation` data
 source names under its registry, with the child's fleet-read token from
 `PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child.
 
+The child mints that token for the `pacto-viewer` ServiceAccount with the
+dashboard audience only, so it is no credential for the child's cluster:
+
+```bash
+kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 24h
+```
+
+The child's dashboard takes it on `GET /api/fleet/federation` only, and its
+`/mcp` serves that token the fleet tools and no write tool. Mint a new token
+before the old one expires.
+
 `pacto_fleet_status` lists each child under `installations` with its `asOf`
 and completeness. A child Pacto could not read is listed with its error and
 the answer is `partial`. With `installation`, it pages one child's services
