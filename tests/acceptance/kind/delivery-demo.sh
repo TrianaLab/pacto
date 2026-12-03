@@ -698,6 +698,7 @@ publish() {
 # pacto init --delivery used to write (the registry speaks plain HTTP, hence insecure),
 # plus a health check on the Deployment: Flux calls a version applied only once
 # its rollout is done, so the verify gates never judge the old pods (HANDOFF).
+# VERIFY_WINDOW sets the verify window (default 3m).
 environment() {
   local svc="$1" env="$2" verify='verify: {provider: cosign, secretRef: {name: cosign-pub}}' level=advise
   [ "$4" = true ] && level=autonomous
@@ -740,7 +741,7 @@ spec:
   gates:
     impact: {declaredConsumersOnly: true}
     verify:
-      window: 3m
+      window: ${VERIFY_WINDOW:-3m}
 ${5:-}
 YAML
   } | kubectl apply -f - >/dev/null
@@ -1154,17 +1155,36 @@ history_beat() { echo; echo "== moment 5 in Chromium: History reads the steps fr
 metrics_beat() { echo; echo "== in Chromium: Metrics totals the run records a signed-in reader may see"; journeys Metrics; }
 # rich_fleet_beat — the dashboard opens on a fleet as full as the browser
 # demo's (e2e-live/rich-fleet.spec.ts), signed in as alice, while payments
-# 3.0.0 waits for a decision. What this cluster cannot produce is named, never
-# quietly absent: nothing moves between beats. The work to fix is the
-# organization's declared work (a readiness below its minimum, a range no
-# published provider satisfies), which needs nothing running.
+# 3.0.0 waits for a decision and checkout moves into preview (preview_move).
+# The work to fix is the organization's declared work (a readiness below its
+# minimum, a range no published provider satisfies), which needs nothing
+# running.
 rich_fleet_beat() {
   echo; echo "== in Chromium: the dashboard shows the organization the browser demo shows"
   browser_ready
-  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving \
+  preview_move
+  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice \
     timeout 600 npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) \
     || fail "the dashboard does not show the organization's fleet"
-  pass "the dashboard shows the organization's services and domains, its feed and audit events, work to fix and the decisions waiting"
+  pass "the dashboard shows the organization's services and domains, a change moving, its feed and audit events, work to fix and the decisions waiting"
+}
+# preview_move — a change in flight that no story beat reads: checkout's
+# newest candidate (1.9.0) moves into a preview environment of its own, on
+# autonomous. Its health check asks Mira for preview's spans, which the span
+# generator never sends, so verify stays Unknown for its 2h window and the
+# promote is still verifying long after the story's later beats. Every story
+# Stage stays as the story left it.
+preview_move() {
+  local ns=preview op d; d="$(digest_of checkout 1.9.0)"
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$ns" create secret generic cosign-pub --from-file=cosign.pub="$KEYS/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  # alice reads preview's Stage and its operation; reading approves nothing.
+  kubectl -n "$ns" create rolebinding team-payments-view --clusterrole=view --group=team-payments --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  VERIFY_WINDOW=2h environment checkout "$ns" candidates true "$(payments_gates "$ns" | grep -v pacto.runtime)"
+  op="$(wait_op "$ns" checkout "$d")"
+  in_flight() { case "$(field "$ns" "$op" phase)" in ""|Pending|Running|Verifying) return 0 ;; esac; return 1; }
+  in_flight || fail "checkout 1.9.0 is not moving into preview: $(field "$ns" "$op" phase) $(field "$ns" "$op" message)"
+  echo "  checkout 1.9.0 is moving into preview ($(field "$ns" "$op" phase))"
 }
 
 # seed_held — the state B5 leaves, for a shard that does not play B3 to B5:
