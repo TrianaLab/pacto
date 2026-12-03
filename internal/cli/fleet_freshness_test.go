@@ -72,15 +72,14 @@ func TestFleetAttentionNotesFreshnessOff(t *testing.T) {
 }
 
 // TestFleetEntityServiceChangesText: the demo payments-service prints its
-// changes in version order, the sequential owner handover at 2.1.0 and the
-// documentation contact 2.1.3 adds among them, every line untimed, and no environment history section.
+// changes in version order, the sequential owner handover at 2.1.0 among
+// them, every line untimed, and no environment history section.
 func TestFleetEntityServiceChangesText(t *testing.T) {
 	out, _, err := execFleet(t, "fleet", "entity", "service", "payments-service", "--local", demoBundles)
 	if err != nil {
 		t.Fatalf("entity: %v", err)
 	}
-	want := "Changes, version order (6 of 6, partial: the sources hold only some versions; a change is placed between the versions held, times not-read: ask with reached to read delivery records):\n" +
-		"  payments-service 2.1.3  owner changed (contacts): team:payments-team -> team:payments-team, compared with payments-service 2.1.2  time not read\n" +
+	want := "Changes, version order (5 of 5, partial: the sources hold only some versions; a change is placed between the versions held, times not-read: ask with reached to read delivery records):\n" +
 		"  payments-service 2.1.2  domain added: payments, compared with payments-service 2.1.1  time not read\n" +
 		"  payments-service 2.1.0  owner changed (team, dri, contacts): team:team/payments -> team:payments-team, compared with payments-service 2.0.1  time not read\n" +
 		"  payments-service 2.0.1  dependency fraud-service changed (required): required=false -> required=true, compared with payments-service 1.2.1  time not read\n" +

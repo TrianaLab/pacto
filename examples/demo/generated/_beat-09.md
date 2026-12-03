@@ -5,19 +5,6 @@ pacto impact examples/demo/bundles/payments-service/v1.2.1 examples/demo/bundles
 ```
 
 ```console
-F1203 12:36:32.117664   40990 cred.go:166] print credential failed with error: failed to retrieve access token: failure while executing gcloud, with args [config config-helper --format=json]: exit status 1 (err: ERROR: (gcloud.config.config-helper) There was a problem refreshing your current auth tokens: HTTPSConnectionPool(host='oauth2.googleapis.com', port=443): Max retries exceeded with url: /token (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPSConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 61] Connection refused")))
-Please run:
-
-  $ gcloud auth login
-
-to obtain new credentials.
-
-If you have already logged in with a different account, run:
-
-  $ gcloud config set account ACCOUNT
-
-to select an already authenticated account to use.
-)
 Impact: payments-service 1.2.1 -> 2.0.1
 Classification: BREAKING
 Breaking changes: 11
