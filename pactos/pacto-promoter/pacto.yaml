@@ -1,0 +1,33 @@
+pactoVersion: '2.0'
+service:
+  name: pacto-promoter
+  version: 0.0.0
+  owner:
+    team: trianalab/pacto
+interfaces:
+- name: http-api
+  type: openapi
+  ref: interfaces/openapi.json
+  visibility: internal
+dependencies: []
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+capabilities:
+- type: health
+  binding:
+    type: http
+    interface: http-api
+    path: /healthz
+- type: metrics
+  binding:
+    type: http
+    interface: http-api
+    path: /metrics
+metadata:
+  description: The Pacto promoter that runs delivery Stages and Operations, judges gates and writes signed delivery records
+  repository: https://github.com/trianalab/pacto

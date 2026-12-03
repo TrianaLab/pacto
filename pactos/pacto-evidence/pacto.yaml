@@ -1,0 +1,28 @@
+pactoVersion: '2.0'
+service:
+  name: pacto-evidence
+  version: 0.0.0
+  owner:
+    team: trianalab/pacto
+interfaces:
+- name: http-api
+  type: openapi
+  ref: interfaces/openapi.json
+  visibility: internal
+dependencies: []
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+capabilities:
+- type: health
+  binding:
+    type: http
+    interface: http-api
+    path: /api/evidence/v1/health
+metadata:
+  description: The Pacto Evidence Server that verifies signed evidence envelopes and publishes accepted records to the registry as OCI referrers
+  repository: https://github.com/trianalab/pacto

@@ -590,9 +590,10 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 }
 
 // buildBundleMode serves one bundle's OpenAPI operations and skills.
-// selfComponents are the services of Pacto's own contracts (pactos/): their
-// APIs reach agents as curated tools, never generated ones.
-var selfComponents = []string{"pacto-dashboard"}
+// selfComponents are the services of Pacto's own contracts (pactos/): the
+// dashboard, the operator, the promoter and the Evidence Server. Their APIs
+// reach agents as curated tools, never generated ones.
+var selfComponents = []string{"pacto-dashboard", "pacto-operator", "pacto-promoter", "pacto-evidence"}
 
 func buildBundleMode(cmd *cobra.Command, svc *app.Service, version, ref string) (*pactomcp.BundleMode, error) {
 	bundle, err := svc.ResolveBundle(cmd.Context(), ref)
