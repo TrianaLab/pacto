@@ -7,6 +7,11 @@ import { test, expect, open, view, api, known, settled, title } from './lib';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 const num = (s: string | null | undefined) => +(String(s ?? '').match(/\d+/)?.[0] ?? NaN);
+// slowMe: the demo serves the API inside the tab; hold /api/me back by 1.5 s at the engine's entry point
+const slowMe = (page: Page) => page.addInitScript(() => {
+  let real: unknown;
+  Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => (real ? (m: string, p: string, ...r: unknown[]) => (/^\/api\/me\b/.test(p) ? new Promise((ok) => setTimeout(ok, 1500)).then(() => (real as (...a: unknown[]) => unknown)(m, p, ...r)) : (real as (...a: unknown[]) => unknown)(m, p, ...r)) : undefined), set: (f) => { real = f; } });
+});
 
 // ---- keyboard, palette, Agents panel and the frame ----
 test.describe('UC-SEARCH', () => {
@@ -66,11 +71,7 @@ test.describe('UC-HOME', () => {
     });
   });
   test('[UC-HOME] edge: a slow sign-in still opens Home on your team (home-01)', async ({ page }) => {
-    // the demo serves the API inside the tab: hold /api/me back by 1.5 s at the engine's entry point
-    await page.addInitScript(() => {
-      let real: unknown;
-      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => (real ? (m: string, p: string, ...r: unknown[]) => (/^\/api\/me\b/.test(p) ? new Promise((ok) => setTimeout(ok, 1500)).then(() => (real as (...a: unknown[]) => unknown)(m, p, ...r)) : (real as (...a: unknown[]) => unknown)(m, p, ...r)) : undefined), set: (f) => { real = f; } });
-    });
+    await slowMe(page);
     await open(page, '#/');
     await known('D-111', async () => {
       await expect(view(page).getByText(/Showing: .*\(your team\)/).first(), 'Showing names your team').toBeVisible({ timeout: 5000 });
@@ -257,8 +258,10 @@ test.describe('UC-METRICS', () => {
   test('[UC-METRICS] edge: every percentage agrees with the fraction beside it (metrics-07)', async ({ page }) => {
     await open(page, '#/metrics');
     const t = await view(page).innerText();
-    const bad = [...t.matchAll(/(\d+)%[^\n]{0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
-    expect(bad, 'percentages that disagree with their fraction').toEqual([]);
+    // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
+    const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
+    expect(t, 'the tiles draw a percentage over its fraction').toMatch(/\d+%\s+\d+ of \d+/);
+    await known('D-247', async () => expect(bad, 'percentages that disagree with their fraction').toEqual([]));
   });
 });
 
@@ -480,5 +483,134 @@ test.describe('UC-CHECK-CHANGE', () => {
     const chips = (await view(page).getByRole('link').filter({ hasText: /^(?!Home$|payments$|Contract diff$|Check another$)/ }).evaluateAll((as) => as.filter((a) => /#\/services\/(?!payments\b)/.test(a.getAttribute('href') || '')).map((a) => (a.textContent || '').replace(/\s+/g, ' ').trim())));
     expect(chips.length).toBeGreaterThan(1);
     await known('D-239', async () => expect(chips.filter((c) => !/\S \/ \S/.test(c)), 'a consumer chip without "cluster / service"').toEqual([]));
+  });
+});
+
+// ---- the audit's last C gaps (M12c fix): the history strip, the revision pickers, the canvas map, a deep link and an
+// engine or chunk that fails to load on Build and on an offering ----
+const HIST = '#/services/payments-service/contract';
+const day = (s: string | null) => String(s ?? '').match(/\d{4}-\d\d-\d\d/)?.[0] ?? '';
+test.describe('UC-VERSION-HISTORY', () => {
+  test('[UC-VERSION-HISTORY] edge: revisions are in date order and the strip agrees with the history (contracts-06)', async ({ page }) => {
+    await open(page, HIST);
+    const sec = view(page).locator('figure').filter({ hasText: 'How has this contract changed over time?' }).first();
+    // the groups list newest first: each group's dates do not run past the group above it
+    const groups = (await sec.locator('.vgh').allInnerTexts()).map((g) => [...g.matchAll(/\d{4}-\d\d-\d\d/g)].map((m) => m[0]));
+    expect(groups.length, 'the history groups its revisions').toBeGreaterThan(1);
+    const ends = groups.map((g) => g.at(-1)!);
+    expect(ends, 'the groups run newest first').toEqual([...ends].sort().reverse());
+    expect(groups.filter((g) => g[0] > g.at(-1)!), 'a group whose first date is after its last').toEqual([]);
+    const win = (await sec.getByText(/^Window \d{4}/).first().innerText()).match(/\d{4}-\d\d-\d\d/g) ?? [];
+    expect(win[1], 'the window ends on the newest revision').toBe(ends[0]);
+    await known('D-240', async () => {
+      expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);
+      expect(day(await sec.getByRole('slider', { name: 'End of the range' }).getAttribute('aria-valuetext')), 'the strip ends where the window ends').toBe(win[1]);
+    });
+  });
+  test('[UC-VERSION-HISTORY] edge: the jump field suggests on an empty focus (contracts-26)', async ({ page }) => {
+    await open(page, HIST);
+    const j = view(page).locator('input[name=j]').first();
+    await j.click();
+    await known('D-241', async () => expect(page.locator('[role=listbox]:visible [role=option]').first(), 'an empty Jump to a version lists versions to pick').toBeVisible({ timeout: 2000 }));
+  });
+  test('[UC-VERSION-HISTORY] edge: Enter keeps the typed versions in ?compare= (contracts-27)', async ({ page }) => {
+    await open(page, HIST);
+    for (const [n, v] of [['a', '1.1.0'], ['b', '2.0.1']]) { const f = view(page).locator(`input[name=${n}]`).first(); await f.fill(''); await f.pressSequentially(v, { delay: 30 }); }
+    await view(page).locator('input[name=b]').first().press('Enter');
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the typed pair is the compare' }).toContain('compare=1.1.0..2.0.1');
+    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
+    for (const [n, v] of [['a', '1.1.0'], ['b', '2.0.1']]) await expect(view(page).locator(`input[name=${n}]`).first(), `${n} keeps what was typed`).toHaveValue(v);
+  });
+});
+
+// mapFrames: record what the fleet map canvas draws in its latest frame: each dot (arc) and each label (fillText), in
+// CSS pixels. A frame starts with the full-canvas background fill.
+type Frame = { t: { s: string; l: number; r: number; y: number }[]; d: { x: number; y: number; r: number }[] };
+const mapFrames = (page: Page) => page.addInitScript(() => {
+  const P = CanvasRenderingContext2D.prototype as unknown as Record<string, (...a: number[]) => unknown>, w = window as unknown as { __fr: unknown };
+  let cur = { t: [] as unknown[], d: [] as unknown[] }; w.__fr = cur;
+  const on = (c: CanvasRenderingContext2D) => c.canvas?.id === 'cv';
+  const fr = P.fillRect, ft = P.fillText as unknown as (s: string, x: number, y: number) => void, arc = P.arc;
+  P.fillRect = function (this: CanvasRenderingContext2D, x: number, y: number, ww: number) { if (on(this) && x === 0 && y === 0 && ww >= this.canvas.clientWidth - 1) w.__fr = cur = { t: [], d: [] }; return fr.apply(this, [x, y, ww, arguments[3]]); };
+  (P as unknown as { fillText: unknown }).fillText = function (this: CanvasRenderingContext2D, s: string, x: number, y: number) {
+    if (on(this)) { const m = this.measureText(s).width, a = this.textAlign; const l = a === 'center' ? x - m / 2 : a === 'right' || a === 'end' ? x - m : x; cur.t.push({ s, l, r: l + m, y }); }
+    return ft.call(this, s, x, y);
+  };
+  P.arc = function (this: CanvasRenderingContext2D, x: number, y: number, r: number) { if (on(this)) cur.d.push({ x, y, r }); return arc.apply(this, [...arguments] as number[]); };
+});
+const frame = async (page: Page): Promise<Frame> => { await page.waitForTimeout(1200); return page.evaluate(() => (window as unknown as { __fr: Frame }).__fr); };
+const step = (page: Page) => page.locator('#ladder [aria-current="step"]').textContent();
+
+test.describe('UC-MAP', () => {
+  test('[UC-MAP] edge: every service dot on the Names level has its name (home-16)', async ({ page }) => {
+    await mapFrames(page);
+    await open(page, '#/');
+    await page.locator('#ladder button', { hasText: 'Names' }).click();
+    await expect.poll(() => step(page)).toBe('Names');
+    const f = await frame(page);
+    // a service dot is the commonest small radius; a name sits beside its dot, above it or under it
+    const rs = f.d.filter((d) => d.r > 1.5 && d.r < 15).map((d) => d.r.toFixed(1));
+    const rpx = +[...new Set(rs)].sort((a, b) => rs.filter((x) => x === b).length - rs.filter((x) => x === a).length)[0];
+    const dots = f.d.filter((d) => Math.abs(d.r - rpx) < 0.05 && d.x > 0 && d.y > 0);
+    expect(dots.length, 'the Names level draws service dots').toBeGreaterThan(3);
+    const near = (d: Frame['d'][0]) => f.t.some((t) => Math.max(t.l - d.x, 0, d.x - t.r) <= d.r + 24 && Math.abs(t.y - d.y) <= d.r + 24);
+    const bare = dots.filter((d) => !near(d)).length;
+    await known('D-242', async () => expect(bare, `service dots with no name of ${dots.length}`).toBe(0));
+  });
+  test('[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles (home-18)', async ({ page }) => {
+    await mapFrames(page);
+    await open(page, '#/');
+    await expect.poll(() => step(page), { message: 'Home opens on the highlighted item' }).toBe('Names');
+    await view(page).locator('button[data-v=team]').click();
+    await expect(page).toHaveURL(/group=team/);
+    await known('D-243', async () => expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups'));
+    // the whole fleet by team, fitted: each team bubble carries its whole title
+    await open(page, '#/?group=team&show=all');
+    await page.locator('#zfit').click();
+    await expect.poll(() => step(page)).toBe('Groups');
+    const drawn = (await frame(page)).t.map((t) => t.s);
+    const groups: string[] = ((await api(page, 'GET', '/api/fleet/map?groupBy=team')).body?.groups ?? []).filter((g: { services: number }) => g.services > 0).map((g: { label: string }) => g.label);
+    expect(groups.length, 'the fleet has teams').toBeGreaterThan(1);
+    const whole = (l: string) => drawn.some((t) => t === l || t.startsWith(`${l} ·`));
+    await known('D-244', async () => expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]));
+  });
+});
+
+test.describe('UC-METRICS', () => {
+  test('[UC-METRICS] edge: a deep link and a click give the same default scope (metrics-10)', async ({ page }) => {
+    await slowMe(page);
+    const shown = () => view(page).getByText(/^Showing:/).first().innerText();
+    await open(page, '#/');
+    await page.waitForTimeout(2000);
+    await page.locator('#side a[href="#/metrics"]').first().click();
+    await expect(view(page).locator('h1')).toHaveText(/Metrics/);
+    const clicked = await shown();
+    await open(page, '#/metrics');
+    await known('D-245', async () => expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked));
+  });
+});
+
+// an engine or a chunk that fails to load says so with a retry, on Build and on an offering (as home-19)
+test.describe('UC-BUILD-WRITE', () => {
+  test('[UC-BUILD-WRITE] edge: an engine that fails to load on Build says so and offers a retry (build-33)', async ({ page }) => {
+    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine failed to load|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
+    await page.route(/\/app\.wasm(\?.*)?$/, (r) => r.abort('connectionreset'));
+    await page.goto(`?live=0#/build`);
+    await page.waitForTimeout(4000);
+    await known('D-246', async () => {
+      await expect(page.locator('body'), 'the page says the engine did not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
+      await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    });
+  });
+});
+test.describe('UC-OFFER-AUTHOR', () => {
+  test('[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering says so and offers a retry (catalog-39)', async ({ page }) => {
+    await open(page, '#/');
+    test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
+    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    await page.evaluate(() => { location.hash = '#/offerings/postgresql'; });
+    await page.waitForTimeout(2500);
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
+    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
 });

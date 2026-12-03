@@ -241,3 +241,23 @@ the journeys in `journeys/audit.spec.ts`.
 | D-237 | service | The proposal drawing on legacy-billing wraps "dependencies.loyalty-service: unknown" into "dependencies.loyalty-service:unknown", dropping the space after the key [contracts-13]. | audit UC-DECLARE edge |
 | D-238 | changes | payments · Changes draws the raw JSON path "openapi.paths[/payments/{id}].methods[GET]..." as a label that spills out of the card to the left [contracts-23]. | audit UC-CHECK-CHANGE edge |
 | D-239 | changes | payments · Changes shows the consumer chip "production / checkout" next to a bare "orders" with no cluster [contracts-24]. | audit UC-CHECK-CHANGE edge |
+| D-240 | contracts | The history strip disagrees with the history: its range grip ends on 2026-11-20 while the window and the newest revision (payments-service 2.1.2) end on 2026-11-26 [contracts-06]. | audit UC-VERSION-HISTORY edge |
+| D-241 | contracts | "Jump to a version, digest, signer or date" offers no suggestion on an empty focus [contracts-26]. | audit UC-VERSION-HISTORY edge |
+| D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
+| D-243 | home | Group by Team keeps the map on the Names level of the highlighted item instead of returning to Groups [home-18]. | audit UC-MAP edge |
+| D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
+| D-245 | metrics | A deep link to Metrics opens on another scope than a click on Metrics when the sign-in answers late [metrics-10]. | audit UC-METRICS edge |
+| D-246 | build | An engine that fails to load on Build leaves the page with no message and no retry [build-33]. | audit UC-BUILD-WRITE edge |
+| D-247 | metrics | Contract completeness reads 75% over "39 of 111 fully described" (35%) [metrics-07]. | audit UC-METRICS edge |
+
+## Audit findings whose check passes on this demo
+
+Blind-audit findings (2026-12-03) whose journey check runs green against the current demo: the behaviour is right
+now, and the check keeps it so. They are not defects, so they have no row and no `known()` wrapper. `gate.mjs` fails on
+a finding a journey title names that is neither in a row nor here.
+
+- [contracts-09] Accept on a draft declares signed with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
+- [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
+- [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
+- [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.

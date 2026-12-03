@@ -106,6 +106,10 @@ const goals = new Set([...rd(path.join(FE, 'src', 'app', 'data', 'api', 'arrives
 for (const [f, t] of Object.entries(jtext)) for (const m of t.matchAll(/goal=([a-z-]+)/g)) if (!goals.has(m[1]) && m[1] !== 'nope') bad.push(`${f} opens goal=${m[1]}, which src/app/data/api/arrives.ts does not name`);
 const notes = fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).map((f) => rd(path.join(jdir, f))).join('\n') + rd(path.join(HERE, 'known-defects.yaml'));
 for (const id of DEFROWS) if (!notes.includes(`'${id}'`) && !notes.includes(`'${id}: `) && !notes.includes(`defect: ${id},`) && !notes.includes(`defect: ${id} `)) bad.push(`DEFECTS.md row ${id} is checked by no known() and no known-defects.yaml entry`);
+// every blind-audit finding a journey title names, "(home-16, ...)", is bracketed in a DEFECTS.md row or in its list of
+// findings whose check passes: a finding the suite checks is never silently unaccounted for
+const bracketed = new Set([...rd(path.join(HERE, 'DEFECTS.md')).matchAll(/\[([a-z]+-\d+(?:, [a-z]+-\d+)*)\]/g)].flatMap((m) => m[1].split(', ')));
+for (const t of Object.values(jtext)) for (const m of t.matchAll(/\] (?:happy|edge): [^'\n]*?\(([a-z]+-\d+(?:, [a-z]+-\d+)*)\)'/g)) for (const f of m[1].split(', ')) if (!bracketed.has(f)) bad.push(`journey finding ${f} is in no DEFECTS.md row and not in its passing list`);
 // the asymmetry report, when a crawl has run here (crawl.sh runs it after every crawl slice)
 if (fs.existsSync(path.join(HERE, '.out')) && fs.readdirSync(path.join(HERE, '.out')).some((f) => /^crawl-real-/.test(f))) {
   try { execFileSync('node', [path.join(HERE, 'asym.mjs')], { encoding: 'utf8' }); } catch (e) { bad.push(`asym.mjs: ${(e.stdout || '').split('\n').filter((l) => /^FAIL|^asym:/.test(l)).slice(-6).join(' | ')}`); }
