@@ -144,12 +144,18 @@ func (a ChangeArgs) Change() (Change, error) {
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
 	}
+	c.Edit, err = a.edit()
+	return c, err
+}
+
+// edit is the edit a names; nil when a names none.
+func (a ChangeArgs) edit() (*Edit, error) {
 	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.Edit == nil && a.AcceptVulnerability == nil {
-		return c, nil
+		return nil, nil
 	}
 	e := &Edit{Values: a.Values, Environments: a.Environments, Vulnerability: a.AcceptVulnerability}
 	if err := e.paths(a.Edit); err != nil {
-		return c, err
+		return nil, err
 	}
 	for _, r := range a.Accept {
 		e.Accept = append(e.Accept, AcceptRange(r))
@@ -161,8 +167,7 @@ func (a ChangeArgs) Change() (Change, error) {
 		r := ParseRef(a.Block)
 		e.Block = &r
 	}
-	c.Edit = e
-	return c, nil
+	return e, nil
 }
 
 // paths sets e's Set and Reset from edit: its key reset is the keys reset

@@ -269,47 +269,52 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		p.Predicted = PredictRejected
 		return p
 	}
+	planByType(ctx, in, &p)
+	conclude(ctx, in, &p)
+	return p
+}
+
+// planByType fills p with the gates and floor the operation's type plans.
+func planByType(ctx context.Context, in PlanInput, p *Plan) {
 	switch in.Spec.Type {
 	case TypePromote:
-		promoteGates(ctx, in, &p)
+		promoteGates(ctx, in, p)
 		if in.Stage.Approval.Always && !p.Floor.Human {
 			p.Floor = Floor{Human: true, Decision: Approve}
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
-		levelPromote(in, &p)
-		declaredGates(in, &p)
-		routeToServiceTeam(in, &p)
+		levelPromote(in, p)
+		declaredGates(in, p)
+		routeToServiceTeam(in, p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:
-		autonomyGate(in, &p)
-		routeToServiceTeam(in, &p)
+		autonomyGate(in, p)
+		routeToServiceTeam(in, p)
 	case TypeRollback:
-		rollbackImpact(ctx, in, &p)
-		routeToServiceTeam(in, &p)
+		rollbackImpact(ctx, in, p)
+		routeToServiceTeam(in, p)
 	case TypeTrust:
-		trustFloor(in, &p)
+		trustFloor(in, p)
 	case TypeAutonomyRamp:
-		rampGate(ctx, in, &p)
-		routeToServiceTeam(in, &p)
+		rampGate(ctx, in, p)
+		routeToServiceTeam(in, p)
 	case TypeProvision:
 		if in.Environment != nil {
-			planEnvironmentOp(in, &p)
+			planEnvironmentOp(in, p)
 			break
 		}
-		planProvisionOp(in, &p)
-		routeToServiceTeam(in, &p)
+		planProvisionOp(in, p)
+		routeToServiceTeam(in, p)
 	case TypeRestore:
-		planRestoreOp(in, &p)
-		routeToServiceTeam(in, &p)
+		planRestoreOp(in, p)
+		routeToServiceTeam(in, p)
 	case TypeAdopt, TypeRelease:
-		sourceFloor(in, &p)
-		routeToServiceTeam(in, &p)
+		sourceFloor(in, p)
+		routeToServiceTeam(in, p)
 	case TypeRestart, TypeScaleOverride, TypeRotateSecret, TypePause, TypeResume, TypeBreakGlass:
-		day2Plan(in, &p)
-		routeToServiceTeam(in, &p)
+		day2Plan(in, p)
+		routeToServiceTeam(in, p)
 	}
-	conclude(ctx, in, &p)
-	return p
 }
 
 // conclude predicts p and, for a promote or a rollback that is not refused,
