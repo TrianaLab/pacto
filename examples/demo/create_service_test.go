@@ -96,7 +96,13 @@ func TestDemoCreatorSavesDraft(t *testing.T) {
 	if ans.Plan == nil || ans.Plan.IntentDigest == intent {
 		t.Fatalf("draft plan = %+v", ans.Plan)
 	}
-	// a person signs the draft with the tab's simulated login; the plan bound to a stale intent is refused
+	checkDemoSignDraft(t, h, from, ans)
+}
+
+// checkDemoSignDraft: a person signs the draft with the tab's simulated
+// login; the plan bound to a stale intent is refused.
+func checkDemoSignDraft(t *testing.T, h http.Handler, from dashboard.CreateServiceInput, ans dashboard.CreateServiceAnswer) {
+	t.Helper()
 	if ans.SignTicket != ans.Plan.IntentDigest || ans.Signing.Mode != "fresh-login" {
 		t.Fatalf("signing = %+v ticket %q", ans.Signing, ans.SignTicket)
 	}
