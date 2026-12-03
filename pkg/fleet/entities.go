@@ -1092,14 +1092,20 @@ func (q *Query) owners() []string {
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 	return matchScalarFields(r, f) &&
 		q.matchEntityTextOrClass(r, f) &&
-		(f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
-		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
-		q.entityInAudience(r, f.Audience, x) &&
+		q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f, x) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
 		q.matchGoldenPath(r, f) && declarationMatches(f.Declaration, r) && groupMatches(f.Group, r) &&
 		q.matchOrganization(r, f, x) && q.matchRepositoryFields(r, f)
+}
+
+// matchOwnership applies the owner search, the exact owner key and the
+// scope's audience.
+func (q *Query) matchOwnership(r EntityRef, f EntityFilter, x crossKind) bool {
+	return (f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
+		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
+		q.entityInAudience(r, f.Audience, x)
 }
 
 // matchEntityTextOrClass applies the text filter: an external system also matches by a
