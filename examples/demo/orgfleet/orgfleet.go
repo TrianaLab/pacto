@@ -199,20 +199,27 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 		dep("api-gateway", "^1.0.0", false)
 	}
 	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
-	if s.DeclaresReadiness() {
-		runbook := "done"
-		if s.BelowMin {
-			runbook = "not-done"
-		}
-		fmt.Fprintf(&b, "readiness:\n  minScore: 80\n  expires: \"%s\"\n  claims:\n"+
-			"    - id: dashboard\n      type: url\n      category: observability\n      status: done\n      evidence: https://grafana.example/d/%s\n      weight: 50\n"+
-			"    - id: runbook\n      type: document\n      category: incident-response\n      status: %s\n      evidence: https://runbooks.example/%s\n      weight: 50\n",
-			now.AddDate(1, 0, 0).Format(time.DateOnly), s.Name, runbook, s.Name)
-	}
+	s.writeReadiness(&b, now)
 	if s.Name == Showcase {
 		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n")
 	}
 	return s.parse(version, []byte(b.String()))
+}
+
+// writeReadiness writes s's readiness section, expiring a year after now,
+// when s declares one.
+func (s Service) writeReadiness(b *strings.Builder, now time.Time) {
+	if !s.DeclaresReadiness() {
+		return
+	}
+	runbook := "done"
+	if s.BelowMin {
+		runbook = "not-done"
+	}
+	fmt.Fprintf(b, "readiness:\n  minScore: 80\n  expires: \"%s\"\n  claims:\n"+
+		"    - id: dashboard\n      type: url\n      category: observability\n      status: done\n      evidence: https://grafana.example/d/%s\n      weight: 50\n"+
+		"    - id: runbook\n      type: document\n      category: incident-response\n      status: %s\n      evidence: https://runbooks.example/%s\n      weight: 50\n",
+		now.AddDate(1, 0, 0).Format(time.DateOnly), s.Name, runbook, s.Name)
 }
 
 // DeclaresReadiness: two services in three declare readiness, every service
