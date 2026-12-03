@@ -51,6 +51,9 @@ func TestPlacementPlanTargets(t *testing.T) {
 	plan := func(values map[string]any) (block.Plan, error) {
 		return k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{Map: m}), block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: values}})
 	}
+	if _, err := plan(map[string]any{"environment": "staging", "target": map[string]any{"region": "eu"}}); refusedWith(err) != refusal.ParameterNotDeclared {
+		t.Fatalf("a field the document does not declare: %v", err)
+	}
 	_, err := plan(map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a", "namespace": "kube-system"}})
 	if refusedWith(err) != refusal.NamespaceNotOwned {
 		t.Fatalf("system namespace: %v", err)

@@ -74,6 +74,8 @@ func TestUnsignedVerdictHoldsProduction(t *testing.T) {
 	if prod[0].Result != Unknown || !strings.Contains(prod[0].Message, "never clears production") || prod[1].Result != Pass {
 		t.Fatalf("production holds on an advisory pass: %+v", prod)
 	}
+	Mira{}.advisory()
+	Webhook{}.advisory()
 	if strings.Contains(prod[0].Citation["input"], "roduction") {
 		t.Fatalf("the production flag never reaches a provider: %s", prod[0].Citation["input"])
 	}

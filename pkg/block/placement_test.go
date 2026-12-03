@@ -141,3 +141,15 @@ func TestLimitsBindToTheTargetClusterOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderKeepsThePlannersOwnObjects: a planner that rendered its own
+// objects keeps them; with none the kernel renders the draft.
+func TestRenderKeepsThePlannersOwnObjects(t *testing.T) {
+	own := []Object{{"kind": "Namespace"}}
+	if got, rs := (&Kernel{}).renderOf(t.Context(), Plan{Render: own}); len(got) != 1 || rs != nil {
+		t.Fatalf("%v %v", got, rs)
+	}
+	if got, _ := (&Kernel{}).renderOf(t.Context(), Plan{}); got != nil {
+		t.Fatalf("no renderer renders nothing: %v", got)
+	}
+}
