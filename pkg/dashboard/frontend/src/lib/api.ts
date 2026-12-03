@@ -109,6 +109,8 @@ export type AuditQuery = NonNullable<operations['get-audit']['parameters']['quer
 export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;
 export type ProductStatsRecords = JSON200<'get-stats-records'>;
 export type ProvidersResult = JSON200<'fleet-providers'>;
+export type CostResult = JSON200<'fleet-cost'>;
+export type FleetCostQuery = NonNullable<operations['fleet-cost']['parameters']['query']>;
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
@@ -633,6 +635,9 @@ export const api = {
     productGet(client.GET('/api/fleet/map/nodes', { params: { query: params } })),
   fleetMapFocus: (params: FleetMapFocusQuery): Promise<FleetMapFocusAnswer> =>
     productGet(client.GET('/api/fleet/map/focus', { params: { query: params } })),
+  /** Actual spend by one dimension, one figure per currency, as the cost sources read it. */
+  fleetCost: (params: FleetCostQuery = {}): Promise<CostResult> =>
+    unwrap<CostResult>(client.GET('/api/fleet/cost', { params: { query: params } })),
   fleetFeed: (params: FleetFeedQuery = {}): Promise<FeedAnswer> =>
     productGet(client.GET('/api/fleet/feed', { params: { query: params } })),
   fleetHistory: (params: FleetHistoryQuery): Promise<HistoryWindow> =>
