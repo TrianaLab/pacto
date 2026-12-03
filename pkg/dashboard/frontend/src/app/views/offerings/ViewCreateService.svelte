@@ -49,11 +49,11 @@
     : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
 
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: svc.trim() || 'my-service', goal: `Create a new service from the golden path ${gp!.d.entity.label} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [`golden path ${gp!.d.entity.label} ${ver}, ${sig}`, ...(t.requirements.items ?? []).map((r) => `requests ${r.offering}`)], steps: ['Ask for the service name and the owning team.', 'Run the command with the golden path reference.', 'A person publishes the first contract; CI publishes every change after it.'] }) : null);
-  const inputs = () => ({ path: gp!.d.entity.key, name: svc.trim(), owner: owner.trim() || undefined, namespace: namespace.trim(), repository: repository.trim() || undefined, language: language || undefined });
+  const inputs = (name = svc.trim(), ns = namespace.trim()) => ({ path: gp!.d.entity.key, name, owner: owner.trim() || undefined, namespace: ns, repository: repository.trim() || undefined, language: language || undefined });
   const keep = (intent: string) => `pacto-create:${intent}`;
 
-  async function ask(intentDigest?: string) {
-    plan = await api.fleetCreateService({ ...inputs(), intentDigest });
+  async function ask(intentDigest?: string, over?: { name: string; ns: string }) {
+    plan = await api.fleetCreateService({ ...inputs(over?.name, over?.ns), intentDigest });
     return plan;
   }
   async function write(mode: 'sign' | 'draft', p: CreateServiceAnswer) {
@@ -108,14 +108,18 @@
     }));
   });
 
-  // Download zip: the files the plan generates, without publishing anything.
+  // Download zip: the files the plan generates, without publishing anything. It writes nothing, so an empty name
+  // downloads as the placeholder's service (catalog-16), and an empty namespace takes the name.
   const download = () => run(async () => {
-    if (field.field) { error = field.message; return; }
-    const files = done?.files?.length ? done.files : (await ask()).plan?.files ?? [];
+    const n = svc.trim() || 'my-service';
+    const ns = namespace.trim() || n;
+    const f = createFieldError(n, owner.trim(), ns);
+    if (f.field) { error = f.message; return; }
+    const files = done?.files?.length ? done.files : (await ask(undefined, { name: n, ns })).plan?.files ?? [];
     if (!files.length) { toast('Pacto returned no files for this plan'); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([zip(files) as BlobPart], { type: 'application/zip' }));
-    a.download = `${svc.trim()}.zip`;
+    a.download = `${n}.zip`;
     a.click();
     toast('Downloaded the generated repository as a zip');
   });

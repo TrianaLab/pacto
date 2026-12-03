@@ -198,6 +198,21 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
   });
 
+  it('downloads the zip before a name is typed, as the placeholder service, and writes nothing (catalog-16)', async () => {
+    plan.mockResolvedValue({ plan: { service: 'my-service', contract: { text: 'x' }, files: [{ path: 'pacto.yaml', content: 'x' }] }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
+    const url = vi.fn(() => 'blob:x');
+    Object.assign(URL, { createObjectURL: url });
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show('#/golden-paths/http-service/create', { gp });
+    [...document.querySelectorAll<HTMLButtonElement>('.actions button')].find((b) => b.textContent === 'Download zip')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ name: 'my-service', namespace: 'my-service' }));
+    expect(url).toHaveBeenCalled();
+    expect(clicked).toHaveBeenCalled();
+    expect(accept).not.toHaveBeenCalled();
+    clicked.mockRestore();
+  });
+
   it('shows every refusal with its code and writes nothing', async () => {
     plan.mockResolvedValue({ refusals: [{ code: 'ServiceExists', message: 'gifts exists', path: 'name', cli: '' }], offerings: [], signing: { mode: 'none' }, write: { available: true } });
     show('#/golden-paths/http-service/create', { gp });
