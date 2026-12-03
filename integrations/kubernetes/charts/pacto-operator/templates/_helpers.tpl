@@ -383,6 +383,11 @@ Controller arguments derived from values
 {{- end }}
 {{- end }}
 {{- end }}
+{{- if and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardTokenSignIn" .) }}
+{{- with ((.Values.dashboard.auth | default dict).tokenSignIn | default dict).fleetReadSecret }}
+- --fleet-read-token-secret={{ . }}
+{{- end }}
+{{- end }}
 {{- with .Values.dashboard.auth }}
 {{- with .oidc }}
 {{- if .issuerURL }}

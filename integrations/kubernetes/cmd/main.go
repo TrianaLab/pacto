@@ -132,6 +132,7 @@ type options struct {
 	dashboardObservation     []dashboard.ObservationSource
 	dashboardAuth            dashboard.AuthConfig
 	dashboardExtraScopes     string
+	fleetReadSecret          string
 	dashboardMiraURL         string
 	dashboardBackstageURL    string
 	dashboardBackstageToken  dashboard.KeyRef
@@ -326,6 +327,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.dashboardAuth.RedirectURL, "dashboard-oidc-redirect-url", "",
 		"The dashboard's /auth/callback as browsers reach it; TLS must terminate in front of it.")
 	bindDashboardDeclareFlags(fs, o)
+	fs.StringVar(&o.fleetReadSecret, "fleet-read-token-secret", "",
+		"Mint a pacto-viewer token for the pacto-dashboard audience (24h, renewed at half its life) into this Secret "+
+			"in the operator namespace, for a parent installation to read this fleet with. Empty mints none.")
 	fs.StringVar(&o.dashboardExtraScopes, "dashboard-oidc-extra-scopes", "",
 		"Comma-separated scopes beyond openid, profile and groups.")
 	fs.StringVar(&o.dashboardAuth.ClientSecretName, "dashboard-oidc-client-secret-name", "",
@@ -1020,6 +1024,9 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	}); err != nil {
 		return fmt.Errorf("failed to add dashboard reconciler: %w", err)
 	}
+	if err := addFleetReadMinter(mgr, o.fleetReadSecret, namespace); err != nil {
+		return err
+	}
 
 	evidenceCfg := evidence.Config{
 		Cluster:            ident,
@@ -1206,6 +1213,23 @@ func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
 		"Profile idp: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
 			"<name>-internal (ClusterIP); it never deletes either.")
+}
+
+// addFleetReadMinter keeps the fleet-read token a parent installation reads this fleet with in secret, when
+// set. Its client is uncached: the operator may read that one Secret, never list Secrets.
+func addFleetReadMinter(mgr ctrl.Manager, secret, namespace string) error {
+	if secret == "" {
+		return nil
+	}
+	c, err := client.New(mgr.GetConfig(), client.Options{Scheme: mgr.GetScheme()})
+	if err != nil {
+		return fmt.Errorf("fleet-read token client: %w", err)
+	}
+	minter := &dashboard.FleetReadMinter{Client: c, Namespace: namespace, Secret: secret, Now: time.Now}
+	if err := mgr.Add(minter); err != nil {
+		return fmt.Errorf("failed to add the fleet-read token minter: %w", err)
+	}
+	return nil
 }
 
 // addIdpInstalls runs the Envoy Gateway, cert-manager and external-dns installer under profile idp (never

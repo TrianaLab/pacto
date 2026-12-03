@@ -587,6 +587,8 @@ dashboard:
     tokenSignIn:
       # -- Let people sign in with a Kubernetes token. A ServiceAccount token minted with `--audience pacto-dashboard` reads the fleet only (NOTES prints one for `pacto-viewer`). A person's own token (an OIDC ID token, an EKS token) acts as them and may approve held changes. The chart grants the dashboard `create` on `tokenreviews` and creates the read-only `pacto-viewer` ServiceAccount
       enabled: true
+      # -- Share this installation's fleet with a parent: the operator mints a `pacto-viewer` token for the `pacto-dashboard` audience into this Secret in the release namespace, 24h long and renewed at half its life. The token reads GET /api/fleet/federation and the fleet tools and writes nothing; it expires within 24h of its last renewal. Copy it to the parent with the tool that syncs your Secrets. Empty: no token is minted
+      fleetReadSecret: ""
     # -- Serve the dashboard without sign-in, only with tokenSignIn.enabled=false and no issuer. Everyone who reaches it reads every service the dashboard's ServiceAccount reads. With `false` and no sign-in the dashboard refuses to start
     allowAnonymous: false
   mcp:
