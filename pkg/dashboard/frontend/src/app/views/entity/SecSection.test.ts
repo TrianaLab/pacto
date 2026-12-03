@@ -1,0 +1,31 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import SecSection from './SecSection.svelte';
+import { securityOf, type Security } from '../../data/api/entity.ts';
+
+const sec = (over: Partial<Security> = {}): Security => ({ version: '1.4.0', status: 'scanned', reason: '', packages: 3, format: 'SPDX', open: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 }, notAffected: 0, exceptions: 0, lastScan: '2026-11-20T10:00:00Z', scanner: 'grype 0.84.0', ...over });
+let app: Record<string, unknown> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+const draw = (props: Record<string, unknown>) => { app = mount(SecSection, { target: document.body, props: { name: 'svc', sbom: null, ...props } }); flushSync(); return document.body.textContent ?? ''; };
+
+describe('the service Security section (D-15.11)', () => {
+  it('counts the open vulnerabilities by severity from the evidence', () => {
+    const t = draw({ sec: sec() });
+    expect(t).toContain('1 critical');
+    expect(t).not.toContain('vulnerabilities unknown');
+  });
+  it('reads unknown with its reason, never safe, when the scan is missing', () => {
+    const t = draw({ sec: sec({ status: 'unknown', reason: 'notScanned', open: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }) });
+    expect(t).toContain('vulnerabilities unknown (notScanned)');
+    expect(t).not.toContain('no open vulnerabilities');
+  });
+  it('says Unknown: no SBOM for an image with nothing attached', () => {
+    expect(draw({ sec: sec({ status: 'unknown', reason: 'noSbom' }) })).toContain('Unknown: no SBOM');
+  });
+  it('picks the worst running revision, else the newest', () => {
+    const s = (v: string, critical: number) => ({ revision: { key: v, version: v }, security: { status: 'scanned', packages: 1, open: { critical, high: 0, medium: 0, low: 0, unknown: 0 }, vex: { notAffected: 0, underInvestigation: 0, affected: 0, fixed: 0 }, exceptions: 0, untrusted: 0 } });
+    expect(securityOf({ security: { running: [s('1.0.0', 2)], runningTotal: 1, newest: s('1.1.0', 0) } } as never)?.version).toBe('1.0.0');
+    expect(securityOf({ security: { running: [], runningTotal: 0, newest: s('1.1.0', 0) } } as never)?.version).toBe('1.1.0');
+    expect(securityOf({} as never)).toBeNull();
+  });
+});

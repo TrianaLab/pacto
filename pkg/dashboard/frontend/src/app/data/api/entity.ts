@@ -174,7 +174,17 @@ export type ServiceModel = {
   runs: Run[] | null;
   // where runtime details live: the contract's own observability readiness claim (a URL it declares), never a provider Pacto reads
   obsUrl: string;
+  // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
+  security: Security | null;
 };
+export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string };
+// securityOf: the service's worst running revision's security summary, else its newest revision's
+export function securityOf(s: ServiceEntityDetail['service']): Security | null {
+  const r = s.security?.running?.[0] ?? s.security?.newest;
+  if (!r) return null;
+  const x = r.security;
+  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
+}
 
 // obsUrlOf: the evidence URL of the revision's observability readiness claim, when it declares one as an http(s) URL
 export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
@@ -212,6 +222,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
     workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, runs: x.runs ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
+    security: securityOf(s),
   };
 }
 
