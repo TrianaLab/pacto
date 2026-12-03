@@ -794,7 +794,8 @@ func parameterRefusal(codes []string) (code, next string, refused bool) {
 	var cited, nexts []string
 	for _, c := range codes {
 		if PromoteRefuses(c) {
-			e, _ := refusal.Lookup(refusal.Code(c))
+			code, _ := refusal.Parse(c) // PromoteRefuses names catalog codes only
+			e, _ := refusal.Lookup(code)
 			cited, nexts = appendNew(cited, c), appendNew(nexts, e.Next)
 		}
 	}
