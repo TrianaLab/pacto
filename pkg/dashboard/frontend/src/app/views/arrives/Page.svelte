@@ -19,7 +19,7 @@
 </script>
 
 {#if a === 'build' && b === 'new'}
-  {#if goal}<CfView {goal} step={stepOf(route.query)} use={route.query.get('use') || ''} cat={data.cat} releases={data.releases} teams={data.teams} />{:else}<CfChooser unknown={route.query.get('goal') || ''} />{/if}
+  {#if goal}<CfView {goal} step={stepOf(route.query)} use={route.query.get('use') || ''} cat={data.cat} releases={data.releases} teams={data.teams} map={data.map} clusters={data.clusters} />{:else}<CfChooser unknown={route.query.get('goal') || ''} />{/if}
 {:else if a === 'build' && b === 'registry'}<ViewRegistry registry={data.registry} repos={data.repos} cur={data.cur} events={data.events} />
 {:else if a === 'build' && b === 'environments'}<BuildEnvironments {route} map={data.map} />
 {:else if a === 'build'}<ViewBuild {route} map={data.map} cat={data.cat} />

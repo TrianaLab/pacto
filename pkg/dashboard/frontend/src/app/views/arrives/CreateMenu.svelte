@@ -1,0 +1,28 @@
+<script lang="ts">
+  // The mockup's createMenu() and menuOpen()/menuClose(): one Create button whose menu is an overlay anchored under it
+  // (fixed, so it shifts no layout), one item per create goal plus Change settings. The keyboard follows the mockup:
+  // the first item takes focus, arrows and Home/End move, Escape closes and returns focus, Tab and a hash change close.
+  import { tick } from 'svelte';
+  import { CF_GOALS, cfHref } from '../../data/api/arrives.ts';
+
+  let { primary = true }: { primary?: boolean } = $props();
+  let btn = $state<HTMLButtonElement>();
+  let pop = $state<HTMLDivElement>();
+  let at = $state<DOMRect | null>(null);
+  const vw = () => document.documentElement.clientWidth;
+  const items = () => [...(pop?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
+  async function open() { at = btn!.getBoundingClientRect(); await tick(); items()[0]?.focus(); }
+  function close(refocus = false) { if (!at) return; at = null; if (refocus) btn?.focus(); }
+  function key(e: KeyboardEvent) {
+    if (!at) return;
+    const I = items(); const i = I.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); I[(i + (e.key === 'ArrowDown' ? 1 : I.length - 1)) % I.length]?.focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); I[e.key === 'Home' ? 0 : I.length - 1]?.focus(); }
+    else if (e.key === 'Tab') close();
+  }
+</script>
+
+<svelte:window onclick={(e) => { if (at && !(e.target as Element).closest?.('.menu-pop') && !btn?.contains(e.target as Node)) close(); }} onkeydowncapture={key} onhashchange={() => close()} onscrollcapture={() => { if (at && btn) at = btn.getBoundingClientRect(); }} />
+<button type="button" class="btn{primary ? ' primary' : ''} create-btn" aria-haspopup="menu" aria-expanded={!!at} data-createm="1" bind:this={btn} onclick={() => (at ? close() : void open())}><span>Create</span><span class="chev" aria-hidden="true">▾</span></button>
+{#if at}{@const w = Math.min(352, vw() - 16)}<div class="menu-pop create-l" role="menu" aria-label="Create" bind:this={pop} style:position="fixed" style:top="{at.bottom + 4}px" style:left="{Math.max(8, Math.min(at.right - w, vw() - 8 - w))}px" style:inline-size="{w}px">{#each CF_GOALS as [k, l, w2] (k)}<a class="create-i" role="menuitem" tabindex="-1" href={k === 'source' ? '#/sources/connect?step=1' : cfHref(k, 1)} onclick={() => close()}><b>{l}</b> <span class="more">{w2}</span></a>{/each}<div class="create-sep" role="separator"></div><a class="create-i" role="menuitem" tabindex="-1" href="#/settings" onclick={() => close()}><b>Change settings</b> <span class="more">how this installation behaves</span></a></div>{/if}

@@ -10,11 +10,12 @@ const api = vi.hoisted(() => ({
   capabilities: vi.fn(),
   blockPlan: vi.fn(),
   blockPublish: vi.fn(),
+  fleetClusters: vi.fn(),
   fleetEntityDetail: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, factsOf, ARRIVES, STARTER, cfStarters, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, factsOf, ARRIVES, STARTER, cfStarters, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -143,7 +144,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(repo).toContain('Move to trianalab/pacto@v5');
     expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(repo).not.toContain('data-arrives');
-    expect(draw('#/build/new?goal=gate&step=2')).toContain('data-arrives="511-S9"');
+    expect(draw('#/build/new?goal=gate&step=2')).not.toContain('data-arrives');
     const h = draw('#/build?list=1', { map: mapOf({ ...ENV, ladders: [{ ...ENV.ladders[0], name: '<img src=x>' }], ...meta } as never), cat: null });
     expect(h).toContain('&lt;img src=x&gt;');
     expect(h).not.toContain('<img src=x>');
@@ -189,7 +190,60 @@ describe('the arrives-with routes (M10)', () => {
     const p = await load(at('#/build/new?goal=offer&step=1'));
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis' }]);
     expect(p.teams).toEqual(['payments']);
-    expect(await load(at('#/build/new?goal=gate&step=1'))).toEqual({});
+    api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [{ name: 'eu-prod', uid: 'e' }], ...meta });
+    const g = await load(at('#/build/new?goal=gate&step=1'));
+    expect(g.clusters).toEqual(['hub', 'eu-prod']);
+    expect((g.map as NonNullable<PlatformMap>).ladders.map((l) => l.name)).toEqual(['web']);
+  });
+
+  // build-03..06, D-43.5..7: the environment, gate and agent goals walk the mockup's four steps and plan as their own
+  // block kind; the kernel's answer is shown with its code, never a success it did not give
+  it('names a data source by its kind, never by its generated id (build-32)', () => {
+    expect(srcWord('crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11')).toBe('found by crossplane');
+    expect(srcWord('dana@acme.example')).toBe('dana@acme.example');
+  });
+
+  it('walks a gate to Review and publish and plans it as a policy block', async () => {
+    sessionStorage.clear();
+    const map = mapOf({ ...ENV, ...meta } as never);
+    api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind policy; registered: offering', 'ArgumentInvalid'));
+    const one = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=1'), map, clusters: ['hub'] } });
+    flushSync();
+    expect(document.body.querySelector('#cf-h')?.textContent).toBe('Which promotions should this control?');
+    expect((document.body.querySelector('[data-cff="seg"]') as HTMLInputElement).checked).toBe(true);
+    unmount(one);
+    document.body.innerHTML = '';
+    const two = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=2'), map, clusters: ['hub'] } });
+    flushSync();
+    (document.body.querySelector('[data-cfaddrule="approval"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelectorAll('.cf-rule').length).toBe(1);
+    unmount(two);
+    document.body.innerHTML = '';
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=gate&step=4'), map, clusters: ['hub'] } });
+    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('ArgumentInvalid'));
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'policy', name: 'production-gate', values: { ladder: 'web', into: 'prod', rules: [{ type: 'approval', count: 1 }] } });
+    expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.body.textContent).not.toMatch(/arrives with/);
+    unmount(four);
+  });
+
+  it('holds an environment at step 1 until it has a name and plans it as an environment-offering', async () => {
+    sessionStorage.clear();
+    api.blockPlan.mockResolvedValue({ kind: 'environment-offering', name: 'staging', declarations: 'kind: Environment', intentDigest: 'sha256:e', refusals: [] });
+    const one = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=1'), map: null, clusters: ['hub'] } });
+    flushSync();
+    (document.body.querySelector('[data-cfnext="1"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('#cf-e-name')?.textContent).toContain('NameInvalid');
+    unmount(one);
+    document.body.innerHTML = '';
+    sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ name: 'staging' }));
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=4'), map: null, clusters: ['hub'] } });
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
+    expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'environment-offering', name: 'staging', values: expect.objectContaining({ runsOn: 'namespace', cluster: 'hub', namespace: 'staging' }) }));
+    unmount(four);
   });
 
   it('opens step 1 with the gate note when a later step has nothing picked', () => {

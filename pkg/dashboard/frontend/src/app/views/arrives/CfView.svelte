@@ -2,21 +2,21 @@
   // The mockup's cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from what Pacto found, a release that runs or
   // a reference you point to, and Review and publish plans the draft through POST /api/block/plan and publishes the plan
-  // you reviewed through POST /api/block/publish. Environments, gates and agent access arrive with their stories.
+  // you reviewed through POST /api/block/publish. Environments, gates and agent access walk the same four steps in CfOther and plan as their own kinds.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import CfStepper from './CfStepper.svelte';
-  import Arrives from './Arrives.svelte';
+  import CfOther from './CfOther.svelte';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null };
-  let { goal, step, use = '', cat = null, releases = null, teams = null }: Props = $props();
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null };
+  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
 
@@ -111,7 +111,7 @@
   <CfStepper goal={k} step={at} />
   {#if gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
   {#if !builds}
-    <Arrives a="create" />
+    <CfOther goal={k as 'environment' | 'gate' | 'agent'} {kind} step={at} {map} clusters={joins} />
   {:else if at === 1}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more">{k === 'offer' ? 'Pick what Pacto found running, a starter or point to your own.' : 'Pick a template Pacto found, a starter or point to your own.'}</p>
     {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
@@ -141,7 +141,7 @@
     <label class="fld"><span>Version</span><input data-cff="version" bind:value={d.version} oninput={() => (touched.version = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-version" aria-invalid={fe('version') ? 'true' : undefined}><small>MAJOR.MINOR.PATCH, above the newest Pacto holds for {nm}</small></label>{@render ferr('version')}
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
-    {#if k === 'offer'}<Arrives a="availability" />{/if}
+    {#if k === 'offer'}<p class="more">{nm} is available wherever its producer runs, to the teams you name below. <a href="#/build">See where producers run</a></p>{/if}
     <label class="fld"><span>Owner</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} placeholder="Type a team" autocomplete="off"><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? 'The team that owns it; empty keeps the owner Pacto read.' : 'Pacto could not read the teams: type one.'}</small></label>
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
@@ -151,7 +151,7 @@
     {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg} <span class="mono cf-code">{e.code}</span> <a href={cfHref(k, e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message} <span class="mono cf-code">{e.code}</span></p>{/each}</div>{/if}
     <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span><span class="cf-nav-r"><span class="more">Version {d.version}</span><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>Publish {nm}</button></span></div>
   {/if}
-  {#if at < 4}<div class="cf-nav"><span class="cf-nav-l">{#if at > 1}<a class="btn" href={cfHref(k, at - 1)}>Back to {CF_STEPS[at - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r">{#if builds}<button type="button" class="btn primary" data-cfnext={at} onclick={next}>Continue to {CF_STEPS[at].toLowerCase()}</button>{:else}<a class="btn primary" href={cfHref(k, at + 1)}>Continue to {CF_STEPS[at].toLowerCase()}</a>{/if}</span></div>{/if}
+  {#if builds && at < 4}<div class="cf-nav"><span class="cf-nav-l">{#if at > 1}<a class="btn" href={cfHref(k, at - 1)}>Back to {CF_STEPS[at - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><button type="button" class="btn primary" data-cfnext={at} onclick={next}>Continue to {CF_STEPS[at].toLowerCase()}</button></span></div>{/if}
 {/if}
 </div>
 {#if builds && !published}

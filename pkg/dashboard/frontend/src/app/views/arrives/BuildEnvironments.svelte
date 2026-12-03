@@ -4,6 +4,8 @@
   // Delivery groups targets, and the ladder's history. Step 3 plans the draft's declarations through POST /api/block/plan
   // and shows what changes and every refusal as it comes; step 4 publishes the reviewed plan through /api/block/publish.
   // A step that would break the graph is refused at the field with its code and never enters the draft.
+  import HlYaml from './HlYaml.svelte';
+  import { fcSize } from './arrives.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -122,7 +124,7 @@
     {@render errBox()}{@render graph()}
     <div class="fc-bar"><span class="seg fc-sw" role="group" aria-label="Edit as"><button type="button" data-fc="form" aria-pressed={!code} onclick={() => go({ code: '' })}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => go({ code: '1' })}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the declarations Preview the impact plans' : 'the same draft as YAML'}</span></div>
     {#if code}
-      <div class="fc-code"><div class="cv-ed fc-ed"><textarea class="fc-src" spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; plan = null; refused = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
+      <div class="fc-code"><div class="cv-ed fc-ed"><HlYaml text={src} /><textarea class="fc-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); plan = null; refused = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
     {:else}
       <section class="sec" id="ed-ladders" aria-labelledby="edl-h"><h2 id="edl-h" class="h4">Ladders</h2><div class="ed-grid">{#each d.ladders as l (l.id)}{@const o = G.ladders.find((x) => x.id === l.id)}
         <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><h3 class="lm-nh" id="edl-{l.id}">{l.name}</h3>

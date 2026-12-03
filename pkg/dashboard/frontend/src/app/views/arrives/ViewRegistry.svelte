@@ -36,7 +36,7 @@
 {#if cur}<section class="card"><h2>{cur.t} <span class="more mono">{cur.k === 'records' ? 'referrers of every artifact' : events?.events.length ? repoPath(events.events) : 'unknown'}</span></h2>
   {#if !events}<p class="more">Pacto could not read its versions: unknown, not none.</p>
   {:else if cur.k === 'records'}<p class="more">Records and evidence attach to the artifacts above as referrers: {[...new Set(cur.kinds.map(kindWord))].join(', ')}. Open any version to see them.</p>
-  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep"><a href={audHref(e)}><b>{e.object || (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor || 'signer unknown'}</span><span class="more">{(e.tags ?? []).join(', ') || short(e.digest, 14)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}<p class="more">{plural(events.total, 'version')} in all · <a href={audHref({ kind: cur.kinds.join(',') })}>every one, in the Audit log</a></p>{/if}
+  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep"><a href={audHref(e)}><b>{e.object || (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor || 'signer unknown'}</span><span class="more">{(e.tags ?? []).join(', ') || short(e.digest, 14)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}<p class="more">{plural(events.total, 'version')} in all</p>{/if}
   {:else}<p class="more">No signed version yet.</p>{/if}
   <AgentLine tools={['pacto_fleet_audit']} note="reads the same signed history" /></section>{/if}
 <OpsCard />
