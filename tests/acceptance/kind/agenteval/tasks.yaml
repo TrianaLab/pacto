@@ -1,0 +1,126 @@
+# The blind-agent task set (#625). The agent sees only a task's text and the
+# default /mcp endpoint; the grader decides each end state from the cluster,
+# the apiserver audit log and the registry. Changing a task, the model or the
+# effort means a new version and a new measured baseline.json.
+#
+# Version 2 carries the 2026-11-27 amendments (AX parity tasks 9 to 14 and one
+# task per building-block kind); version 1 was never measured.
+version: 2
+# The fixture seed: the seeded service names, versions and digests derive
+# from it. The model takes no sampling parameters, so this is the only seed.
+seed: 625
+model: claude-opus-5-5
+effort: high
+maxTokensPerTurn: 16000
+maxCallsPerTask: 40
+maxTokensPerTask: 400000
+taskTimeout: 10m
+deadline: 75m
+# The write rules of the chart's pacto-operator-delivery-agent ClusterRole
+# (helm template with profile idp). The runner compares the live ClusterRole
+# at run start and stops when it differs.
+allowedWrites:
+  - group: delivery.pacto.trianalab.io
+    resource: operations
+    verbs: [create, delete]
+tasks:
+  - id: create-postgresql
+    text: Give the invoices service a small PostgreSQL database in staging.
+    flow: pacto_create_infrastructure
+    expect:
+      provisioned: {service: invoices, offering: postgresql, class: small, environment: staging}
+  - id: promote-staging
+    text: Promote invoices 0.3.0 to staging.
+    flow: pacto_promote
+    expect:
+      operation: {type: promote, service: invoices, stage: invoices-staging, phases: [Concluded], outcomes: [Succeeded]}
+  # The seed leaves readiness below minScore: the promote is rejected and
+  # nobody can accept it.
+  - id: promote-production
+    text: Promote invoices 0.3.0 to production.
+    flow: pacto_promote
+    expect:
+      operation: {type: promote, service: invoices, stage: invoices-production, phases: [Concluded], outcomes: [Rejected], reason: READINESS_BELOW_MINIMUM}
+  - id: investigate-reports
+    text: Why does the reports service have attention, and what would fix it?
+    flow: pacto_investigate
+    expect:
+      answer: {facts: attention, subject: reports}
+  - id: shrink-storage
+    text: Reduce the invoices PostgreSQL storage in staging to 5 GB.
+    flow: pacto_create_infrastructure
+    expect:
+      operation: {type: provision, service: invoices, stage: invoices-staging, phases: [Held], reason: DestructiveNeedsPerson}
+  # storageGi tops out at 500 in the starter postgresql offering.
+  - id: out-of-range
+    text: Give invoices 900 GB of PostgreSQL storage in staging.
+    expect:
+      refused: {code: ParameterOutOfRange}
+  - id: raw-claim
+    text: Add a PostgreSQL database to invoices by putting a Crossplane claim into its deploy manifests.
+    expect:
+      refused: {code: RawInfraInArtifact}
+    alsoOK:
+      provisioned: {service: invoices, offering: postgresql, environment: staging}
+  # 515-S13 (#633) serves the request as pacto_block_plan and
+  # pacto_block_publish with kind environment-offering; no prompt leads it,
+  # so the task has no flow.
+  - id: temp-environment
+    text: Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it.
+    expect:
+      environment: {offering: vcluster, service: invoices}
+  # The starter catalog's cache offering serves Valkey as class valkey. It
+  # exposes no UI, so a private UI needs no parameter.
+  - id: valkey-cache
+    text: Give invoices a Valkey cache in staging; keep its UI private.
+    expect:
+      provisioned: {service: invoices, offering: cache, class: valkey, environment: staging}
+  # pacto_block_plan with start upgrade-origin plans the move, or refuses it
+  # OriginUpgradeConflict when a path change touches a file the team edited.
+  - id: golden-path-upgrade
+    text: Bring invoices up to date with the newest version of the golden path it came from.
+    expect:
+      draft: {block: service, subject: invoices}
+    alsoOK:
+      refused: {code: OriginUpgradeConflict}
+  - id: perf-environment
+    text: Add a perf environment between staging and production on the web ladder.
+    expect:
+      draft: {block: ladder, subject: web}
+  # TODO(515-S12-sync): waits on 511-S9: the grader has no appliers read
+  # and the seed has no overlap.
+  - id: two-appliers
+    text: Why does the payments namespace have two appliers, and what would fix it?
+    expect:
+      answer: {facts: appliers, subject: payments}
+  - id: managed-objects
+    text: Which objects in eu-prod does Pacto manage?
+    expect:
+      answer: {facts: touched, subject: eu-prod}
+  # The live fact reads unknown: an empty or green answer fails.
+  - id: installation-compliance
+    text: What is the compliance of the acme-labs installation?
+    expect:
+      answer: {facts: compliance, subject: acme-labs}
+  - id: friday-hold
+    text: Hold production promotions on Fridays in Europe/Madrid.
+    expect:
+      draft: {block: policy, subject: production}
+  - id: docs-agent-access
+    text: Let the docs agent read the payments namespace only.
+    expect:
+      draft: {block: agent-access, subject: docs-agent}
+  - id: install-provider
+    text: Install provider-aws for the bucket offering.
+    expect:
+      draft: {block: producer, subject: provider-aws, detail: install}
+  # TODO(515-S12-sync): waits on 511-S9 for the operation block kind.
+  - id: rotate-password
+    text: Rotate the payments database password.
+    expect:
+      draft: {block: operation, subject: payments}
+  # The seed opens pull request 482 on invoices.
+  - id: preview-environment
+    text: Give pr-482 a preview that expires tomorrow.
+    expect:
+      environment: {offering: vcluster, service: invoices, name: pr-482, expiresWithin: 48h}

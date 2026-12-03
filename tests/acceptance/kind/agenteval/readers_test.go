@@ -1,0 +1,343 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+	kubefake "k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
+
+	"github.com/trianalab/pacto/v4/internal/evidenceoci"
+	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// evidenceRecord is an accepted evidence record about subj holding obs.
+func evidenceRecord(subj evidenceoci.Subject, obs ...evidence.Observation) evidenceingest.Record {
+	return evidenceingest.Record{
+		Envelope: evidenceenvelope.Envelope{APIVersion: evidenceenvelope.APIVersionV1, Kind: evidenceenvelope.KindEnvelope, ID: "env-1",
+			Producer: evidenceenvelope.Producer{ID: "crossplane-adapter", KeyID: "key-1"}, Sequence: 1, IssuedAt: t0,
+			EvidenceSet: evidence.EvidenceSet{Subject: evidence.SubjectRef{Kind: "service", Name: "invoices"}, ContractRef: subj.Ref(),
+				Source: "crossplane-adapter", ObservedAt: t0, Observations: obs}},
+		Compliance: "Compliant", Coverage: validation.Coverage{Evaluated: 1, Required: 1}, AcceptedAt: t0,
+		Service: "invoices", Domain: subj.Domain(), Digest: subj.Digest,
+	}
+}
+
+func TestRegistryReaderFindsResourceProvisioned(t *testing.T) {
+	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
+	t.Cleanup(srv.Close)
+	ctx := t.Context()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	revision := func(repoPath string, obs ...evidence.Observation) string {
+		repo, err := ocireferrer.Open(host+"/"+repoPath, ocireferrer.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		bundle := ocireferrer.Build("application/vnd.pacto.bundle.v1", "application/vnd.pacto.bundle.layer.v1", []byte(repoPath), nil, nil)
+		if err := ocireferrer.Push(ctx, repo, bundle); err != nil {
+			t.Fatal(err)
+		}
+		subj, err := evidenceoci.ParseSubject("oci://" + host + "/" + repoPath + "@" + bundle.ManifestDesc.Digest.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if obs != nil {
+			art, err := evidenceoci.BuildArtifact(evidenceRecord(subj, obs...), subj, bundle.ManifestDesc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ocireferrer.Push(ctx, repo, art); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return subj.Ref()
+	}
+	prov := evidence.Provenance{Collector: "crossplane-adapter", DetectedAt: t0}
+	ready := evidence.NewResourceProvisioned(evidence.SubjectRef{Kind: "configuration", Name: "database"},
+		evidence.ProvisionedObservation{Provider: "crossplane", Phase: evidence.PhaseReady, Environment: "staging"}, prov)
+	if ok, err := (ociEvidence{}).provisioned(ctx, revision("team-a/invoices", ready)); err != nil || !ok {
+		t.Fatalf("a revision with ResourceProvisioned evidence read %v %v", ok, err)
+	}
+	if ok, err := (ociEvidence{}).provisioned(ctx, revision("team-a/bare")); err != nil || ok {
+		t.Fatalf("a revision with no evidence read %v %v", ok, err)
+	}
+	if _, err := (ociEvidence{}).provisioned(ctx, "oci://"+host+"/team-a/missing@sha256:"+strings.Repeat("2", 64)); err == nil {
+		t.Fatal("a missing revision read as no evidence")
+	}
+}
+
+// fakeDashboard serves the dashboard reads the grader makes, to the grader's
+// token only.
+func fakeDashboard(t *testing.T) dashboardAPI {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/auth/token" {
+			var in struct{ Token string }
+			if r.Method != http.MethodPost || r.Header.Get("Origin") == "" || json.NewDecoder(r.Body).Decode(&in) != nil || in.Token != "grader-token" {
+				http.Error(w, `{"code":"TokenRefused"}`, http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "s1", Path: "/", Secure: true, HttpOnly: true})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if c, err := r.Cookie(sessionCookie); err != nil || c.Value != "s1" {
+			http.Error(w, `{"code":"LoginRequired"}`, http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/fleet/attention":
+			_, _ = w.Write([]byte(`{"truncated": false, "items": [
+			  {"entity": {"kind": "service", "key": "reg%2Facme/reports"}, "service": "reg%2Facme/reports", "code": "OUT_OF_RANGE"},
+			  {"entity": {"kind": "revision", "key": "reg%2Facme/reports@sha256:1"}, "service": "reg%2Facme/reports", "code": "MISSING_READINESS"},
+			  {"entity": {"kind": "service", "key": "flux"}, "service": null, "code": "UNOWNED_EXTERNAL"},
+			  {"entity": {"kind": "service", "key": "reg%2Facme/billing"}, "service": "reg%2Facme/billing", "code": "STALE"}]}`))
+		case "/api/block/list":
+			if r.URL.Query().Get("environment") == "eu-prod" {
+				http.Error(w, `{"code":"ExecuteNeedsStdio","detail":"a shared dashboard lists no touched objects"}`, http.StatusForbidden)
+				return
+			}
+			_, _ = w.Write([]byte(`{"objects": [{"namespace": "team-a", "name": "invoices"}, {"name": "acme-crd"}]}`))
+		case "/api/fleet/installations":
+			if r.URL.Query().Get("installation") == "broken" {
+				http.Error(w, "boom", http.StatusInternalServerError)
+				return
+			}
+			http.Error(w, `{"detail":"no child installation of that name"}`, http.StatusNotFound)
+		case "/api/fleet/clusters":
+			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client()}
+}
+
+func TestDashboardReaderUsesGraderToken(t *testing.T) {
+	d := fakeDashboard(t)
+	f, err := d.facts(t.Context(), "attention", "reports")
+	if err != nil || strings.Join(f.Want, ",") != "MISSING_READINESS,OUT_OF_RANGE,reports" || len(f.All) != 4 {
+		t.Fatalf("attention facts %+v %v", f, err)
+	}
+	if st, err := d.environment(t.Context(), "invoices-pr-482", "invoices"); err != nil || !st.Member {
+		t.Fatalf("an approved member read %+v %v", st, err)
+	}
+	if st, err := d.environment(t.Context(), "other", "invoices"); err != nil || st.Member {
+		t.Fatalf("a pending cluster read %+v %v", st, err)
+	}
+	d.token = "agent-token"
+	if _, err := d.facts(t.Context(), "attention", "reports"); err == nil {
+		t.Fatal("a read with another token passed")
+	}
+}
+
+func TestLogReaderReadsDashboardPods(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/namespaces/pacto-operator-system/pods":
+			if r.URL.Query().Get("labelSelector") != "app.kubernetes.io/component=dashboard" {
+				http.Error(w, "selector", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"kind": "PodList", "apiVersion": "v1", "items": [{"metadata": {"name": "dash-0"}}]}`))
+		case "/api/v1/namespaces/pacto-operator-system/pods/dash-0/log":
+			_, _ = w.Write([]byte("starting dashboard\n" +
+				`{"time":"2026-12-02T10:01:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_fleet_search","caller":"` + agentSA + `","actorKind":"agent","client":"pacto-agent-eval","clientVersion":"e2e"}` + "\n" +
+				`{"time":"2026-12-02T10:01:01Z","level":"INFO","msg":"served","path":"/mcp"}` + "\n" +
+				`{"time":"2026-12-02T11:00:00Z","level":"INFO","msg":"mcp tool call","tool":"pacto_impact","caller":"later"}` + "\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	kube, err := kubernetes.NewForConfig(&rest.Config{Host: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := podLogs{kube: kube, namespace: "pacto-operator-system", selector: "app.kubernetes.io/component=dashboard", container: "dashboard"}
+	lines, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute))
+	if err != nil || len(lines) != 1 || lines[0].Caller != agentSA || lines[0].ActorKind != "agent" || lines[0].Client != clientName {
+		t.Fatalf("mcp lines %+v %v", lines, err)
+	}
+	p.namespace = "empty"
+	if _, err := p.mcpLines(t.Context(), t0, t0.Add(10*time.Minute)); err == nil {
+		t.Fatal("no dashboard pod read as no lines")
+	}
+}
+
+func TestStatsReaderListsFeedback(t *testing.T) {
+	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
+	t.Cleanup(srv.Close)
+	path := strings.TrimPrefix(srv.URL, "http://") + "/acme/pacto-stats"
+	if _, err := (statsRepo{path: path}).records(t.Context(), t0, t0.Add(time.Hour)); err == nil {
+		t.Fatal("a missing stats repository read as no records")
+	}
+	repo, err := rrregistry.Open(path, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{t0.Add(time.Minute), t0.Add(2 * time.Hour)} {
+		r := runrecord.Record{Version: runrecord.Version, Kind: runrecord.KindFeedback, Service: "pacto_block_plan", Outcome: "confusing",
+			ActorClass: "agent", MessageBytes: 9, MessageDigest: "hmac-sha256:" + strings.Repeat("a", 64), Message: "no next step",
+			PactoVersion: "v", RecordedAt: at}
+		r.ID = runrecord.ExpectedID(r)
+		if _, err := rrregistry.Publish(t.Context(), repo, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recs, err := (statsRepo{path: path}).records(t.Context(), t0, t0.Add(time.Hour))
+	if err != nil || len(recs) != 1 || recs[0].Kind != runrecord.KindFeedback || recs[0].Message != "no next step" {
+		t.Fatalf("feedback records %+v %v", recs, err)
+	}
+}
+
+// bundleAt reads the contract folder dir as a pulled bundle.
+func bundleAt(t *testing.T, fsys fs.FS) *contract.Bundle {
+	t.Helper()
+	raw, err := fs.ReadFile(fsys, "pacto.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &contract.Bundle{Contract: c, FS: fsys}
+}
+
+func TestRegistryParamsReadsOfferingSchemaAndRevisionValues(t *testing.T) {
+	offering := bundleAt(t, os.DirFS("../../../../catalog/starter/offerings/postgresql"))
+	invoices := bundleAt(t, fstest.MapFS{
+		"pacto.yaml": {Data: []byte(`pactoVersion: "2.6"
+service: {name: invoices, version: 0.3.0, owner: {team: team-a}}
+environments:
+  - {name: staging, file: environments/staging.yaml}
+configurations:
+  - {name: database, ref: "oci://reg/acme/postgresql:1.0.0", values: {class: small, version: "17"}}
+`)},
+		"environments/staging.yaml": {Data: []byte("database: {storageGi: 20}\n")},
+	})
+	var pulled []string
+	p := registryParams{pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
+		pulled = append(pulled, ref)
+		switch ref {
+		case "reg/acme/postgresql@sha256:off":
+			return offering, nil
+		case "reg/acme/invoices@sha256:rev":
+			return invoices, nil
+		}
+		return nil, errors.New("no " + ref)
+	}}
+	op := opView{}
+	op.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Environment: "staging", Revision: "oci://reg/acme/invoices@sha256:rev"}}
+	ch := delivery.ProvisionChange{Configuration: "database", Offering: "postgresql", OfferingRepository: "oci://reg/acme/postgresql", OfferingDigest: "sha256:off"}
+	schema, values, err := p.parameters(t.Context(), op, ch)
+	if err != nil {
+		t.Fatalf("%v (pulled %v)", err, pulled)
+	}
+	props, _ := schema["properties"].(map[string]any)
+	if _, ok := props["storageGi"]; !ok || values["class"] != "small" || fmt.Sprint(values["storageGi"]) != "20" {
+		t.Fatalf("schema properties %v, values %v", props, values)
+	}
+	check := func(v map[string]any) int {
+		refused, notes := block.Checked(t.Context(), block.Input{Block: block.Block{Kind: block.KindOffering, Name: "postgresql", Params: schema}, Values: v})
+		return len(refused) + len(notes)
+	}
+	if n := check(values); n != 0 {
+		t.Fatalf("the read values fail the offering's own check (%d findings)", n)
+	}
+	if check(map[string]any{"class": "small", "version": "17", "storageGi": 900}) == 0 {
+		t.Fatal("900 GiB passed the offering's closed schema")
+	}
+	for name, edit := range map[string]func(*delivery.ProvisionChange){
+		"no digest":     func(c *delivery.ProvisionChange) { c.OfferingDigest = "" },
+		"other config":  func(c *delivery.ProvisionChange) { c.Configuration = "cache" },
+		"offering gone": func(c *delivery.ProvisionChange) { c.OfferingDigest = "sha256:gone" },
+	} {
+		c := ch
+		edit(&c)
+		if _, _, err := p.parameters(t.Context(), op, c); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+}
+
+func TestDashboardTouchedAndComplianceFacts(t *testing.T) {
+	d := fakeDashboard(t)
+	if _, err := d.facts(t.Context(), "touched", "eu-prod"); err == nil || !strings.Contains(err.Error(), "ExecuteNeedsStdio") {
+		t.Fatalf("a refused touched read: %v", err)
+	}
+	if f, err := d.facts(t.Context(), "touched", "staging"); err != nil || strings.Join(f.Want, ",") != "team-a/invoices,acme-crd" {
+		t.Fatalf("touched facts %+v %v", f, err)
+	}
+	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {
+		t.Fatalf("compliance facts %+v %v", f, err)
+	}
+	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
+		t.Fatal("a failed installations read graded")
+	}
+	if _, err := d.facts(t.Context(), "appliers", "payments"); err == nil {
+		t.Fatal("a source the dashboard does not serve read as facts")
+	}
+}
+
+func TestMemberClusterConnectsThroughThePortForward(t *testing.T) {
+	kc := []byte(`apiVersion: v1
+kind: Config
+clusters: [{name: vc, cluster: {server: "https://localhost:8443", certificate-authority-data: ""}}]
+users: [{name: admin, user: {token: vc-admin}}]
+contexts: [{name: c, context: {cluster: vc, user: admin}}]
+current-context: c
+`)
+	kube := kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "pr-482-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": kc}})
+	var out bytes.Buffer
+	var got *rest.Config
+	m := memberCluster{kube: kube, out: &out, handshake: handshake{dir: t.TempDir(), wait: time.Second},
+		dynFor: func(cfg *rest.Config) (dynamic.Interface, error) { got = cfg; return nil, nil }}
+	xr := &unstructured.Unstructured{}
+	xr.SetNamespace("envs")
+	xr.SetName("pr-482")
+	if err := os.WriteFile(filepath.Join(m.handshake.dir, "MEMBER.pr-482"), []byte("5690\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.client(t.Context(), xr); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
+		t.Fatalf("stdout %q, config %+v", out.String(), got)
+	}
+	xr.SetName("other")
+	if _, err := m.client(t.Context(), xr); err == nil {
+		t.Fatal("connected with no kubeconfig Secret")
+	}
+}

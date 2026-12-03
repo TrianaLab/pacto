@@ -501,18 +501,19 @@ bundle() {
   echo "$digest"
 }
 # manifests NAME VERSION CONTRACT_REF [EXTRA] — the Deployment of NAME and its
-# Pacto, labelled with the staging environment, plus the file EXTRA, as a
-# tarball; prints its path. The harness owns the Kustomization, so Pacto
-# patches no envFrom in: the Deployment reads each connection Secret itself
-# (optional, so a missing one never stops the pod), or the fleet
-# reads the resource wired: no and raises an attention item.
+# Pacto, labelled with the environment $MANIFEST_ENV (default staging), plus
+# the file EXTRA, as a tarball; prints its path. The harness owns the
+# Kustomization, so Pacto patches no envFrom in: the Deployment reads each
+# connection Secret of that environment itself (optional, so a missing one
+# never stops the pod), or the fleet reads the resource wired: no and raises
+# an attention item.
 # ponytail: one fixed list of the configuration names these scenarios use;
 # an unused name references a Secret that never exists.
 manifests() {
   local tree tgz cfg env_from=""
   tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
   for cfg in database backups cache tls route login; do
-    env_from+="{secretRef: {name: $1-$cfg-staging, optional: true}}, "
+    env_from+="{secretRef: {name: $1-$cfg-${MANIFEST_ENV:-staging}, optional: true}}, "
   done
   cat > "$tree/deployment.yaml" <<YAML
 apiVersion: apps/v1
@@ -529,7 +530,7 @@ YAML
   cat > "$tree/pacto.yaml" <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
-metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
+metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: ${MANIFEST_ENV:-staging}}}
 spec:
   checkIntervalSeconds: 30
   contractRef: {oci: "$3"}

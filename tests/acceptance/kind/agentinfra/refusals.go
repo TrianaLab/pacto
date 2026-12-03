@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
 // outcomeRefused and outcomeSkipped are the outcomes of the battery's rows.
@@ -93,7 +94,7 @@ func (h *agentRun) battery(ctx context.Context) ([]caseResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if h.kinds, err = inventoryKinds(ctx); err != nil {
+	if h.kinds, err = infrainventory.Kinds(ctx, kubectl); err != nil {
 		return nil, err
 	}
 	if err := h.unacceptedNotConsumable(ctx); err != nil {
@@ -203,7 +204,7 @@ func (h *agentRun) around(ctx context.Context, withStage bool, names []string, c
 		return err
 	}
 	for _, name := range names {
-		changed[name] = append(changed[name], diff(before, after)...)
+		changed[name] = append(changed[name], infrainventory.Diff(before, after)...)
 	}
 	return nil
 }
@@ -212,7 +213,7 @@ func (h *agentRun) around(ctx context.Context, withStage bool, names []string, c
 // stream (a new intent moves it) and, withStage, the Stage's pointer and the
 // spec of the OCIRepository it moves.
 func (h *agentRun) snapshot(ctx context.Context, withStage bool) (map[string]string, error) {
-	inv, err := inventory(ctx, h.kinds)
+	inv, err := infrainventory.List(ctx, kubectl, h.kinds)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +242,7 @@ func (h *agentRun) snapshot(ctx context.Context, withStage bool) (map[string]str
 	if out, err = kubectl(ctx, "-n", h.c.namespace, "get", "ocirepositories.source.toolkit.fluxcd.io", st.Spec.ApplyRef.Name, "-o", "json"); err != nil {
 		return nil, err
 	}
-	var o object
+	var o infrainventory.Object
 	if err := json.Unmarshal(out, &o); err != nil {
 		return nil, err
 	}

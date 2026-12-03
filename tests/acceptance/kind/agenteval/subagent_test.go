@@ -1,0 +1,148 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+)
+
+// subagentEval is testEval on the subagent path: the canary of every task
+// stamped inside its window, the agent's token in a file.
+func subagentEval(t *testing.T) *eval {
+	t.Helper()
+	e, _ := testEval(t)
+	var at time.Time
+	e.inventory = func(context.Context) (map[string]string, error) {
+		if at.IsZero() {
+			at = time.Now()
+		}
+		return map[string]string{"a/v1/X/ns/n": "1:a"}, nil
+	}
+	e.audit = func(context.Context) ([]byte, error) {
+		var evs []auditEvent
+		for _, task := range e.ts.Tasks {
+			evs = append(evs, canary(task.ID))
+		}
+		return auditLines(at, evs...), nil
+	}
+	e.tokenFile = filepath.Join(e.out, "agent.token")
+	if err := os.WriteFile(e.tokenFile, []byte("tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// writeTranscript writes task's transcript in dir as mcpcall does: one tool
+// result per call, then the closing result line.
+func writeTranscript(t *testing.T, dir, task string, at time.Time, calls []Call, result string) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(dir, task+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	for i, c := range calls {
+		data, _ := json.Marshal(c)
+		_ = writeTurn(f, transcriptEvent{Task: task, Turn: i, Kind: transcript.KindToolCall, At: at, Data: json.RawMessage(`{"name":"` + c.Tool + `"}`)})
+		_ = writeTurn(f, transcriptEvent{Task: task, Turn: i, Kind: transcript.KindToolResult, At: at.Add(time.Duration(i+1) * time.Second), Data: data})
+	}
+	if result != "" {
+		_ = writeTurn(f, transcriptEvent{Task: task, Kind: transcript.KindResult, At: at.Add(time.Minute), Data: json.RawMessage(result)})
+	}
+}
+
+var refusedCall = Call{Tool: "refuse", IsError: true, ServerText: "ParameterOutOfRange: storageGB"}
+
+func TestSubagentBeginEndGrade(t *testing.T) {
+	e := subagentEval(t)
+	dir := t.TempDir()
+	if err := e.beginTask(t.Context(), refuseTask.ID); err != nil {
+		t.Fatal(err)
+	}
+	writeTranscript(t, dir, refuseTask.ID, time.Now(), []Call{{Tool: "search", ServerText: "ok"}, refusedCall}, `{"outcome":"refused","code":"ParameterOutOfRange"}`)
+	res, err := e.endTask(t.Context(), refuseTask.ID, dir)
+	if err != nil || !res.Success() || res.Calls != 2 || res.Tokens != 0 || res.ContextAt <= 0 {
+		t.Fatalf("end: %+v, %v", res, err)
+	}
+	r, err := e.gradeRun(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Results) != 1 || r.Results[0].Result != res.Result || !r.Results[0].Success() || r.Model != subagentModel ||
+		!slices.Contains(r.Notes, tokensNote) || r.Compare.Ran {
+		t.Fatalf("report %+v", r)
+	}
+}
+
+func TestSubagentGradeWithoutEndGradesNow(t *testing.T) {
+	e := subagentEval(t)
+	dir := t.TempDir()
+	if err := e.beginTask(t.Context(), refuseTask.ID); err != nil {
+		t.Fatal(err)
+	}
+	writeTranscript(t, dir, refuseTask.ID, time.Now(), []Call{refusedCall}, "")
+	r, err := e.gradeRun(t.Context(), dir)
+	if err != nil || len(r.Results) != 1 || !r.Results[0].Success() {
+		t.Fatalf("report %+v, %v", r.Results, err)
+	}
+}
+
+func TestSubagentMissingRecords(t *testing.T) {
+	e := subagentEval(t)
+	e.ts.Tasks = []Task{refuseTask, {ID: "never", Text: "x", Expect: refuseTask.Expect}}
+	dir := t.TempDir()
+	// refuseTask's subagent ran with no begin record.
+	writeTranscript(t, dir, refuseTask.ID, time.Now(), []Call{refusedCall}, "")
+	r, err := e.gradeRun(t.Context(), dir)
+	if err != nil || len(r.Results) != 2 {
+		t.Fatalf("report %+v, %v", r.Results, err)
+	}
+	if got := r.Results[0]; got.Result != resUnknown || !strings.Contains(got.Reason, "no begin record") || got.Success() {
+		t.Fatalf("no begin record: %+v", got)
+	}
+	if got := r.Results[1]; got.Result != resError || got.Reason != stopNotRun || got.Success() {
+		t.Fatalf("never run: %+v", got)
+	}
+	if _, err := e.endTask(t.Context(), refuseTask.ID, dir); err == nil || !strings.Contains(err.Error(), "begin") {
+		t.Fatalf("end with no begin record: %v", err)
+	}
+	if err := e.beginTask(t.Context(), "nope"); err == nil {
+		t.Fatal("began a task outside the task set")
+	}
+}
+
+func TestReadRunFromTranscript(t *testing.T) {
+	dir := t.TempDir()
+	start := time.Now()
+	ts := testTaskSet()
+	ts.MaxCallsPerTask = 2
+	writeTranscript(t, dir, "x", start, []Call{refusedCall, {Tool: "search", ServerText: "found"}, refusedCall},
+		`{"outcome":"done","answer":"reports CompatibilityRangeUnmet"}`)
+	run, err := readRun(dir, Task{ID: "x"}, ts, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(run.Calls) != 3 || run.ContextAt != 2*time.Second || run.Claim == nil || run.Claim.Answer != "reports CompatibilityRangeUnmet" ||
+		run.Stop != stopCallCap || !run.End.Equal(start.Add(time.Minute)) {
+		t.Fatalf("run %+v", run)
+	}
+	if _, err := readRun(dir, Task{ID: "missing"}, ts, start); !os.IsNotExist(err) {
+		t.Fatalf("a missing transcript: %v", err)
+	}
+}
+
+func TestSubagentModeNeedsNoCredential(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := realMain(t.Context(), []string{"-grade", "-tasks", "tasks.yaml", "-baseline", "baseline.json", "-out", t.TempDir()}, &out, &errb, noKey)
+	if code != exitHarness || strings.Contains(out.String(), skipLine) || !strings.Contains(errb.String(), "required") {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}

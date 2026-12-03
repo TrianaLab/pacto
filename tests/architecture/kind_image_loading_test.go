@@ -109,6 +109,12 @@ func TestEveryKindScenarioRuns(t *testing.T) {
 		if sourced(t, path) {
 			continue // a part of a scenario, run when that scenario runs
 		}
+		// The blind agent evaluation (#625) needs a paid model credential and
+		// runs once, by hand, on a developer machine (maintainer, 2026-12-02):
+		// no pipeline runs it, so it has no target to find.
+		if filepath.Base(path) == "agent-eval.sh" {
+			continue
+		}
 		script := "bash tests/acceptance/kind/" + filepath.Base(path)
 		before, _, ok := strings.Cut(mk, script)
 		if !ok {
