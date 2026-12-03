@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/base64"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -80,5 +82,46 @@ func TestSettingsAdoptTheLiveValues(t *testing.T) {
 	}
 	if _, _, err := e.publish(t, e.person, block.Approval{}, block.Change{}); refusedWith(err) != refusal.ArgumentInvalid {
 		t.Fatalf("no live values read: %v", err)
+	}
+}
+
+// TestReadLiveValuesRefusesWhatItCannotDecode: a list that fails, a
+// record that does not decode at any layer (base64, Helm's base64, gzip,
+// JSON) is an error; a record with no config reads as no values; a key
+// only the release sets is drift too.
+func TestReadLiveValuesRefusesWhatItCannotDecode(t *testing.T) {
+	b64 := func(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+	twice := func(b []byte) string { return b64([]byte(b64(b))) }
+	var z bytes.Buffer
+	w := gzip.NewWriter(&z)
+	_, _ = w.Write([]byte(`{"config":{"a":1}}`))
+	_ = w.Close()
+	for name, data := range map[string]string{
+		"base64":      "%%%",
+		"helm base64": b64([]byte("%%%")),
+		"gzip header": twice([]byte{0x1f, 0x8b, 0x00}),
+		"gzip body":   twice(z.Bytes()[:z.Len()-6]),
+		"json":        twice([]byte("{")),
+	} {
+		if _, err := decodeHelmRelease(data); err == nil {
+			t.Errorf("%s: decoded", name)
+		}
+	}
+	if v, err := decodeHelmRelease(twice([]byte(`{"name":"pacto"}`))); err != nil || v == nil || len(v) != 0 {
+		t.Errorf("no config: %v %v", v, err)
+	}
+	bad := helmSecret("pacto", "1", "deployed", `{}`)
+	bad.Object["data"] = map[string]any{"release": "%%%"}
+	if _, err := ReadLiveValues(t.Context(), dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), bad), "pacto-system", "pacto"); err == nil || !strings.Contains(err.Error(), "decoding") {
+		t.Errorf("an undecodable record: %v", err)
+	}
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), bad)
+	dyn.PrependReactor("list", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if _, err := ReadLiveValues(t.Context(), dyn, "pacto-system", "pacto"); err == nil || !strings.Contains(err.Error(), "forbidden") {
+		t.Errorf("a list that fails: %v", err)
+	}
+	d := liveDrift(map[string]any{}, &LiveValues{Values: map[string]any{"replicaCount": float64(2)}, Source: "s"})
+	if d == nil || len(d.Keys) != 1 || d.Keys[0].Key != "replicaCount" || d.Keys[0].Declared != nil {
+		t.Errorf("a key only the release sets: %+v", d)
 	}
 }

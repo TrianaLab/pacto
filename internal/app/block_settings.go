@@ -598,10 +598,8 @@ func (p settingsPlanner) Publish(ctx context.Context, pl block.Plan, a block.App
 	if d.OwnedBy != "" {
 		return block.Ref{}, refusal.New(refusal.SourceOwnedByParent, "settings", d.OwnedBy+" applies Pacto's release: commit the plan's declarations there; Pacto published nothing")
 	}
-	values, _, err := p.values(ctx, st.repo, pl.Change) // Plan read them a moment ago
-	if err != nil {
-		return block.Ref{}, err
-	}
+	var values map[string]any
+	_ = yaml.Unmarshal(fresh.Declarations, &values) // the values the fresh plan read, as it marshalled them
 	return p.s.publishDeclaration(ctx, st, values, d, a)
 }
 

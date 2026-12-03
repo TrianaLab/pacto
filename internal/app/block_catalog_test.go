@@ -335,6 +335,9 @@ func TestCatalogPublishRefusesMovedPlan(t *testing.T) {
 	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatal(err)
 	}
+	if _, err := (catalogPlanner{s: e.svc}).Publish(e.ctx(t), p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("the planner itself: %v", err)
+	}
 	// A pack that no longer verifies refuses the publish before any copy.
 	p = e.plan(t)
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: writeOtherKey(t)}})

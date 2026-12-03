@@ -29,6 +29,9 @@ func TestGoldenPathPublishWritesItsOriginRule(t *testing.T) {
 	if _, err := k.PlanChange(kernelCtx(t.Context(), base), c); refusedWith(err) != refusal.ArgumentInvalid {
 		t.Fatalf("no map: %v", err)
 	}
+	if r, err := originRule(t.Context(), block.Change{Start: c.Start, Edit: &block.Edit{Values: map[string]any{}}}, "x"); r != nil || err != nil {
+		t.Fatalf("no ladder named: %+v %v", r, err)
+	}
 	m := webAndData
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: base, Map: &m})
 	c.Edit.Values["ladder"] = "nope"
@@ -40,15 +43,7 @@ func TestGoldenPathPublishWritesItsOriginRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved := WithBlockCaller(t.Context(), BlockCaller{Declare: base, Map: &m, MapBase: "sha256:moved"})
-	if _, err := (goldenPathPlanner{e.svc}).Publish(moved, p, block.Approval{}); refusedWith(err) != refusal.PlanStale {
-		t.Fatalf("a map that moved: %v", err)
-	}
-	noTemplate := base
-	noTemplate.Template = nil
-	if _, err := (goldenPathPlanner{e.svc}).Publish(WithBlockCaller(t.Context(), BlockCaller{Declare: noTemplate, Map: &m}), p, block.Approval{}); err == nil {
-		t.Fatal("a golden path that cannot be planned again was published")
-	}
+	originPublishRefused(t, e, base, &m, p)
 	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "ana@acme.com"}); err == nil {
 		t.Fatal("an agent wrote the platform map")
 	}
@@ -65,5 +60,20 @@ func TestGoldenPathPublishWritesItsOriginRule(t *testing.T) {
 	}
 	if tags := e.springbootTags(t); len(tags) == 0 {
 		t.Fatal("the golden path was not written")
+	}
+}
+
+// originPublishRefused checks the golden path plan p publishes nothing
+// over a map that moved or when it cannot be planned again.
+func originPublishRefused(t *testing.T, e *declareEnv, base DeclareRequest, m *block.PlatformMap, p block.Plan) {
+	t.Helper()
+	moved := WithBlockCaller(t.Context(), BlockCaller{Declare: base, Map: m, MapBase: "sha256:moved"})
+	if _, err := (goldenPathPlanner{e.svc}).Publish(moved, p, block.Approval{}); refusedWith(err) != refusal.PlanStale {
+		t.Fatalf("a map that moved: %v", err)
+	}
+	noTemplate := base
+	noTemplate.Template = nil
+	if _, err := (goldenPathPlanner{e.svc}).Publish(WithBlockCaller(t.Context(), BlockCaller{Declare: noTemplate, Map: m}), p, block.Approval{}); err == nil {
+		t.Fatal("a golden path that cannot be planned again was published")
 	}
 }

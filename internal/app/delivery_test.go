@@ -956,3 +956,24 @@ func TestDeliveryApplyRepoFollowsTheApplier(t *testing.T) {
 		wantErrContaining(t, err, want)
 	}
 }
+
+// TestDeliveryDay2ParamsAreTheRequests: a day-2 operation takes the
+// parameters its request names, and break-glass elevates only in the
+// Stage's namespace unless the request names one.
+func TestDeliveryDay2ParamsAreTheRequests(t *testing.T) {
+	t.Parallel()
+	d, _, _ := deliveryFixture(t, "alice", nil, nil)
+	stage := &delivery.StageObject{}
+	stage.Metadata.Namespace = "prod"
+	p, err := d.params(context.Background(), delivery.Request{}, stage, delivery.OperationType{ID: delivery.TypeBreakGlass})
+	if err != nil || p.Namespace != "prod" {
+		t.Fatalf("break-glass with no params: %+v %v", p, err)
+	}
+	p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Namespace: "shop"}}, stage, delivery.OperationType{ID: delivery.TypeBreakGlass})
+	if err != nil || p.Namespace != "shop" {
+		t.Fatalf("break-glass naming a namespace: %+v %v", p, err)
+	}
+	if p, err = d.params(context.Background(), delivery.Request{Params: &delivery.Params{Key: "stuck"}}, stage, delivery.OperationType{ID: delivery.TypeRestart}); err != nil || p.Key != "stuck" {
+		t.Fatalf("restart: %+v %v", p, err)
+	}
+}
