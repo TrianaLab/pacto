@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +75,27 @@ func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
 		p, err := rd.Read(auditlog.Filter{Actors: []string{actor}, Since: day, Limit: auditlog.MaxLimit}, nil)
 		if err != nil || p.Total != want {
 			t.Errorf("%d events by %s today (%v), want %d", p.Total, actor, err, want)
+		}
+	}
+}
+
+// TestDemoAuditNamesNoMadeUpVersion: a referrer is filed under the referrers
+// tag schema, as a registry without the Referrers API holds it, so no event
+// reads object@ref-1.1.0-2 and every event names who wrote it (delivery-26).
+func TestDemoAuditNamesNoMadeUpVersion(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))))
+	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range p.Events {
+		for _, tag := range e.Tags {
+			if strings.HasPrefix(tag, "ref-") || strings.HasPrefix(tag, "sha256-") {
+				t.Errorf("%s@%s: a tag no registry would show", e.Object, tag)
+			}
+		}
+		if e.Actor == "" || e.Action == "" {
+			t.Errorf("%s %s: an event with no actor or action", e.Repository, e.Digest)
 		}
 	}
 }
