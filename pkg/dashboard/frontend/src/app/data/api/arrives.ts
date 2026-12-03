@@ -212,7 +212,7 @@ export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 // values from the read. Code mode shows it and Preview the impact plans it.
 export function mapYaml(m: NonNullable<PlatformMap>): string {
   const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
-  const lines = ['apiVersion: pacto.trianalab.io/v1alpha1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
+  const lines = ['apiVersion: pacto.trianalab.io/v1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
   for (const r of m.rungs) lines.push(`    - name: ${q(r.name)}`);
   lines.push(m.ladders.length ? '  ladders:' : '  ladders: []');
   for (const l of m.ladders) {
