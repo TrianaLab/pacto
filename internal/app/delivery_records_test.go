@@ -563,15 +563,6 @@ func TestVerifyRecords(t *testing.T) {
 		!strings.Contains(v.Cosign, "cosign verify-blob-attestation") || !strings.Contains(v.Cosign, v.Records[0].Manifest) {
 		t.Fatalf("verification = %+v %v", v, err)
 	}
-	// The same records under requirePostQuantum: [record]: the recorder's
-	// classical key verifies nothing, and the CLI, MCP and dashboard say why.
-	pq := *e.d.Trust
-	pq.RequirePostQuantum = []string{delivery.KindRecord}
-	e.d.Trust = &pq
-	v, _ = e.d.VerifyRecords(ctx, "prod", "payments-prod")
-	if v.OK || len(v.Unreadable) != 2 || !strings.Contains(fmt.Sprint(v.Unreadable), "requires ML-DSA signatures on record") {
-		t.Fatalf("verification under requirePostQuantum = %+v", v)
-	}
 	// A record signed by a key the trust config does not list.
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	pemKey, _ := delivery.PublicKeyPEM(other)
@@ -590,6 +581,23 @@ func TestVerifyRecords(t *testing.T) {
 	e.d.Trust = nil
 	_, err = e.d.VerifyRecords(ctx, "prod", "payments-prod")
 	wantErrContaining(t, err, "needs a trust config")
+}
+
+// TestVerifyRecordsUnderPostQuantumRule: the same records under
+// requirePostQuantum: [record] read as unverified, since the recorder's key is
+// classical, and the CLI, MCP and dashboard, which read through VerifyRecords,
+// say why.
+func TestVerifyRecordsUnderPostQuantumRule(t *testing.T) {
+	t.Parallel()
+	e := newRecordEnv(t)
+	e.twoRecords()
+	pq := *e.d.Trust
+	pq.RequirePostQuantum = []string{delivery.KindRecord}
+	e.d.Trust = &pq
+	v, _ := e.d.VerifyRecords(context.Background(), "prod", "payments-prod")
+	if v.OK || len(v.Unreadable) != 2 || !strings.Contains(fmt.Sprint(v.Unreadable), "requires ML-DSA signatures on record") {
+		t.Fatalf("verification under requirePostQuantum = %+v", v)
+	}
 }
 
 // precedentEnv is a recordEnv whose apply repository holds one version, with

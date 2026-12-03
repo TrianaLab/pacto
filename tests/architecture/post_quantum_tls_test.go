@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,22 +27,8 @@ func TestTLSKeepsHybridPostQuantumKeyExchange(t *testing.T) {
 	root := repoRoot(t)
 	scanned := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == "node_modules" || name == ".git" || name == "testdata" || name == "site" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		shipped := strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") ||
-			name == "go.mod" || strings.HasPrefix(name, "Dockerfile") || name == "Makefile" || strings.HasSuffix(name, ".mk") ||
-			(strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".tpl")) &&
-				(strings.Contains(path, "/charts/") || strings.Contains(path, "/.github/") || strings.Contains(path, "/config/"))
-		if !shipped {
-			return nil
+		if err != nil || d.IsDir() || !shippedConfig(path) {
+			return skipUnshipped(d, err)
 		}
 		raw, err := os.ReadFile(path) //nolint:gosec // a path under the repository root
 		if err != nil {
@@ -56,11 +43,8 @@ func TestTLSKeepsHybridPostQuantumKeyExchange(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if scanned < 500 {
-		t.Fatalf("the scan read %d files: it no longer walks the repository", scanned)
+	if err != nil || scanned < 500 {
+		t.Fatalf("the scan read %d files (%v): it no longer walks the repository", scanned, err)
 	}
 
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,4 +64,28 @@ func TestTLSKeepsHybridPostQuantumKeyExchange(t *testing.T) {
 	if string(got) != tls.X25519MLKEM768.String() || resp.TLS.CurveID != tls.X25519MLKEM768 {
 		t.Errorf("the handshake negotiated %s, want %s", got, tls.X25519MLKEM768)
 	}
+}
+
+// skipUnshipped is what the walk does with a directory or a file it does not
+// read: it skips the dependency, VCS, fixture and built-site trees.
+func skipUnshipped(d fs.DirEntry, err error) error {
+	if err == nil && d.IsDir() && slices.Contains([]string{"node_modules", ".git", "testdata", "site"}, d.Name()) {
+		return filepath.SkipDir
+	}
+	return err
+}
+
+// shippedConfig reports whether path is shipped code or configuration that
+// could set the TLS groups: Go outside tests, go.mod, images, makefiles and
+// chart, workflow and kustomize YAML.
+func shippedConfig(path string) bool {
+	name := filepath.Base(path)
+	switch {
+	case strings.HasSuffix(name, "_test.go"):
+		return false
+	case strings.HasSuffix(name, ".go"), name == "go.mod", name == "Makefile", strings.HasPrefix(name, "Dockerfile"), strings.HasSuffix(name, ".mk"):
+		return true
+	}
+	yaml := strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".tpl")
+	return yaml && (strings.Contains(path, "/charts/") || strings.Contains(path, "/.github/") || strings.Contains(path, "/config/"))
 }

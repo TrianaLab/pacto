@@ -2077,10 +2077,13 @@
   fix: e67b025dc
   tests:
     - pkg/delivery.TestTrustRequiresPostQuantum
+    - pkg/delivery.TestTrustRequiresPostQuantumRunnersAndPolicy
+    - pkg/delivery.TestTrustRequiresPostQuantumClassicalSignature
+    - pkg/delivery.TestTrustRequiresPostQuantumConfig
     - pkg/delivery.TestProvisionTrust
     - pkg/signing.TestTrustRequiresPostQuantumBundles
     - internal/app.TestVerifyTemplateRequiresPostQuantum
-    - internal/app.TestVerifyRecords
+    - internal/app.TestVerifyRecordsUnderPostQuantumRule
     - integrations/kubernetes/internal/delivery.TestRecorderTrust
     - integrations/kubernetes/internal/delivery.TestPinRemoteRecorderKeyIgnored
     - kind:security-attacks#post_quantum_trust_rule
