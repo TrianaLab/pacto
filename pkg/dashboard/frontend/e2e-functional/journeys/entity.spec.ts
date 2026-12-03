@@ -91,9 +91,8 @@ test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] edge: message owner gives a real contact route, never a dead button', async ({ page }) => {
     await open(page, `#/owners/payments-team`);
     const m = btn(page, 'Message owner');
-    await expect(m).toBeVisible();
-    await m.click(); await expect(dialog(page).or(page.locator('#toast')).first()).toBeVisible();
-    await expect(dialog(page)).toContainText(/Contact points|Members|declares no contact point/);
+    await expect(m).toBeVisible({ timeout: 3000 });
+    await expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
   });
 });
 
