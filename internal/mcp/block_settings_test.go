@@ -26,6 +26,8 @@ func TestSettingsRowsOverMCP(t *testing.T) {
 		{"settings", map[string]any{"replicaCount": 0}, refusal.ParameterOutOfRange, "values.replicaCount"},
 		{"policy", map[string]any{"type": "readiness", "minScore": 80, "url": "https://x"}, refusal.ParameterNotDeclared, "values.url"},
 		{"policy", map[string]any{"type": "always"}, refusal.ParameterOutOfRange, "values.type"},
+		{"placement", map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a", "namespace": "kube-system"}},
+			refusal.NamespaceNotOwned, "target.namespace"},
 	} {
 		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": tc.kind, "name": "acme", "values": tc.values})
 		got := answeredRefusals(t, res)

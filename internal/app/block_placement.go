@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // placementPlanner plans where an environment runs: the document plan,
@@ -29,10 +28,8 @@ func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		return out, err
 	}
 	bc := BlockCallerOf(ctx)
-	if bc.Map == nil {
-		out.Refusals = []refusal.Refusal{*refusal.New(refusal.NotFound, "environment",
-			"no platform map was read, so the environment this places is unknown: publish one with pacto block plan ladder and plan with --registry")}
-		return out, nil
+	if bc.Map == nil { // none read: every environment is unknown (NotFound), never assumed
+		bc.Map = &block.PlatformMap{}
 	}
 	pl, _ := block.ParsePlacement(c.Edit.Values) // CheckDocument accepted its shape
 	if out.Refusals = bc.Map.CheckPlacement(pl); len(out.Refusals) > 0 {

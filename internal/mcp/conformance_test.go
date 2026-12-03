@@ -50,20 +50,21 @@ var mcpElsewhere = map[string]string{
 	// drive: a coded rule over a consumer's values, the offering's own
 	// parameter schema (pacto_block_test runs the same suite) and its
 	// producer bindings.
-	"public route without TLS":       "pkg/block TestCheckOfferingValuesAppliesRules",
-	"offering schema open":           "pkg/block TestKernelTestChecks",
-	"default out of range":           "pkg/block TestKernelTestChecks",
-	"schema too large":               "pkg/block TestKernelTestChecks",
-	"offering reference not pinned":  "pkg/block TestUnpinnedRefErrorUnderIdp",
-	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",
-	"parameter wider than its field": "pkg/block TestWiderThanBoundIsOutOfRange",
-	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",
-	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
-	"adoption target ambiguous":      "internal/app TestAdoptPlanAmbiguousName; internal/cli TestAdoptPlanShapesMatch",
-	"settings key not declared":      "TestSettingsRowsOverMCP",
-	"settings value out of range":    "TestSettingsRowsOverMCP",
-	"setting needs a person":         "TestSettingsRowsOverMCP",
-	"gate declaration open":          "TestSettingsRowsOverMCP",
+	"public route without TLS":        "pkg/block TestCheckOfferingValuesAppliesRules",
+	"offering schema open":            "pkg/block TestKernelTestChecks",
+	"default out of range":            "pkg/block TestKernelTestChecks",
+	"schema too large":                "pkg/block TestKernelTestChecks",
+	"offering reference not pinned":   "pkg/block TestUnpinnedRefErrorUnderIdp",
+	"unbound parameter":               "pkg/block TestUnboundParameterNotDeclared",
+	"parameter wider than its field":  "pkg/block TestWiderThanBoundIsOutOfRange",
+	"privileged field tunable":        "pkg/block TestPrivilegedTunableIsTierNotTunable",
+	"privileged field exposed":        "pkg/block TestPrivilegedEnumNeedsPerson",
+	"adoption target ambiguous":       "internal/app TestAdoptPlanAmbiguousName; internal/cli TestAdoptPlanShapesMatch",
+	"settings key not declared":       "TestSettingsRowsOverMCP",
+	"settings value out of range":     "TestSettingsRowsOverMCP",
+	"setting needs a person":          "TestSettingsRowsOverMCP",
+	"gate declaration open":           "TestSettingsRowsOverMCP",
+	"placement in a system namespace": "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"
