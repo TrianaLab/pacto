@@ -104,6 +104,9 @@ const (
 	// GateDestructive asks a person for every delete, replace or shrink of a
 	// stateful offering; it never passes one.
 	GateDestructive = "pacto.destructive"
+	// GateVulnerabilities refuses or holds a promote by the vulnerabilities
+	// in the signed evidence attached to its images (Gates.Vulnerabilities).
+	GateVulnerabilities = "pacto.vulnerabilities"
 	// GateRestore admits a restore only of the running revision's
 	// configuration, through an offering that offers the restore asked,
 	// into the namespace the backup came from or a new one a person names.

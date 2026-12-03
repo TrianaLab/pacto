@@ -53,8 +53,8 @@ func TestGencatalogpackRunsRender(t *testing.T) {
 	}
 	for repo, c := range check9(false) {
 		want := block.VerdictPassed
-		if strings.HasSuffix(repo, "http-postgres") || strings.HasSuffix(repo, "worker-queue") || strings.HasSuffix(repo, "agent-service") {
-			want = block.VerdictNotApplicable
+		if _, err := os.Stat(filepath.Join(dir, "templates", filepath.Base(repo))); err == nil {
+			want = block.VerdictNotApplicable // a golden path: no adapter renders it
 		}
 		if c.Verdict != want {
 			t.Errorf("%s: %+v, want %s", repo, c, want)

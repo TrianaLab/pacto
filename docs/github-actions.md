@@ -29,6 +29,7 @@ when it bumps the pin. A development build writes the major tag, such as
 | --- | --- | --- | --- |
 | `plan` | a pull request | `pacto ci`, then the comment, the check run, the job summary and the plan artifact | `contents: read`, `packages: read`, `pull-requests: write`, `checks: write` |
 | `publish` | a push to the default branch | `pacto ci --publish` | `contents: read`, `packages: write`, `id-token: write` |
+| `scan` | a `schedule` you add ([scheduled scans](#scheduled-scans)) | `pacto ci scan` | `contents: read`, `packages: write`, `id-token: write` |
 
 The workflow grants nothing (`permissions: {}`) and each job takes only its
 own map. An action cannot split permissions between its steps, so the caller
@@ -37,8 +38,8 @@ splits them between jobs: a pull-request run never holds `packages: write` or
 for the check run; without them the action writes the job summary and
 workflow-command annotations, and the plan still gates the job.
 
-Only `publish` holds `id-token: write`. GitHub mints the OIDC token for that
-job, and the Pacto CLI exchanges it with Sigstore for a short-lived
+Only `publish` and `scan` hold `id-token: write`. GitHub mints the OIDC token
+for those jobs, and the Pacto CLI exchanges it with Sigstore for a short-lived
 certificate. The certificate names your own workflow, so a Stage trusts the
 publisher rule `pacto` derives for your repository.
 
@@ -49,7 +50,7 @@ summary and annotations only, and posts no comment.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish`, or `setup` to install `pacto` only |
+| `command` | `auto` | `auto` plans on pull requests, publishes on a push to the default branch and scans on a `schedule`; `plan`, `publish`, `scan` (runs `pacto ci scan`, needs `packages: write` and `id-token: write`) or `setup` to install `pacto` only |
 | `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
 | `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the repository |
 | `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |
@@ -57,7 +58,8 @@ summary and annotations only, and posts no comment.
 | `publish` | `true` | with `auto`, publish on a push to the default branch |
 | `comment` | `auto` | `auto` comments when a contract changed or something needs a look; `always` or `off` |
 | `fail-on` | `blocked` | `blocked` fails the job on exit `1`; `unverified` also on exit `2` |
-| `dashboard-url` | empty | dashboard the comment links to |
+| `dashboard-url` | empty | dashboard the comment links to; with `scan`, the fleet snapshot that names the versions running anywhere |
+| `scan` | `auto` | `auto` installs pinned syft and grype, checked by sha256, when the runner lacks them; `off` installs none. Each contract still decides with `publish.artifacts[].scan` |
 | `artifact-name` | `pacto-plan` | artifact that holds the plan JSON |
 | `registry-username`, `registry-password` | empty | login for a registry other than GHCR |
 | `sign-key`, `sign-key-password` | empty | cosign key to sign with instead of keyless; pass them from secrets |
@@ -85,7 +87,10 @@ code and next step, and one prompt to fix it with an agent on each service
 with something to fix. Compliance reads
 `compliant`, `warning`, `noncompliant`, `invalid` or `unknown`, and
 `not running` when the fleet knows the changed service and runs it nowhere; a consumer Pacto cannot
-verify is marked `?` in the table and the diagram. The links line adds the
+verify is marked `?` in the table and the diagram. Each changed service also
+names the [vulnerability verdict](vulnerabilities.md) of the published version
+it replaces: affected with its open vulnerabilities, not affected as of its
+last scan, or unknown with the reason. The links line adds the
 dashboard's Audit log once the dashboard serves one. When a fix is
 known, an inline suggestion lands on the `pacto.yaml` line. A check run named
 Pacto carries the verdict and one annotation per suggestion and refusal.
@@ -100,6 +105,34 @@ change with nothing to fix shrinks it to one line.
 `command: setup` installs `pacto` and puts it on `PATH`, verified the same
 way. A service that builds with ko, Jib or buildpacks runs `command: setup`,
 its build and `command: publish` in a job of its own.
+
+## Scheduled scans
+
+New vulnerabilities appear after a release, so the scans of what runs age. A
+scheduled job keeps them younger than a Stage's
+[vulnerability gate](vulnerabilities.md#the-stage-gate) allows. It runs
+`pacto ci scan` with the publish permissions, rescans the newest and running
+versions from their signed SBOMs and attaches the checkout's VEX documents.
+`pacto ci init` does not write it; add it beside the caller:
+
+```yaml
+on:
+  schedule:
+    - cron: '17 4 * * *'
+permissions: {}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write, id-token: write}
+    steps:
+      - uses: trianalab/pacto@<commit-sha> # vX.Y.Z
+        with:
+          command: scan
+          dashboard-url: https://pacto.acme.internal
+```
+
+`dashboard-url` names the fleet snapshot that lists the versions running
+anywhere; without it the job rescans the newest versions only.
 
 ## Move from pacto-actions
 

@@ -26,11 +26,13 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/doc"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 const outputFormatKey = "output-format"
@@ -63,6 +65,9 @@ type deps struct {
 	freshLogin func(context.Context, authn.FreshConfig) (string, error)
 	// newDeliveryRegistry is the read-only registry `pacto delivery` resolves artifacts through.
 	newDeliveryRegistry func(insecureHosts ...string) app.DeliveryRegistry
+	// revisionEvidence, when set, is what a client plan reads as a promote's
+	// vulnerability evidence in place of the registry (app.Delivery.Vulnerabilities).
+	revisionEvidence func(context.Context, delivery.Revision) (vuln.Evidence, []vuln.Exception)
 	// newRecordRepo opens a repository delivery records are read from.
 	newRecordRepo app.RecordRepo
 	runAgent      func(context.Context, runtimewatch.Config)

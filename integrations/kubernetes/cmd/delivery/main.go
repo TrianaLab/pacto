@@ -268,6 +268,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
+	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {

@@ -76,9 +76,20 @@ type PublishArtifact struct {
 	Build PublishBuild `yaml:"build,omitempty" json:"build,omitzero"`
 	// SBOM is the SPDX (.spdx.json) or CycloneDX (.cdx.json) file the build
 	// writes, relative to the contract directory. Pacto attaches it to the
-	// image and signs it; it never makes one.
+	// image and signs it. Absent, it makes one with a generator on PATH
+	// unless scan is none.
 	SBOM string `yaml:"sbom,omitempty" json:"sbom,omitempty"`
+	// Scan is the scan result the build writes (.json or .sarif), relative
+	// to the contract directory, attached and signed like the SBOM, or none,
+	// which turns off SBOM generation and scanning for the artifact
+	// (pactoVersion 2.6). Absent, publish scans the SBOM with a scanner on
+	// PATH. Pacto never scans itself: it runs a scanner on PATH.
+	Scan string `yaml:"scan,omitempty" json:"scan,omitempty"`
 }
+
+// ScanNone is the publish.artifacts[].scan value that turns off SBOM
+// generation and scanning for an artifact.
+const ScanNone = "none"
 
 // Publish artifact types.
 const (

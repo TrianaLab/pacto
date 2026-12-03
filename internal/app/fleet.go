@@ -338,7 +338,9 @@ func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fle
 	src := fleetsrc.NewOCISource(id, s.BundleStore, refs)
 	if opts.Provenance != nil {
 		src.Provenance = opts.Provenance.Check
-		src.OwnerRights = opts.Provenance.ownerRights(s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile))
+		policy := s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile)
+		src.OwnerRights, src.Evidence = opts.Provenance.ownerRights(policy), opts.Provenance.evidenceOf(policy)
+		src.ProvenanceBudget = opts.Provenance.Budget
 	}
 	src.RegistryProbe = opts.RegistryProbe
 	return src

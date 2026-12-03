@@ -1,6 +1,10 @@
 package release
 
 import (
+	"archive/tar"
+	"bytes"
+	"cmp"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -384,5 +388,271 @@ func TestInstallArtifactWarns(t *testing.T) {
 	r := runInstall(t, rel, 0, "PACTO_ARTIFACT_DIR="+art)
 	if r.err != nil || len(rel.requests()) != 0 || r.ghArgs != "" || !strings.Contains(r.out, "::warning::pacto-artifact is set") || r.output != "version=unknown\n" {
 		t.Fatalf("err %v, requests %v, gh %q, output %q:\n%s", r.err, rel.requests(), r.ghArgs, r.output, r.out)
+	}
+}
+
+// fakeTool is one scanner release fakeTools serves: a tar.gz holding an
+// executable named after the tool, and its sha256.
+type fakeTool struct {
+	name, version string
+	tgz           []byte
+	sum           string
+}
+
+func newFakeTool(t *testing.T, name, version string) fakeTool {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	body := []byte("#!/bin/sh\necho '" + name + " " + version + "'\n")
+	for _, f := range []struct {
+		name string
+		body []byte
+	}{{"README.md", []byte("readme")}, {name, body}} {
+		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.body))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(f.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(buf.Bytes())
+	return fakeTool{name: name, version: version, tgz: buf.Bytes(), sum: hex.EncodeToString(h[:])}
+}
+
+// fakeTools serves each tool at the path install.sh downloads it from,
+// <base>/<tool>/releases/download/v<version>/<tool>_<version>_<os>_<arch>.tar.gz,
+// for this machine's OS and architecture.
+func fakeTools(t *testing.T, tools ...fakeTool) *fakeRelease {
+	t.Helper()
+	f := &fakeRelease{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.hits = append(f.hits, r.URL.Path)
+		f.mu.Unlock()
+		for _, tl := range tools {
+			if r.URL.Path == "/"+tl.name+"/releases/download/v"+tl.version+"/"+tl.name+"_"+tl.version+"_"+runtime.GOOS+"_"+runtime.GOARCH+".tar.gz" {
+				_, _ = w.Write(tl.tgz)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+// toolsFile writes a tools.txt pinning each tool for this machine to sum
+// (its own sha256 when sum is empty), with a pin for another platform that
+// must be ignored.
+func toolsFile(t *testing.T, sum string, tools ...fakeTool) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("# test pins\n\n")
+	for _, tl := range tools {
+		fmt.Fprintf(&b, "%s %s other_arch %s\n%s %s %s_%s %s\n", tl.name, tl.version, strings.Repeat("0", 64), tl.name, tl.version, runtime.GOOS, runtime.GOARCH, cmp.Or(sum, tl.sum))
+	}
+	p := filepath.Join(t.TempDir(), "tools.txt")
+	if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// runScannerInstall runs install.sh with PACTO_INSTALL_SCANNERS=1 against
+// tools served by srv and pinned in pins, taking pacto from an artifact so
+// only the scanners are downloaded; extraPath goes first on PATH.
+func runScannerInstall(t *testing.T, srv *fakeRelease, pins, extraPath string) (installRun, string) {
+	t.Helper()
+	art := t.TempDir()
+	if err := os.WriteFile(filepath.Join(art, "pacto"), []byte("#!/bin/sh\necho 'pacto dev'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PACTO_ARTIFACT_DIR=" + art, "PACTO_INSTALL_SCANNERS=1", "PACTO_TOOLS_URL=" + srv.URL, "PACTO_TOOLS_FILE=" + pins}
+	if extraPath != "" {
+		env = append(env, "PATH="+extraPath+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	r := runInstall(t, newFakeRelease(t, "4.5.0", ""), 0, env...)
+	return r, strings.TrimSpace(r.path)
+}
+
+func TestInstallScannersVerifiesChecksum(t *testing.T) {
+	syft, grype := newFakeTool(t, "tsyft", "1.2.3"), newFakeTool(t, "tgrype", "0.4.5")
+	srv := fakeTools(t, syft, grype)
+	r, bin := runScannerInstall(t, srv, toolsFile(t, "", syft, grype), "")
+	if r.err != nil || len(srv.requests()) != 2 {
+		t.Fatalf("err %v, requests %v:\n%s", r.err, srv.requests(), r.out)
+	}
+	for _, tl := range []fakeTool{syft, grype} {
+		out, err := exec.Command(filepath.Join(bin, tl.name)).Output()
+		if err != nil || strings.TrimSpace(string(out)) != tl.name+" "+tl.version {
+			t.Errorf("%s on PATH: %q, %v", tl.name, out, err)
+		}
+		if !strings.Contains(r.out, tl.name+" "+tl.version+" installed") {
+			t.Errorf("no install line for %s:\n%s", tl.name, r.out)
+		}
+	}
+	// Without PACTO_INSTALL_SCANNERS nothing is downloaded.
+	before := len(srv.requests())
+	if r := runInstall(t, newFakeRelease(t, "4.5.0", ""), 0, "PACTO_ARTIFACT_DIR="+t.TempDir(), "PACTO_TOOLS_URL="+srv.URL); len(srv.requests()) != before {
+		t.Errorf("scanners installed without PACTO_INSTALL_SCANNERS:\n%s", r.out)
+	}
+}
+
+// TestShippedScannerPinsAreComplete: the tools.txt the action ships pins
+// syft and grype at one release each, for every runner platform, by sha256.
+func TestShippedScannerPinsAreComplete(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "integrations", "github-action", "tools.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	sum := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	got := map[string][]string{}
+	versions := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		if len(f) != 4 || !version.MatchString(f[1]) || !sum.MatchString(f[3]) {
+			t.Errorf("tools.txt line %q is not <tool> <x.y.z> <os>_<arch> <sha256>", line)
+			continue
+		}
+		if v, ok := versions[f[0]]; ok && v != f[1] {
+			t.Errorf("%s pinned at %s and %s", f[0], v, f[1])
+		}
+		versions[f[0]] = f[1]
+		got[f[0]] = append(got[f[0]], f[2])
+	}
+	want := []string{"darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"}
+	for _, tool := range []string{"syft", "grype"} {
+		if p := slices.Sorted(slices.Values(got[tool])); !slices.Equal(p, want) {
+			t.Errorf("%s pinned for %v, want %v", tool, p, want)
+		}
+	}
+}
+
+func TestInstallScannersSkipsPresent(t *testing.T) {
+	syft, grype := newFakeTool(t, "tsyft", "1.2.3"), newFakeTool(t, "tgrype", "0.4.5")
+	srv := fakeTools(t, syft, grype)
+	present := t.TempDir()
+	if err := os.WriteFile(filepath.Join(present, "tsyft"), []byte("#!/bin/sh\necho mine\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r, bin := runScannerInstall(t, srv, toolsFile(t, "", syft, grype), present)
+	if r.err != nil || len(srv.requests()) != 1 || !strings.Contains(srv.requests()[0], "/tgrype/") {
+		t.Fatalf("err %v, requests %v:\n%s", r.err, srv.requests(), r.out)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "tsyft")); err == nil {
+		t.Error("tsyft was installed over the one on PATH")
+	}
+	if !strings.Contains(r.out, "tsyft is on PATH") {
+		t.Errorf("no note for the present tool:\n%s", r.out)
+	}
+}
+
+func TestInstallScannersRefusesMismatch(t *testing.T) {
+	syft := newFakeTool(t, "tsyft", "1.2.3")
+	srv := fakeTools(t, syft)
+	bad := strings.Repeat("a", 64)
+	r, bin := runScannerInstall(t, srv, toolsFile(t, bad, syft), "")
+	if r.err == nil || !strings.Contains(r.out, "tsyft 1.2.3: tsyft_1.2.3_"+runtime.GOOS+"_"+runtime.GOARCH+".tar.gz has sha256 "+syft.sum+", tools.txt lists "+bad) {
+		t.Fatalf("a mismatched scanner passed: err %v:\n%s", r.err, r.out)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "tsyft")); err == nil {
+		t.Error("the mismatched binary was installed")
+	}
+	// An unpinned version downloads nothing.
+	latest := filepath.Join(t.TempDir(), "tools.txt")
+	if err := os.WriteFile(latest, []byte("tsyft latest "+runtime.GOOS+"_"+runtime.GOARCH+" "+syft.sum+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := len(srv.requests())
+	r, _ = runScannerInstall(t, srv, latest, "")
+	if r.err == nil || len(srv.requests()) != before || !strings.Contains(r.out, "latest is refused") {
+		t.Fatalf("latest passed: err %v, requests %v:\n%s", r.err, srv.requests(), r.out)
+	}
+	// A platform with no pin fails instead of running unchecked.
+	other := filepath.Join(t.TempDir(), "tools.txt")
+	if err := os.WriteFile(other, []byte("tsyft 1.2.3 plan9_mips "+syft.sum+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = runScannerInstall(t, srv, other, "")
+	if r.err == nil || !strings.Contains(r.out, "tools.txt pins no tsyft for "+runtime.GOOS+"_"+runtime.GOARCH) {
+		t.Fatalf("an unpinned platform passed: err %v:\n%s", r.err, r.out)
+	}
+}
+
+// resolveCommand runs the action's "Resolve the command" step body with
+// the given event and inputs and returns the command it chose.
+func resolveCommand(t *testing.T, d actionDoc, event, command, scan string) (string, error) {
+	t.Helper()
+	i := slices.IndexFunc(d.Runs.Steps, func(s actionStep) bool { return s.Name == "Resolve the command" })
+	if i < 0 {
+		t.Fatal("action.yml has no Resolve the command step")
+	}
+	tmp := t.TempDir()
+	out := filepath.Join(tmp, "output")
+	cmd := exec.Command("bash", "-c", d.Runs.Steps[i].Run)
+	cmd.Env = append(os.Environ(), "IN_COMMAND="+command, "IN_COMMENT=auto", "IN_FAIL_ON=blocked", "IN_PUBLISH=true", "IN_SCAN="+scan,
+		"DEFAULT_BRANCH=main", "GITHUB_EVENT_NAME="+event, "GITHUB_REF=refs/heads/main", "GITHUB_WORKSPACE="+repoRoot(t),
+		"GITHUB_OUTPUT="+out, "GITHUB_ENV="+filepath.Join(tmp, "env"))
+	if b, err := cmd.CombinedOutput(); err != nil {
+		return string(b), err
+	}
+	b, _ := os.ReadFile(out)
+	m := regexp.MustCompile(`(?m)^command=(.*)$`).FindStringSubmatch(string(b))
+	if m == nil {
+		t.Fatalf("no command output: %q", b)
+	}
+	return m[1], nil
+}
+
+// TestActionScanCommand: command scan (and auto on a schedule) runs pacto
+// ci scan, and the scan input decides whether the scanners are installed.
+func TestActionScanCommand(t *testing.T) {
+	b := actionBytes(t)
+	d := parseAction(t, b)
+	if _, ok := d.Inputs["scan"]; !ok {
+		t.Fatal("action.yml has no scan input")
+	}
+	for _, c := range []struct{ event, command, want string }{
+		{"schedule", "auto", "scan"},
+		{"workflow_dispatch", "scan", "scan"},
+		{"push", "auto", "publish"},
+		{"pull_request", "auto", "plan"},
+	} {
+		if got, err := resolveCommand(t, d, c.event, c.command, "auto"); err != nil || got != c.want {
+			t.Errorf("%s with command %s: %q, %v, want %s", c.event, c.command, got, err, c.want)
+		}
+	}
+	if out, err := resolveCommand(t, d, "push", "auto", "sometimes"); err == nil || !strings.Contains(out, "scan is auto or off") {
+		t.Errorf("scan: sometimes passed: %v %s", err, out)
+	}
+	m := parseAction(t, mutate(t, b, `if [ "$GITHUB_EVENT_NAME" = schedule ]; then command=scan; fi`, ``))
+	if got, _ := resolveCommand(t, m, "schedule", "auto", "auto"); got == "scan" {
+		t.Error("the schedule mapping is not what resolves a scheduled run to scan")
+	}
+	var scan, install *actionStep
+	for i := range d.Runs.Steps {
+		switch d.Runs.Steps[i].Name {
+		case "Scan":
+			scan = &d.Runs.Steps[i]
+		case "Install pacto":
+			install = &d.Runs.Steps[i]
+		}
+	}
+	if scan == nil || !strings.Contains(scan.Run, `pacto ci scan "$IN_PATH"`) {
+		t.Fatalf("no Scan step running pacto ci scan: %+v", scan)
+	}
+	if install == nil || !strings.Contains(install.Env["PACTO_INSTALL_SCANNERS"], "inputs.scan == 'auto'") {
+		t.Fatalf("Install pacto does not install the scanners from the scan input: %+v", install)
 	}
 }

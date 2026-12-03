@@ -37,6 +37,8 @@ type ChangeArgs struct {
 	// reset lists the keys dropped back to their defaults.
 	Edit       map[string]any `json:"edit"`
 	OnBehalfOf string         `json:"on_behalf_of"`
+	// AcceptVulnerability is the vulnerability a service owner accepts.
+	AcceptVulnerability *AcceptVulnerability `json:"accept_vulnerability"`
 }
 
 // startArgs is a change's start: exactly one key, each the
@@ -142,10 +144,10 @@ func (a ChangeArgs) Change() (Change, error) {
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
 	}
-	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.Edit == nil {
+	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.Edit == nil && a.AcceptVulnerability == nil {
 		return c, nil
 	}
-	e := &Edit{Values: a.Values, Environments: a.Environments}
+	e := &Edit{Values: a.Values, Environments: a.Environments, Vulnerability: a.AcceptVulnerability}
 	if err := e.paths(a.Edit); err != nil {
 		return c, err
 	}

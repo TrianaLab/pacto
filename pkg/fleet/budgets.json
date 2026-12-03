@@ -103,6 +103,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_fleet_affected",
+      "bytes": 8192,
+      "ms3000": 300,
+      "ms10000": 1000,
+      "note": "summary first: a page of revisions, each with at most 10 targets and 10 consumers"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_fleet_overview",
       "bytes": 8192,
       "ms3000": 300,
@@ -281,6 +289,14 @@
       "ms3000": 100,
       "ms10000": 100,
       "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet affected",
+      "bytes": 65536,
+      "ms3000": 300,
+      "ms10000": 1000,
+      "note": "--output-format json prints one page of 50 revisions; --page-size pages it"
     },
     {
       "surface": "http",

@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // IntentDigest is the hash of what was asked. Plans, approvals and records bind
@@ -180,6 +181,11 @@ type PlanInput struct {
 	// operator's adoption pass read: the live objects the applier applies
 	// against the signed bundle. Nil reads unknown.
 	AdoptionObjects *ObjectsDiff
+	// Vulnerabilities reads the evidence attached to the images of To and
+	// the person-signed exceptions that cover it. pacto.vulnerabilities calls
+	// it only on a Stage that opts into the gate; nil reads nothing, so the
+	// gate is Unknown.
+	Vulnerabilities func(ctx context.Context) (vuln.Evidence, []vuln.Exception)
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.
@@ -665,14 +671,15 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 			defer holdFor(p, AcceptUnknown, "Pacto cannot tell "+unread, "Pacto cannot tell "+unread+". Accept the unknown?")
 		}
 	}
-	// Readiness is judged before a person is asked anything: a production
-	// readiness that fails rejects, and nobody can accept it.
-	ready, unready := readinessGate(in, p)
-	if !ready {
+	// Readiness and vulnerabilities are judged before a person is asked
+	// anything: a gate that fails rejects, and nobody can accept it. What
+	// they cannot tell joins the later questions.
+	judged, unread := gatesBeforeAsking(ctx, in, p)
+	if !judged {
 		return
 	}
-	if unready != "" {
-		defer holdFor(p, AcceptUnknown, unready, unready+". Accept the unknown?")
+	for _, why := range unread {
+		defer holdFor(p, AcceptUnknown, why, why+". Accept the unknown?")
 	}
 	if pub.Result == Unknown {
 		if offeringRefused(in, p) {
@@ -943,6 +950,22 @@ func environmentFindings(c *contract.Contract, bundleFS fs.FS, refs validation.C
 		}
 	}
 	return errs, codes, unverified
+}
+
+// gatesBeforeAsking runs pacto.readiness, then pacto.vulnerabilities. ok is
+// false when one failed; unread are, in that order, what they could not tell.
+func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unread []string) {
+	readiness := func(_ context.Context, in PlanInput, p *Plan) (bool, string) { return readinessGate(in, p) }
+	for _, gate := range []func(context.Context, PlanInput, *Plan) (bool, string){readiness, vulnerabilityGate} {
+		passed, why := gate(ctx, in, p)
+		if !passed {
+			return false, nil
+		}
+		if why != "" {
+			unread = append(unread, why)
+		}
+	}
+	return true, unread
 }
 
 // holdFor asks a person to decide, adding why to a question already asked:

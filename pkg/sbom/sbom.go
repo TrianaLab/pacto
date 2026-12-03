@@ -19,6 +19,9 @@ type Package struct {
 	Version  string `json:"version"`
 	License  string `json:"license,omitempty"`
 	Supplier string `json:"supplier,omitempty"`
+	// PURL is the package URL the SBOM records (SPDX externalRefs of type
+	// purl, CycloneDX purl), empty when it records none.
+	PURL string `json:"purl,omitempty"`
 }
 
 // Document represents a parsed SBOM document, independent of format.
@@ -45,32 +48,79 @@ func ParseFromFS(fsys fs.FS) (*Document, error) {
 			continue
 		}
 		name := entry.Name()
-		filePath := path.Join(DefaultDir, name)
-
-		if strings.HasSuffix(name, ".spdx.json") {
-			return parseSPDX(fsys, filePath)
+		label := suffixLabel(name)
+		if label == "" {
+			continue
 		}
-		if strings.HasSuffix(name, ".cdx.json") {
-			return parseCycloneDX(fsys, filePath)
+		data, err := fs.ReadFile(fsys, path.Join(DefaultDir, name))
+		if err != nil {
+			return nil, fmt.Errorf("reading %s file: %w", label, err)
 		}
+		return Parse(name, data)
 	}
 
 	return nil, nil
 }
 
-// parseSPDX parses an SPDX 2.3 JSON file into a Document.
-func parseSPDX(fsys fs.FS, path string) (*Document, error) {
-	data, err := fs.ReadFile(fsys, path)
-	if err != nil {
-		return nil, fmt.Errorf("reading SPDX file: %w", err)
+// suffixLabel names the format a file name's suffix declares, or "" when it
+// declares none.
+func suffixLabel(name string) string {
+	switch {
+	case strings.HasSuffix(name, ".spdx.json"):
+		return "SPDX"
+	case strings.HasSuffix(name, ".cdx.json"):
+		return "CycloneDX"
 	}
+	return ""
+}
 
+// Parse parses one SBOM document. The name's suffix (*.spdx.json, *.cdx.json)
+// picks the format; a name with neither suffix, such as a registry referrer's
+// layer, is detected from the content (spdxVersion, or bomFormat CycloneDX).
+func Parse(name string, data []byte) (*Document, error) {
+	label := suffixLabel(name)
+	if label == "" {
+		label = contentLabel(data)
+	}
+	switch label {
+	case "SPDX":
+		return parseSPDX(data)
+	case "CycloneDX":
+		return parseCycloneDX(data)
+	}
+	return nil, fmt.Errorf("unrecognized SBOM format")
+}
+
+// contentLabel names the format a JSON document declares about itself.
+func contentLabel(data []byte) string {
+	var probe struct {
+		SPDXVersion string `json:"spdxVersion"`
+		BOMFormat   string `json:"bomFormat"`
+	}
+	if json.Unmarshal(data, &probe) != nil {
+		return ""
+	}
+	switch {
+	case probe.SPDXVersion != "":
+		return "SPDX"
+	case probe.BOMFormat == "CycloneDX":
+		return "CycloneDX"
+	}
+	return ""
+}
+
+// parseSPDX parses an SPDX 2.3 JSON document into a Document.
+func parseSPDX(data []byte) (*Document, error) {
 	var spdx struct {
 		Packages []struct {
 			Name             string `json:"name"`
 			VersionInfo      string `json:"versionInfo"`
 			Supplier         string `json:"supplier"`
 			LicenseConcluded string `json:"licenseConcluded"`
+			ExternalRefs     []struct {
+				ReferenceType    string `json:"referenceType"`
+				ReferenceLocator string `json:"referenceLocator"`
+			} `json:"externalRefs"`
 		} `json:"packages"`
 	}
 	if err := json.Unmarshal(data, &spdx); err != nil {
@@ -79,12 +129,19 @@ func parseSPDX(fsys fs.FS, path string) (*Document, error) {
 
 	packages := make([]Package, 0, len(spdx.Packages))
 	for _, p := range spdx.Packages {
-		packages = append(packages, Package{
+		pkg := Package{
 			Name:     p.Name,
 			Version:  p.VersionInfo,
 			License:  p.LicenseConcluded,
 			Supplier: normalizeSPDXSupplier(p.Supplier),
-		})
+		}
+		for _, ref := range p.ExternalRefs {
+			if ref.ReferenceType == "purl" {
+				pkg.PURL = ref.ReferenceLocator
+				break
+			}
+		}
+		packages = append(packages, pkg)
 	}
 
 	return &Document{Format: "spdx", Packages: packages}, nil
@@ -99,13 +156,8 @@ func normalizeSPDXSupplier(s string) string {
 	return s
 }
 
-// parseCycloneDX parses a CycloneDX 1.5 JSON file into a Document.
-func parseCycloneDX(fsys fs.FS, path string) (*Document, error) {
-	data, err := fs.ReadFile(fsys, path)
-	if err != nil {
-		return nil, fmt.Errorf("reading CycloneDX file: %w", err)
-	}
-
+// parseCycloneDX parses a CycloneDX 1.5 JSON document into a Document.
+func parseCycloneDX(data []byte) (*Document, error) {
 	var cdx struct {
 		Components []cdxComponent `json:"components"`
 	}
@@ -118,6 +170,7 @@ func parseCycloneDX(fsys fs.FS, path string) (*Document, error) {
 		pkg := Package{
 			Name:    c.Name,
 			Version: c.Version,
+			PURL:    c.PURL,
 		}
 		if c.Supplier != nil {
 			pkg.Supplier = c.Supplier.Name
@@ -132,6 +185,7 @@ func parseCycloneDX(fsys fs.FS, path string) (*Document, error) {
 type cdxComponent struct {
 	Name     string `json:"name"`
 	Version  string `json:"version"`
+	PURL     string `json:"purl"`
 	Supplier *struct {
 		Name string `json:"name"`
 	} `json:"supplier"`

@@ -3769,6 +3769,20 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].sbom/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].sbom/invalid
       e2e: []
+  publish.artifacts[].scan:
+    meaning: The scan result the build writes, attached and signed like the SBOM, or none to turn off SBOM generation and scanning.
+    runtime: static-only
+    evidence: 'none: pacto publish reads it; nothing at runtime does'
+    rule: 'schema: none, or a .json or .sarif path'
+    outcomes: SCHEMA_VIOLATION; ScanTooOld when the file was written before the build
+    limitations: Pacto never scans; absent, publish runs a scanner on PATH and attaches nothing when none is there
+    tests:
+      unit:
+      - pkg/publish/scan_test.go:TestScanNoneOptsOut
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].scan/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].scan/invalid
+      e2e: []
   publish.sign:
     meaning: How each published digest is signed, with sigstore-go.
     runtime: static-only

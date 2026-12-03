@@ -446,6 +446,9 @@ type ServiceDetailData struct {
 	NextAction *NextAction `json:"nextAction,omitempty" doc:"The next step for an inferred service: declare a contract for its workload"`
 	// Fields is the service's field provenance, as in [ServiceView].
 	Fields *FieldsPreview `json:"fields,omitempty" doc:"Where each field of the current revision comes from: declared, accepted, attested or inferred"`
+	// Security is the service's vulnerability state; nil when no source read
+	// evidence for any of its revisions.
+	Security *ServiceSecurity `json:"security,omitempty" doc:"Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service"`
 }
 
 // TemplateDetail is what a golden path offers to a person creating a service
@@ -1527,6 +1530,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		ReplacesTotal:      view.ReplacesTotal,
 		ReplacesHidden:     view.ReplacesHidden,
 		Fields:             view.Fields,
+		Security:           q.serviceSecurity(view.Revisions, active),
 	}
 	actions := []string{"open-graph", "compare", "impact"}
 	if s.Contribution != nil {

@@ -219,6 +219,10 @@ SourceNotAllowedByProject
 PromotionOwned
 AdoptionSourceMismatch
 AdoptionTargetAmbiguous
+VulnerabilityBlocksPromotion
+VulnerabilityUnknown
+ScanTooOld
+EvidenceUnsigned
 NotForThisCluster
 RequestExpired
 AmbiguousStage

@@ -50,8 +50,10 @@ type blockArgs struct {
 	set, reset []string
 	proposed   bool
 	upgrade    bool
-	req        app.DeclareRequest
-	acc        app.AcceptOptions
+	// vuln is the vulnerability an accept edit accepts, its until date and why.
+	vuln block.AcceptVulnerability
+	req  app.DeclareRequest
+	acc  app.AcceptOptions
 	// runTrust is whom the person trusts for this run on an import or a
 	// catalog start; its key is also the golden-path start's template keys.
 	runTrust app.RunTrust
@@ -92,6 +94,9 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
+	f.StringVar(&a.vuln.ID, "accept-vulnerability", "", "with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason")
+	f.StringVar(&a.vuln.Until, "until", "", "with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead")
+	f.StringVar(&a.vuln.Reason, "reason", "", "with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)")
 	f.StringVar(&a.acc.From, "from", "", "with --break, the provider's checkout or oci:// ref to read an unpublished break from")
 	f.IntVar(&a.req.MaxItems, "max-items", 0, "with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)")
 	f.DurationVar(&a.req.CallWindow, "call-window", 0, "with workload:, how far back a call counts as a dependency (at least 1m, default 24h)")
@@ -195,7 +200,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	c.Edit = edit
 	err = cmp.Or(err, a.paths(&c))
-	if start == nil && (a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "") {
+	if start == nil && a.accepting() {
 		a.accepts(&c) // no start: the change accepts on the service the name names
 	}
 	return c, err
@@ -232,10 +237,23 @@ func (a *blockArgs) goldenPathOptions(start *block.Start) error {
 	return nil
 }
 
-// accepts makes c an accept edit of the ranges --proposed and --accept name.
+// accepting says the flags name something an accept edit accepts.
+func (a *blockArgs) accepting() bool {
+	return a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "" || a.vuln != (block.AcceptVulnerability{})
+}
+
+// accepts makes c an accept edit of the ranges --proposed and --accept
+// name, or of the vulnerability --accept-vulnerability names.
 func (a *blockArgs) accepts(c *block.Change) {
 	if c.Edit == nil {
 		c.Edit = &block.Edit{}
+	}
+	if a.vuln != (block.AcceptVulnerability{}) {
+		v := a.vuln
+		c.Edit.Vulnerability = &v
+		if !a.proposed && len(a.accept) == 0 {
+			return // the vulnerability alone: no ranges, as pacto_block_plan sends it
+		}
 	}
 	c.Edit.Accept = []block.AcceptRange{}
 	if a.proposed {
@@ -248,7 +266,9 @@ func (a *blockArgs) accepts(c *block.Change) {
 }
 
 // accepting says c is an accept edit.
-func accepting(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil }
+func accepting(c block.Change) bool {
+	return c.Edit != nil && (c.Edit.Accept != nil || c.Edit.Vulnerability != nil)
+}
 
 // edit is the values the flags set, nil when they set none.
 func (a *blockArgs) edit() (*block.Edit, error) {
@@ -350,7 +370,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	if err != nil {
 		return bc, err
 	}
-	bc.RunTrust, bc.AcceptUnsigned = a.runTrust, a.acceptUnsigned
+	bc.AcceptUnsigned = a.acceptUnsigned
 	if a.trustFile != "" { // else blockCallerFor read the installation --detected names
 		if bc.Facts, err = trustFacts(a.trustFile); err != nil {
 			return app.BlockCaller{}, err
@@ -670,8 +690,9 @@ With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed every range its
 newest published version proposes, --accept a field as <key> or
 <key>=<range>, --break <provider>@<version> a break the provider announces
-(read from --from before it is published) and --from-draft an acceptance
-draft an agent wrote.
+(read from --from before it is published), --accept-vulnerability <id> with
+--until and --reason an exception the vulnerability gate reads and
+--from-draft an acceptance draft an agent wrote.
 
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
@@ -712,6 +733,9 @@ block get --detail schema --path does.`,
 
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
+
+  # Plan accepting CVE-2026-0001 in the newest version of reports until a date
+  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
 
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
@@ -896,7 +920,8 @@ opens a pull request with your own Git token after the bundle is written.
 With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
 the newest published version proposes, --accept one field, --break a break a
-provider announces, and --from-draft an acceptance draft an agent wrote.`,
+provider announces, --accept-vulnerability an exception for one vulnerability
+until --until and --from-draft an acceptance draft an agent wrote.`,
 		Example: `  # Publish the plan you reviewed
   pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
 

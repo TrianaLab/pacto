@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "source": {"path": "/tmp/sbom.spdx.json", "type": "sbom"},
+      "packages": [
+        {
+          "package": {"name": "lodash", "version": "4.17.20", "ecosystem": "npm"},
+          "vulnerabilities": [
+            {
+              "id": "GHSA-xxxx-yyyy-zzzz",
+              "aliases": ["CVE-2026-0002"],
+              "affected": [{"package": {"ecosystem": "npm", "name": "lodash"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "4.17.21"}]}]}]
+            },
+            {"id": "GHSA-aaaa-bbbb-cccc", "affected": []}
+          ],
+          "groups": [{"ids": ["GHSA-xxxx-yyyy-zzzz", "CVE-2026-0002"], "aliases": ["GHSA-xxxx-yyyy-zzzz", "CVE-2026-0002"], "max_severity": "9.1"}]
+        }
+      ]
+    }
+  ]
+}

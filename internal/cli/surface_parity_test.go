@@ -108,7 +108,7 @@ var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), de
 func detailRows() []surfaceRow {
 	var out []surfaceRow
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
-		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_cost",
+		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
 		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
@@ -205,6 +205,8 @@ func fleetDetailRows() []surfaceRow {
 			{"", "pacto_fleet_revision_document.path", "GET /api/fleet/revisions/document?path", "the CLI reads a bundle's documents with pacto doc on the bundle itself"},
 		},
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
+		[]surfaceRow{{"fleet affected <query>", "pacto_fleet_affected.query", "GET /api/fleet/affected?query", ""}},
+		alike("fleet affected", "pacto_fleet_affected", "GET /api/fleet/affected", "", "status", "running", "max-scan-age", "cursor", "page-size"),
 		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by"),
 		[]surfaceRow{
 			{"fleet cost --page-size", "pacto_fleet_cost.page_size", "GET /api/fleet/cost?limit", ""},
@@ -728,8 +730,16 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", whyOrphan, "orphan"),
 		alike("block publish", "", "", whyOrphan, "orphan"),
 		alike("block test", "", "", whyOrphan, "orphan"),
+		[]surfaceRow{{"block plan --accept-vulnerability", "pacto_block_plan.accept_vulnerability", plan + " body.acceptVulnerability", whyException},
+			{"block publish --accept-vulnerability", "", pub + " body.acceptVulnerability", whyPub}},
+		alike("block plan", "", "", whyException, "until", "reason"),
+		alike("block publish", "", "", whyException, "until", "reason"),
+		alike("block test", "", "", whyTestPlan, "accept-vulnerability", "until", "reason"),
 	)
 }
+
+// whyException is why a vulnerability exception reads as three CLI flags.
+const whyException = "the CLI spells the exception as --accept-vulnerability, --until and --reason; MCP and the dashboard take one object {id, until, reason}"
 
 // environmentRows map an environment built from an offering: planned and
 // published as a block of kind environment-offering, read as a fleet
@@ -846,6 +856,7 @@ var excludedFromSurfaces = map[string]string{
 	"cluster remove":           "a person's signed decision; agents never approve (#452)",
 	"cluster map-groups":       "a person's signed decision; agents never approve (#452)",
 	"ci init":                  "writes a CI file into the local repository; an agent runs pacto ci init --dry-run and commits the result itself",
+	"ci scan":                  "a scheduled pipeline step that runs scanners on PATH and signs what it attaches with the CI identity; agents read the result through the fleet",
 	"ci comment":               "renders a pacto ci plan JSON as the pull request comment inside a CI run; an agent reads the same plan JSON pacto ci --output-format json writes",
 	"dashboard":                "starts the dashboard server, which is itself the surface the routes belong to",
 	"diff":                     "compares two contracts in a pipeline without the fleet; MCP and the dashboard compare revisions with their consumers (pacto_impact, GET /api/fleet/impact)",
@@ -1489,6 +1500,7 @@ var jsonRuns = map[string][]string{
 	"fleet snapshot":          {},
 	"fleet status":            {},
 	"fleet versions":          {"payments"},
+	"fleet affected":          {"CVE-2026-0001"},
 	"impact":                  {"does-not-exist", "does-not-exist-either"},
 	"init":                    {"--plan", "."},
 	"migrate":                 {"--dry-run", "does-not-exist"},

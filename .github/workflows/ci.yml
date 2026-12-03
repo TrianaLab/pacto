@@ -106,6 +106,8 @@ jobs:
               - 'pkg/logging/**'
               - 'pkg/managedres/**'
               - 'pkg/oci/**'
+              - 'pkg/ociindex/**'
+              - 'pkg/ociindex/registry/**'
               - 'pkg/ocireferrer/**'
               - 'pkg/openapi/**'
               - 'pkg/orgindex/**'
@@ -120,6 +122,7 @@ jobs:
               - 'pkg/skills/**'
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
+              - 'pkg/vuln/**'
             release:
               - 'release/**'
               - '.github/workflows/**'
@@ -260,6 +263,8 @@ jobs:
               - 'pkg/logging/**'
               - 'pkg/managedres/**'
               - 'pkg/oci/**'
+              - 'pkg/ociindex/**'
+              - 'pkg/ociindex/registry/**'
               - 'pkg/ocireferrer/**'
               - 'pkg/openapi/**'
               - 'pkg/orgindex/**'
@@ -274,6 +279,7 @@ jobs:
               - 'pkg/skills/**'
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
+              - 'pkg/vuln/**'
             # The delivery demo (delivery-demo below) proves what only a live run
             # can: Argo CD applying a digest, a second cluster following the first
             # through its signed records, and the dashboard's delivery journeys
@@ -751,7 +757,7 @@ jobs:
       matrix:
         # Longest first, as in ci-e2e-kind. A leg naming several phases runs the
         # setup once and then each phase, one at a time, on that one cluster.
-        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers]
+        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
