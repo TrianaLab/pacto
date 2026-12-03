@@ -21,7 +21,7 @@
     center: { label: m.id, sub: ident, tone: 'accent' },
     lt: 'Member of', rt: 'Recent decisions',
     left: teams.slice(0, 7).map((t) => ({ label: t.label, sub: `${t.role} · ${t.provenance}`, tone: 'none', ent: 'team:' + t.label, href: detailHref('team', t.label), edge: { label: t.role } })),
-    right: acts.map((a) => ({ label: a.subject || a.what, sub: `${a.what} · ${asOfText(a.at)}`, tone: 'ok', edge: { label: a.what } })),
+    right: acts.map((a) => ({ label: a.subject || a.what, sub: `${a.what} · ${asOfText(a.at)}`, tone: 'none', edge: { label: a.what } })),
   });
 </script>
 

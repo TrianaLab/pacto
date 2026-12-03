@@ -27,8 +27,10 @@
   let { off, offerings, name, route }: { off: Off | null; offerings: Off[]; name: string; route: Route } = $props();
   const CI2 = ['What', 'Choices', 'Review the change', 'Review the impact', 'Publish the request', 'Applied', 'Evidence'];
   const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', 'I published it', 'See evidence', null];
-  const s = $derived(Math.min(6, Math.max(0, +(route.query.get('step') ?? '') || 0)));
   const svc = $derived(route.query.get('svc') || '');
+  // the step the address asks for, held at Choices until a service is named and the offering is one you may consume, so
+  // the stepper never ticks a step that did not pass
+  const s = $derived.by(() => { const want = Math.min(6, Math.max(0, +(route.query.get('step') ?? '') || 0)); return want > 1 && (!svc || !off?.requestable) ? 1 : want; });
   const code = $derived<CodeSpec | null>(off?.snippet ? { title: off.n, ref: off.snippet.ref, digest: off.snippet.digest, cmd: 'pacto fleet offerings --consumable', mcp: 'pacto_fleet_entities', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: off.snippet.yaml }] } : null);
   // a step's address from the route, so its link carries what the address holds now (svc, p.<path>), not what it held
   // when the link first rendered
