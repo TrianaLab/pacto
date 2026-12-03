@@ -317,6 +317,12 @@ func labelBlock(obj *unstructured.Unstructured, change delivery.ProvisionChange,
 	maps.Copy(ann, block.Annotations(b))
 	obj.SetLabels(labels)
 	obj.SetAnnotations(ann)
+	if svc.Name == "" {
+		// A Stage-less environment intent names no service: the environment
+		// is its subject (delivery.EnvironmentIntentOf), so no service label
+		// is owed.
+		delete(want, block.LabelService)
+	}
 	if refused := block.CheckLabels([]block.Object{obj.Object}, want); len(refused) > 0 {
 		return refused[0].Error()
 	}
