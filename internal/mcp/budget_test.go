@@ -181,6 +181,27 @@ func TestCappedAnswerNamesRest(t *testing.T) {
 	}
 }
 
+// TestCappedKeepsFirstRisks: a capped overview keeps its first-risks items,
+// however small, and empties its larger parts instead.
+func TestCappedKeepsFirstRisks(t *testing.T) {
+	ov := func(context.Context, *mcpsdk.CallToolRequest, struct{}) (*mcpsdk.CallToolResult, any, error) {
+		byOwner := map[string]int{}
+		for i := range 600 {
+			byOwner[fmt.Sprintf("team-%03d", i)] = i
+		}
+		r, err := jsonResult(map[string]any{
+			"summary":    map[string]any{"byOwner": byOwner},
+			"firstRisks": map[string]any{"unowned": map[string]any{"count": 13, "items": []map[string]any{{"kind": "service", "key": "web"}}}},
+		})
+		return r, nil, err
+	}
+	res := callHandler(t, synthEntityTool(), budgeted("synth_entity", ov, budgetSpec[struct{}]{}), nil)
+	m, c := cappedOf(t, res)
+	if !strings.Contains(string(m["firstRisks"]), `"key":"web"`) || c.Omitted["summary.byOwner"] != 600 {
+		t.Errorf("firstRisks not kept: capped %+v: %s", c, m["firstRisks"])
+	}
+}
+
 // TestCappedFullNamesNoRest: asked in full, a non-list over the full cap
 // says so and names no rest.
 func TestCappedFullNamesNoRest(t *testing.T) {

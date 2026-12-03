@@ -257,7 +257,8 @@ func cappedReserve(omitted map[string]int) int {
 // keys it held. The top-level objects (meta, the entity asked for) keep
 // their scalar fields, so asOf, completeness and identity always answer;
 // every limitations list is kept whole, so what the view hid or could not
-// read always answers too; in a list the page array is kept.
+// read always answers too; in a list the page array is kept; an overview's
+// firstRisks (at most three items a line) is kept whole, as its tool promises.
 func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.CallToolResult, map[string]int) {
 	m, ok := decodeAnswer(res)
 	if !ok {
@@ -268,7 +269,7 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	envelope := answerBytes(res) - 2*textSize
 	parts = slices.DeleteFunc(parts, func(p answerPart) bool {
 		top := !strings.Contains(p.path, ".")
-		return p.path == page || strings.HasSuffix(p.path, "limitations") || (top && !p.isArray)
+		return p.path == page || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
 	})
 	slices.SortFunc(parts, func(x, y answerPart) int { return cmp.Or(cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path)) })
 	omitted := map[string]int{}
