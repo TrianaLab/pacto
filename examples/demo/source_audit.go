@@ -133,6 +133,7 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 		reg.tags[srcPath][version], reg.tags[srcPath]["ref-"+version] = pub, sig
 		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}
+	auditVulnEvidence(reg, verdicts, func(i int) time.Time { return at(len(objects)+1+i, 0, 0) })
 	// What each persona the demo signs in as did today (Home's Done today
 	// fold reads the Audit log by actor since midnight): alice, the default,
 	// approved two promotions; pay-agent asked for one, as an agent may; carol
@@ -174,6 +175,32 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 			return false, "", nil
 		}
 		return true, verdict(e.Digest), nil
+	}
+}
+
+// auditVulnEvidence records, on the image of each service the demo attaches
+// vulnerability evidence to (source_vulnerabilities.go), the CI identity
+// attaching its SBOM and scan and, for payments-ledger, its owner's VEX
+// statement, with the action ids the registry index writes for them.
+func auditVulnEvidence(reg demoAuditRegistry, verdicts map[string]string, at func(int) time.Time) {
+	ci := "repo:acme/payments:ref:refs/heads/main"
+	for i, svc := range []string{orgShowcase, "payments-ledger", "payments-batch"} {
+		path := "ghcr.io/acme/" + svc
+		if reg.tags[path] == nil {
+			reg.tags[path] = map[string]ociindex.Descriptor{}
+		}
+		img := auditDemoDesc(path, "image", "application/vnd.oci.image.manifest.v1+json", "published", ci, svc, "", at(i))
+		reg.tags[path]["image"] = img
+		refs := [][2]string{{"application/spdx+json", "sbomAttached"}, {"application/vnd.pacto.scan.v1+json", "scanAttached"}}
+		if svc == "payments-ledger" {
+			refs = append(refs, [2]string{"application/vnd.openvex+json", "vexAttached"})
+		}
+		for k, r := range refs {
+			d := auditDemoDesc(path, fmt.Sprintf("image-%d", k), r[0], r[1], ci, svc, img.Digest, at(i).Add(time.Duration(k+1)*7*time.Minute))
+			reg.tags[path][fmt.Sprintf("ref-image-%d", k)] = d
+			verdicts[d.Digest] = auditlog.VerdictVerified
+		}
+		verdicts[img.Digest] = auditlog.VerdictVerified
 	}
 }
 

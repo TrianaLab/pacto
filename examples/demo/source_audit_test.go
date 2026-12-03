@@ -77,3 +77,20 @@ func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoAuditRecordsVulnerabilityEvidence: the SBOM, scan and VEX statement
+// the demo attaches to its images are Audit log events with their action ids.
+func TestDemoAuditRecordsVulnerabilityEvidence(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"orders"})
+	p, err := rd.Read(auditlog.Filter{Actions: []string{"sbomAttached", "scanAttached", "vexAttached"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := map[string]int{}
+	for _, e := range p.Events {
+		n[e.Action]++
+	}
+	if n["sbomAttached"] != 3 || n["scanAttached"] != 3 || n["vexAttached"] != 1 {
+		t.Fatalf("evidence events %v, want 3 SBOMs, 3 scans and 1 VEX statement", n)
+	}
+}

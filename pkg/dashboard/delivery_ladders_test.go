@@ -120,6 +120,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	strict.Spec.Approval.Always = true
 	strict.Spec.Gates.Impact.DeclaredConsumersOnly = true
 	strict.Spec.Gates.Verify = delivery.VerifyGates{Window: "2h", Checks: []delivery.GateCheck{{Name: "errors", Provider: "mira"}, {Name: "runtime", Provider: delivery.GateRuntime}}}
+	strict.Spec.Gates.Vulnerabilities = &delivery.VulnerabilityGate{MinSeverity: "critical"}
 	loose := ladderStage("orders", "prod", "test")
 	loose.Status.Level = delivery.LevelAdvise
 	newer := ladderStage("fraud", "prod", "test")
@@ -146,6 +147,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	expect(t, got[GateTypeCheck].State == GateClear && got[GateTypeCheck].Stages == 3, "check: %+v", got[GateTypeCheck])
 	expect(t, got[GateTypeVerify].State == GateUnknown && got[GateTypeVerify].Rule == "Verified after release by errors, runtime (on 1 of 3 Stages)", "verify: %+v", got[GateTypeVerify])
 	expect(t, got[GateTypePerson].State == GateHolding && got[GateTypePerson].Stages == 3 && got[GateTypePerson].Rule == "A person approves every promotion (other Stages differ)", "person: %+v", got[GateTypePerson])
+	expect(t, got[GateTypeVuln].Rule == "No open vulnerability at or above critical in a signed scan no older than 168h (on 1 of 3 Stages)", "vuln: %+v", got[GateTypeVuln])
 	expect(t, got[GateTypeSoak].Rule == "Judged over 2h after release (on 1 of 3 Stages)" && got[GateTypeReadiness].Stages == 3, "soak and readiness: %+v", got)
 
 	expect(t, stageGates(&loose, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil))
@@ -157,7 +159,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 func TestGateTypeOfVerdict(t *testing.T) {
 	for gate, want := range map[string]string{delivery.GateContract: GateTypeCheck, delivery.GateImpact: GateTypeImpact, delivery.GateDiff: GateTypeImpact,
 		delivery.GateReadiness: GateTypeReadiness, delivery.GateAutonomy: GateTypePerson, delivery.GateRuntime: GateTypeVerify,
-		delivery.GateSuites: GateTypeVerify, delivery.GateEnvironment: "", "http-errors": GateTypeVerify} {
+		delivery.GateSuites: GateTypeVerify, delivery.GateEnvironment: "", "http-errors": GateTypeVerify, delivery.GateVulnerabilities: GateTypeVuln} {
 		expect(t, gateTypeOfVerdict(gate) == want, "%s: %q", gate, gateTypeOfVerdict(gate))
 	}
 }

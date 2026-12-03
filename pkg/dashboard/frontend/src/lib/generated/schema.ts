@@ -5856,6 +5856,8 @@ export interface components {
             declaration?: "declared" | "inferred";
             /** @description On an inferred service: Pacto could not read the Pacto targets of its namespace, so a contract may describe it */
             declarationUnverified?: boolean;
+            /** @description On a target: the digest it runs */
+            digest?: string;
             domain?: string;
             environment?: string;
             explanation?: string;
@@ -5911,6 +5913,11 @@ export interface components {
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
             repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
+            /**
+             * @description On a target: how its running revision was linked; exact is by an immutable digest, inferred by a mutable tag or version
+             * @enum {string}
+             */
+            revisionMatch?: "exact" | "inferred";
             scope?: string;
             secondary?: string;
             /** Format: int64 */
@@ -11613,6 +11620,8 @@ export interface components {
             declaration?: "declared" | "inferred";
             /** @description On an inferred service: Pacto could not read the Pacto targets of its namespace, so a contract may describe it */
             declarationUnverified?: boolean;
+            /** @description On a target: the digest it runs */
+            digest?: string;
             domain?: string;
             environment?: string;
             explanation?: string;
@@ -11669,6 +11678,11 @@ export interface components {
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
             repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
+            /**
+             * @description On a target: how its running revision was linked; exact is by an immutable digest, inferred by a mutable tag or version
+             * @enum {string}
+             */
+            revisionMatch?: "exact" | "inferred";
             scope?: string;
             secondary?: string;
             /** Format: int64 */
@@ -12609,10 +12623,10 @@ export interface components {
              */
             state: "clear" | "holding" | "unknown";
             /**
-             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge
+             * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge
              * @enum {string}
              */
-            type: "check" | "impact" | "readiness" | "person" | "verify" | "soak";
+            type: "check" | "impact" | "readiness" | "vuln" | "person" | "verify" | "soak";
         };
         ServiceDetails: {
             breaks?: components["schemas"]["BreakInfo"][] | null;

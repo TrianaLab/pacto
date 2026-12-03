@@ -553,3 +553,13 @@ func TestParseLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestTargetEntityRefCarriesRevisionMatchAndDigest(t *testing.T) {
+	ref := targetEntityRef(&TargetRecord{Key: "t", Name: "api", RevisionMatch: revisionMatchExact, Digest: "sha256:abc"})
+	if ref.RevisionMatch != "exact" || ref.Digest != "sha256:abc" {
+		t.Fatalf("target ref: %+v", ref)
+	}
+	if ref := targetEntityRef(&TargetRecord{Key: "t", Name: "api"}); ref.RevisionMatch != "" {
+		t.Fatalf("an unlinked target names no match: %+v", ref)
+	}
+}

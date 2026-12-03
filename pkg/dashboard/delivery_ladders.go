@@ -30,9 +30,10 @@ const (
 	GateTypePerson    = "person"
 	GateTypeVerify    = "verify"
 	GateTypeSoak      = "soak"
+	GateTypeVuln      = "vuln"
 )
 
-var gateTypeOrder = []string{GateTypeCheck, GateTypeImpact, GateTypeReadiness, GateTypePerson, GateTypeVerify, GateTypeSoak}
+var gateTypeOrder = []string{GateTypeCheck, GateTypeImpact, GateTypeReadiness, GateTypeVuln, GateTypePerson, GateTypeVerify, GateTypeSoak}
 
 // The states of a gate on a step.
 const (
@@ -71,7 +72,7 @@ type LadderSegment struct {
 
 // SegmentGate is one gate on a step.
 type SegmentGate struct {
-	Type   string `json:"type" enum:"check,impact,readiness,person,verify,soak" doc:"check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge"`
+	Type   string `json:"type" enum:"check,impact,readiness,vuln,person,verify,soak" doc:"check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge"`
 	Rule   string `json:"rule" doc:"The rule, in words"`
 	State  string `json:"state" enum:"clear,holding,unknown" doc:"holding: a change on this step is held by this gate now; unknown: a change's verdict on it is Unknown, never counted as passed; clear: nothing on this step waits on it"`
 	Stages int    `json:"stages" doc:"How many of the step's Stages run this gate"`
@@ -383,6 +384,8 @@ func gateTypeOfVerdict(gate string) string {
 		return GateTypeImpact
 	case delivery.GateReadiness:
 		return GateTypeReadiness
+	case delivery.GateVulnerabilities:
+		return GateTypeVuln
 	case delivery.GateAutonomy:
 		return GateTypePerson
 	case delivery.GateRuntime, delivery.GateSuites:
@@ -404,6 +407,9 @@ func stageGates(st *delivery.StageObject, production []string) []SegmentGate {
 	}
 	if delivery.ProductionEnvironment(st.Spec.Environment, production) {
 		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: "The declared readiness meets its minimum score"})
+	}
+	if v := st.Spec.Gates.Vulnerabilities; v != nil {
+		g = append(g, SegmentGate{Type: GateTypeVuln, Rule: "No open vulnerability at or above " + v.MinSeverity + " in a signed scan no older than " + cmp.Or(v.MaxScanAge, "168h")})
 	}
 	switch lvl := st.Status.Level; {
 	case st.Spec.Approval.Always:

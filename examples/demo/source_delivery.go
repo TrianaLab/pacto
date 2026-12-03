@@ -185,6 +185,8 @@ func newStage(service, env string) *delivery.StageObject {
 	s.Spec.Gates.Verify.Checks = story.Checks(service, env)
 	if env == story.Prod { // production judges each release for two hours (Delivery draws it as the soak gate)
 		s.Spec.Gates.Verify.Window = "2h"
+		// and refuses a critical vulnerability in the signed scans of its images (the demo's vulnerability evidence)
+		s.Spec.Gates.Vulnerabilities = &delivery.VulnerabilityGate{MinSeverity: "critical"}
 	}
 	// Most simulated Stages have already climbed the autonomy ladder, so the
 	// story's agent promotes plan as they would on a real autonomous Stage.

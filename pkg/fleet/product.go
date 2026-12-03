@@ -182,6 +182,12 @@ type EntityRef struct {
 	Environment   string `json:"environment,omitempty"`
 	Scope         string `json:"scope,omitempty"`
 	ParentService string `json:"parentService,omitempty"`
+	// RevisionMatch and Digest are set only on TARGET references: how the
+	// target's running revision was linked (exact: by an immutable digest, the
+	// revision known to run; inferred: by a mutable tag or version, not proof)
+	// and the digest it runs. Empty RevisionMatch means no revision is linked.
+	RevisionMatch string `json:"revisionMatch,omitempty" enum:"exact,inferred" doc:"On a target: how its running revision was linked; exact is by an immutable digest, inferred by a mutable tag or version"`
+	Digest        string `json:"digest,omitempty" doc:"On a target: the digest it runs"`
 	// Version is the declared contract version a REVISION reference carries, set only for
 	// revision refs. It is surfaced explicitly (not folded into the display label) so a
 	// consumer can match a requested version to a canonical RevisionKey without parsing a
@@ -592,7 +598,7 @@ func targetEntityRef(t *TargetRecord) EntityRef {
 		Kind: KindTarget, Key: string(t.Key), Label: t.DisplayName(), Secondary: t.Scope,
 		Status: t.Compliance, Domain: t.Domain, BusinessDomain: t.BusinessDomain, BusinessDomainUnknown: t.BusinessDomainUnknown,
 		Environment: t.Environment, Scope: t.Scope,
-		ParentService: string(t.ServiceKey),
+		ParentService: string(t.ServiceKey), RevisionMatch: t.RevisionMatch, Digest: t.Digest,
 	}
 }
 
