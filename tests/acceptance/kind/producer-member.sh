@@ -32,7 +32,12 @@
 #      any namespace;
 #   5. case_workload_reads_secret: under platform, the Kustomization of
 #      invoices-staging carries exactly Pacto's envFrom patch, the pod's
-#      environment holds the key and Resources reads wired: yes.
+#      environment holds the key and Resources reads wired: yes;
+#   6. case_member_delete_refused_while_in_use: once the member advertises
+#      staging (the invoices Pacto it runs carries the environment label),
+#      planning its delete on the hub is refused EnvironmentInUse naming
+#      environment staging, read from the hub's members (an unread hub
+#      refuses with the same code and names none).
 # shellcheck disable=SC2016  # the jq filters name jq variables
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -352,4 +357,20 @@ entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8
 wired() { entity | grep -q 'wired: yes'; }
 eventually 60 wired || fail "Resources does not read wired: yes: $(entity | tail -20)"
 pass "the Kustomization carries exactly Pacto's patch, the pod reads $RES and Resources reads wired: yes"
+
+section "case_member_delete_refused_while_in_use"
+TIMING_PHASE=member_in_use
+kubectl config use-context "$CTX_H" >/dev/null
+# The structured refusal, never a substring of a message: its code and the
+# environment it names, which only a hub read whole can name.
+member_in_use() {
+  local del rc=0
+  # A plan that succeeds is retried: the member may not have republished
+  # its snapshot with staging yet.
+  del="$("$PACTO" block plan "cluster-member/$M_UID" --action delete --registry "$PREG" -o json 2>"$WORK/member-delete.err")" || rc=$?
+  printf '%s' "$del" >"$WORK/member-delete.json"
+  [ "$rc" -ne 0 ] && jq -e '.refusal.code == "EnvironmentInUse" and (.refusal.message | test("in use by environment staging"))' <<<"$del" >/dev/null
+}
+eventually 120 member_in_use || fail "deleting member $M_UID was not refused EnvironmentInUse naming environment staging: $(cat "$WORK/member-delete.json" "$WORK/member-delete.err")"
+pass "deleting member $M_UID on the hub is refused EnvironmentInUse, naming environment staging"
 timing_end

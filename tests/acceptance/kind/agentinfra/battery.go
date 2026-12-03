@@ -137,8 +137,8 @@ var unreachable = map[string]map[string]string{
 // phase does on its own Stage; an offering is in use only once the happy
 // path provisioned invoices on it, and agent-infra.sh's phase_happy then
 // deletes it as a person (over HTTP pacto_block_plan drafts only). The
-// producer, restore and environment offering rows are not the offering
-// path's: the kind suite each value names runs them.
+// producer, restore, environment offering, source and cluster-member rows
+// are not the offering path's: the kind suite each value names runs them.
 var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
 	"producer package not digest pinned":     "producer-install.sh",
 	"producer resource not allowed":          "producer-install.sh",
@@ -150,6 +150,8 @@ var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
 	"provider config missing":                "environment-offerings.sh",
 	"static credentials refused":             "environment-offerings.sh",
 	"environment delete needs a person":      "environment-offerings.sh",
+	"applier overlap":                        "idp-share-blocks.sh",
+	"member in use":                          "producer-member.sh",
 }
 
 // offeringInUseRow is the conformance row phase_happy runs.

@@ -56,7 +56,7 @@ kinds:
       admission: "n/a: a source writes nothing to a cluster"
       after_apply: "n/a: a source writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 515-S14 kind step"
+    e2e: idp-share-blocks.sh
   producer:
     conformance:
       check: "n/a: a producer has no consumer values to check"
@@ -74,6 +74,6 @@ kinds:
       admission: "n/a: the hub writes nothing to a member"
       after_apply: "n/a: the hub writes nothing to a member"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 515-S14 kind step"
+    e2e: producer-member.sh
   catalog: {pending: 515-S14}
   placement: {pending: 511-S9}
