@@ -81,6 +81,11 @@ describe('problem marks', () => {
     expect(location.hash).toBe('#/owners/t?tq=a&drill=checks%3Aa%3Aruntime');
     await new Promise((r) => setTimeout(r, 0)); // let its hashchange pass before the next test
   });
+  it('keeps a mark that zooms to its own cause (a drill finding) a labelled control', () => {
+    document.body.innerHTML = '<div class="drill"><svg><g class="fn-g fn-gp" id="z" data-zoom="" role="button"><text>✕</text></g></svg></div>';
+    markProblems();
+    expect([$('#z').getAttribute('role'), $('#z').getAttribute('aria-label')]).toEqual(['button', '✕ explain cause']);
+  });
   it('leaves a glyph with no cause to open as a plain glyph, never a dead control', () => {
     document.body.innerHTML = '<div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div><span class="fn-gp" id="f">?</span>';
     markProblems();
