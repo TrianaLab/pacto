@@ -247,7 +247,8 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 			{From: "k8s:shop/Deployment/legacy-billing", To: "orders-service", Count: 6},
 			{From: "k8s:shop/Deployment/legacy-billing", To: "fraud-service", Count: 4},
 			{From: "k8s:shop/Deployment/legacy-billing", To: "auth-service", Count: 3},
-			{From: "k8s:shop/Deployment/legacy-billing", To: "postgresql", Count: 12}},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "postgresql", Count: 12},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "loyalty-service", Count: 2}},
 			demoInferredEdges(demoNow())...), demoKernelEgressEdges()...),
 	})
 	// The cluster's workload reader: workloads no contract describes show as

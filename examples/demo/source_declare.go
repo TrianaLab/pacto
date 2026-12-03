@@ -33,13 +33,16 @@ type demoProposal struct{ dependency, proposed, observed string }
 // demoProposals are the ranges the cluster read proposes per inferred
 // workload name: legacy-billing was seen calling payments-service, which
 // runs 2.1.0 in production, and the four services below at the versions
-// production runs (source_fleet.go's observed edges).
+// production runs (source_fleet.go's observed edges). It was also seen
+// calling loyalty-service, which runs nowhere Pacto reads: no version is
+// reported, so the read proposes no range and the range stays unknown.
 var demoProposals = map[string][]demoProposal{
 	"legacy-billing": {{dependency: "payments-service", proposed: "^2.1.0", observed: "2.1.0"},
 		{dependency: "orders-service", proposed: "^1.2.0", observed: "1.2.0"},
 		{dependency: "fraud-service", proposed: "^1.0.0", observed: "1.0.0"},
 		{dependency: "auth-service", proposed: "^1.0.0", observed: "1.0.0"},
-		{dependency: "postgresql", proposed: "^16.1.0", observed: "16.1.0"}},
+		{dependency: "postgresql", proposed: "^16.1.0", observed: "16.1.0"},
+		{dependency: "loyalty-service"}},
 }
 
 // demoDeclarer is the demo's dashboard.Declarer, held in the tab: it plans
@@ -233,7 +236,7 @@ var unsignedAsker = contract.InferredSigner{Issuer: "none", Class: contract.Sign
 func notProposed(w dashboard.DeclareWorkload, accept []string) string {
 	fields := demoFields(w, nil)
 	for _, a := range accept {
-		if !slices.ContainsFunc(demoProposals[w.Name], func(p demoProposal) bool { return p.dependency == a }) &&
+		if !slices.ContainsFunc(demoProposals[w.Name], func(p demoProposal) bool { return p.dependency == a && p.proposed != "" }) &&
 			!slices.ContainsFunc(fields, func(f dashboard.DeclareField) bool { return f.Field == a }) {
 			return a
 		}
@@ -315,7 +318,7 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 	}
 	props := demoProposals[w.Name]
 	var b strings.Builder
-	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 0.1.0\n", w.Name)
+	fmt.Fprintf(&b, "pactoVersion: %q\nservice:\n  name: %s\n  version: 0.1.0\n", contract.Current(), w.Name)
 	fields := demoFields(w, accept)
 	for _, f := range fields {
 		switch {
@@ -352,8 +355,12 @@ func demoPlan(w dashboard.DeclareWorkload, accept []string, who string, from *de
 			rec.Declaration.Requested = append(rec.Declaration.Requested, contract.InferredAcceptance{Field: field, Range: p.proposed})
 		}
 		fmt.Fprintf(&b, "- name: %s\n  ref: %s%s\n  required: true\n  compatibility: %s\n", p.dependency, demoRegistry, p.dependency, rng)
+		source := "cluster:fleet reported versions " + p.observed
+		if p.observed == "" {
+			source = "cluster:runtime calls from " + rec.Inputs.Cluster.Object // a call, and no version to propose from
+		}
 		rec.Fields = append(rec.Fields, contract.Inferred{Field: field, Value: "compatibility unknown", Proposed: p.proposed,
-			Source: "cluster:fleet reported versions " + p.observed, Confidence: contract.ConfidenceLikely,
+			Source: source, Confidence: contract.ConfidenceLikely,
 			AsOf: rec.Inputs.Cluster.AsOf, Completeness: contract.CoveragePartial})
 		plan.Ranges = append(plan.Ranges, dashboard.DeclareRange{Dependency: p.dependency, Compatibility: rng, Proposed: p.proposed, Observed: p.observed, Accepted: ok})
 	}

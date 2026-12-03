@@ -193,7 +193,8 @@ describe('the entity pages', () => {
     const d = { meta, entity: { kind: 'service', key: `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`, label: 'k8s:5b0c6c3e/shop/Deployment/legacy-billing', declaration: 'inferred' }, service: { sources: { items: [{ key: 'cluster-detection', status: 'available' }] } } };
     const declare = { plan: { version: '0.1.0', ranges: [{ dependency: 'payments-service', compatibility: '', proposed: '^2.0.0', observed: '2.1.0' }, { dependency: 'ledger', compatibility: '', proposed: '' }], contract: { text: 'service: {}' } }, signing: { mode: 'none', reason: 'no login' }, write: { available: false }, drafts: [], draftsTotal: 0 };
     const m = inferredModel(d as never, 'legacy-billing', undefined, declare as never, code);
-    expect(m.fields.map((f) => [f.path, f.accepted])).toEqual([['dependencies.payments-service', true], ['dependencies.ledger', false]]);
+    // a range kept unknown comes first, so the figure's cap of seven never hides its mark
+    expect(m.fields.map((f) => [f.path, f.accepted, f.source])).toEqual([['dependencies.ledger', false, 'no version observed'], ['dependencies.payments-service', true, 'observed 2.1.0']]);
     app = mount(ViewInferred, { target: document.body, props: { m } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing');

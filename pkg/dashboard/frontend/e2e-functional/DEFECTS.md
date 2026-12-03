@@ -74,7 +74,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-31.11 | detail pages | The problem marks (▲ ? ✕ "explain cause") on person are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.12 | detail pages | The target page draws no problem mark on the demo: its payments-service target is compliant with no finding. A target that is not compliant marks its state word, which opens its service's findings in the drill; the demo needs a target with a finding. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.13 | detail pages | The problem marks (▲ ? ✕ "explain cause") on repository are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.14 | detail pages | The inferred page draws no problem mark on the demo: legacy-billing has no range kept unknown. A range kept unknown is a mark that opens the gap drill; the demo needs an inferred service with an unproposed range. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.15 | delivery | The Delivery map (Delivery, Stages, Autonomy) draws no problem marks on its environments. | asym delivery* |
 | D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |
 | D-41 | sources | The source page links to `#/services/k8s-production-mesh` (a source id used as a service name), which is not found. | crawl (link target) |

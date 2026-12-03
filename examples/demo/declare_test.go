@@ -98,7 +98,8 @@ func TestDemoDeclarePlanRows(t *testing.T) {
 		{Dependency: "orders-service", Compatibility: "unknown", Proposed: "^1.2.0", Observed: "1.2.0"},
 		{Dependency: "fraud-service", Compatibility: "unknown", Proposed: "^1.0.0", Observed: "1.0.0"},
 		{Dependency: "auth-service", Compatibility: "unknown", Proposed: "^1.0.0", Observed: "1.0.0"},
-		{Dependency: "postgresql", Compatibility: "unknown", Proposed: "^16.1.0", Observed: "16.1.0"}}
+		{Dependency: "postgresql", Compatibility: "unknown", Proposed: "^16.1.0", Observed: "16.1.0"},
+		{Dependency: "loyalty-service", Compatibility: "unknown"}}
 	if !slices.Equal(p.Ranges, rows) {
 		t.Fatalf("ranges %+v", p.Ranges)
 	}

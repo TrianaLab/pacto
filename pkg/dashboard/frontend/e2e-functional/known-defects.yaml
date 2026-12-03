@@ -73,7 +73,6 @@ asymmetry:
   - { defect: D-31.11, match: '^person missing button:<problem marks>' }
   - { defect: D-31.12, match: '^target missing button:<problem marks>' }
   - { defect: D-31.13, match: '^repository missing button:<problem marks>' }
-  - { defect: D-31.14, match: '^service-(inferred|declare) missing button:<problem marks>' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy) missing button:<problem marks>' }
   - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
   # the mockup's record read the level before its 350 ms flight to the queue's top item; both land on Names with the item

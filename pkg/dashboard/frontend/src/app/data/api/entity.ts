@@ -232,8 +232,9 @@ export function inferredModel(d: ServiceEntityDetail, name: string, ref: Product
     kind: 'inferred', name, key: d.entity.key, label: d.entity.label, scope: ref?.scope ?? '', workload: w?.kind ?? ref?.secondary ?? '', image: w?.image ?? ref?.image ?? '', meta: metaOf(d.meta),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })),
     // what a contract would say: the owner a label or catalog proposes, each range the cluster read proposes and the
-    // domain a catalog proposes, in the mockup's order; a range nobody accepted stays unknown
-    fields: [...svcFields(declare, 'service.owner'), ...(declare?.plan?.ranges ?? []).map((r) => ({ path: `dependencies.${r.dependency}`, accept: r.dependency, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no call observed', accepted: !!r.proposed })), ...svcFields(declare, 'service.domain')],
+    // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
+    // figure's cap never hides its mark
+    fields: [...svcFields(declare, 'service.owner'), ...[...(declare?.plan?.ranges ?? [])].sort((a, b) => +!!a.proposed - +!!b.proposed).map((r) => ({ path: `dependencies.${r.dependency}`, accept: r.dependency, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no version observed', accepted: !!r.proposed })), ...svcFields(declare, 'service.domain')],
     declare, code, aud, consumers: s.dependents?.total,
   };
 }
