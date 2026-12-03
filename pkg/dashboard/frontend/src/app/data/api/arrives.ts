@@ -9,6 +9,7 @@ import { graphOf, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail } from './entity.ts';
+import { ownsToday } from './home.ts';
 import type { RepositoryEntityDetail } from '../../../lib/api.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
@@ -92,7 +93,7 @@ export function releaseOf(label: string): Release | null {
   return b.length === 3 ? { cluster: 'unknown', ns: b[0], name: b[2] } : null;
 }
 export const readReleases = (): Promise<Release[] | null> => cached('arr:releases', () => soft(api.fleetEntities({ kinds: ['target'], limit: 200 }).then((l) => (l.entities ?? []).map((e) => releaseOf(e.label)).filter((r): r is Release => !!r))));
-export const readTeams = (): Promise<string[] | null> => cached('arr:teams', () => soft(api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }).then((l) => [...new Set((l.entities ?? []).map((e) => e.label))])));
+export const readTeams = (): Promise<string[] | null> => cached('arr:teams', () => soft(api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }).then((l) => [...new Set((l.entities ?? []).filter(ownsToday).map((e) => e.label))])));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
 // them before a plan does.

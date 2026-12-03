@@ -42,8 +42,14 @@ export function portalOf(c: Caps | null): { name: string; host: string } | null 
   }
 }
 
-// The installation level is the chart profile a person declared; unknown when the host has not read it.
-export const levelOf = (c: Caps | null) => c?.installation?.profile?.value?.join(', ') ?? '';
+// The installation level (observe, govern or platform) from the chart profile a person declared, by the rule of
+// block.LevelOf: platform (idp until the rename) is platform, hardened is observe, any other profile govern. Unknown
+// (no line) when the host has not read the profile (metrics-19).
+export function levelOf(c: Caps | null) {
+  const p = c?.installation?.profile?.value;
+  if (!p?.length) return '';
+  return p.some((v) => v === 'platform' || v === 'idp') ? 'platform' : p.includes('hardened') ? 'observe' : 'govern';
+}
 
 // fromOverview takes one poll's overview: the Home count (errors and warnings, never info), the sources that answered.
 export function fromOverview(o: ProductOverview) {

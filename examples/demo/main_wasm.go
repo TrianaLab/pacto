@@ -68,7 +68,7 @@ func main() {
 
 	// nil UI fs: the static host serves the UI, and every answer comes from the
 	// fleet snapshot built below out of the embedded contracts — no OCI, no server.
-	opts := dashboard.Options{Version: version, Badges: demoBadges} // version is surfaced via /health → shown in the navbar
+	opts := dashboard.Options{Version: version, Badges: demoBadges, Portal: &demoPortal} // version is surfaced via /health → shown in the navbar
 
 	// Wire the operational graph (fleet) and impact provider from the embedded
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
