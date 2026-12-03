@@ -99,7 +99,10 @@ pacto block publish --plan import.plan.json
 ```
 
 An agent plans the same import with `pacto_block_plan` and the start
-`{import: "a/team-cache"}`; the CLI and MCP answer the same intent digest.
+`{import: "a/team-cache"}` on `pacto mcp --transport stdio`; the CLI and MCP
+answer the same intent digest. Over HTTP the import is refused with
+`ExecuteNeedsStdio`, because it would read the registry with the server's
+credentials.
 `import:<ref>` names a block by its reference instead of a catalog entry.
 A golden path imports the same way, as a template
 (`golden-path/go-http --start import:a/go-http`); a block of another kind is

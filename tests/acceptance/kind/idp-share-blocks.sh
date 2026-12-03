@@ -36,8 +36,9 @@
 #   4. held: rogue-cache, listed by a catalog B reads but signed by C, is
 #      held with BlockPublisherNotTrusted and nothing is copied; an overlay
 #      that widens is refused with OverlayWidens;
-#   5. agent: pacto_block_plan on B's /mcp, as a ServiceAccount agent,
-#      answers the intent digest the CLI plans;
+#   5. agent: pacto_block_plan on B's /mcp, as a ServiceAccount agent, is
+#      refused ExecuteNeedsStdio: an import reads the registry with B's
+#      credentials, which an HTTP caller would borrow;
 #   6. same_codes: sizeGi 30 passes with A's trust file and is refused
 #      ParameterOutOfRange in B (the overlay); 999, an unknown key and an
 #      inline secret give ParameterOutOfRange, ParameterNotDeclared and
@@ -235,7 +236,7 @@ widen="$(plan_b offering/team-cache --start import:a/team-cache --registry "$REG
 [ "$(codes "$widen")" = OverlayWidens ] || fail "a widening overlay was not refused with OverlayWidens: $widen"
 pass "rogue-cache (signed by C, listed by catalog c) is held with BlockPublisherNotTrusted and its manifest is not in B; a widening overlay is refused OverlayWidens"
 
-section "STEP 5 (agent): pacto_block_plan on B's /mcp plans the same import"
+section "STEP 5 (agent): pacto_block_plan on B's /mcp refuses the import with ExecuteNeedsStdio"
 TIMING_PHASE=agent
 kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n agents create serviceaccount share-agent --dry-run=client -o yaml | kubectl apply -f - >/dev/null
@@ -245,11 +246,11 @@ DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
 MCP="http://127.0.0.1:${LOCAL_DASH_PORT}/mcp"
 MCP_ARGS="$(jq -nc --arg r "$REG_HOST/acme/offerings" --slurpfile o "$WORK/narrow.json" \
   '{kind: "offering", name: "team-cache", registry: $r, start: {import: "a/team-cache"}, overlay: $o[0]}')"
-agent_intent() { mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | jq -r '.intentDigest // empty' 2>/dev/null; }
-CLI_INTENT="$(jq -r '.intentDigest // empty' <<<"$(plan_b "${IMPORT[@]:2}")")"
-same_intent() { [ -n "$CLI_INTENT" ] && [ "$(agent_intent)" = "$CLI_INTENT" ]; }
-eventually 40 same_intent || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), the CLI plans $CLI_INTENT"
-pass "the agent agents/share-agent gets intent $CLI_INTENT from pacto_block_plan, the digest pacto block plan prints"
+# Over HTTP pacto_block_plan drafts only a new contract: an import reads the
+# registry with the dashboard's credentials, so the agent plans it over stdio.
+needs_stdio() { mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | grep -q 'ExecuteNeedsStdio'; }
+eventually 40 needs_stdio || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), want ExecuteNeedsStdio"
+pass "the agent agents/share-agent is refused ExecuteNeedsStdio for the import on B's /mcp"
 
 section "STEP 6 (same_codes): the same values give the same codes in A and B"
 TIMING_PHASE=same_codes

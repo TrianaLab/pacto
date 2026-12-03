@@ -272,7 +272,7 @@ test-acceptance-kind-environment-offerings-ci:
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it
 # narrowed (a person publishes, the copy keeps A's digest), holds a block an
-# untrusted publisher signed, plans the same import through /mcp, gives the
+# untrusted publisher signed, refuses the import over /mcp, gives the
 # same codes as A, provisions it into the guarded namespace once its setup
 # ran and grades A's breaking upgrade the way A does.
 test-acceptance-kind-idp-share-blocks:
