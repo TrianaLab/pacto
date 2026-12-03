@@ -102,16 +102,13 @@ func TestFleetReadMinterErrors(t *testing.T) {
 }
 
 // TestFleetReadMinterRun: Start mints at once, logs a failure, checks again
-// at each tick and stops with its context; one replica mints.
+// at each tick and stops with its context.
 func TestFleetReadMinterRun(t *testing.T) {
 	calls := 0
 	m := fleetReadMinter(time.Now(), interceptor.Funcs{SubResourceCreate: func(context.Context, client.Client, string, client.Object, client.Object, ...client.SubResourceCreateOption) error {
 		calls++
 		return errors.New("refused")
 	}})
-	if !m.NeedLeaderElection() {
-		t.Fatal("one replica mints")
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan error)

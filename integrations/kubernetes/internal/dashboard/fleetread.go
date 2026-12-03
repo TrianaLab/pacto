@@ -45,11 +45,9 @@ type FleetReadMinter struct {
 	Now       func() time.Time
 }
 
-// NeedLeaderElection: one replica mints.
-func (m *FleetReadMinter) NeedLeaderElection() bool { return true }
-
 // Start mints at once and then checks every hour until ctx ends; a failed
-// mint is logged and retried at the next check.
+// mint is logged and retried at the next check. It defines no
+// NeedLeaderElection, so the manager runs it on the elected replica only.
 func (m *FleetReadMinter) Start(ctx context.Context) error {
 	return m.run(ctx, time.NewTicker(fleetReadCheckEvery).C)
 }
