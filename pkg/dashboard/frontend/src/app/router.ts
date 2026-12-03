@@ -102,3 +102,5 @@ export function route(hash = location.hash): Resolved {
   const load = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || (AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined);
   return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
 }
+// The drill draws over every page (DrillHost); its chunk loads with the first ?drill= address.
+export const loadDrill = () => import('./views/home/RenderDrill.svelte');

@@ -4529,6 +4529,8 @@ export interface components {
             total: number;
         };
         "Fleet.BundleProvenance": {
+            /** @description The signed acceptance records attached to this revision's bundle, judged; absent when no source read them */
+            acceptances?: components["schemas"]["Fleet.RevisionAcceptances"];
             /** Format: date-time */
             checkedAt: string;
             /** @description The owner rule's verdict on the owner this revision sets; absent when no check ran */
@@ -7763,6 +7765,43 @@ export interface components {
              * @description Managed resources a verified, current provisioning record of an offering provider names
              */
             throughOfferings: number;
+        };
+        "Fleet.RevisionAcceptance": {
+            /** @description The dependency fields a ranges record accepts */
+            fields?: string[] | null;
+            /** @description The provider whose break a break record accepts */
+            provider?: string;
+            /** @description Why the record does not count, or the route to the owner who may accept */
+            reason?: string;
+            /** @description Where the record is: <repository>@sha256:<hex> */
+            record: string;
+            /**
+             * Format: date-time
+             * @description When a timestamp authority or the transparency log saw the record signed
+             */
+            signedAt?: string;
+            /** @description Who signed the record: the certificate's subject */
+            signer?: string;
+            /**
+             * @description How the record was judged; only counted accepts
+             * @enum {string}
+             */
+            state: "counted" | "routed" | "proposal" | "expired" | "ignored";
+            /** @description The provider version the accepted break ships in */
+            version?: string;
+        };
+        "Fleet.RevisionAcceptances": {
+            /** @description Records accepting a break a provider announced */
+            breaks: components["schemas"]["Fleet.RevisionAcceptance"][] | null;
+            /**
+             * Format: int64
+             * @description Accepted breaks of providers hidden by your permissions
+             */
+            hiddenBreaks?: number;
+            /** @description Records accepting proposed dependency fields */
+            ranges: components["schemas"]["Fleet.RevisionAcceptance"][] | null;
+            /** @description Why the records could not all be read; the lists may be incomplete */
+            unavailable?: string;
         };
         "Fleet.RevisionCapabilities": {
             revision: string;

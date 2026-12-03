@@ -1,6 +1,6 @@
 // The approved mockup's kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies as the mockup, typed; markup lives in the kit's components.
-import { pathOf } from '../ui.svelte.ts';
+import { pathOf, nav } from '../ui.svelte.ts';
 
 export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
@@ -23,7 +23,8 @@ export const ST: Record<string, [string, string]> = { ok: ['ok', 'Compliant'], w
 export const PV: Record<string, [string, string]> = { declared: ['decl', 'D'], observed: ['obs', 'O'], inferred: ['', 'I'], external: ['ext', 'E'], contributed: ['', 'C'], linked: ['obs', 'L'] };
 
 // The hash query of the current route.
-export const q = () => { const i = location.hash.indexOf('?'); return new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1)); };
+// read through nav.hash, so a page that derives from the query (a pager, an open fold) follows a new query on the same page
+export const q = () => { void nav.hash; const i = location.hash.indexOf('?'); return new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1)); };
 // Links carry the current query only within the same view; a link to another view starts clean. Every href starts with '#'.
 export const withQ = (base: string, params: Record<string, string | number | null | undefined>) => {
   const b = base.startsWith('#') ? base.slice(1) : base; const i = b.indexOf('?'); const bp = i < 0 ? b : b.slice(0, i);

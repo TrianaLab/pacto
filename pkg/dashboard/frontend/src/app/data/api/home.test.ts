@@ -89,6 +89,7 @@ describe('home data: sections', () => {
     expect(problemsOf(items).map((p) => [p.pk, p.sev])).toEqual([['checks:orders:runtime', 'err']]);
     expect(drillItems('checks:orders:runtime', items)?.items).toHaveLength(2);
     expect(drillItems('held:orders', items)).toBeNull();
+    expect(drillItems('gap:orders', items)).toMatchObject({ svc: 'orders', dim: 'knowledge', label: 'Contract complete', items: [] });
   });
 
   it('opens the bare range alias of the mockup on the first dependency outside its range, and reads its callers by service key', async () => {

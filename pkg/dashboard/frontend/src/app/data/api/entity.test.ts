@@ -122,6 +122,27 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
+  it('contract: accepted ranges and breaks count the signed records read; unread breaks say unknown, never 0', () => {
+    const base = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] } };
+    const draw = (provenance: unknown) => {
+      if (app) unmount(app);
+      const m = contractModel({ meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'reports 2.1.0' }, revision: { ...base, provenance } } as never, 'reports', null, { ...code, files: [] });
+      app = mount(ViewContract, { target: document.body, props: { m } });
+      flushSync();
+      return text('#c-acc');
+    };
+    const acc = { ranges: [{ record: 'r', state: 'counted', signer: 'ana@acme.com', fields: ['dependencies[ledger].compatibility'] }],
+      breaks: [{ record: 'b', state: 'expired', signer: 'ana@acme.com', provider: 'ghcr.io/acme/ledger', version: '3.0.0', reason: 'expiry unknown' }], hiddenBreaks: 2 };
+    const read = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
+    expect(read).toContain('1 ranges · 1 breaks');
+    expect(read).toContain('Accepted breaks');
+    expect(read).toContain('ledger 3.0.0');
+    expect(read).toContain('2 more accepted breaks are hidden');
+    const unread = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] } } });
+    expect(unread).toContain('0 ranges · breaks unknown');
+    expect(unread).not.toContain('Accepted breaks');
+  });
+
   it('contract: the values matrix shows which file sets a key, never a secret\'s value; the Source fold is the server\'s document', () => {
     const rev = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] },
       configurations: { items: [{ name: 'app', required: true, values: { items: [{ key: 'LOG_LEVEL', value: 'info' }, { key: 'STRIPE_SECRET_KEY', value: '${STRIPE_SECRET_KEY}' }] } }] },
@@ -321,14 +342,19 @@ describe('the mockup frame on every entity page', () => {
   it('contract: Compare two revisions opens the compare of the two picked; the Audit log is about the revision', () => {
     history.replaceState(null, '', '#/services/payments-service/contract');
     const d = { meta, entityStatus: es, entity: { kind: 'revision', key: 'payments-service@sha256:acc9', label: 'payments-service 2.1.0' }, revision: { version: '2.1.0', current: true, valid: true } };
-    const hist = { revisions: 2, completeness: 'complete', groups: [{ steps: [{ key: 'a', version: '2.0.0', class: 'compatible' }, { key: 'b', version: '2.1.0', class: 'compatible' }] }] };
+    const hist = { revisions: 2, matching: 2, completeness: 'complete', groups: [{ label: '2.1', steps: [{ key: 'a', version: '2.0.0', class: 'compatible' }, { key: 'b', version: '2.1.0', class: 'compatible' }] }] };
     const m = contractModel(d as never, 'payments-service', hist as never, code, undefined, aud(0, 'payments-service 2.1.0') as never);
-    app = mount(ViewContract, { target: document.body, props: { m } });
+    // the history section is the mockup's historySection over the history read for the address
+    app = mount(ViewContract, { target: document.body, props: { m: { ...m, hread: { full: hist, win: hist, a: 0, b: 0 } } as never } });
     flushSync();
+    expect(heads()).toContain('How has this contract changed over time?');
     expect(heads()).toContain('Compare two revisions');
     expect(heads()).toContain('Audit log about payments-service 2.1.0');
+    expect([...document.querySelectorAll('.pick')].map((b) => b.getAttribute('aria-label'))).toEqual(['A/B: pick 2.1.0 for compare', 'A/B: pick 2.0.0 for compare']);
+    document.querySelector<HTMLInputElement>('form.hcmp input[name=a]')!.value = '2.0.0';
+    document.querySelector<HTMLInputElement>('form.hcmp input[name=b]')!.value = '2.1.0';
     document.querySelector<HTMLButtonElement>('form.hcmp button[type=submit]')!.click();
-    expect(decodeURIComponent(location.hash)).toBe('#/services/payments-service/contract?compare=2.0.0..2.1.0');
+    expect(decodeURIComponent(location.hash)).toBe('#/services/payments-service/contract?compare=2.0.0..2.1.0&ca=2.0.0&cb=2.1.0');
   });
 
   it('external: an unclaimed system offers Take ownership', () => {

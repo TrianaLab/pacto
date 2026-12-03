@@ -6,6 +6,7 @@ import { api, type ProductImpact, type HistoryWindow, type RevisionCompare, type
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
 export type Svc = { key: string; name: string; version: string; owner: string };
@@ -96,10 +97,19 @@ export async function suggest(text: string): Promise<Suggestion[]> {
   const [nm, ver] = t.split('@');
   if (!nm) return [];
   const page = await cached(`chg:sug:${nm}`, () => api.fleetEntities({ kinds: ['service'], text: nm, declaration: 'declared', limit: 50 }));
-  const hit = (page.entities ?? []).map(svcOf).filter((v) => v.name.toLowerCase().includes(nm))
-    .sort((a, b) => (a.name.toLowerCase().startsWith(nm) ? 0 : 1) - (b.name.toLowerCase().startsWith(nm) ? 0 : 1) || a.name.length - b.name.length).slice(0, 8);
+  const hit = rank((page.entities ?? []).map(svcOf), nm);
   if (ver != null && hit[0]) return (await revisionsOf(hit[0])).filter((r) => r.v.startsWith(ver)).slice(0, 8).map((r) => ({ name: hit[0].name, key: hit[0].key, ver: r.v, from: hit[0].version, why: r.tag || 'revision' }));
-  return hit.map((v) => ({ name: v.name, key: v.key, why: `${v.version || 'no version'} · ${v.owner || 'no owner'}` }));
+  return hit.map(sugOf);
+}
+const rank = (vs: Svc[], nm: string) => vs.filter((v) => v.name.toLowerCase().includes(nm))
+  .sort((a, b) => (a.name.toLowerCase().startsWith(nm) ? 0 : 1) - (b.name.toLowerCase().startsWith(nm) ? 0 : 1) || a.name.length - b.name.length).slice(0, 8);
+const sugOf = (v: Svc): Suggestion => ({ name: v.name, key: v.key, why: `${v.version || 'no version'} · ${v.owner || 'no owner'}` });
+// The first page of declared services, read with the page, so a typed name lists matches at once (as the mockup's
+// in-memory list does) while the server's answer for the text is on its way. A version (name@…) waits for the server.
+export const suggestPool = () => cached('chg:pool', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', limit: 200 })).then((p) => (p.entities ?? []).map(svcOf));
+export function suggestNow(pool: Svc[], text: string): Suggestion[] | null {
+  const t = text.trim().toLowerCase();
+  return !t || t.includes('@') ? null : rank(pool, t).map(sugOf);
 }
 export const remember = (s: Suggestion) => rememberRecent(s.key, s.name);
 
@@ -114,9 +124,10 @@ export function compareOf(svc: string, a: string, b: string): Promise<RevisionCo
 // The history section's read for an address: the whole span first (its bins draw the strip and place the brushed
 // window), then the window the address asks for. hw=a-b is a span of bins; fb keeps the not-compatible revisions, fs
 // one signer, j jumps to a version, digest, signer or date, hc is the page cursor. The window defaults to everything.
+// The whole span carries this browser's last visit, so the server can anchor "Since my last visit".
 export type HistoryRead = { full: HistoryWindow; win: HistoryWindow; a: number; b: number };
-export async function loadHistory(svc: string, query: URLSearchParams): Promise<HistoryRead> {
-  const full = await historyOf(svc);
+export async function loadHistory(svc: string, query: URLSearchParams, visit: string = lastVisit): Promise<HistoryRead> {
+  const full = await historyOf(svc, visit ? { lastVisit: visit } : {});
   const bins = full.bins ?? [];
   const n = bins.length;
   let [a, b] = (query.get('hw') || '').split('-').map(Number);

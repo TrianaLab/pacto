@@ -59,6 +59,28 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
 });
 
+test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
+  // the mockup's delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
+  test('[UC-SERVICE-LIFECYCLE] edge: a contract with two lifecycle actions shows both, and retiring a version asks first', async ({ page }) => {
+    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
+    const acts = view(page).locator('.ph-actions');
+    await expect(acts.locator('button.ph-del', { hasText: 'Deprecate service' })).toBeVisible();
+    await acts.locator('button.ph-del', { hasText: /^Retire version / }).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page), 'the retire names its consumers or that nothing uses it').toContainText(/Consumers|Nothing uses it/);
+    await expect(dialog(page).getByRole('button', { name: /^Agent prompt/ }), 'the retire hands over to an agent with the same plan').toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(acts.locator('button[aria-label^="Agent prompt: Retire version"][aria-label*="Deprecate service"]'), 'the row of lifecycle actions carries one Agent prompt').toBeVisible();
+  });
+  test('[UC-SERVICE-LIFECYCLE] happy: a contract with three or more lifecycle actions folds them under More actions', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    const more = view(page).locator('.ph-actions summary[aria-label="More actions"]');
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(view(page).locator('.ovm-l button', { hasText: 'Deprecate service' })).toBeVisible();
+  });
+});
+
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] happy: a problem offers explain cause and a prompt to fix everything', async ({ page }) => {
     await open(page, `#/owners/payments-team`);
@@ -98,10 +120,45 @@ test.describe('UC-CONTRACT', () => {
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
+    // every Pacto revision is a published bundle: its digest copies whole and the page never draws the mockup's held,
+    // unpublished release (Copy: not published), a state Pacto has no data for
+    await open(page, '#/services/shipping-rates/v/1.1.0');
+    await expect(view(page).getByRole('button', { name: /^Copy .*sha256:[0-9a-f]{64}$/ }).first(), 'the revision copies its full digest').toBeVisible({ timeout: 3000 });
+    await expect(view(page)).not.toContainText('not published');
     await open(page, `#/services/${SVC}/contract`);
-    const next = btn(page, 'keys ›');
-    await known('D-13.1', async () => { await expect(next).toBeVisible({ timeout: 3000 }); const b = await view(page).innerText(); await next.click(); await expect.poll(() => view(page).innerText()).not.toBe(b); });
+    // the values matrix pages its keys inside the Environments and values fold; a pager lands on the page it names
+    await view(page).locator('details#c-envs > summary').click();
+    const next = view(page).getByRole('link', { name: 'keys ›', exact: true });
+    await expect(next).toBeVisible({ timeout: 3000 });
+    await next.click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/mkp=\d+/);
+    await expect(view(page).locator('details#c-envs'), 'the fold stays open on the page it names').toHaveAttribute('open', '');
   });
+});
+
+test.describe('UC-CONTRACT sections', () => {
+  // the mockup's contract page: every section folds under a summary of what it holds, and the completeness list links each
+  // section to its fold; a figure Pacto cannot read says unknown, never a seeded value
+  for (const hash of [`#/services/${SVC}/contract`, '#/services/shipping-rates/v/2.0.0']) {
+    test(`[UC-CONTRACT] happy: ${hash} folds every section under its summary`, async ({ page }) => {
+      await open(page, hash);
+      const sum = (t: string) => view(page).locator('details.fold > summary').filter({ hasText: t }).first();
+      await expect(sum('Configuration and policies')).toContainText(/\d+ blocks · \d+ keys · \d+ secret refs · \d+ policies/);
+      await expect(sum('Validation and checks')).toContainText(/(valid|invalid) · \d+ checks · \d+ findings/);
+      await expect(sum('Workload, state and capabilities')).toContainText(/ declared · .+ observed · state /);
+      await expect(sum('What Pacto cannot see')).toContainText(/\d+ limitations?/);
+      await expect(sum('Provenance, signature and software inventory')).toContainText(/^Provenance, signature and software inventory(verified|unverified|unsigned|unknown) · /);
+      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges · \d+ breaks/);
+      await expect(sum('Field provenance')).toContainText(/\d+ fields · \d+ declared|unknown for this revision/);
+      await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);
+      await sum('Workload, state and capabilities').click();
+      await expect(view(page).locator('#c-runtime')).toContainText(/workload[\s\S]*declared[\s\S]*state/);
+      // every completeness row links to a fold of this page, the runtime section under the mockup's word workload
+      const links = view(page).locator('.rlist a');
+      expect(await links.allTextContents()).toEqual(expect.arrayContaining(['owner', 'domain', 'workload', 'interfaces', 'readiness']));
+      for (const h of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')!))) expect(await view(page).locator(h).count(), `${h} is a fold of the page`).toBe(1);
+    });
+  }
 });
 
 test.describe('UC-EXTERNAL', () => {

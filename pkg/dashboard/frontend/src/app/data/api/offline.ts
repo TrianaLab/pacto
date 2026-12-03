@@ -55,6 +55,9 @@ export function offlineContract(d: Details): ContractModel {
     prov: { source: d.source, sig: null, ownerRight: null, signers: [], referrers: null, referrersWhy: 'This page is a static export without its bundle', checkedAt: '', sbom: null },
     breaks: (d.breaks ?? []).flatMap((b) => (b.consumers ?? []).map((consumer) => ({ reason: b.reason, consumer, expires: b.expires ?? '' }))), breaksHidden: 0,
     accepted: [], fields: null, fieldsHidden: 0, aud: NONE, consumers: 0,
+    // a static export reads no acceptance records, targets or bundle: unknown, never none
+    acceptedBreaks: null, acceptedBreaksHidden: 0, acceptedWhy: 'This page is a static export without its bundle',
+    workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], limitationsTotal: 0, publish: null,
   };
 }
 

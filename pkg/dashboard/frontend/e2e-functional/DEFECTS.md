@@ -25,10 +25,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-08.15 | services | Break-glass does not point at breakGlass.enabled in Settings. | gaps UC-BREAK-GLASS edge |
 | D-10.3 | services | The Delete claim confirm cannot be cancelled (no confirm). | UC-SERVICE-LIFECYCLE edge; gaps |
 | D-11.2 | owners | "Message owner" is a `mailto:` link; the mockup's opens the owning team's page. | UC-ASK-OWNER edge; gaps |
-| D-13.1 | contracts | The contract page's "keys ›" pager is not shown (its fold is closed and opening it does not show it), or links nowhere. | UC-CONTRACT edge; gaps UC-VERSION-HISTORY edge |
-| D-13.2 | contracts | The contract page has no "‹ keys" pager. | gaps UC-VERSION-HISTORY edge |
-| D-13.3 | contracts | The contract page has no "environments ›" pager. | gaps UC-VERSION-HISTORY edge |
-| D-13.4 | contracts | The contract page has no "‹ environments" pager. | gaps UC-VERSION-HISTORY edge |
 | D-14.1 | repositories | `#/repositories/<repo>` is an "arrives with the repository catalog" stub (508-S9 not ported). | UC-REPO-BADGE happy; gaps |
 | D-14.2 | repositories | The repository page has no "CI connection" fold with the workflow snippet. | gaps UC-REPO-BADGE happy |
 | D-14.3 | repositories | The repository page has no "Publish and CI runs" list with its pager. | gaps UC-REPO-BADGE happy |
@@ -80,11 +76,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-24.1 | declare | An inferred service has no "Declare it" action on its page. | UC-DECLARE happy; gaps |
 | D-24.5 | declare | The declare panel has no per-field "Accept service.*" toggles. | crawl service-declare; gaps |
 | D-24.6 | declare | The declare panel has no per-field "Accept <section>.<field>" toggles beyond service. | crawl service-declare; gaps |
-| D-30.3 | contracts | Revision and compare have no "<a>: pick <x> for <y>" picker button, and "Compare" scrolls instead of opening the compare. | asym compare, revision |
 | D-31.1 | detail pages | The problem marks (▲ ? ✕ "explain cause") on service are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.2 | detail pages | The problem marks (▲ ? ✕ "explain cause") on contract are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.3 | detail pages | The problem marks (▲ ? ✕ "explain cause") on revision are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.4 | detail pages | The problem marks (▲ ? ✕ "explain cause") on compare are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.5 | detail pages | The problem marks (▲ ? ✕ "explain cause") on cluster are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.6 | detail pages | The problem marks (▲ ? ✕ "explain cause") on external are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.7 | detail pages | The problem marks (▲ ? ✕ "explain cause") on golden-path are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
@@ -98,20 +90,10 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-31.15 | delivery | The Delivery map (Delivery, Stages, Autonomy) draws no problem marks on its environments. | asym delivery* |
 | D-32.1 | search | The top search box (`#q`) suggests nothing for a prefix (Home, every Home variant, Me, the Fleet map). | crawl; gaps UC-SEARCH-SUGGEST |
 | D-32.2 | search | The top search box does not say when a prefix matches nothing. | gaps UC-SEARCH-SUGGEST edge |
-| D-33.1 | contracts | The revision picker `input[name=a]` suggests only for a version prefix (`1.` works); for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
-| D-33.2 | contracts | The revision picker `input[name=b]` suggests only for a version prefix; for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
-| D-33.3 | changes | "Service or service@version" on Changes suggests nothing. | crawl; gaps |
 | D-34 | home | Svelte `each_key_duplicate` page error on Home, its variants (team, cluster, security, externals, drill), Me and the Fleet map. | crawl (route:pageerror) |
 | D-35 | home | With a drill open (`#/?drill=...`), the Home controls (Showing, group and lens toggles, Only problems, the map's Groups/Services/Names/Details, the Waiting-for-you actions) sit under the fixed top bar and cannot be clicked, even scrolled to the centre. The same controls are clickable on the mockup with its drill open. | crawl home-drill |
 | D-36 | home | A click on the centre of the fleet map canvas selects nothing. On the mockup the same click selects the node under it, which suggests the map draws less than the mockup. | crawl (canvas) |
 | D-37 | lists | On Audit log and Run records, a pointer click on the pager's "Next page" never lands (Playwright's actionability wait never settles). The page responds to a dispatched click. | UC-AUDIT edge, UC-METRICS edge (annotation) |
-| D-38.1 | contracts | Version history has no "Signed by" filter (contract, revision, compare). | crawl; gaps UC-VERSION-HISTORY |
-| D-38.2 | contracts | Version history has no range slider ("Start of the range"). | crawl; gaps UC-VERSION-HISTORY |
-| D-38.3 | contracts | Version history has no "j" jump field. | crawl; gaps UC-VERSION-HISTORY |
-| D-38.4 | contracts | Version history has no "Only breaking and …" toggle. | crawl; gaps UC-VERSION-HISTORY |
-| D-38.5 | contracts | Version history has no quick ranges "First version", "Last breaking", "Running now", "Since my last visit". | asym contract, revision, compare |
-| D-38.6 | contracts | Version history has no "From" / "to" range fields. | asym contract, revision, compare |
-| D-38.7 | contracts | Version history has no "End of the range" slider. | asym contract, revision, compare |
 | D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |
 | D-41 | sources | The source page links to `#/services/k8s-production-mesh` (a source id used as a service name), which is not found. | crawl (link target) |
 | D-42 | offerings | On `#/offerings/<inferred>?accept=1` the page header's Agent prompt and the "What a consumer may set" fold cannot be clicked: the header covers them. The mockup's accept view keeps them reachable. | crawl offering-accept |
@@ -133,11 +115,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-52 | home | The drill lists no finding links ("CONFIG_KEY_UNKNOWN in staging", "IMAGE_DIGEST_MISMATCH in production") and no problem marks. | asym home-drill |
 | D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
 | D-54 | home | The externals fold (`#/?fold=externals`) has no "Search / table view". | asym home-externals |
-| D-55 | contracts | The contract section summaries are thinner than the mockup's: "Accepted ranges and breaks" has no breaks count, "Configuration and policies" no keys count, "Validation and checks" no checks count, "Provenance, signature and software inventory" says unknown where the mockup says verified, and "Field provenance" says "unknown for this revision" (contract, revision, compare). | asym contract, revision, compare |
-| D-56 | contracts | Contract, revision and compare have no "What Pacto cannot see N limitations" and no "Workload, state and capabilities" folds. | asym contract, revision, compare |
-| D-57 | contracts | Contract, revision and compare have no "Copy <bundle reference>" (and revision no "Copy: not published"). | asym contract, revision, compare |
-| D-58 | contracts | The contract figure's legend links differ: extra domain, owner, runtime; missing workload. | asym contract, revision, compare |
-| D-59 | contracts | The compare page has actions the mockup does not (Deprecate service, Retire version, agent prompts) and lacks its "More actions" menu. | asym compare |
 | D-63 | detail pages | Stage and source pages draw problem marks the mockup does not have there. | asym stage, source (extra) |
 | D-64 | clusters | The cluster page's "Coverage by kind of evidence" fold summary is cut ("Coverage by kind of *") without "workloads, edges, traces…". | asym cluster |
 | D-65 | detail pages | Entity pages draw no clickable record rows (the digest-labelled audit and run rows that open the record) on cluster, golden-path, golden-paths, offering, offerings, repository, settings, metrics runs and source. | asym (missing <data rows>) |

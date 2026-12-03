@@ -120,35 +120,63 @@ test.describe('UC-VERSION-HISTORY', () => {
     test(`[UC-VERSION-HISTORY] happy: ${id} filters its version history by signer, range, jump and breaking`, async ({ page }) => {
       await open(page, hash);
       await expect(view(page)).toContainText('How has this contract changed over time?');
-      const sec = view(page).locator('section').filter({ hasText: 'How has this contract changed over time?' }).first();
-      await known('D-38.1', async () => { const s = fld(view(page), 'Signed by'); await selects(s); });
-      await known('D-38.2', async () => { const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.inputValue(); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveValue(v); });
-      await known('D-38.3', async () => edits(view(page).getByLabel('j', { exact: true }), '1.'));
-      await known('D-38.4', async () => changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ }))));
+      const sec = view(page).locator('figure').filter({ hasText: 'How has this contract changed over time?' }).first();
+      await expect(view(page).getByRole('button', { name: /^Copy https:\/\/github\.com\// }).first(), 'the header names the signer, copyable').toBeVisible();
+      await selects(view(page).getByRole('combobox', { name: 'Signed by' }));
+      const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.getAttribute('aria-valuenow'); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveAttribute('aria-valuenow', v ?? ''); await expect.poll(() => page.evaluate(() => location.hash)).toContain('hw=');
+      await expect(view(page).getByRole('slider', { name: 'End of the range' }), 'the window has an end grip').toBeVisible();
+      await edits(view(page).locator('input[name=j]'), '1.');
+      await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
+      for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
     });
   }
+  test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    await expect(view(page)).toContainText('How has this contract changed over time?');
+    await expect(view(page).getByRole('link', { name: 'Since my last visit', exact: true }), 'a first visit has no last visit').toHaveCount(0);
+    await page.evaluate(() => localStorage.setItem('pacto.lastVisit', new Date(Date.now() - 60 * 864e5).toISOString()));
+    await open(page, `#/services/${SVC}/contract`);
+    const chip = view(page).getByRole('link', { name: 'Since my last visit', exact: true });
+    await expect(chip, 'a returning reader gets the chip').toBeVisible({ timeout: 3000 });
+    await expect(chip).toHaveAttribute('href', /[?&]j=\d/);
+  });
   test('[UC-VERSION-HISTORY] edge: the contract pages its keys and its environments', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
     // the pagers sit in a fold; a contract whose keys fit one page links each pager to page 1
-    const pager = (name: string) => view(page).getByRole('link', { name, exact: true }).first();
+    // a closed fold hides its content from the accessibility tree, so the pager is found hidden, then its fold opened
+    const pager = (name: string) => view(page).getByRole('link', { name, exact: true, includeHidden: true }).first();
     const shown = async (name: string, q: RegExp) => { const l = pager(name); if (!(await l.isVisible())) await l.locator('xpath=ancestor::details[1]/summary').click(); await expect(l, `${name} is shown`).toBeVisible({ timeout: 3000 }); await expect(l).toHaveAttribute('href', q); };
-    await known('D-13.1', async () => shown('keys ›', /mkp=\d+/));
-    await known('D-13.2', async () => shown('‹ keys', /mkp=\d+/));
-    await known('D-13.3', async () => shown('environments ›', /mep=\d+/));
-    await known('D-13.4', async () => shown('‹ environments', /mep=\d+/));
+    await shown('keys ›', /mkp=\d+/);
+    await shown('‹ keys', /mkp=\d+/);
+    await shown('environments ›', /mep=\d+/);
+    await shown('‹ environments', /mep=\d+/);
   });
   test('[UC-VERSION-HISTORY] edge: ?compare=a..b draws what changed, and the revision pickers suggest versions', async ({ page }) => {
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
     await expect(view(page).locator('h2').filter({ hasText: /What changed from/ }), 'the compare section').toBeVisible({ timeout: 3000 });
     await expect(view(page), 'the compare names both versions').toContainText(/1\.1\.0[\s\S]{0,40}2\.0\.0/, { timeout: 3000 });
     for (const n of ['a', 'b']) { const s = await suggest(page, view(page).locator(`input[name=${n}]`).first(), '1.'); expect(s.length, `the ${n} picker suggests versions for a version prefix`).toBeGreaterThan(0); }
+    // A defaults to the first version when nothing runs, and the list offers it under a word prefix too
+    expect(await suggest(page, view(page).locator('input[name=a]').first(), 'fi')).toContain('first version');
+    // the compared pair's groups start open; a version's A/B button picks A, then B opens the compare of the two
+    await view(page).getByRole('button', { name: 'A/B: pick 1.1.0 for compare' }).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('ca=1.1.0');
+    await view(page).getByRole('button', { name: 'A/B: pick 2.0.1 for compare' }).click();
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toContain('compare=1.1.0..2.0.1');
+    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
+  });
+  test('[UC-VERSION-HISTORY] happy: the history jumps to what runs, the last breaking and the first version, and compares what runs with the latest', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    for (const l of ['Running now', 'Last breaking', 'First version']) await expect(view(page).getByRole('link', { name: l, exact: true }), `the ${l} chip`).toBeVisible();
+    await view(page).getByRole('link', { name: /^Running in \S+ vs latest$/ }).click();
+    await expect(view(page).locator('h2').filter({ hasText: /^What changed from / })).toBeVisible();
   });
 });
 
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page the mockup draws them ----
 const MARKS: [string, string, string][] = [
-  ['D-31.1', 'service', `#/services/${SVC}`], ['D-31.2', 'contract', `#/services/${SVC}/contract`], ['D-31.3', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['D-31.4', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['D-31.5', 'cluster', '#/clusters/eu-prod'], ['D-31.6', 'external', '#/externals/stripe'],
+  ['D-31.1', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
+  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['D-31.5', 'cluster', '#/clusters/eu-prod'], ['D-31.6', 'external', '#/externals/stripe'],
   ['D-31.7', 'golden-path', '#/golden-paths/http-service'], ['D-31.8', 'offering', '#/offerings/postgresql'], ['D-31.9', 'owner', '#/owners/payments-team'],
   ['D-31.10', 'domain', '#/domains/payments'], ['D-31.11', 'person', '#/people/james.wilson'], ['D-31.12', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service'],
   ['D-31.13', 'repository', '#/repositories/github.com/trianalab/payments-service'], ['D-31.14', 'service-inferred', `#/services/${INF}`],
@@ -157,13 +185,15 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   for (const [id, r, hash] of MARKS) {
     test(`[UC-EXPLAIN-CAUSE] happy: a problem mark on ${r} explains its cause`, async ({ page }) => {
       await open(page, hash);
-      await known(id, async () => {
+      // an empty id: the mark is fixed and asserted plainly
+      const run = async () => {
         const m = view(page).locator('[role=button][aria-label*="explain cause"], button[aria-label*="explain cause"], button:has-text("explain cause")').filter({ visible: true }).first();
         await expect(m, `${r} draws an explain-cause mark`).toBeVisible({ timeout: 3000 });
         const h = await page.evaluate(() => location.hash);
         await m.click();
         await expect.poll(async () => (await page.evaluate(() => location.hash)) !== h || (await page.locator('#drill-root *:visible, [role=dialog]:visible, .drill:visible').count()) > 0, { timeout: 3000, message: 'the mark opens the drill or the explanation' }).toBe(true);
-      });
+      };
+      if (id) await known(id, run); else { await run(); await expect(page.locator('.drill[role=dialog]'), 'the drill opens over the page').toBeVisible(); }
     });
   }
   test('[UC-EXPLAIN-CAUSE] edge: a drill opened on Home names its cause and can be closed', async ({ page }) => {
@@ -175,7 +205,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'mock-controls.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
 const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-cluster': '#/?group=cluster', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
-const SUGGEST_DEFECT: Record<string, string> = { 'text:Search': 'D-32.1', 'text:Service or *': 'D-33.3' };
+const SUGGEST_DEFECT: Record<string, string> = { 'text:Search': 'D-32.1' };
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
 const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replace('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replace('*', '.*')))).first(); };
 test.describe('UC-SEARCH-SUGGEST', () => {

@@ -5,6 +5,7 @@
 import { mount } from 'svelte';
 import AgentPrompt from '../AgentPrompt.svelte';
 import { curSel } from './selection.ts';
+import { withQ, pathOf } from './kit.ts';
 import { btnSpec, emptySpec, writeSpec, promptOf, WRITE_SEL, type Spec } from './prompts.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
@@ -183,6 +184,15 @@ export function installPost() {
   const onresize = () => { DD_OPEN?.(false); clearTimeout(truncT); truncT = setTimeout(() => { titleTruncated(); markScrollers(); eqActions(); }, 200); };
   // the popup follows its field while the page scrolls; a sideways scroller updates its fades
   const onscroll = (e: Event) => { const t = e.target as Element; if (DD_OPEN && !t.closest?.('.dd-lb')) DD_PLACE?.(); if (t.matches?.(SCROLLERS)) markScrollers(); };
+  // the mockup's mark handlers: a problem mark (or a mark inside a link or button) opens the drill for its cause instead of
+  // what it sits in; inside the drill only a mark with its own drill moves. Enter and Space press a focused mark.
+  const onmark = (e: MouseEvent) => {
+    const m = (e.target as Element).closest?.<HTMLElement>('.pmark, .pmark-in'); if (!m) return;
+    const key = m.closest('.drill') ? m.dataset.drill : problemFor(m); if (!key) return;
+    e.preventDefault(); e.stopPropagation(); location.hash = withQ(pathOf(), { drill: key, dp: '' });
+  };
+  const onmarkkey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === 'Enter' || e.key === ' ') && t.classList?.contains('pmark')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); } };
   addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);
-  return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); };
+  document.addEventListener('click', onmark, true); document.addEventListener('keydown', onmarkkey);
+  return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
 }

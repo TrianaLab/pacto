@@ -129,6 +129,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 				byRef[ref] = entry.bundle
 			}
 		}
+		withFetchDates(out)
 		return out
 	}
 	col.Revisions = revisions(src, demoRegistry)

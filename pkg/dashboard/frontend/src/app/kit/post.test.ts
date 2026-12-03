@@ -2,7 +2,7 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions, installPost } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
@@ -52,6 +52,16 @@ describe('problem marks', () => {
     expect([m.getAttribute('role'), m.getAttribute('tabindex'), m.getAttribute('aria-label'), m.hasAttribute('aria-hidden')]).toEqual(['button', '0', '✕ runtime: 2 fail: explain cause', false]);
     expect($('a .g').classList.contains('pmark-in')).toBe(true);
     expect($('[data-ent] .g').getAttribute('aria-label')).toBe('▲ b: explain cause');
+  });
+  it('opens its drill on click or Enter, on top of the link it sits in, and leaves a mark with no cause alone', async () => {
+    history.replaceState(null, '', '#/services/a/contract');
+    document.body.innerHTML = '<span class="g g-err" id="m" data-drill="checks:a:runtime">✕</span><a id="l" href="#/x"><span class="g g-warn" id="n" data-drill="gap:a">▲</span></a><div data-ent="svc:b"><span class="g g-warn" id="o">▲</span></div>';
+    markProblems(); const off = installPost();
+    $('#m').click(); expect(location.hash).toBe('#/services/a/contract?drill=checks%3Aa%3Aruntime');
+    history.replaceState(null, '', '#/services/a/contract'); key($('#m'), 'Enter'); expect(location.hash).toContain('drill=checks');
+    history.replaceState(null, '', '#/services/a/contract'); $('#n').click(); expect(location.hash).toBe('#/services/a/contract?drill=gap%3Aa');
+    history.replaceState(null, '', '#/services/a/contract'); $('#o').click(); expect(location.hash).toBe('#/services/a/contract');
+    off(); await new Promise((r) => setTimeout(r, 0)); // the hashchange events land here, not in a later test
   });
   it('opens the drill the data layer answers for the entity, and none when it does not know', () => {
     document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div>';
