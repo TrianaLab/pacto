@@ -80,12 +80,12 @@ YAML
   pass "scanner 1.0.0 is held: pacto.vulnerabilities reads Unknown (VulnerabilityUnknown), no SBOM"
 
   section "a person accepts the unknown and scanner 1.0.0 ships"
-  approve alice "$T" "$N" "$OPV"
+  approve carol "$T" "$N" "$OPV"
   wait_concluded "$N" "$OPV" Succeeded/Verified
   runs "$N" scanner "$V1" || fail "$N does not run scanner 1.0.0"
   kubectl -n "$N" get operation "$OPV" -o json | jq -e '[.status.verdicts[]? | select(.gate == "pacto.vulnerabilities")][0].result == "Unknown"' >/dev/null \
     || fail "the accepted unknown was recorded as another verdict: $(kubectl -n "$N" get operation "$OPV" -o jsonpath='{.status.verdicts}')"
-  pass "alice accepted the unknown; scanner 1.0.0 runs, its vulnerability verdict still Unknown"
+  pass "carol accepted the unknown alice asked for; scanner 1.0.0 runs, its vulnerability verdict still Unknown"
 
   section "scanner 1.1.0 declares no image: the gate passes with no person"
   V2="$(publish V2 "$S2" scanner)"; candidate V2 scanner
