@@ -13,9 +13,10 @@
   import KdHist from '../offerings/KdHist.svelte';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
+  import { openDialog } from '../../ui.svelte.ts';
   import { TG_KEY } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null }: { route: Route; map?: PlatformMap } = $props();
@@ -32,7 +33,7 @@
   const G = $derived(map ? edGraph(map, d) : null);
   const errs = $derived(map ? edErrors(d, map) : []);
   const diff = $derived(map ? edDiff(map, d) : []);
-  const yaml = $derived(G ? mapYaml(G) : '');
+  const yaml = $derived(G ? mapYaml(G, d) : '');
   let codeSrc = $state<string | null>(null);
   const src = $derived(codeSrc ?? yaml);
 
@@ -57,7 +58,7 @@
   function newLadder() {
     let n = 1; while (d.ladders.some((l) => l.id === `ladder-${n}`)) n++;
     const id = `ladder-${n}`;
-    edit((x) => { x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id) }); }, `[data-ld-name="${id}"]`);
+    edit((x) => { x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id), rule: { k: 'domain', v: '' } }); }, `[data-ld-name="${id}"]`);
   }
   function delEnv(id: string) {
     const used = d.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
@@ -69,6 +70,9 @@
     const id = `new-${n}`;
     edit((x) => { x.envs.push({ id, name: `env-${n}` }); }, `[data-led-name="${id}"]`);
   }
+  // which services follow a ladder: an unset rule keeps the published one, which the read does not name
+  const RULES: [EdRule['k'], string][] = [['default', 'everything else'], ['domain', 'domain ='], ['team', 'team ='], ['label', 'label =']];
+  const setRule = (lid: string, k: string, v?: string) => edit((x) => { const l = x.ladders.find((y) => y.id === lid)!; l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; });
   const discard = () => { if (map) { edSave(null); d = edFrom(map); fieldErr = {}; codeSrc = null; plan = null; refused = null; published = ''; } };
   // the combined graph's controls lead to the card that edits them
   const toCard = (sel: string) => requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(sel); el?.scrollIntoView({ block: 'center' }); el?.focus(); });
@@ -99,7 +103,7 @@
 </script>
 
 <Crumb parts={[['Your platform', '#/build'], ['Environments']]} />
-<div class="ph"><h1>Environments</h1><span class="asof">{map ? `Ladders · ${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} /></span></div>
+<div class="ph"><h1>Environments</h1><span class="asof">{map ? `Ladders · ${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} />{#if G}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: { title: NAME, ref: `ladder/${NAME}`, cmd: `pacto block get ladder/${NAME}`, mcp: 'pacto_block_get {kind: ladder}', files: [{ name: 'ladder.yaml', kind: diff.length ? 'this draft, not published yet' : 'as the read answers', text: src }] } })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
 <ol class="pipe" aria-label="Build steps">{#each CF_STEPS as s, i (s)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={i ? withQ(pathOf(), { step: i + 1 }) : '#/build/new?step=1'} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{s}</a></li>{/each}</ol>
 {#if !map || !G}<div class="empty"><b>Pacto could not read the environments</b>The ladders and environments are unknown, not none.</div>
 {:else}
@@ -132,6 +136,7 @@
           <div class="fld"><span id="edp-{l.id}">Path</span><ol class="ed-path" aria-labelledby="edp-{l.id}">{#each l.path as id, i (id)}{#if i}<li class="ed-arr" aria-hidden="true">→</li>{/if}<li class="ed-chip" data-ld-step="{i ? l.path[i - 1] : ''}>{id}" tabindex="-1"><b>{nm(id)}</b>{#if i}{@const gs = o?.gates[`${l.path[i - 1]}>${id}`] ?? []}{#if gs.length}<a class="more" href="#/build?focus={encodeURIComponent(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}" title={gs.map((g) => g.label).join(', ')} aria-label="Gate into {nm(id)}: {gs.map((g) => g.type).join(', ')}">◆ {gs.map((g) => g.type).join(', ')}</a>{/if}{/if}<span class="ed-cb"><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|-1" aria-label="Move {nm(id)} earlier" disabled={!i} onclick={() => move(l.id, i, -1)}>←</button><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|1" aria-label="Move {nm(id)} later" disabled={i === l.path.length - 1} onclick={() => move(l.id, i, 1)}>→</button><button type="button" class="icon-btn" aria-label="Remove {nm(id)} from {l.name}" onclick={() => dropStep(l.id, i)}>✕</button></span></li>{/each}</ol>
             <label class="ed-add"><span class="visually-hidden">Add an environment to {l.name}</span><select data-ld-add={l.id} value="" onchange={(e) => { addStep(l.id, e.currentTarget.value); e.currentTarget.value = ''; }}><option value="">+ add a step</option>{#each d.envs as e (e.id)}<option value={e.id}>{e.name}{l.path.includes(e.id) ? ' (already here)' : ''}</option>{/each}</select></label>
             {#if fieldErr[l.id]}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{fieldErr[l.id][0]}</span> {fieldErr[l.id][1]}</p>{/if}</div>
+          <div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={l.id} value={l.rule?.k ?? ''} onchange={(e) => setRule(l.id, e.currentTarget.value)}>{#if !l.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if l.rule && l.rule.k !== 'default'}<label class="fld"><span>Value</span><input data-ld-rv={l.id} value={l.rule.v ?? ''} placeholder={l.rule.k === 'label' ? 'tier=edge' : l.rule.k === 'team' ? 'payments-edge' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => setRule(l.id, l.rule!.k, e.currentTarget.value)}></label>{/if}</div>
           <p class="ed-pv"><b>{plural(o?.services ?? 0, 'service')}</b> <span class="more">follow it · {o?.provenance ?? 'new'}{o?.source ? ` from ${o.source}` : ''}</span></p>
           <p class="lm-nf"><button type="button" class="linkb" onclick={() => delLadder(l.id)}>Delete ladder</button></p>
         </section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>

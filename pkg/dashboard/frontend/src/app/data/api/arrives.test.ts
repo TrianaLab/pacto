@@ -364,11 +364,20 @@ describe('the arrives-with routes (M10)', () => {
     expect(edErrors(x, m).map((e) => e[0])).toEqual(['NameInvalid', 'ParameterOutOfRange']);
     expect(edDiff(m, x)).toEqual(['Add environment Bad Name', 'Ladder web: dev']);
     expect(edGraph(m, x).rungs.find((r) => r.id === 'prod')?.ups).toEqual(['dev']);
+    // a new ladder's rule needs a value, one ladder takes everything else, and the rules are written as assignments
+    const r = { envs: d.envs, ladders: [{ ...d.ladders[0], rule: { k: 'team' as const, v: '' } }, { ...d.ladders[1], rule: { k: 'domain' as const, v: 'data' } }] };
+    expect(edErrors(r, m).map((e) => e[1])).toEqual(['One ladder takes "everything else".', 'A rule needs a value.']);
+    r.ladders[0].rule = { k: 'default' as never, v: '' };
+    expect(edErrors(r, m)).toEqual([]);
+    expect(mapYaml(edGraph(m, r), r)).toContain('  assignments:\n    - ladder: web\n      default: true\n    - ladder: data\n      domain: "data"');
+    expect(edDiff(m, r)).toEqual(['web takes everything else', 'data takes domain = data']);
 
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
     const app = mount(Page, { target: document.body, props: { route: at('#/build/environments'), map: m } });
     flushSync();
+    expect(document.body.querySelector<HTMLSelectElement>('[data-ld-rk="web"]')?.value).toBe('');
+    expect(document.body.querySelector('.ph .code-btn')?.getAttribute('aria-haspopup')).toBe('dialog');
     const web = () => document.body.querySelector('[data-edl="web"] .ed-path')!.textContent!.replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => ['dev', 'staging', 'prod'].includes(w));
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click();
     flushSync();

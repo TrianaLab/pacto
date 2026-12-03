@@ -232,7 +232,7 @@ export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 
 // The platform map as declarations: one Ladder document with every line, its stations and the gates on each step, all
 // values from the read. Code mode shows it and Preview the impact plans it.
-export function mapYaml(m: NonNullable<PlatformMap>): string {
+export function mapYaml(m: NonNullable<PlatformMap>, d?: EdDraft): string {
   const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
   const lines = ['apiVersion: pacto.trianalab.io/v1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
   for (const r of m.rungs) lines.push(`    - name: ${q(r.name)}`);
@@ -242,6 +242,9 @@ export function mapYaml(m: NonNullable<PlatformMap>): string {
     const g = Object.entries(l.gates).filter(([, v]) => v.length);
     if (g.length) { lines.push('      gates:'); for (const [k, v] of g) lines.push(`        "${k.replace('>', ' -> ')}": [${v.map((x) => q(x.type)).join(', ')}]`); }
   }
+  // which services follow which ladder: one assignment per rule set in the draft
+  const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
+  if (rules.length) { lines.push('  assignments:'); for (const [n, r] of rules) lines.push(`    - ladder: ${q(n)}`, `      ${r.k === 'default' ? 'default: true' : `${r.k}: ${JSON.stringify(r.v ?? '')}`}`); }
   return lines.join('\n') + '\n';
 }
 
@@ -254,7 +257,11 @@ export const refusalOf = (e: unknown): { code: string; message: string } => e in
 // The ladder editor's draft (#600, M10b), the mockup's edState(): the environments and ladders the read answers, edited
 // here and kept for this tab until it is published or discarded. Pacto writes nothing from it: Preview the impact plans
 // the draft's declarations through POST /api/block/plan and Publish sends the reviewed plan to /api/block/publish.
-export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[] }[] };
+// rule is which services follow a ladder (the mockup's Services that follow it), written as the platform map's
+// assignments. The read does not name it for a published ladder, so an unset rule keeps what is published and only a
+// rule set here is written.
+export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
+export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule }[] };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
@@ -287,6 +294,8 @@ export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
   if (new Set(en).size !== en.length) errs.push(['NameTaken', 'Two environments share a name.']);
   if (new Set(ln).size !== ln.length) errs.push(['NameTaken', 'Two ladders share a name.']);
   if (d.ladders.some((l) => l.path.length < 2)) errs.push(['ParameterOutOfRange', 'A ladder needs at least two environments.']);
+  if (d.ladders.length && d.ladders.every((l) => l.rule) && !d.ladders.some((l) => l.rule!.k === 'default')) errs.push(['ParameterRequired', 'One ladder takes "everything else".']);
+  if (d.ladders.some((l) => l.rule && l.rule.k !== 'default' && !(l.rule.v ?? '').trim())) errs.push(['ParameterRequired', 'A rule needs a value.']);
   return errs;
 }
 // What the draft changes against the read, in words.
@@ -295,7 +304,8 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
   m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
-    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); } });
+    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
+    if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   return out;
 }
