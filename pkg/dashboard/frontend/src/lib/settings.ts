@@ -8,7 +8,7 @@ export type Schema = Record<string, any>;
 export type Values = Record<string, any>;
 
 /** The tier a node of the settings document carries when only a person changes it. */
-export const SENSITIVE_PERSON = 'sensitive-person';
+const SENSITIVE_PERSON = 'sensitive-person';
 
 export type Control = 'bool' | 'enum' | 'number' | 'text' | 'list' | 'code';
 
@@ -91,7 +91,7 @@ export function fieldsOf(schema: Schema): Group[] {
 }
 
 /** The value at a dotted key, undefined when absent. */
-export function getPath(doc: Values, key: string): unknown {
+function getPath(doc: Values, key: string): unknown {
   let at: unknown = doc;
   for (const k of key.split('.')) {
     if (!at || typeof at !== 'object') return undefined;
