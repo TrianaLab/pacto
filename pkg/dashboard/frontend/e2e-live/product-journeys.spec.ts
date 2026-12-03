@@ -106,8 +106,8 @@ function revisionLabel(service: string, version: string): string {
 
 // A — the overview states where its knowledge came from, and routes to the sources.
 test('A: the overview reports every live data source and its health', async ({ page }) => {
-  // The data sources band sits in Home's More details, opened through the URL.
-  await page.goto('/#/fleet?more=1');
+  // The data sources band sits in Home's More details when Home shows everything, both opened through the URL.
+  await page.goto('/#/fleet?showing=all&more=1');
   await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible();
 
   // The fleet is seeded, so the overview must never claim there is nothing to track:
@@ -198,16 +198,17 @@ test('C: the orders revision carries real OCI content identity and its declarati
   );
   await expect(page.getByText('Retrievable content')).toBeVisible();
 
+  // The digest heads the page (About this contract); the full refs fold under Content references.
+  await expect(copyValue(page.getByTestId('revision-head'), 'Digest')).toHaveText(/^sha256:[0-9a-f]{64}$/);
   const identity = await openDisclosure(page, 'revision-identity');
-  await expect(copyValue(identity, 'Digest')).toHaveText(/^sha256:[0-9a-f]{64}$/);
   // The resolved ref is pinned to the digest under the registry the fixture published
   // to: this content is addressable again, not a name that may move.
   await expect(copyValue(identity, 'Resolved ref')).toHaveText(
     new RegExp(`^oci://${escapeRe(fixture.domain)}/${escapeRe(fixture.ordersName)}@sha256:[0-9a-f]{64}$`),
   );
 
-  const declared = section(page, 'Declared dependencies');
-  await expandSection(declared, 'Declared dependencies'); // folded under the one-line answer
+  await openFold(page, 'fold-dependencies');
+  const declared = page.getByTestId('fold-dependencies');
   const dep = declared.getByRole('listitem').filter({ hasText: fixture.checkoutName });
   await expect(dep).toHaveCount(1);
   await expect(factValue(dep, 'Ref')).toHaveText(`oci://${fixture.domain}/${fixture.checkoutName}`);
