@@ -810,13 +810,16 @@ func (w *wrap) xrd(schema map[string]any) map[string]any {
 					"properties": map[string]any{"spec": spec}}}}}}}
 }
 
-// crdSchema copies a schema without x-pacto-tier and writeOnly.
+// crdSchema copies a schema without x-pacto-tier and writeOnly, and without
+// additionalProperties beside properties: a CRD refuses the two together,
+// and a structural schema prunes unknown fields anyway.
 func crdSchema(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := map[string]any{}
 		for k, e := range x {
-			if k != schemax.TierKeyword && k != "writeOnly" {
+			_, props := x["properties"]
+			if k != schemax.TierKeyword && k != "writeOnly" && (k != "additionalProperties" || !props) {
 				out[k] = crdSchema(e)
 			}
 		}

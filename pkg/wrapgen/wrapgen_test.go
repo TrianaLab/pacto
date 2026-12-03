@@ -420,6 +420,31 @@ func TestWrapHelmSecretReferences(t *testing.T) {
 	eq(t, "set secret", at(set, 1, "valueFrom", "secretKeyRef"), map[string]any{"name": "web-wrap-secrets", "namespace": "shop", "key": "database-password"})
 	eq(t, "set env", at(set, 2, "name"), "extraEnv[0].value")
 	eq(t, "database default", at(schemaOf(t, d), "properties", "database", "default"), map[string]any{"pool": map[string]any{"max": float64(10)}})
+	// The offering's schema stays closed; the XRD's, which a CRD refuses with
+	// additionalProperties beside properties, leaves it out.
+	eq(t, "schema secrets closed", at(schemaOf(t, d), "properties", "secrets", "additionalProperties"), false)
+	crdStructural(t, "xrd", yamlOf(t, d, xrdFile))
+}
+
+// crdStructural fails when a schema node under v holds additionalProperties
+// beside properties, which a CRD refuses.
+func crdStructural(t *testing.T, path string, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		if _, p := x["properties"]; p {
+			if _, a := x["additionalProperties"]; a {
+				t.Errorf("%s holds additionalProperties beside properties", path)
+			}
+		}
+		for k, e := range x {
+			crdStructural(t, path+"."+k, e)
+		}
+	case []any:
+		for i, e := range x {
+			crdStructural(t, fmt.Sprintf("%s[%d]", path, i), e)
+		}
+	}
 }
 
 func TestWrapObjectSecretReferences(t *testing.T) {
