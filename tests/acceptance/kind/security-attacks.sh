@@ -36,7 +36,9 @@
 # external_check_rebinding_refused against the hostile sink, and
 # delivery-identity.sh, which also runs case_author_cannot_approve and
 # case_agent_cannot_act_for_itself with people signed in, the promoter's spec.verify writes in
-# delivery-environments.sh, the MCP 401 in dashboard-modes.sh) or need a story
+# delivery-environments.sh, the MCP 401 in dashboard-modes.sh, an Object
+# carrying a ClusterRole, refused at plan and by the composed-access policy, and
+# an unsigned producer in producer-install.sh) or need a story
 # that is not on this branch yet; release/security/release-c-findings.yaml
 # names each.
 set -euo pipefail

@@ -182,24 +182,28 @@
   actor: A4
   scenario: A provider-kubernetes Object or provider-helm Release passes an allowlist of managed-resource kinds while its manifest is a ClusterRole, and a Composition function can request Secrets -> arbitrary kinds and secret exfiltration behind an allowlisted offering.
   owner: 515-S5
-  files: [pkg/schemax/privileged.go:17]
-  status: open
+  files: [pkg/schemax/privileged.go:17, pkg/producer/inventory.go:154, pkg/producer/offering.go:143, integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml]
+  status: fixed
+  fix: 84c801610
   tests:
     - pkg/schemax.TestPrivilegedPaths
-  mutation: '"*.manifest.kind" removed from the classes; TestPrivilegedPaths went red (spec.forProvider.manifest.kind read as not privileged).'
-  # Present on the branch: a claimant parameter can no longer pick a wrapped
-  # manifest's kind, API version or namespace (privileged classes, with S-02).
-  # ProducerResourceNotAllowed does not exist yet (512-S7b assigns it,
-  # the producer renderer and the per-producer list to 515-S5b). Re-check
-  # after 515-S5b and 515-S14 merge: ProducerResourceNotAllowed evaluates
-  # Object.spec.forProvider.manifest and the Release post-render inventory at
-  # plan, render, adapter and admission (VAP on the Crossplane
-  # ServiceAccount); write the render test "a ClusterRole inside an Object
-  # composes nothing", the admission helm-unittest and a function
-  # extra-resource case refusing Secret; mutation: skip the inner-manifest
-  # evaluation, the render test goes red.
-  live:
-    - kind:security-attacks#object_with_clusterrole_composes_nothing
+    - pkg/producer.TestObjectManifestKindIsInventoried
+    - pkg/producer.TestObjectInsideObjectIsInventoried
+    - pkg/producer.TestReleaseStaticInventory
+    - pkg/producer.TestFunctionExtraResourceSecretNeedsDeclaration
+    - integrations/kubernetes/internal/admission.TestConformanceAdmission
+    - "chart:tests/producer_installer_test.yaml#composed objects and guarded providers never write access kinds, the release's own ServiceAccounts may"
+    - kind:producer-install#object_with_clusterrole_composes_nothing
+  mutation: '"*.manifest.kind" removed from the classes turned TestPrivilegedPaths red; in P11b the inner-manifest walk (w.object on spec.forProvider.manifest) skipped turned TestObjectManifestKindIsInventoried and TestObjectInsideObjectIsInventoried red, and the composed-access validation set to "true" turned TestConformanceAdmission/producer_resource_not_allowed red, each restored green.'
+  # Closed in P11b once 515-S5b merged (wave-8 sync 7a06808e3): plan refuses
+  # ProducerResourceNotAllowed on the manifest of an Object (and of an Object
+  # inside one), a provider-helm Release's static inventory and a function's
+  # extra-resource Secret without connection keys; admission (the
+  # composed-access policy) refuses an RBAC, admission, CRD, certificate,
+  # Namespace or ServiceAccount object Crossplane composed or a Pacto-installed
+  # provider writes, live in producer-install.sh, whose case 5 asserts the plan
+  # refusal, no ClusterRole e2e-composed-access and the Object's
+  # ProducerResourceNotAllowed condition. Case 9 of the P10 list is that case.
 - id: S-10
   source: kind-baseline
   severity: high
@@ -222,7 +226,7 @@
   # producer (TestCatalogImportRefusesUntrustedPublisherPerKind); mutation:
   # set the flag false in the renderer, the first test goes red.
   live:
-    - kind:security-attacks#producer_unsigned_refused
+    - kind:producer-install#producer_unsigned_refused
 - id: S-13
   source: kind-baseline
   severity: medium
@@ -1673,11 +1677,16 @@
 # dashboard-modes.sh. Groups whose story is not on this branch are named in the
 # re-check rows below (SEC-C-072 to SEC-C-076): their cases join
 # security-attacks.sh when the story merges, before P12. Groups on this
-# branch with no live case yet are `live:` entries on their rows (S-02, S-04, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
-# gate under SEC_C_FINAL until P12 writes them.
+# branch with no live case yet are `live:` entries on their rows (S-02, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
+# gate under SEC_C_FINAL until P12 writes them. A live entry or test may name
+# an existing scenario that runs the case inline as section "case_<name>"
+# (Decision 5): S-04 cites producer-install.sh, S-10 its producer case.
 # Re-check rows: the stories below were not on this branch when P9 ran.
 # Each names the scans P12 reruns over its diff after the wave-8 sync; a
 # finding there becomes its own row and this row closes on the rerun.
+# P11b reran them for 515-S13, 515-S14 and 515-S11 (merged at 7a06808e3)
+# and closed SEC-C-072, 073, 074, 084, 085 and 086 (one finding, SEC-C-089);
+# 511-S9 (SEC-C-075, 083) and 515-S15 (SEC-C-076, 087) stay open.
 - id: SEC-C-072
   source: security-review
   severity: low
@@ -1685,11 +1694,30 @@
   scenario: 515-S13's diff (CI declares the environment, KB-S13-1, the GitHub Action) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
   owner: 515-S13
   files: [action.yml, integrations/github-action, internal/ci, .github/workflows]
-  status: open
-  # Re-check after 515-S13 merges: security-review chunk 7 over its diff;
-  # actionlint; CGO_ENABLED=0 go test ./tests/release/ -run
-  # 'Workflow|Action|Pin|Permission|Injection'; CodeQL actions alerts on the
-  # batch PR; kind P10 cases author_cannot_approve and no_canary_in_logs.
+  status: fixed
+  fix: 6ab0044a1
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+    - tests/release.TestActionHasNoExpressionInRunSteps
+    - tests/release.TestActionUsesArePinnedByCommitSHA
+    - tests/release.TestActionEnvironmentInputReachesPublish
+    - kind:delivery-identity#author_cannot_approve
+    - kind:security-attacks#no_canary_in_logs
+  mutation: p.Environment dropped from Plan.redact turned TestPlanRedactsSourceShapedFields red (the environment's URL kept its token), restored green (SEC-C-089).
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). Defect review of 515-S13's CI seams (action.yml
+  # environment input, internal/ci plan, render and the publish environment
+  # wait): the action passes the environment through env, never an expression
+  # in run; the plan rendered the environment a workflow names unredacted in
+  # the summary and comment, fixed as SEC-C-089.
 - id: SEC-C-073
   source: security-review
   severity: low
@@ -1697,12 +1725,33 @@
   scenario: 515-S14's diff (federation, pkg/ociindex checkpoints, OpenCost source, blocks.publishers kinds) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
   owner: 515-S14
   files: [pkg/ociindex, internal/fleetsrc]
-  status: open
-  # Re-check after 515-S14 merges: security-review chunks 5 and 8 over its
-  # diff (outbound fetch of child installations and OpenCost through
-  # netguard, credentials never in status); govulncheck both modules; kind
-  # P10 cases federation_write_refused, federation_alias_cycle_detected and
-  # checkpoint_tampered_rebuilds; SEC-C-067 canary rows.
+  status: fixed
+  fix: 84c801610
+  tests:
+    - pkg/fleet.TestCheckFederation
+    - pkg/fleet.TestFederationPrunesDescendants
+    - pkg/fleet.TestInstallationsRestrictedIsHidden
+    - internal/fleetsrc.TestInstallationSourceUnread
+    - internal/fleetsrc.TestOpenCostUnreadIsUnavailable
+    - pkg/dashboard.TestEveryListRouteHasAServerCap
+  mutation: the self check in CheckFederation disabled turned TestCheckFederation red (a path holding this installation read on), restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). Chunk 5 and 8 review of 515-S14: the child installation
+  # and OpenCost reads cap their bodies (maxFederationBytes,
+  # maxOpenCostBytes), refuse a URL CheckSourceURL refuses, send a child's
+  # fleet-read token only from the process environment (never argv, status or
+  # the registry) and read unknown on any failure; the new list routes
+  # /api/fleet/installations and /api/fleet/cost cap their page at
+  # MaxSearchLimit (added to TestEveryListRouteHasAServerCap in the sync). No
+  # finding. The live cases are SEC-C-047 and SEC-C-079 (live entries).
 - id: SEC-C-074
   source: security-review
   severity: low
@@ -1710,12 +1759,23 @@
   scenario: 515-S11's diff (agent-only infrastructure through offerings, its kind scenarios) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
   owner: 515-S11
   files: [internal/mcp, tests/acceptance/kind]
-  status: open
-  # Re-check after 515-S11 merges: security-review chunk 2 over its diff
-  # (every new MCP tool read-only over HTTP or scoped to the caller's view,
-  # no registry or host argument read for a remote caller, as SEC-C-071);
-  # kind P10 cases agent_infra_outside_offering and
-  # agent_zero_workload_writes.
+  status: refuted
+  refuter: "515-S11's merge (7a06808e3) ships no code: its files are kind scenarios (agent-infra.sh and its shards), the tests/acceptance/agentmcp harness, ci.mk, ci.yml, mkdocs.yml and test data. The agent seams those scenarios drive are the kernel's and the MCP server's, read in P9 and P11, and pinned by the tests below; agent-infra.sh PHASE refusals drives every conformance row with a kind cell through MCP and asserts nothing changed."
+  tests:
+    - pkg/block.TestKernelListKeepsAViewedCallerInItsView
+    - internal/mcp.TestViewedBlocksHideOutsideTheView
+    - tests/architecture.TestEveryKindScenarioRuns
+  mutation: holdsVisible disabled in Kernel.listRegistry turned TestKernelListKeepsAViewedCallerInItsView red (a viewed caller listed a registry outside its view), restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077).
 - id: SEC-C-075
   source: security-review
   severity: low
@@ -1799,7 +1859,9 @@
   fix: 2e8e25c04
   tests:
     - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReserved
-  mutation: the new validation removed from the operation VAP; TestOperationPromoterAnnotationsReserved went red (alice's operation with superseded-by admitted).
+    - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReservedOnUpdate
+    - "chart:tests/delivery_admission_test.yaml#keeps the promoter's operation annotations its own on an update"
+  mutation: the new validation removed from the operation VAP; TestOperationPromoterAnnotationsReserved went red (alice's operation with superseded-by admitted). P11b (6c7ed2d87) adds the update path, policy <release>-delivery-operation-annotations, which the promoter requires in --admission-policies; TestOperationPromoterAnnotationsReservedOnUpdate went red on the tree before it (alice added superseded-by to her own operation).
 - id: SEC-C-081
   source: red-team
   severity: medium
@@ -1851,13 +1913,35 @@
   scenario: 515-S13 (CI declares the environment, the GitHub Action, environment offerings) was not on the branch when P11 ran -> its seams unread by the red team.
   owner: 515-S13
   files: [action.yml, integrations/github-action, pkg/delivery]
-  status: open
-  # Re-check after 515-S13 merges: rerun the A3 and A2 defect reviews (a CI
-  # identity declaring an environment it may not target -> TargetNotAllowed;
-  # a fork PR reaching a write token; PR title, branch or label text in a run:
-  # step; an environment on a system or foreign namespace -> NamespaceNotOwned;
-  # vcluster credentials leaving the cluster); actionlint and the tests/release
-  # workflow tests over the new files; the security-review chunk 7.
+  status: fixed
+  fix: 6ab0044a1
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+    - pkg/delivery.TestTargetNotAllowedOnMarkedParameter
+    - pkg/delivery.TestEnvironmentFloorProductionTargetAlwaysPerson
+    - tests/release.TestActionHasNoExpressionInRunSteps
+    - kind:delivery-identity#author_cannot_approve
+  mutation: p.Environment dropped from Plan.redact turned TestPlanRedactsSourceShapedFields red, restored green (SEC-C-089).
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). A3 and A2 defect review: an environment name is a DNS
+  # label (schema pattern, 63 characters) and an undeclared one is
+  # EnvironmentNotDeclared before anything is built; a target outside the
+  # offering list is TargetNotAllowed and a production target always waits for
+  # a person; the promoter writes environment composites only into its own
+  # labelled namespace (delivery.EnvironmentNamespace), so a declaration names
+  # no system or foreign namespace; a control-plane offering's connection keys
+  # never cross the member link (ParameterRequired outputs.secretStore); no
+  # fork PR job gains a write token and no PR title, branch or label reaches a
+  # run step (actionlint and the tests/release workflow tests). One finding,
+  # SEC-C-089.
 - id: SEC-C-085
   source: red-team
   severity: medium
@@ -1865,14 +1949,36 @@
   scenario: 515-S14 (sharing, overlays, blocks.publishers per kind, the pacto-installation federation source, pkg/ociindex, cluster join) was not on the branch when P11 ran -> its seams unread by the red team.
   owner: 515-S14
   files: [pkg/ociindex, pkg/fleet, integrations/kubernetes/internal/member]
-  status: open
-  # Re-check after 515-S14 merges: rerun the A4, A6 and A7 defect reviews
-  # (a catalog import of a kind the publisher entry does not list; a write
-  # through the federation credential; a child registered by IP alias ->
-  # FederationCycle; oversize and hostile child strings; uncatalogued codes
-  # counted green; join token reuse; a member writing on the hub); kind cases
-  # federation_write_refused, federation_alias_cycle_detected,
-  # checkpoint_tampered_rebuilds, member_cannot_write_hub.
+  status: fixed
+  fix: 84c801610
+  tests:
+    - pkg/fleet.TestCheckFederation
+    - pkg/fleet.TestFederationParentViewOfGrandchildren
+    - pkg/block.TestPublisherKinds
+    - internal/fleetsrc.TestInstallationSourceReadsAChild
+    - pkg/dashboard.TestFleetFederationEndpoint
+  mutation: the self check in CheckFederation disabled turned TestCheckFederation red, restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). A4, A6 and A7 defect review of 515-S14: a federated read
+  # is refused by installation key (FederationCycle), never by URL, so a child
+  # registered under an IP alias of its parent still meets the parent's key on
+  # the path; depth is bounded (FederationDepthExceeded); a child's answer is
+  # read bounded and its services and codes are its own fleet's answer, shown
+  # as the child's, never a gate; a catalog import is judged only by
+  # blocks.publishers entries listing its kind (TestPublisherKinds); a member
+  # joins through signed registry records and holds no hub credential, so a
+  # member writes nothing on the hub (the live check is SEC-C-079). The
+  # federation endpoint test read its two paths in map order, so the
+  # configuration read the test makes unavailable hit the cycle path half the
+  # time; it reads them in a fixed order since the sync. No finding.
 - id: SEC-C-086
   source: red-team
   severity: medium
@@ -1880,12 +1986,26 @@
   scenario: 515-S11 (agent-only kind scenarios, agent infrastructure through offerings) was not on the branch when P11 ran -> its seams unread by the red team.
   owner: 515-S11
   files: [tests/acceptance/kind, pkg/block]
-  status: open
-  # Re-check after 515-S11 merges: rerun the A1 defect review (an agent's
-  # pacto_block_plan or publish of a raw managed resource or a claim of an
-  # unaccepted offering; an agent ServiceAccount writing a workload); kind
-  # cases agent_infra_outside_offering and agent_zero_workload_writes reuse its
-  # helpers from lib.sh.
+  status: refuted
+  refuter: "515-S11's merge (7a06808e3) ships no code: its files are kind scenarios (agent-infra.sh and its shards), the tests/acceptance/agentmcp harness, ci.mk, ci.yml, mkdocs.yml and test data. The agent seams those scenarios drive are the kernel's and the MCP server's, read in P9 and P11, and pinned by the tests below; agent-infra.sh PHASE refusals drives every conformance row with a kind cell through MCP and asserts nothing changed."
+  tests:
+    - pkg/block.TestKernelListKeepsAViewedCallerInItsView
+    - internal/mcp.TestViewedBlocksHideOutsideTheView
+    - tests/architecture.TestEveryKindScenarioRuns
+  mutation: holdsVisible disabled in Kernel.listRegistry turned TestKernelListKeepsAViewedCallerInItsView red, restored green.
+  # P11b re-check on 84c801610 (the wave-8 sync at 7a06808e3): actionlint over
+  # .github/workflows (one SC2034 style warning, an unused loop variable in
+  # the ci-gates crossplane pre-pull, present on wave 8 before the sync; no
+  # expression, injection or permission finding); go test ./tests/release
+  # (TestActionHasNoExpressionInRunSteps, TestActionUsesArePinnedByCommitSHA,
+  # TestActionEnvironmentInputReachesPublish and the rest) green; govulncheck
+  # -tags kms ./... and govulncheck in integrations/kubernetes found no
+  # vulnerabilities; npm audit --omit=dev in pkg/dashboard/frontend found 0
+  # vulnerabilities. CodeQL, Trivy and dependency review read the batch PR
+  # only (SEC-C-077). A1 defect review: an agent reaches infrastructure only
+  # through an accepted offering (the conformance rows agent-infra.sh grades)
+  # and no Pacto identity may write a workload (kind:security-
+  # attacks#pacto_identities_never_write_workloads).
 - id: SEC-C-087
   source: red-team
   severity: low
@@ -1918,3 +2038,15 @@
   # P12: rerun the claims grep over the final tree after the wave-8 sync and
   # back or dispose the new and rewritten sentences (the 73 P11 rows whose
   # text is gone since P0 included), with the re-check rows SEC-C-083 to 087.
+- id: SEC-C-089
+  source: security-review
+  severity: low
+  actor: A3
+  scenario: A workflow passes the action's environment input from a branch or PR-shaped name (pr-<branch>), and the CI plan wrote it unredacted into the step summary, the check run and the pull request comment -> a URL with credentials in that name reached a public summary, while every other run-shaped field went through Redact.
+  owner: 515-S13
+  files: [internal/ci/plan.go, internal/ci/render.go]
+  status: fixed
+  fix: 6ab0044a1
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+  mutation: p.Environment dropped from Plan.redact; TestPlanRedactsSourceShapedFields went red (the environment's URL kept its token), restored green.
