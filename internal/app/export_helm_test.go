@@ -21,6 +21,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -59,6 +60,7 @@ var exportListKinds = map[schema.GroupVersionResource]string{
 	{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}: "CustomResourceDefinitionList",
 	{Group: "acme.io", Version: "v1", Resource: "widgets"}:                                "WidgetList",
 	{Group: "external-secrets.io", Version: "v1", Resource: "externalsecrets"}:            "ExternalSecretList",
+	{Group: "external-secrets.io", Version: "v1", Resource: "secretstores"}:               "SecretStoreList",
 }
 
 type stubDiscovery struct {
@@ -619,5 +621,31 @@ func TestExportHelmNamespacedReadFailures(t *testing.T) {
 		if err != nil || len(res.Missing) == 0 || !strings.Contains(res.Missing[0].Reason, want) {
 			t.Errorf("%s: %+v: %v", want, res, err)
 		}
+	}
+}
+
+// TestExportHelmFindsAStoreByTheLabellingContract (PX3.5): the starter
+// secrets-store composition copies the labelling contract onto the
+// SecretStore it composes, so the export finds that store by its
+// managed-by label and exports it; a store without the labels is not
+// Pacto's and stays out.
+func TestExportHelmFindsAStoreByTheLabellingContract(t *testing.T) {
+	t.Parallel()
+	labels := map[string]any{}
+	for k, v := range block.Labels(block.Block{Name: "secrets", Version: "1.0.0"}, "payments", "staging") {
+		labels[k] = v
+	}
+	store := func(name string, l map[string]any) *unstructured.Unstructured {
+		return exportObj("external-secrets.io/v1", "SecretStore", "payments", name, l, map[string]any{"spec": map[string]any{"provider": map[string]any{}}})
+	}
+	disc := map[string]stubDiscovery{"hub": {lists: append(slices.Clone(exportKinds), &metav1.APIResourceList{GroupVersion: "external-secrets.io/v1",
+		APIResources: []metav1.APIResource{{Name: "secretstores", Kind: "SecretStore", Namespaced: true, Verbs: []string{"list"}}}})}}
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", store("payments-secrets", labels), store("hand-made", nil))}, disc).
+		ExportHelm(context.Background(), ExportHelmOptions{Namespaces: []string{"payments"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := res.Files["charts/hub/templates/secretstore-external-secrets-io-payments-payments-secrets.yaml"]; !ok || res.Objects != 1 {
+		t.Fatalf("%d objects: %v", res.Objects, slices.Sorted(maps.Keys(res.Files)))
 	}
 }
