@@ -22,7 +22,8 @@ export type Spec = {
 // A decision waiting for a person (a delivery inbox item): cmd, mcp and entity are the server's, held names the held service.
 export type Decision = { title: string; ev: string; why: string; act?: string; outcome?: string; held?: Svc; pk?: string; heldText?: string; entity?: string; cmd?: string; mcp?: string; payoff?: string };
 // What the server says an action will do, before you confirm it (the mockup's actionSpec).
-export type ActionPlan = { title: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][] };
+// refused: the server's plan predicts a refusal, in words; the confirm button is disabled and the refusal shows instead
+export type ActionPlan = { title: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 

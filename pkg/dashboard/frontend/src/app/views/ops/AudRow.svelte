@@ -3,13 +3,13 @@
   // (c) leaves out the digest and the Referrers link, as an entity view's Audit log section does; there (mini) the row
   // carries data-aev instead of data-ev, as the mockup rewrites it.
   import Sw from './Sw.svelte';
-  import { toast } from '../../ui.svelte.ts';
+  import { copyText } from '../../ui.svelte.ts';
   import { withQ } from '../../kit/kit.ts';
   import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, type AuditEvent } from './ops.ts';
   let { e, c = false, mini = false }: { e: AuditEvent; c?: boolean; mini?: boolean } = $props();
   const sig = $derived(audSigOf(e));
   const ver = $derived(e.tags?.[0] ?? '');
-  const copy = () => { navigator.clipboard?.writeText(e.digest).catch(() => {}); toast('Copied ' + e.digest.slice(0, 57) + '…'); };
+  const copy = () => { void copyText(e.digest, 'Copied ' + e.digest.slice(0, 57) + '…'); };
   const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button')) location.hash = withQ('#/audit', { focus: e.digest }); };
 </script>
 
