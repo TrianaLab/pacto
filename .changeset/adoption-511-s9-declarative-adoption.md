@@ -64,3 +64,9 @@ picks it, in the order origin, domain, team, label, default; with none, a map
 with one ladder uses it, then the ladder `default`. The chart ladder only
 seeds the installation until a map is published. A step holds at most one gate of each type (GateAlreadyOnStep),
 the same answer from the CLI, MCP and the dashboard.
+
+`pacto block publish placement/<name>` signs where an environment runs to
+`<registry>/pacto-placements`, and the promoter of the named cluster places
+every service of that environment in its namespace. The platform map's
+`limits.ingressClassName` must name an IngressClass the target cluster
+serves, and its `maxLifetime` caps how long a temporary environment runs.

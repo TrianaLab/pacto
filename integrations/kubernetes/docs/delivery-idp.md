@@ -74,7 +74,9 @@ target: {cluster: team-a, namespace: team-a-staging}
 
 An environment's `limits` in the platform map say what its namespace carries:
 `resourceQuota.hard`, `limitRange`, `defaultDeny`, `nodeSelector` and
-`namespaceLabels`. The plan renders those objects, judged against the target
+`namespaceLabels`. `ingressClassName` names the IngressClass its services
+use, and the plan refuses one the target cluster does not serve with
+`NotFound`. The plan renders those objects, judged against the target
 cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
 Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
 the promoter creates them with each namespace it creates. Under `govern` the
@@ -84,3 +86,16 @@ all it does under `observe`. When the cluster cannot be read, the drift is
 unknown. A system namespace is refused with
 `NamespaceNotOwned`. On an environment offering target, `limits.offering`
 holds the offering's own values, checked against its schema.
+
+### Publish a placement
+
+`pacto block publish placement/<name>` signs the placement as you and pushes
+it to `<registry>/pacto-placements`. Only a person publishes one. The
+promoter of the cluster named in `target.cluster` reads it and places every
+service of that environment in `target.namespace`, as a declared placement.
+When a placement cannot be read or does not verify, the placement of that
+environment reads unknown until it does.
+
+The platform map's `maxLifetime` (such as `14d`) caps temporary
+environments. The promoter retires one once that time has passed since its
+first Stage was created, even when the contract's `expires` is later.

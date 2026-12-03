@@ -316,8 +316,50 @@ func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o o
 	if envs.Platform, err = platformMap(registry, o); err != nil {
 		return err
 	}
-	envs.Gate, err = gateBlocks(registry, o)
+	if envs.Gate, err = gateBlocks(registry, o); err != nil {
+		return err
+	}
+	envs.Placements, err = placements(registry, o)
 	return err
+}
+
+// placements reads the newest declaration of each placement in
+// <registry>/pacto-placements, one <name>-<n> tag each; nil without a
+// registry.
+func placements(registry string, o ocireferrer.Options) (func(context.Context) (map[string][]byte, error), error) {
+	if registry == "" {
+		return nil, nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.PlacementsRepository), o)
+	if err != nil {
+		return nil, fmt.Errorf("the placements repository: %w", err)
+	}
+	return func(ctx context.Context) (map[string][]byte, error) {
+		tags, err := ocireferrer.Tags(ctx, repo, "")
+		switch {
+		case ocireferrer.RepositoryNotFound(err):
+			return nil, nil
+		case err != nil:
+			return nil, err
+		}
+		out := map[string][]byte{}
+		for _, t := range tags {
+			name := t[:max(strings.LastIndex(t, "-"), 0)]
+			if _, seen := out[name]; seen || name == "" {
+				continue
+			}
+			tag, _ := core.NewestTag(tags, name+"-")
+			if tag == "" {
+				continue
+			}
+			b, _, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
+			if err != nil {
+				return nil, err
+			}
+			out[name] = b
+		}
+		return out, nil
+	}, nil
 }
 
 // gateBlocks reads the newest declaration of a gate block in

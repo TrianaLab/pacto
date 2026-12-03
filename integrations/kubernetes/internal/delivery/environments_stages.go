@@ -15,6 +15,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -87,6 +88,18 @@ type placementConfirmation struct {
 	Operation string    `json:"operation"`
 	By        string    `json:"by"`
 	At        string    `json:"at"`
+}
+
+// createdAt is when the managed Stage of svc in environment was created,
+// false when none was reported created with a creation time.
+func (s managedState) createdAt(svc delivery.ServiceRef, environment string) (time.Time, bool) {
+	for _, o := range s.Objects {
+		if o.Kind == kindStage && o.Service == svc.Name && o.Domain == svc.Domain && o.Environment == environment {
+			at, err := time.Parse(time.RFC3339, o.CreatedAt)
+			return at, err == nil && !at.IsZero()
+		}
+	}
+	return time.Time{}, false
 }
 
 func (s managedState) owns(uid types.UID) bool {

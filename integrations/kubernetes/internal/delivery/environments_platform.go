@@ -2,7 +2,10 @@ package delivery
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -181,4 +184,68 @@ func (st *placementState) rungsFor(s contract.Service) ([]delivery.LadderRung, s
 		out = append(out, rung)
 	}
 	return out, ""
+}
+
+// usePlacements puts the rules of the placements a person published for
+// this cluster before the placement policy's in st: each placement whose
+// target is a namespace on the member named like this cluster
+// (ClusterName) places every service of its environment there, declared.
+// A placement that cannot be read, does not verify, was published by an
+// agent or names no environment is said in unread and leaves the policy
+// step unknown: it might have placed a service elsewhere.
+func (r *EnvironmentReconciler) usePlacements(ctx context.Context, st *placementState) {
+	if r.Placements == nil {
+		return
+	}
+	rules, why := r.placementRules(ctx)
+	st.policy = append(rules, st.policy...)
+	if why != "" {
+		st.unread = append(st.unread, why)
+		st.unreadSteps[delivery.PlacementFromPolicy] = why
+	}
+}
+
+// placementRules are the rules of the published placements for this
+// cluster, by name, and why any could not be used.
+func (r *EnvironmentReconciler) placementRules(ctx context.Context) ([]delivery.PlacementRule, string) {
+	bundles, err := r.Placements(ctx)
+	switch {
+	case err != nil:
+		return nil, "the published placements could not be read: " + err.Error()
+	case len(bundles) > 0 && len(r.Policy.Signers) == 0:
+		return nil, "the published placements are not used: no approver signer is configured to verify them"
+	}
+	var rules []delivery.PlacementRule
+	var why []string
+	for _, name := range slices.Sorted(maps.Keys(bundles)) {
+		p, err := r.verifiedPlacement(bundles[name])
+		switch {
+		case err != nil:
+			why = append(why, "placement "+name+" is not used: "+err.Error())
+		case p.Target.Cluster == r.ClusterName && p.Target.Namespace != "":
+			rules = append(rules, delivery.PlacementRule{Name: "placement/" + name, Environments: []string{p.Environment}, Namespace: p.Target.Namespace})
+		}
+	}
+	return rules, strings.Join(why, "; ")
+}
+
+// verifiedPlacement is the placement bundle declares, signed by a person
+// the approver signers name.
+func (r *EnvironmentReconciler) verifiedPlacement(bundle []byte) (block.Placement, error) {
+	d, err := settings.Verified(bundle, string(block.KindPlacement), r.Policy)
+	var values map[string]any
+	if err == nil {
+		err = yaml.Unmarshal([]byte(d.Values), &values)
+	}
+	var p block.Placement
+	switch {
+	case err != nil:
+		return p, err
+	case d.Agent:
+		return p, errors.New("an agent published it, and only a person places an environment")
+	}
+	if p, err = block.ParsePlacement(values); err == nil && p.Environment == "" {
+		err = errors.New("it names no environment")
+	}
+	return p, err
 }

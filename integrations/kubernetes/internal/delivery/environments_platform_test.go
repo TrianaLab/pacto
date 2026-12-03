@@ -32,12 +32,19 @@ var twoLadders = block.PlatformMap{
 // signedMap is m signed keyless by ana@acme.com as kind's declaration.
 func signedMap(t *testing.T, ss *sigtest.Sigstore, m block.PlatformMap, kind string, agent bool) []byte {
 	t.Helper()
+	doc, _ := yaml.Marshal(m.Values())
+	return signedDoc(t, ss, string(doc), kind, agent)
+}
+
+// signedDoc is the document doc signed keyless by ana@acme.com as kind's
+// declaration.
+func signedDoc(t *testing.T, ss *sigtest.Sigstore, doc, kind string, agent bool) []byte {
+	t.Helper()
 	signer, err := signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return sigtest.Token("ana@acme.com", personIssuer), nil }, ss.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, _ := yaml.Marshal(m.Values())
-	b, err := delivery.SignSettings(t.Context(), signer, delivery.SettingsDeclaration{Values: string(doc), Kind: kind, Agent: agent})
+	b, err := delivery.SignSettings(t.Context(), signer, delivery.SettingsDeclaration{Values: doc, Kind: kind, Agent: agent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,5 +249,49 @@ func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 		}})
 	if why := pe.r.ensureNamespace(t.Context(), st, svc, "staging", &delivery.Placement{Namespace: "team-b"}); why != "the LimitRange pacto-staging in team-b could not be created: forbidden" {
 		t.Fatalf("%q", why)
+	}
+}
+
+// TestPublishedPlacementPlacesTheEnvironment: a placement a person
+// published for a namespace on this cluster places every service of its
+// environment there, declared; one for another cluster or the whole
+// cluster places nothing; one that cannot be read, does not verify, an
+// agent published or names no environment leaves the step unknown.
+func TestPublishedPlacementPlacesTheEnvironment(t *testing.T) {
+	ss := sigtest.New(t)
+	here := "environment: staging\ntarget: {cluster: team-a, namespace: team-a-staging}\n"
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("team-a-staging"))
+	pe.r.ClusterName, pe.r.Policy = "team-a", withSigners(delivery.ClassPolicy{}, ss)
+	serve := func(b map[string][]byte, err error) func(context.Context) (map[string][]byte, error) {
+		return func(context.Context) (map[string][]byte, error) { return b, err }
+	}
+	pe.r.Placements = serve(map[string][]byte{"staging-team-a": signedDoc(t, ss, here, "placement", false),
+		"staging-team-b": signedDoc(t, ss, "environment: staging\ntarget: {cluster: team-b, namespace: b-staging}\n", "placement", false),
+		"staging-whole":  signedDoc(t, ss, "environment: staging\ntarget: {cluster: team-a}\n", "placement", false)}, nil)
+	pe.publish(t, "payments", delivered("payments"), nil)
+	pe.pass(t)
+	if p := rowOf(t, pe.rows(t), "payments", "staging").Placement; p.Namespace != "team-a-staging" || p.Provenance != delivery.PlacementDeclared ||
+		!strings.Contains(p.Evidence, "placement/staging-team-a") {
+		t.Fatalf("%+v", p)
+	}
+	for want, read := range map[string]func(context.Context) (map[string][]byte, error){
+		"could not be read: down": serve(nil, errors.New("down")),
+		"is not used: an agent":   serve(map[string][]byte{"a": signedDoc(t, ss, here, "placement", true)}, nil),
+		"declares settings":       serve(map[string][]byte{"a": signedDoc(t, ss, here, "", false)}, nil),
+		"names no environment":    serve(map[string][]byte{"a": signedDoc(t, ss, "target: {cluster: team-a}\n", "placement", false)}, nil),
+		"cannot unmarshal":        serve(map[string][]byte{"a": signedDoc(t, ss, "environment: [x]\n", "placement", false)}, nil),
+		"is not used: yaml":       serve(map[string][]byte{"a": signedDoc(t, ss, "{", "placement", false)}, nil),
+	} {
+		pe.r.Placements = read
+		if v := pe.pass(t); !strings.Contains(v.CompletenessReason, want) {
+			t.Errorf("%q: %q", want, v.CompletenessReason)
+		}
+		if p := rowOf(t, pe.rows(t), "payments", "staging").Placement; p.Provenance != delivery.PlacementUnknown {
+			t.Errorf("%q: %+v", want, p)
+		}
+	}
+	pe.r.Policy, pe.r.Placements = delivery.ClassPolicy{}, serve(map[string][]byte{"a": signedDoc(t, ss, here, "placement", false)}, nil)
+	if v := pe.pass(t); !strings.Contains(v.CompletenessReason, "no approver signer") {
+		t.Fatalf("%q", v.CompletenessReason)
 	}
 }

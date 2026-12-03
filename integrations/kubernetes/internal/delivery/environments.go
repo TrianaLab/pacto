@@ -71,6 +71,9 @@ type EnvironmentReconciler struct {
 	// <registry>/pacto-ladder (settings.NewestOf): its bundle and digest,
 	// "" when none is published; nil reads none.
 	Platform func(context.Context) ([]byte, string, error)
+	// Placements reads the newest declaration of each placement in
+	// <registry>/pacto-placements, by placement name; nil reads none.
+	Placements func(context.Context) (map[string][]byte, error)
 	// Gate reads the newest declaration of the gate block name in
 	// <registry>/pacto-gates: its bundle and repo@digest, "" when none is
 	// published; nil reads none.
@@ -569,6 +572,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 			}
 		}
 	}
+	r.usePlacements(ctx, &st)
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
 		rows = append(rows, r.placeService(ctx, &st, e)...)
@@ -701,6 +705,9 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		return waiting(why)
 	}
 	desired := delivery.DesiredEnvironments(rungs, c.Environments, r.Now())
+	if st.platform != nil {
+		delivery.CapLifetime(desired, c.Environments, st.platform.Lifetime(), func(env string) (time.Time, bool) { return st.state.createdAt(svc, env) }, r.Now())
+	}
 	for _, d := range desired {
 		if st.hosts(d.Name) { // else another cluster's
 			st.desired[envKey(domain, name, d.Name)] = d.RetireFrom

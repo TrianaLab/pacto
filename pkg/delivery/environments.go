@@ -307,6 +307,22 @@ func DesiredEnvironments(ladder []LadderRung, envs []contract.Environment, now t
 	return out
 }
 
+// CapLifetime retires each temporary environment of desired, as envs
+// declare it, once maxLifetime has passed since created says its first
+// Stage was created, even when its expires is later: the platform map's
+// maxLifetime caps every contract's. 0 caps none.
+func CapLifetime(desired []DesiredEnvironment, envs []contract.Environment, maxLifetime time.Duration, created func(env string) (time.Time, bool), now time.Time) {
+	for i, d := range desired {
+		j := slices.IndexFunc(envs, func(e contract.Environment) bool { return e.Name == d.Name })
+		if maxLifetime == 0 || d.RetireFrom != "" || j < 0 || envs[j].Lifetime != contract.EnvironmentTemporary {
+			continue
+		}
+		if at, ok := created(d.Name); ok && !at.Add(maxLifetime).After(now) {
+			desired[i].RetireFrom = at.Add(maxLifetime).UTC().Format(time.RFC3339)
+		}
+	}
+}
+
 func desiredOf(r LadderRung) DesiredEnvironment {
 	d := DesiredEnvironment{Name: r.Name, Upstream: r.Upstream, Source: DesiredFromLadder}
 	if r.Provenance == RungConfirmed {
