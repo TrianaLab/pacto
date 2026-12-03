@@ -416,7 +416,7 @@ func TestPublishedCountsAndSignedFilter(t *testing.T) {
 	f := sampleCluster("acme:team-checkout")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?limit=1", nil)
-	want := "map[firstUnsigned:[] services:2 signed:2 unknown:1 unknownServices:1 unsigned:0 unsignedServices:0 versions:3]"
+	want := "map[firstUnsigned:[] running:1 services:2 signed:2 unknown:1 unknownServices:1 unsigned:0 unsignedServices:0 versions:3]"
 	expect(t, fmt.Sprint(pub["counts"]) == want, "payments' two published digests are signed; ledger's Stage has no candidate source, so its failed one is unknown: %v", pub["counts"])
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?signed=unknown", nil)
 	svcs := pub["services"].([]any)
@@ -461,6 +461,8 @@ func TestPublishedSignatureNeverGuessesUnsigned(t *testing.T) {
 	expect(t, maps.Equal(got, want), "%v", got)
 	c := countPublished(by)
 	expect(t, c.UnsignedServices == 1 && c.UnknownServices == 3 && c.Unsigned == 1 && c.Unknown == 3 && fmt.Sprint(c.FirstUnsigned) == "[entry]", "%+v", c)
+	// every Stage here runs dRun, so every service counts as running, the way Delivery's map draws it
+	expect(t, c.Running == 4, "running %d, want 4", c.Running)
 }
 
 // A service whose Stages name two domains is listed once per domain, so the

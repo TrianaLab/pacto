@@ -11889,6 +11889,11 @@ export interface components {
             firstUnsigned: string[] | null;
             /**
              * Format: int64
+             * @description Services with a version (any, not only the newest) that a Stage runs, as Delivery's map draws them
+             */
+            running: number;
+            /**
+             * Format: int64
              * @description Services with a version the Stages know; unsignedServices, unknownServices and the rest partition them
              */
             services: number;

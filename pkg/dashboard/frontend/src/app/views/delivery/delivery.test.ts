@@ -6,7 +6,7 @@ import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
 import type { DeliveryOperation } from '../../../lib/api.ts';
-import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc } from './delivery.ts';
+import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import DlvHistoryView from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
@@ -448,5 +448,14 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 refused');
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
+  });
+});
+
+describe('Published agrees with the map (delivery-25)', () => {
+  it('names every environment a version runs in, an older one by its version', () => {
+    const run = (environment: string, running = true) => ({ environment, running });
+    expect(whereRuns([{ version: '2.0.0', stages: [run('staging'), run('prod', false)] }, { version: '1.4.2', stages: [run('prod')] }])).toEqual(['staging', 'prod (1.4.2)']);
+    expect(whereRuns([{ version: '2.0.0', stages: [run('dev', false)] }])).toEqual([]);
+    expect(whereRuns([{ version: '2.0.0', stages: [run('prod'), run('prod')] }, { version: '1.0.0', stages: null }])).toEqual(['prod']);
   });
 });

@@ -1101,6 +1101,7 @@ type PublishedCounts struct {
 	UnsignedServices int      `json:"unsignedServices" doc:"Services with at least one unsigned version"`
 	UnknownServices  int      `json:"unknownServices" doc:"Services with no unsigned version and at least one version whose signature Pacto cannot tell"`
 	FirstUnsigned    []string `json:"firstUnsigned" doc:"Up to 4 of the services with an unsigned version, by name"`
+	Running          int      `json:"running" doc:"Services with a version (any, not only the newest) that a Stage runs, as Delivery's map draws them"`
 }
 
 // deliveryPublished reads the versions from what the Stages remember:
@@ -1194,6 +1195,10 @@ func signatureLane(vs map[string]*PublishedVersion) string {
 	return lane
 }
 
+func runsOnAStage(v *PublishedVersion) bool {
+	return slices.ContainsFunc(v.Stages, func(o PublishedOnStages) bool { return o.Running })
+}
+
 // countPublished counts the versions of byService by their signature.
 func countPublished(byService map[publishedKey]map[string]*PublishedVersion) PublishedCounts {
 	c := PublishedCounts{FirstUnsigned: []string{}}
@@ -1203,6 +1208,9 @@ func countPublished(byService map[publishedKey]map[string]*PublishedVersion) Pub
 			continue
 		}
 		c.Services++
+		if slices.ContainsFunc(slices.Collect(maps.Values(vs)), runsOnAStage) {
+			c.Running++
+		}
 		for _, v := range vs {
 			c.Versions++
 			switch v.Signature {

@@ -144,3 +144,9 @@ export function targetWhy(t: Target): { kind: string; text: string; by: string; 
 }
 // The mockup's ladderOf: the ladder a service follows on the map, the one its changes move along as the read places them.
 export const ladderOf = (svc: string, X: Pick<MapX, 'toks' | 'ladders'>) => { const id = X.toks.find((t) => t.svc === svc && t.lad)?.lad; return X.ladders.find((l) => l.id === id) ?? null; };
+
+// Where a service runs, as Delivery's map draws it (delivery-25): every environment a Stage runs any of its versions in,
+// newest first; an environment that runs an older version names it, so Published never says "not running" beside a map
+// that shows the service in production.
+type PubV = { version?: string; stages?: { environment: string; running: boolean }[] | null };
+export const whereRuns = (vs: PubV[]): string[] => [...new Set(vs.flatMap((v, i) => (v.stages ?? []).filter((x) => x.running).map((x) => (i ? `${x.environment} (${v.version || 'older'})` : x.environment))))];
