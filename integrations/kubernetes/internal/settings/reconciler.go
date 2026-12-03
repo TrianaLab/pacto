@@ -73,6 +73,10 @@ type Reconciler struct {
 	// Policy is the approver signers a declaration must verify under; nil
 	// verifies none.
 	Policy func(context.Context) (core.ClassPolicy, error)
+	// Registry is the installation's registry, named in the command that
+	// adopts Pacto's own release; Level the write level the operator runs
+	// at (--profile), which a declared profile is reconciled against.
+	Registry, Level string
 }
 
 // Start implements manager.Runnable. Runnables default to leader election,
@@ -105,6 +109,9 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	case err != nil:
 		r.write(ctx, deploy, cm, "unknown: the newest settings declaration could not be read ("+err.Error()+")"+keep)
 		return nil
+	case digest == "" && applied == "":
+		r.write(ctx, deploy, cm, r.proposal(deploy))
+		return nil
 	case digest == "" || digest == applied:
 		return nil
 	}
@@ -121,7 +128,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	doc, _ := yaml.Marshal(values) // decoded values always marshal
 	cm.Data = map[string]string{ValuesKey: string(doc)}
 	cm.Annotations = map[string]string{DigestAnnotation: digest}
-	if !r.write(ctx, deploy, cm, "applied "+digest) {
+	if !r.write(ctx, deploy, cm, "applied "+digest+r.levelPending(deploy, values)) {
 		return nil
 	}
 	if restart := block.Covered(block.RestartKeys(block.DocumentOf(block.KindSettings)), changed); len(restart) > 0 {
@@ -188,6 +195,40 @@ func Verified(bundle []byte, kind string, policy core.ClassPolicy) (core.Setting
 		err = errors.New(who.Subject + " is no approver the policy names")
 	}
 	return d, err
+}
+
+// chartRef is the chart a person upgrades Pacto's release from.
+const chartRef = "oci://ghcr.io/trianalab/charts/pacto-operator"
+
+// proposal is what the operator says on first start, before any settings
+// declaration is published: it adopts its own release only through a
+// person, since the values it reads are inferred and an inferred
+// declaration never clears the settings gate. A release a GitOps tool
+// applies is never taken over: its settings are code to commit there.
+func (r *Reconciler) proposal(deploy *appsv1.Deployment) string {
+	if why := gitopsOwned(deploy); why != "" {
+		return "proposed: no settings declaration is published, and " + why + "; Pacto does not take the release over"
+	}
+	return "proposed: no settings declaration is published, so Pacto does not manage its own release yet. A person adopts the values " +
+		"it runs with by publishing them: pacto block publish settings --detected k8s:" + r.Namespace + "/" + r.Deployment +
+		" --registry " + cmp.Or(r.Registry, "<registry>")
+}
+
+// levelPending is, appended to an applied state, the write level the
+// declaration sets when the operator runs at another: the chart renders
+// each level's RBAC and the operator holds no bind or escalate, so the
+// person runs the upgrade that grants a raise, and runs a lowering's after
+// what Pacto managed was handed over (the plan refused it until then), so
+// RBAC shrinks after the handover. "" when the levels agree.
+func (r *Reconciler) levelPending(deploy *appsv1.Deployment, values map[string]any) string {
+	want, _ := values["profile"].(string)
+	want = cmp.Or(want, "govern")
+	if r.Level == "" || want == r.Level {
+		return ""
+	}
+	release := cmp.Or(deploy.Annotations["meta.helm.sh/release-name"], deploy.Name)
+	return "; profile " + want + " is declared and the operator runs at " + r.Level + ": its RBAC changes with helm upgrade " + release + " " +
+		chartRef + " -n " + r.Namespace + " --reuse-values --set profile=" + want
 }
 
 // gitopsOwned is why a release Argo CD or Flux applies takes no settings

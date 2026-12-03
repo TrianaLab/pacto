@@ -1398,7 +1398,8 @@ func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc 
 		return fmt.Errorf("the settings repository: %w", err)
 	}
 	r := &settings.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
-		Deployment: deployment, Newest: settings.Newest(repo)}
+		Deployment: deployment, Newest: settings.Newest(repo), Registry: o.registry,
+		Level: strings.Join(o.profiles[:min(1, len(o.profiles))], "")} // the level is the first profile, "" before parsing
 	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
 		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
 	}

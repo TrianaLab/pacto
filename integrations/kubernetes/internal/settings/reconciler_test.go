@@ -308,3 +308,70 @@ func TestStartSyncsUntilStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSettingsReconcilerProposesAdoptingItsOwnRelease: on first start, with
+// no declaration published, the operator publishes nothing and says how a
+// person adopts the values its release runs with; a release Argo CD
+// applies is never taken over; once a declaration was applied, a registry
+// that answers none changes nothing.
+func TestSettingsReconcilerProposesAdoptingItsOwnRelease(t *testing.T) {
+	ctx := t.Context()
+	c := fake.NewClientBuilder().WithObjects(operator()).Build()
+	r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator", Newest: (&newest{}).read, Registry: "zot.acme/pacto"}
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cm, _ := settingsOf(t, c)
+	if state := cm.Annotations[StateAnnotation]; !strings.HasSuffix(state, "pacto block publish settings --detected k8s:default/pacto-operator --registry zot.acme/pacto") ||
+		cm.Annotations[DigestAnnotation] != "" || len(cm.Data) != 0 {
+		t.Fatalf("%v %v", cm.Annotations, cm.Data)
+	}
+
+	argo := operator()
+	argo.Annotations = map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:default/pacto-operator"}
+	c = fake.NewClientBuilder().WithObjects(argo).Build()
+	r.Reader, r.Writer = c, c
+	_ = r.Sync(ctx)
+	if cm, _ = settingsOf(t, c); !strings.Contains(cm.Annotations[StateAnnotation], "SourceOwnedByParent") ||
+		!strings.HasSuffix(cm.Annotations[StateAnnotation], "Pacto does not take the release over") {
+		t.Fatalf("argo: %v", cm.Annotations)
+	}
+
+	applied := operator()
+	c = fake.NewClientBuilder().WithObjects(applied, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "pacto-operator-settings", Namespace: "default",
+		Annotations: map[string]string{DigestAnnotation: "sha256:a", StateAnnotation: "applied sha256:a"}}}).Build()
+	r.Reader, r.Writer = c, c
+	_ = r.Sync(ctx)
+	if cm, _ = settingsOf(t, c); cm.Annotations[StateAnnotation] != "applied sha256:a" {
+		t.Fatalf("applied before: %v", cm.Annotations)
+	}
+}
+
+// TestSettingsReconcilerReconcilesTheDeclaredLevel: a declared profile the
+// operator does not run at is applied with the upgrade that changes its
+// RBAC, which only a person runs (the operator holds no bind or escalate);
+// one it runs at, or no running level, adds nothing.
+func TestSettingsReconcilerReconcilesTheDeclaredLevel(t *testing.T) {
+	ctx := t.Context()
+	s := newSigstore(t)
+	for _, tc := range []struct{ values, level, want string }{
+		{"profile: platform\n", "govern", "applied sha256:a; profile platform is declared and the operator runs at govern: its RBAC changes with " +
+			"helm upgrade pacto oci://ghcr.io/trianalab/charts/pacto-operator -n default --reuse-values --set profile=platform"},
+		{"replicaCount: 2\n", "platform", "applied sha256:a; profile govern is declared and the operator runs at platform"},
+		{"profile: observe\n", "observe", "applied sha256:a"},
+		{"profile: observe\n", "", "applied sha256:a"},
+	} {
+		d := operator()
+		d.Annotations = map[string]string{"meta.helm.sh/release-name": "pacto"}
+		c := fake.NewClientBuilder().WithObjects(d).Build()
+		n := &newest{}
+		n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: tc.values}), "sha256:a")
+		r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator", Newest: n.read, Level: tc.level,
+			Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }}
+		_ = r.Sync(ctx)
+		cm, _ := settingsOf(t, c)
+		if got := cm.Annotations[StateAnnotation]; !strings.HasPrefix(got, tc.want) || !strings.Contains(tc.want, ";") && got != tc.want {
+			t.Errorf("%q at %q: %v", tc.values, tc.level, cm.Annotations)
+		}
+	}
+}
