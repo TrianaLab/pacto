@@ -215,7 +215,8 @@ servers() {
     -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
     "$DASH_IMG" dashboard --host 0.0.0.0 --port 3300 --oidc-issuer-url "$DEX_ISSUER" --oidc-client-id pacto-dashboard \
     --oidc-redirect-url "$DASH_URL/auth/callback" --oidc-extra-scopes audience:server:client_id:pacto-cli \
-    --delivery-namespace "$DNS" --delivery-trust /trust/recorder.pub --stats-registry "$STATS_REPO" --index "$ORG_INDEX"
+    --delivery-namespace "$DNS" --delivery-trust /trust/recorder.pub --stats-registry "$STATS_REPO" --index "$ORG_INDEX" \
+    --audit-repositories "$REG_HOST/story/payments,$REG_HOST/story/orders"
   in_node pacto-e2e-mcp -e KUBECONFIG=/kube/config -e SSL_CERT_FILE=/ca/tls.crt -e HOME=/tmp -v "$IDP_DIR/resolv.conf:/etc/resolv.conf:ro" \
     -e PACTO_MCP_EXCHANGE_CLIENT_SECRET=mcp-secret -e PACTO_INSECURE_REGISTRIES="$REG_HOST" -v "$mcpkc:/kube/config:ro" \
     -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
@@ -597,6 +598,25 @@ cmd_up() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl create clusterrolebinding demo-contract-readers --clusterrole=demo-contract-reader --group=contract-readers \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  # The organization around the story is published only to the registry, so
+  # its services carry no namespace and show only to a reader of every Pacto,
+  # workload and GitOps kind. alice (team-payments) reads them all: reading
+  # grants no approval, which still needs edit on the Stage's workload.
+  kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: demo-fleet-reader}
+rules:
+- {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list]}
+- {apiGroups: [apps], resources: [deployments, statefulsets, daemonsets], verbs: [get, list]}
+- {apiGroups: [batch], resources: [cronjobs], verbs: [get, list]}
+- {apiGroups: [argoproj.io], resources: [applications], verbs: [get, list]}
+- {apiGroups: [source.toolkit.fluxcd.io], resources: [gitrepositories], verbs: [get, list]}
+- {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list]}
+- {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [get, list]}
+YAML
+  kubectl create clusterrolebinding demo-fleet-readers --clusterrole=demo-fleet-reader --group=team-payments \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   agent_kubeconfig
   timed "wait for Dex and Keycloak" identity_up
   timed "the dashboard and the remote MCP server" servers
@@ -808,11 +828,16 @@ bootstrap_orders() {
 # org_fleet — the organization the WebAssembly demo shows around the story:
 # its generated teams and services, every revision of each, published with
 # pacto push so each lands in ORG_INDEX. Only the full seed publishes it: a
-# shard that seeds less shows less.
+# shard that seeds less shows less. It publishes after the dashboard answered
+# with the story's services: the feed records only what changed between two
+# snapshots it read, so that read makes every revision below one it sees arrive.
 org_fleet() {
   [ "${DEMO_SEED:-all}" = all ] || return 0
-  local tsv="$DEMO/org-fleet/fleet.tsv" s v n
+  local tsv="$DEMO/org-fleet/fleet.tsv" s v n who
   [ -s "$tsv" ] || fail "go run ./examples/demo export-fleet wrote no fleet: $(tail -5 "$DEMO/go-build.log")"
+  who="$(login alice)" || fail "alice could not sign in to the dashboard"
+  dash_looked() { dash "$who" GET '/api/fleet/entities?kinds=service&limit=1' | cut -d' ' -f2- | jq -e '.total > 0' >/dev/null 2>&1; }
+  eventually 40 dash_looked || fail "the dashboard never answered with the story's services: $(dash "$who" GET '/api/fleet/entities?kinds=service&limit=1' | head -c 500)"
   while IFS=$'\t' read -r s v; do
     reg "$PACTO" push "oci://$REG_HOST/demo/$s" -p "$DEMO/org-fleet/$s/$v" >"$DEMO/org-push.log" 2>&1 \
       || { cat "$DEMO/org-push.log" >&2; fail "could not publish the organization's $s $v"; }
@@ -1130,16 +1155,15 @@ metrics_beat() { echo; echo "== in Chromium: Metrics totals the run records a si
 # rich_fleet_beat — the dashboard opens on a fleet as full as the browser
 # demo's (e2e-live/rich-fleet.spec.ts), signed in as alice, while payments
 # 3.0.0 waits for a decision. What this cluster cannot produce is named, never
-# quietly absent: nothing moves between beats, the feed holds only the story's
-# promotions, the dashboard reads no audit repository and the organization's
+# quietly absent: nothing moves between beats, and the organization's
 # services run nowhere, so nothing of theirs fails a runtime check to fix.
 rich_fleet_beat() {
   echo; echo "== in Chromium: the dashboard shows the organization the browser demo shows"
   browser_ready
-  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving,feed,audit,fix \
+  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving,fix \
     timeout 600 npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) \
     || fail "the dashboard does not show the organization's fleet"
-  pass "the dashboard shows the organization's services and domains, and the decisions waiting"
+  pass "the dashboard shows the organization's services and domains, its feed and audit events, and the decisions waiting"
 }
 
 # seed_held — the state B5 leaves, for a shard that does not play B3 to B5:
