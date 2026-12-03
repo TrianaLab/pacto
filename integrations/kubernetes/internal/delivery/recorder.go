@@ -825,9 +825,6 @@ func (w *writer) pushBuiltIntent(ctx context.Context, live *dv1.Operation, rec *
 // patch, so it writes a fresh read back, retrying a conflict with the
 // promoter.
 func (w *writer) markNoIntent(ctx context.Context, live *dv1.Operation, why string) error {
-	if live.Annotations[delivery.NoIntentAnnotation] != "" {
-		return nil
-	}
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		fresh := &dv1.Operation{}
 		if err := w.APIReader.Get(ctx, client.ObjectKeyFromObject(live), fresh); err != nil {

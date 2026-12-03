@@ -190,6 +190,17 @@ func TestRecorderMarksNoIntentByUpdate(t *testing.T) {
 	if re.getOp("v1").Annotations[delivery.NoIntentAnnotation] == "" || conflicts != 0 || len(re.provisionRefusals()) != 1 {
 		t.Fatalf("the mark was not written by update after the conflict: %+v", re.getOp("v1").ObjectMeta)
 	}
+	// A marked operation keeps its first reason; one that is gone is an error.
+	marked := re.getOp("v1")
+	must(t, w.markNoIntent(context.Background(), marked, "another reason"))
+	if marked.Annotations[delivery.NoIntentAnnotation] == "another reason" {
+		t.Fatal("the mark was overwritten")
+	}
+	gone := marked.DeepCopy()
+	gone.Name = "gone"
+	if err := w.markNoIntent(context.Background(), gone, "why"); err == nil {
+		t.Fatal("marking an operation that is gone was no error")
+	}
 }
 
 // TestRecorderRetriesAnUnreadProvisionRevision: a revision the registry does

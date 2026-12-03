@@ -178,11 +178,11 @@ func TestEnvironmentRecorderFailures(t *testing.T) {
 func TestEnvironmentRecorderStreamAndIntentFailures(t *testing.T) {
 	re := newRecEnv(t)
 	re.envConcluded("e1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Name = "moved" })
-	re.fails["patch/Operation"] = true
+	re.fails["update/Operation"] = true
 	if res := re.recordEnv("e1"); res.RequeueAfter != re.rec.Poll || re.getOp("e1").Status.Record != nil {
 		t.Fatalf("an unmarked intent: %+v", res)
 	}
-	re.fails["patch/Operation"] = false
+	re.fails["update/Operation"] = false
 	re.recordEnv("e1")
 	re.envConcluded("e2", 2, delivery.Rejected)
 	re.reg.fault = func(req *http.Request) bool {
