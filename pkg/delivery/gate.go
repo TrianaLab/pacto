@@ -100,8 +100,9 @@ type ProviderConfig struct {
 	Token      string      `json:"-"`
 }
 
-// Credential is a provider's credential: a key of a Secret in the release
-// namespace, sent as a bearer token. A literal is never configuration.
+// Credential is a provider's credential: a key of a Secret in the
+// promoter's namespace (delivery.namespace), sent as a bearer token. A
+// literal is never configuration.
 type Credential struct {
 	SecretKeyRef struct {
 		Name string `json:"name"`

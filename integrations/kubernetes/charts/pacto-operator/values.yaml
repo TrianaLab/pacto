@@ -63,7 +63,7 @@ platform:
     # -- Install upstream Flux (source, kustomize and helm controllers) with this release, at the version in
     # files/flux/VERSION, so profile platform can deliver workloads that no GitOps engine manages. Needs profile platform;
     # refused when another Flux runs. Uninstalling Pacto or turning this off leaves Flux, its CRDs and every
-    # workload it applied in place. See https://pacto.run/latest/integrations/kubernetes/delivery-setup/#idp-mode
+    # workload it applied in place. See https://pacto.run/latest/integrations/kubernetes/delivery-setup/#platform-mode
     install: false
   crossplane:
     # -- Install upstream Crossplane with this release. Needs profile platform;
@@ -945,7 +945,7 @@ delivery:
     # Unknown, and the verdict names the runner that signed it. Each provider's name and type (never its
     # URL or signers) is also published in the identity policy ConfigMap, so `pacto delivery plan` and
     # the dashboard predict an eval check's hold as the promoter does. A provider that needs a credential
-    # names it as `credential: {secretKeyRef: {name, key}}`, a Secret in the release namespace sent as a
+    # names it as `credential: {secretKeyRef: {name, key}}`, a Secret in `delivery.namespace` sent as a
     # bearer token; a literal is refused. A `mira` or `http` verdict is advisory: it never clears a
     # production Stage, which holds for a person.
     providers: []

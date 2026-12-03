@@ -2741,7 +2741,7 @@
                   },
                   "credential": {
                     "additionalProperties": false,
-                    "description": "The provider's credential, a key of a Secret in the release namespace sent as a bearer token. Never a literal.",
+                    "description": "The provider's credential, a key of a Secret in `delivery.namespace` sent as a bearer token. Never a literal.",
                     "properties": {
                       "secretKeyRef": {
                         "additionalProperties": false,

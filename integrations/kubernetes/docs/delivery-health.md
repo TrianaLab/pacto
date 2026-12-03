@@ -73,6 +73,12 @@ forged on the way could get a Pass signed. Plain http works only on loopback,
 or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
 redirect: a provider that answers one gets Unknown.
 
+A provider that needs a credential names a Secret key in
+`delivery.namespace`, `credential: {secretKeyRef: {name, key}}`. The kubelet hands it to
+the promoter, which sends it as a bearer token. A literal credential is
+refused. A `mira` or `http` verdict carries no signature, so it is advisory:
+its Pass never clears a production Stage, which then waits for a person.
+
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name
 it, so the promoter trusts it on top of the public roots:
