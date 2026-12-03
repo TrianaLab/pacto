@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
 // The refusal battery is planned from the cross-layer conformance table
@@ -49,6 +50,10 @@ const (
 	revisionEnvironment = "0.4.0"
 	revisionRaw         = "0.5.0"
 	revisionUnpinned    = "0.6.0"
+	// revisionSpace holds the values outside an offering's parameter space:
+	// the promote's pacto.environment refuses them (delivery.PromoteRefuses),
+	// so they never land for the provision gate to judge.
+	revisionSpace = "0.7.0"
 	// atProvision: the promote lands and the provision the promoter raises
 	// refuses; atPromote: the promote itself refuses.
 	atProvision = "provision"
@@ -235,6 +240,7 @@ func planBattery(path string) (battery, error) {
 		revisionEnvironment: {Version: revisionEnvironment, At: atProvision, Environment: "production"},
 		revisionRaw:         {Version: revisionRaw, At: atPromote, Environment: "staging", RawXR: true},
 		revisionUnpinned:    {Version: revisionUnpinned, At: atProvision, Environment: "staging"},
+		revisionSpace:       {Version: revisionSpace, At: atPromote, Environment: "staging", EnvValues: map[string]any{}},
 	}
 	var errs []error
 	for _, row := range rows {
@@ -256,7 +262,7 @@ func planBattery(path string) (battery, error) {
 		}
 		b.Cases = append(b.Cases, kc)
 	}
-	for _, v := range []string{revisionParameters, revisionEnvironment, revisionRaw, revisionUnpinned} {
+	for _, v := range []string{revisionParameters, revisionEnvironment, revisionRaw, revisionSpace, revisionUnpinned} {
 		if rev := revs[v]; len(rev.Configs) > 0 || rev.RawXR && b.reaches(v) {
 			b.Revisions = append(b.Revisions, rev)
 		}
@@ -296,7 +302,11 @@ func (b *battery) plan(row conformanceRow, dir string, revs map[string]*revision
 			envs = map[string]map[string]any{"production": f.Production}
 		}
 		kc.add(layerMCP, reach{Layer: layerMCP, Tool: toolBlockCheck, Ref: "@ref:" + offeringPG + "@", Values: f.Values, Envs: envs})
-		kc.addConfig(layerGate, revs[revisionParameters], consumerConfig{Name: row.Fixture, Ref: "@ref:" + offeringPG + "@", Values: f.Values}, f.Production)
+		rev := revs[revisionParameters]
+		if delivery.PromoteRefuses(row.Kind) {
+			rev = revs[revisionSpace]
+		}
+		kc.addConfig(layerGate, rev, consumerConfig{Name: row.Fixture, Ref: "@ref:" + offeringPG + "@", Values: f.Values}, f.Production)
 	}
 	return kc, nil
 }

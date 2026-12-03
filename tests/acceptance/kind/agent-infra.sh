@@ -68,7 +68,8 @@
 #     plans and proposes the promote of each revision on behalf of PERSON_A:
 #     PERSON_B approves (OP-<version>, APPROVED-<version>) and the provision
 #     the promoter raises refuses at its gate, or the promote itself refuses
-#     (a raw XR in the deploy artifact). A hand-written XR PERSON_B applies in the Stage's
+#     (a raw XR in the deploy artifact, or values outside an offering's
+#     parameter space, which pacto.environment refuses). A hand-written XR PERSON_B applies in the Stage's
 #     namespace, which carries the managed-by=pacto label, is refused by the
 #     namespace guard. Each row passes only with its kind code and a next step
 #     at every layer, and with the Crossplane inventory and the provision
