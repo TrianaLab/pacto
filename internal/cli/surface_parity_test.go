@@ -571,6 +571,9 @@ func offeringRows() []surfaceRow {
 // whyProfile is why --profile has no MCP or HTTP twin.
 const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"
 
+// whyOrphan is why --orphan has no MCP or HTTP twin.
+const whyOrphan = "confirming that a lowered profile leaves managed objects unmanaged is a person's act on the CLI; pacto_block_plan and the dashboard plan the lowering, and its BlockInUse refusal lists the objects to hand over first"
+
 // whySchemaPage is why pacto block get's schema paging has no twin: MCP
 // and the dashboard answer the schema view whole, within the answer cap.
 const whySchemaPage = "the CLI pages one field's schema detail; pacto_block_get and GET /api/block/get answer the schema view whole within the answer cap"
@@ -641,6 +644,9 @@ func blockRows() []surfaceRow {
 		[]surfaceRow{{CLI: "block plan --explain", Reason: "pacto_block_get with detail schema explains the field of the block the start pins"}},
 		alike("block list", "", "", "the objects a block touched, read through the kernel's inventory port: the CLI only", "touched", "relation"),
 		alike("block check", "", "", whyProfile, "profile"),
+		alike("block plan", "", "", whyOrphan, "orphan"),
+		alike("block publish", "", "", whyOrphan, "orphan"),
+		alike("block test", "", "", whyOrphan, "orphan"),
 		alike("block test", "", "", whyBlockTest, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust",
 			"delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent",
 			"issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry",
