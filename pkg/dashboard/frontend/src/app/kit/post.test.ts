@@ -107,6 +107,12 @@ describe('decorateAP', () => {
     const id = $<HTMLElement>('.empty .apb').dataset.apPrev!;
     expect(prompts.get(id)!.text).toContain('pacto impact <service>@<from>..<to>');
   });
+  it('names a card\'s item on a list page, never the page (catalog-38)', () => {
+    document.body.innerHTML = '<div id="app"><h1>Offerings</h1><article class="dcard"><h3>xbucket <span class="more">1.0.0</span></h3><p class="actions"><button class="btn primary" id="r">Review and accept</button></p></article></div>';
+    history.replaceState(null, '', '#/offerings');
+    decorateAP(); flushSync();
+    expect($('#r').nextElementSibling!.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Review the inferred offering xbucket and draft its acceptance');
+  });
   it('puts no Agent prompt after an action no prompt template covers', () => {
     document.body.innerHTML = '<div id="app"><p class="actions"><button class="btn primary" id="f">Frobnicate</button><button class="btn primary" id="d">Delete</button></p></div>';
     history.replaceState(null, '', '#/offerings/postgresql');
