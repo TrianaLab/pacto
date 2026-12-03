@@ -19,11 +19,15 @@
     const li = (e.target as HTMLElement).closest?.('.mq-i') as HTMLElement | null;
     if (!li || (!pan && +li.dataset.mq! === cur)) return;
     cur = +li.dataset.mq!;
-    onhi?.(fix[cur]?.pk ?? null, pan);
+    sent = fix[cur]?.pk ?? null;
+    onhi?.(sent, pan);
   };
-  // once, on arrival: a live tick that refreshes the list never moves the map again
-  let started = false;
-  $effect(() => { if (!started && fix.length) { started = true; cur = 0; onhi?.(fix[0].pk, true); } });
+  // once, on arrival: a live tick that refreshes the list never moves the map again, unless the highlighted item left
+  // the list (the scope resolved after the first answer, or the item was fixed): then the new top item is highlighted
+  let started = false, sent: string | null = null;
+  $effect(() => {
+    if (fix.length && (!started || (sent && !fix.some((p) => p.pk === sent)))) { started = true; cur = 0; sent = fix[0].pk; onhi?.(sent, true); }
+  });
   const kd = (d: Decision): KitDecision => ({ title: d.title, ev: d.why, why: d.why, act: `approve:${d.name}`, outcome: d.outcome });
 </script>
 
