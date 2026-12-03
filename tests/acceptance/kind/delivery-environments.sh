@@ -42,6 +42,13 @@
 #      the promoter raises exactly one autonomy-ramp operation; carol approves
 #      it once, staging and preview stop asking a person and production keeps
 #      approval.always;
+#  8b. day-2 on the hand-written orders Stage: a kubectl edit of its
+#      Deployment is reported as a change without a plan (status and Stage
+#      row, with its witnessed unplanned-change operation); alice's restart
+#      sets restartedAt and a retry with its idempotency key does nothing;
+#      her scale-override runs 3 replicas and reverts to the hand-edited 2
+#      at expiry; neither of Pacto's writes reads as a change without a plan;
+#      her pause sets the Stage's pausedReason and her resume clears it;
 #   9. checkout's temporary environment pr-412, declared in a 2.6 contract
 #      with no file, retires retireAfter (1m) after it expires: its Stage and
 #      Flux objects are gone, its workload stays and one EnvironmentDeleted is
@@ -602,6 +609,71 @@ always 10 one_ramp || fail "a second autonomy-ramp appeared: $(ramps)"
 APPROVALS="$(kubectl -n "$RNS" get approvals -o json | jq --arg o "$RAMP" '[.items[] | select(.spec.operation == $o)] | length')"
 [ "$APPROVALS" = 1 ] || fail "$RNS/$RAMP took $APPROVALS approvals, want 1"
 pass "one autonomy-ramp ($RNS/$RAMP), one approval: staging and preview ship without a person, production keeps approval.always"
+
+section "STEP 8b: day-2 on the hand-written orders Stage and a change without a plan"
+# It runs while pr-412 waits to expire. Under profile platform the promoter
+# patches the workload; under govern each write is refused with the command
+# (TestDay2WorkloadErrors).
+ON=orders-staging
+kubectl -n "$ON" create rolebinding alice-edit --clusterrole=edit --user=alice --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+ALICE_KC="$(person_kubeconfig alice team-orders)"
+# day2 NAME TYPE ARGS... — alice proposes a day-2 operation on orders.
+day2() {
+  local name="$1" typ="$2" out; shift 2
+  out="$(KUBECONFIG="$ALICE_KC" "$PACTO" delivery propose -n "$ON" --delivery-namespace "$DNS" --stage orders --type "$typ" --name "$name" "$@" 2>&1)" \
+    || fail "alice could not propose the $typ $name: $out"
+}
+unplanned() { kubectl -n "$ON" get stage orders -o json | jq -c '.status.unplannedChange // null'; }
+[ "$(unplanned)" = null ] || fail "the orders Stage reports a change without a plan before anyone edited its workload: $(unplanned)"
+cat > "$WORK/edit-replicas.sh" <<'SH'
+#!/bin/sh
+sed -i.bak 's/^  replicas: 1$/  replicas: 2/' "$1"
+SH
+chmod +x "$WORK/edit-replicas.sh"
+KUBE_EDITOR="$WORK/edit-replicas.sh" kubectl -n "$ON" edit deploy orders >/dev/null || fail "kubectl edit of the orders Deployment failed"
+reported() { unplanned | jq -e '.manager == "kubectl-edit" and .workload == "Deployment orders" and (.operation // "") != ""' >/dev/null; }
+eventually 40 reported || fail "the kubectl edit of orders was not reported as a change without a plan: $(unplanned)"
+UNPLANNED="$(unplanned | jq -r .operation)"
+[ "$(kubectl -n "$ON" get operation "$UNPLANNED" -o jsonpath='{.spec.type}')" = delivery.pacto.trianalab.io/unplanned-change ] \
+  || fail "$ON/$UNPLANNED is not an unplanned-change operation"
+wait_concluded "$ON" "$UNPLANNED" Witnessed/Unverified
+row_unplanned() {
+  "$PACTO" delivery status --service orders -n "$ON" --delivery-namespace "$DNS" --output-format json 2>/dev/null |
+    jq -e --arg o "$UNPLANNED" '.stages[0].unplannedChange.operation == $o' >/dev/null
+}
+eventually 20 row_unplanned || fail "pacto delivery status does not carry the change without a plan on the orders row"
+pass "kubectl-edit's edit of Deployment orders reads as a change without a plan, recorded by the witnessed $UNPLANNED"
+
+day2 orders-restart restart --reason "the kind run restarts" --idempotency-key orders-restart-1
+wait_concluded "$ON" orders-restart Succeeded/Unverified
+AT="$(kubectl -n "$ON" get operation orders-restart -o jsonpath='{.metadata.creationTimestamp}')"
+restarted_at() { kubectl -n "$ON" get deploy orders -o jsonpath='{.spec.template.metadata.annotations.kubectl\.kubernetes\.io/restartedAt}'; }
+[ "$(restarted_at)" = "$AT" ] || fail "the restart set restartedAt $(restarted_at), want the operation's creation time $AT"
+day2 orders-restart-again restart --reason "a retry" --idempotency-key orders-restart-1
+wait_concluded "$ON" orders-restart-again Succeeded/Unverified
+[ "$(field "$ON" orders-restart-again reason)" = Idempotent ] || fail "the retry with the same idempotency key concluded $(field "$ON" orders-restart-again reason): $(field "$ON" orders-restart-again message)"
+[ "$(restarted_at)" = "$AT" ] || fail "the idempotent retry restarted orders again: restartedAt $(restarted_at)"
+pass "alice's restart set restartedAt $AT and the retry with its idempotency key did nothing"
+
+replicas() { kubectl -n "$ON" get deploy orders -o jsonpath='{.spec.replicas}'; }
+UNTIL="$(date -u -d "+90 seconds" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+90S +%Y-%m-%dT%H:%M:%SZ)"
+day2 orders-scale scale-override --replicas 3 --expires-at "$UNTIL" --reason "the kind run scales"
+wait_concluded "$ON" orders-scale Succeeded/Unverified
+[ "$(replicas)" = 3 ] || fail "the scale-override left orders at $(replicas) replicas, want 3"
+reverted() { [ "$(replicas)" = 2 ] && kubectl -n "$ON" get stage orders -o json | jq -e '.status.scaleOverride == null' >/dev/null; }
+eventually 60 reverted || fail "the scale-override did not revert orders to the hand-edited 2 replicas after $UNTIL: $(replicas) $(kubectl -n "$ON" get stage orders -o json | jq -c .status.scaleOverride)"
+same_unplanned() { [ "$(unplanned | jq -r .operation)" = "$UNPLANNED" ]; }
+always 5 same_unplanned || fail "Pacto's own restart or scale reads as a change without a plan: $(unplanned)"
+pass "alice's scale-override ran 3 replicas until $UNTIL and reverted to 2; Pacto's writes stay off the change-without-a-plan finding"
+
+paused_reason() { kubectl -n "$ON" get stage orders -o jsonpath='{.status.pausedReason}'; }
+day2 orders-pause pause --reason "the kind run pauses"
+wait_concluded "$ON" orders-pause Succeeded/Unverified
+[ "$(paused_reason)" = "orders-pause: the kind run pauses" ] || fail "the pause left pausedReason $(paused_reason)"
+day2 orders-resume resume --reason "the kind run resumes"
+wait_concluded "$ON" orders-resume Succeeded/Unverified
+[ -z "$(paused_reason)" ] || fail "the resume left pausedReason $(paused_reason)"
+pass "alice's pause stopped delivery on orders and her resume moved it again"
 
 section "STEP 9: checkout's temporary environment pr-412 retires after it expires; the workload stays"
 expired() { [ "$(date -u +%s)" -ge "$(date -u -d "$EXPIRES" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$EXPIRES" +%s)" ]; }
