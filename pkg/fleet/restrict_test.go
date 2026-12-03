@@ -1026,3 +1026,33 @@ func TestRestrictRemarksInferredTemplates(t *testing.T) {
 		t.Fatalf("unlisted %+v", it)
 	}
 }
+
+// TestRestrictStageTiesRegistryOnly: a namespaced caller sees a registry-only
+// service a Stage in a namespace it reads delivers, and nothing else widens:
+// an untied one, one tied only from a namespace it may not read, and a name
+// two domains share stay hidden.
+func TestRestrictStageTiesRegistryOnly(t *testing.T) {
+	mk := func(name, domain string) RawRevision {
+		c := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: "0.1.0", Owner: contract.Owner{Team: "t"}}}
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: domain, Digest: "sha256:" + domain + name}
+	}
+	src := NewMemorySource("k8s", "kubernetes", &Collection{
+		Revisions: []RawRevision{mk("invoices", "acme"), mk("ledger", "acme"), mk("vault", "acme"), mk("pay", "eu"), mk("pay", "us")},
+		StageTies: []StageTie{{Namespace: "apps", Service: "invoices"}, {Namespace: "secret", Service: "vault"}, {Namespace: "apps", Service: "pay"}},
+	})
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewQuery(snap).Restrict(anyCluster(func(ns string) bool { return ns == "apps" }), anyClusterKind(nil)).SnapshotForSerialization()
+	var got []string
+	for k := range s.Services {
+		got = append(got, string(k))
+	}
+	if want := []string{string(NewServiceKeyDomain("acme", "invoices"))}; !slices.Equal(got, want) {
+		t.Errorf("visible services %v, want %v", got, want)
+	}
+	if len(s.Revisions) != 1 {
+		t.Errorf("revisions %d, want invoices' one", len(s.Revisions))
+	}
+}

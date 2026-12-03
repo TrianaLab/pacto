@@ -104,7 +104,7 @@ helm install pacto-operator "$PACTO_CHART" -n "$NS" --set profile=idp \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set fullnameOverride=pacto-operator --set "insecureRegistries[0]=$REG_HOST" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
-  --set "delivery.insecureRegistries[0]=$REG_HOST" \
+  --set "delivery.insecureRegistries[0]=$REG_HOST" --set "idp.compositionInstaller.namespaces[0]=$APP_NS" \
   --set idp.member.chart="$MEMBER_CHART" --set idp.member.chartDigest="$MEMBER_DIGEST" --set-json "idp.member.values=$MEMBER_VALUES" \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
 member_cm() { kubectl -n "$NS" get configmap pacto-operator-idp-member -o json | jq -e --arg c "$MEMBER_CHART" --arg v "$CHART_VER" --arg d "$MEMBER_DIGEST" \

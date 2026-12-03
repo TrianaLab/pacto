@@ -67,8 +67,10 @@ the hub's CA ConfigMap and the registry pull Secret, the publisher rule, the
 signed delivery policy with its signers' public keys and, when the hub
 verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
 The organization provisions what the baseline names: the CA ConfigMap and the
-pull Secret in the produced cluster, and the trusted-root Secret (key
-`trusted_root.json`) in the namespace of the composite. The composition
+pull Secret in the produced cluster, and the trusted-root Secret
+`member-trusted-root` (key `trusted_root.json`) in the namespace of the
+composite. It is a Secret of its own because only the promoter or
+break-glass writes `pacto-trusted-root` in a namespace Pacto manages. The composition
 passes the trusted root and the policy to the member chart
 (`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
 member accepts the same publishers as the hub and the OCIRepositories its

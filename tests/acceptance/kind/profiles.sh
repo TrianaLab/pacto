@@ -230,7 +230,8 @@ pass "the hardened operator warns that it may not remove the idp install's Clust
 helm uninstall "$KD" -n "$KD" --wait >/dev/null
 kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null
 assert_release_gone "$KD"
-kubectl delete ns "$DNS" "$KD" --wait --timeout=120s >/dev/null
+# The idp release kept its pacto-environments Namespace; the next idp release must own it afresh.
+kubectl delete ns "$DNS" "$KD" pacto-environments --ignore-not-found --wait --timeout=120s >/dev/null
 
 section "SCENARIO 6 (hardened_gone): uninstalling the hardened release leaves nothing"
 CI_ROLE="pacto-operator-$HD-cluster-identity"
@@ -265,7 +266,7 @@ kill "$DASH_PF" 2>/dev/null || true
 pass "GET /api/capabilities reads installation profile [idp], delivery enabled and mcp served true"
 helm uninstall "$IDP" -n "$IDP" --wait >/dev/null
 helm_teardown "$IDP"
-kubectl delete ns "$DNS" --wait=false >/dev/null 2>&1 || true
+kubectl delete ns "$DNS" pacto-environments --wait=false >/dev/null 2>&1 || true
 
 echo
 echo "PROFILES E2E PASS"

@@ -57,6 +57,10 @@ func TestManifestsHostedFiles(t *testing.T) {
 	if objs, err := Manifests(d, files, "s"); err != nil || len(objs) != 2 {
 		t.Fatalf("%d objects, %v", len(objs), err)
 	}
+	own := Doc{Name: "q", Spec: Spec{Type: TypeHosted, Hosted: &Hosted{Base: BaseOwn, Files: d.Spec.Hosted.Files}}}
+	if objs, err := Manifests(own, files, "s"); err != nil || len(objs) != 2 {
+		t.Fatalf("a hosted producer with its own files installs %d objects, %v", len(objs), err)
+	}
 	for name, file := range map[string]string{
 		"not yaml":   "[",
 		"empty":      "",

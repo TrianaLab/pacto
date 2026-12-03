@@ -51,6 +51,9 @@ func (q *Query) Namespaces() []ClusterNamespace {
 		}
 	}
 	clusters := clusterOfSource(q.snap)
+	for _, t := range q.snap.stageTies {
+		seen[ClusterNamespace{clusters[t.source], t.Namespace}] = true
+	}
 	scopeNamespaces(q.snap, clusters, seen)
 	providerNamespaces(q.snap.Providers, clusters, seen)
 	// A namespaced managed resource (ACK, ASO, Config Connector, Crossplane
@@ -269,7 +272,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenTargets := unreadableClusterTargets(s, readable, visible)
 	extensionRecords := readableExtensionRecords(s, readable, visible)
 	linkedNames := linkedKindHidden(s, workloadHidden(hiddenNS, workloadVisible), clusters, hiddenTargets)
-	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible)
+	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible, stageTied(s, clusters, hiddenNS))
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
 		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) {
@@ -1161,11 +1164,12 @@ func kubeTarget(t *TargetRecord) bool { return t.Kind == SourceKindKubernetes &&
 
 // hiddenServices is the services whose Kubernetes targets all run in a hidden
 // namespace, and with hideUnscoped the services with no Kubernetes target. Of
-// those, a service that declares its offering and a golden path stay visible
-// when the snapshot knows they have no Kubernetes placement; they are returned
-// in offeringOnly. An inferred service has no target: its namespace and
-// workloadVisible (nil hides it) decide it alone.
-func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hiddenTargets map[TargetKey]bool, hideUnscoped bool, workloadVisible func(cluster, namespace, kind string) bool) (hiddenSvc, offeringOnly map[ServiceKey]bool) {
+// those, a service tied (a Stage in a namespace the caller reads delivers it)
+// stays visible, and a service that declares its offering and a golden path
+// stay visible when the snapshot knows they have no Kubernetes placement; they
+// are returned in offeringOnly. An inferred service has no target: its
+// namespace and workloadVisible (nil hides it) decide it alone.
+func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hiddenTargets map[TargetKey]bool, hideUnscoped bool, workloadVisible func(cluster, namespace, kind string) bool, tied map[ServiceKey]bool) (hiddenSvc, offeringOnly map[ServiceKey]bool) {
 	hiddenSvc, offeringOnly = map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	placed := kubePlacementKnown(s)
 	for k, svc := range s.Services {
@@ -1179,6 +1183,7 @@ func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hidden
 		switch {
 		case hidden && !shown:
 			hiddenSvc[k] = true
+		case !scoped && tied[k]:
 		case !scoped && hideUnscoped && (svc.OfferingProvenance == ProvenanceDeclared || svc.Template) && placed:
 			offeringOnly[k] = true
 		case !scoped && hideUnscoped:
@@ -1186,6 +1191,35 @@ func hiddenServices(s *FleetSnapshot, hiddenNS map[ClusterNamespace]bool, hidden
 		}
 	}
 	return hiddenSvc, offeringOnly
+}
+
+// sourcedStageTie is a StageTie and the source that read it.
+type sourcedStageTie struct {
+	source string
+	StageTie
+}
+
+// stageTied is the services a Stage in a namespace hiddenNS does not hold
+// delivers. A Stage names its service by name and, optionally, domain; it ties
+// only when exactly one service of s matches, so a name two domains share
+// widens nothing.
+func stageTied(s *FleetSnapshot, clusters map[string]string, hiddenNS map[ClusterNamespace]bool) map[ServiceKey]bool {
+	tied := map[ServiceKey]bool{}
+	for _, t := range s.stageTies {
+		if hiddenNS[ClusterNamespace{clusters[t.source], t.Namespace}] {
+			continue
+		}
+		var match []ServiceKey
+		for k := range s.Services {
+			if d, n := ParseServiceKey(k); n == t.Service && (t.Domain == "" || d == "" || d == t.Domain) {
+				match = append(match, k)
+			}
+		}
+		if len(match) == 1 {
+			tied[match[0]] = true
+		}
+	}
+	return tied
 }
 
 // kubeScope reports whether some Kubernetes target of svc runs in a hidden

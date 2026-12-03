@@ -315,7 +315,7 @@ func CheckRecord(in RecordInput, st Statement) (check, message string) {
 		}
 	}
 	b, _ := json.Marshal(st)
-	if loc := secretPattern.FindIndex(b); loc != nil {
+	if loc := looksSecret(b); loc != nil {
 		return CheckSensitive, fmt.Sprintf("the record holds a value that looks like a secret at byte %d", loc[0])
 	}
 	return "", ""
@@ -330,6 +330,24 @@ var secretPattern = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----` +
 	`|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}` +
 	`|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20}|xox[abprs]-[A-Za-z0-9-]{10,}` +
 	`|(?i:password|passwd|secret|token|api[_-]?key)"?\s*[:=]\s*"?[^\s",}]{4,}`)
+
+// referencePair is a password-style pair secretPattern matched that is a
+// reference to a repository whose name ends in a keyword, such as
+// producers/kube-secret:1.0.0@sha256:...: the keyword ends a path segment and
+// a version tag, a digest or both follow the colon.
+var referencePair = regexp.MustCompile(`(?i:secret|token|key|password|passwd)[:=](?:v?[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*(?:@sha256:[0-9a-f]{64})?|[0-9A-Za-z_][0-9A-Za-z_.-]*@sha256:[0-9a-f]{64})$`)
+
+// looksSecret is the location of the first value in b that looks like a
+// credential, nil when there is none.
+func looksSecret(b []byte) []int {
+	for _, loc := range secretPattern.FindAllIndex(b, -1) {
+		inName := loc[0] > 0 && (b[loc[0]-1] == '/' || b[loc[0]-1] == '-')
+		if !inName || !referencePair.Match(b[loc[0]:loc[1]]) {
+			return loc
+		}
+	}
+	return nil
+}
 
 // approvalOf is a consumed approval of operation uid as a record approval.
 func approvalOf(a ApprovalRecord, uid string) RecordApproval {

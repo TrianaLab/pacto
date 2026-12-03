@@ -54,6 +54,8 @@ const (
 	managedBy  = "delivery.pacto.trianalab.io/managed-by"
 	iPromoter  = "system:serviceaccount:pacto-delivery:i-pacto-operator-delivery"
 	rootName   = "pacto-trusted-root"
+	// memberRootName is evidence.MemberTrustedRootSecretName.
+	memberRootName = "member-trusted-root"
 )
 
 var (
@@ -598,6 +600,13 @@ func TestTrustedRootSecretOnlyPromoter(t *testing.T) {
 	refusedWith(t, as("alice").Delete(ctx, rootSecret(ns, rootName, nil, nil)), code)
 	allowed(t, update(as("root", breakGlass), s, swap))
 	allowed(t, as("alice").Create(ctx, rootSecret(ns, uniq("other"), nil, nil)))
+	// The organization provisions a joining member's root under its own
+	// name in a namespace Pacto manages, while pacto-trusted-root stays the
+	// promoter's.
+	member := rootSecret(ns, memberRootName, nil, nil)
+	allowed(t, as("alice").Create(ctx, member))
+	allowed(t, as("alice").Delete(ctx, member))
+	refusedWith(t, as("alice").Create(ctx, rootSecret(newNamespace(t, true), rootName, nil, nil)), code)
 	// Deleting the namespace deletes it: the namespace controller and the
 	// garbage collector may, though neither may write it.
 	allowed(t, as(iPromoter).Delete(ctx, rootSecret(ns, rootName, nil, nil)))
