@@ -2050,3 +2050,84 @@
   tests:
     - internal/ci.TestPlanRedactsSourceShapedFields
   mutation: p.Environment dropped from Plan.redact; TestPlanRedactsSourceShapedFields went red (the environment's URL kept its token), restored green.
+# P13 post-quantum readiness (maintainer, 2026-12-03): inventory, hybrid key
+# exchange, ML-DSA signatures, the requirePostQuantum rule, docs.
+- id: SEC-C-090
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: A publisher, recorder or eval runner that wants signatures a quantum computer cannot forge had no key Pacto accepted, since every Pacto signer refused anything but Ed25519, ECDSA P-256 and RSA -> no trust config, --sign-key or --trust-key could move off classical signatures.
+  owner: 512-S7
+  files: [pkg/signing/signing.go]
+  status: fixed
+  fix: e0a6173cd
+  tests:
+    - pkg/signing.TestKeyedRoundTrip
+    - pkg/signing.TestLoadKey
+    - pkg/signing.TestPolicyOf
+  mutation: the ML-DSA allowance dropped from NewKeypair; TestKeyedRoundTrip went red (unsupported key ML_DSA_44), restored green.
+- id: SEC-C-091
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: An installation that requires post-quantum signatures had no way to say so, and the record trust file's settings were rebuilt key by key in the recorder, pin, provision and peer verifiers -> a classical or keyless signature on a record, runner answer, golden path or delivery policy kept verifying.
+  owner: 512-S7
+  files: [pkg/delivery/trust.go, pkg/delivery/provision_record.go, internal/app/template.go, integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/internal/delivery/publishers.go, integrations/kubernetes/internal/delivery/peers.go, pkg/refusal/catalog.go]
+  status: fixed
+  fix: e67b025dc
+  tests:
+    - pkg/delivery.TestTrustRequiresPostQuantum
+    - pkg/delivery.TestProvisionTrust
+    - pkg/signing.TestTrustRequiresPostQuantumBundles
+    - internal/app.TestVerifyTemplateRequiresPostQuantum
+    - internal/app.TestVerifyRecords
+    - integrations/kubernetes/internal/delivery.TestRecorderTrust
+    - integrations/kubernetes/internal/delivery.TestPinRemoteRecorderKeyIgnored
+    - kind:security-attacks#post_quantum_trust_rule
+  mutation: open = t.guard(open) dropped from TrustConfig.Verifier; TestTrustRequiresPostQuantum went red (a classical key signed a record under the rule), restored green.
+- id: SEC-C-092
+  source: threat-model:A4
+  severity: low
+  actor: A4
+  scenario: Pacto could check ML-DSA signatures but created no ML-DSA key, so a team had to find a tool that writes FIPS 204 keys in PKCS#8 -> the requirePostQuantum rule had no supported way to be met.
+  owner: 512-S7
+  files: [internal/cli/key.go]
+  status: fixed
+  fix: b3d65fcd0
+  tests:
+    - internal/cli.TestKeyGenerate
+  mutation: the ml-dsa-65 entry removed from keyAlgorithms; TestKeyGenerate went red (--algorithm ml-dsa-65 refused), restored green.
+- id: SEC-C-093
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: An observer records the TLS traffic of Pacto's registry, OIDC, Sigstore, gate, source and member link clients or of the operator's metrics server today, to decrypt it with a future quantum computer (harvest now, decrypt later).
+  owner: '#600'
+  files: [internal/authn/authn.go, pkg/memberlink/member.go, integrations/kubernetes/cmd/main.go]
+  status: refuted
+  refuter: Go 1.27 negotiates the hybrid X25519MLKEM768 by default and no Pacto TLS config sets CurvePreferences or a GODEBUG that disables ML-KEM; the dashboard, Evidence Server and HTTP MCP serve plain HTTP behind the operator's ingress, whose hybrid setting docs/post-quantum.md documents. TestTLSKeepsHybridPostQuantumKeyExchange fails any override and checks the negotiated group; TestIssuerClientTrustsTheCABundle checks it on the OIDC client.
+  tests:
+    - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
+    - internal/authn.TestIssuerClientTrustsTheCABundle
+  mutation: CurvePreferences [X25519] added to IssuerClient's tls.Config; TestIssuerClientTrustsTheCABundle went red (negotiated X25519, want X25519MLKEM768), restored green.
+- id: SEC-C-094
+  source: security-review
+  severity: low
+  actor: n/a
+  scenario: No page said which Pacto surfaces resist a quantum computer, which wait on Sigstore and Flux, or how to turn on the hybrid group at a bring-your-own ingress -> an operator could not tell harvest-now exposure from forgery-only exposure or plan the rotation.
+  owner: 512-S7
+  files: [docs/post-quantum.md, integrations/kubernetes/docs/delivery-record-keys.md]
+  status: fixed
+  fix: d1c381a75
+  tests:
+    - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
+    - pkg/signing.TestTrustRequiresPostQuantumBundles
+  mutation: the page's claims are pinned by the tests above; the requirePostQuantum guard dropped from TrustConfig.Verifier turned TestTrustRequiresPostQuantum red, the CurvePreferences override turned TestIssuerClientTrustsTheCABundle red, both restored green.
+- id: SEC-C-095
+  source: threat-model:A4
+  severity: low
+  actor: A4
+  scenario: Evidence envelopes (pacto evidence keygen), the installation key that signs target snapshots and the member link hello sign with raw Ed25519 in Pacto's own formats, which take no ML-DSA key -> once a quantum computer can forge Ed25519, a forged envelope, snapshot or hello verifies, and requirePostQuantum does not reach them.
+  owner: 512-S7
+  files: [pkg/evidenceenvelope/envelope.go, integrations/kubernetes/internal/installkey/installkey.go, pkg/memberlink/hub.go, pkg/delivery/clusterjoin.go]
+  status: open
