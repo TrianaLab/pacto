@@ -386,7 +386,18 @@ idp_trust_ci "${SIGN[@]}"
 approver "$PERSON_B" # settle and person_approve record PERSON_B's Approvals
 flux invoices advise
 eval_stage invoices production "$OTHER_NS"
-deliver invoices 0.2.4
+# On advise the promoter raises no promote of its own (AutoPromoteHold): a
+# person proposes it, as PERSON_A does here, and carol settles its holds.
+approver "$PERSON_A"
+release invoices 0.2.4
+eventually 90 published_in "$APP_NS" invoices-staging "$(d invoices 0.2.4)" || fail "invoices 0.2.4 never reached status.published"
+reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage invoices-staging \
+  --to "$(d invoices 0.2.4)" --name invoices-staging-0-2-4 --reason "the seed runs invoices 0.2.4 in staging" >/dev/null \
+  || fail "$PERSON_A could not propose the promote of invoices 0.2.4"
+settle invoices-staging-0-2-4 || fail "the promote of invoices 0.2.4 never concluded: $(field "$APP_NS" invoices-staging-0-2-4 phase) $(field "$APP_NS" invoices-staging-0-2-4 reason)"
+[[ "$(outcome "$APP_NS" invoices-staging-0-2-4)" == Succeeded/* ]] \
+  || fail "the promote of invoices 0.2.4 concluded $(outcome "$APP_NS" invoices-staging-0-2-4): $(field "$APP_NS" invoices-staging-0-2-4 reason)"
+runs "$APP_NS" invoices-staging "$(d invoices 0.2.4)" || fail "invoices-staging points at $(pointer "$APP_NS" invoices-staging), want $(d invoices 0.2.4)"
 pass "invoices 0.2.4 runs in invoices-staging, 0.3.0 waits unreleased ($(c invoices 0.3.0)), reports $C_reports_0_1_0 accepts ^0.2, http-postgres 1.1.0 is newer than invoices' origin"
 
 section "STEP 4 (identities): the grader, the person and the agent"
