@@ -228,6 +228,15 @@ type Collection struct {
 	// repository and are not members, read only from a
 	// [SourceKindClusterJoins] source.
 	UnreadClusters int
+	// StageTies are the Stages a source read in its cluster; never a target.
+	StageTies []StageTie
+}
+
+// StageTie is a Stage in Namespace delivering the service (Domain, Service):
+// a caller who reads Namespace sees that service before it runs anywhere.
+// The Stage's applyRef sits in the same namespace, so it ties nothing else.
+type StageTie struct {
+	Namespace, Domain, Service string
 }
 
 // RawServiceFact is what a source outside every contract (an IDP's catalog)

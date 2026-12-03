@@ -794,3 +794,27 @@ func TestK8sCRDRowNamespaceList(t *testing.T) {
 		t.Errorf("row repeats the scope limitation its source states: %+v", row.Limitations)
 	}
 }
+
+// stageFake serves Stages in namespace apps and refuses them elsewhere.
+type stageFake struct{ fakeK8sClient }
+
+func (f *stageFake) ListPage(_ context.Context, gvr schema.GroupVersionResource, ns, _ string) ([]byte, string, error) {
+	if gvr != stagesGVR || ns != "apps" {
+		return nil, "", errors.New("forbidden")
+	}
+	return []byte(`{"items":[{"metadata":{"namespace":"apps","name":"invoices-staging"},"spec":{"service":{"name":"invoices"},"applyRef":{"name":"invoices"}}},
+		{"metadata":{"namespace":"apps","name":"bare"},"spec":{}}]}`), "", nil
+}
+
+// TestK8sSourceStageTies: each Stage of a namespace read ties its service
+// there; a Stage list the source may not read ties nothing and fails nothing.
+func TestK8sSourceStageTies(t *testing.T) {
+	f := &stageFake{fakeK8sClient{disc: &k8sclient.CRDDiscovery{Found: true, ResourceName: "pactos"}, listData: []byte(`{"items":[]}`)}}
+	col, err := NewK8sSource("k8s", nil, f, []string{"apps", "other"}).Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []fleet.StageTie{{Namespace: "apps", Service: "invoices"}}; !slices.Equal(col.StageTies, want) {
+		t.Errorf("stage ties %+v, want %+v", col.StageTies, want)
+	}
+}

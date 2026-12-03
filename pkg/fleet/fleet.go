@@ -1882,6 +1882,8 @@ type FleetSnapshot struct {
 	// that the view dropped one of a cluster it may not read.
 	providerConfigs       []ProviderConfigObservation
 	providerConfigsHidden bool
+	// stageTies are the Stages the sources read, each with its source.
+	stageTies []sourcedStageTie
 	// declarationSigners is BuildOptions.DeclarationSigners.
 	declarationSigners *DeclarationSignerPolicy
 	// inferredLinkNotes are the limitations replaceByInferredFrom raised

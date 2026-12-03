@@ -21,6 +21,8 @@ follows that person's Kubernetes RBAC and every action runs as them:
   ([who sees what](dashboard-access.md)). A service known only from a registry
   belongs to no namespace, so only people who may list Pactos in every
   namespace see it, and counts and totals leave it out for everyone else. A
+  Stage that delivers it ties it to the Stage's namespace, so people who may
+  read that namespace see it before it runs anywhere. A
   platform offering's provider with no Kubernetes target is the exception:
   every signed-in person sees it, with its targets hidden and its hidden
   consumers counted. A [golden path](../../golden-paths.md) is seen the same
@@ -68,7 +70,8 @@ The managed dashboard of a namespace-list install without delivery runs with
 `PACTO_DASHBOARD_REVIEW=local`. It reviews each person with a
 LocalSubjectAccessReview in each watched namespace only, so it needs no
 ClusterRole. In that mode a service with no namespace, such as a registry-only
-service or a caller outside Kubernetes, is hidden from everyone, cluster
+service no Stage in a watched namespace delivers or a caller outside
+Kubernetes, is hidden from everyone, cluster
 administrators included. A `pacto dashboard` or `pacto mcp` you run yourself
 opts in with `--review=local` and `--namespace`.
 
