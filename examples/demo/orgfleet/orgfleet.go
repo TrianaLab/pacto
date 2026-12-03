@@ -191,7 +191,7 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 			runbook = "not-done"
 		}
 		fmt.Fprintf(&b, "readiness:\n  minScore: 80\n  expires: \"%s\"\n  claims:\n"+
-			"    - id: dashboard\n      type: url\n      category: observability\n      status: done\n      evidence: https://grafana.example/d/%s\n      weight: 50\n"+
+			"    - id: dashboard\n      type: url\n      category: observability\n      status: done\n      evidence: https://grafana.acme.com/d/%s\n      weight: 50\n"+
 			"    - id: runbook\n      type: document\n      category: incident-response\n      status: %s\n      evidence: https://runbooks.example/%s\n      weight: 50\n",
 			now.AddDate(1, 0, 0).Format(time.DateOnly), s.Name, runbook, s.Name)
 	}
