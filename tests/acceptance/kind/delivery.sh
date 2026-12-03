@@ -4,15 +4,17 @@
 # phase 2 ("health"), phase 3 ("publishing"), phase 5 ("ordering"), phase 4
 # ("dashboard and identity", in delivery-identity.sh), phase 6 ("records"),
 # phase 7 ("ladder", in delivery-ladder.sh), phase 8 ("appliers", in
-# delivery-appliers.sh) and phase 9 ("registrytags", in
-# delivery-registry-tags.sh), described where each starts below.
+# delivery-appliers.sh), phase 9 ("registrytags", in
+# delivery-registry-tags.sh) and phase 10 ("vulnerabilities", in
+# delivery-vulnerabilities.sh), described where each starts below.
 # DELIVERY_SKIP_CORE=1, DELIVERY_SKIP_HEALTH=1, DELIVERY_SKIP_PUBLISH=1,
 # DELIVERY_SKIP_ORDER=1, DELIVERY_SKIP_IDENTITY=1, DELIVERY_SKIP_RECORDS=1,
-# DELIVERY_SKIP_LADDER=1, DELIVERY_SKIP_APPLIERS=1 and DELIVERY_SKIP_REGISTRYTAGS=1
+# DELIVERY_SKIP_LADDER=1, DELIVERY_SKIP_APPLIERS=1, DELIVERY_SKIP_REGISTRYTAGS=1
+# and DELIVERY_SKIP_VULNERABILITIES=1
 # skip those scenarios (the setup still runs); phase 4 needs phase 1, phase 6
 # needs phases 1 and 3, and phase 9 needs phase 1 and runs after all the others.
 #
-# DELIVERY_PHASES=core,health,publish,ordering,identity,records,ladder,appliers,registrytags (any subset)
+# DELIVERY_PHASES=core,health,publish,ordering,identity,records,ladder,appliers,registrytags,vulnerabilities (any subset)
 # runs only the named phases plus the ones they need, by setting the skip switch
 # of every other phase; CI runs one phase per shard. DELIVERY_DRY_RUN=1 prints
 # which phases would run and stops before touching Docker or a cluster.
@@ -103,7 +105,7 @@ KIND_POLL=1
 # Every version a phase ships waits on this scan, so the run keeps it short.
 CANDIDATE_INTERVAL=2s
 
-PHASES="core health publish ordering identity records ladder appliers registrytags"
+PHASES="core health publish ordering identity records ladder appliers registrytags vulnerabilities"
 # skip_var PHASE — the name of the phase's skip switch.
 skip_var() { echo "DELIVERY_SKIP_$(tr '[:lower:]' '[:upper:]' <<<"${1/ordering/order}")"; }
 if [ -n "${DELIVERY_PHASES:-}" ]; then
@@ -2026,6 +2028,9 @@ source "$(dirname "$0")/delivery-ladder.sh"
 # Phase 8 runs beside the others, in its own namespaces.
 # shellcheck source=tests/acceptance/kind/delivery-appliers.sh
 source "$(dirname "$0")/delivery-appliers.sh"
+# Phase 10 runs beside the others, in its own namespace.
+# shellcheck source=tests/acceptance/kind/delivery-vulnerabilities.sh
+source "$(dirname "$0")/delivery-vulnerabilities.sh"
 # Phase 9 runs alone, last: it moves the recorder to distribution.
 # shellcheck source=tests/acceptance/kind/delivery-registry-tags.sh
 source "$(dirname "$0")/delivery-registry-tags.sh"
