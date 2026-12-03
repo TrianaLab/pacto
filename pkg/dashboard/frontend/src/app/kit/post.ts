@@ -120,6 +120,8 @@ export function markProblems(root: ParentNode = document) {
   for (const el of root.querySelectorAll<HTMLElement>('[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown')) {
     if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
     if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]')) continue;
+    // a glyph with no cause to open stays a plain glyph: a mark that opens nothing is a dead control
+    if (!problemFor(el)) { if (el.classList.contains('pmark')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
     el.removeAttribute('aria-hidden'); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.classList.add('pmark');
     const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || '').split(':').slice(1).join(':');
     el.setAttribute('aria-label', `${vis} ${why ? why + ': ' : ''}explain cause`.trim());
@@ -127,7 +129,7 @@ export function markProblems(root: ParentNode = document) {
 }
 // Which drill a problem mark opens: its own data-drill, else the data layer's answer for the entity it sits on (or the
 // page's selection). Unanswered, it opens none.
-export const problems: { of: (ent: string) => string | null } = { of: () => null };
+export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? 'checks:' + ent.slice(4) : null) };
 export function problemFor(el: HTMLElement) {
   if (el.dataset.drill) return el.dataset.drill;
   const host = el.closest<HTMLElement>('[data-ent]'); const s = curSel(); const ek = host ? host.dataset.ent! : s ? s.k + ':' + s.n : '';

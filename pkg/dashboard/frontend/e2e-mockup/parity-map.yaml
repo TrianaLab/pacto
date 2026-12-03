@@ -1732,8 +1732,9 @@ routes:
       - Next page
   - id: audit-chain
     mock: '#/audit?act=exported&view=chain'
-    # the real Audit log has no exported action (export-audit writes nothing to the log); one object's chain in the demo
-    dashboard: '#/audit?obj=event-bus&view=chain'
+    # the real Audit log has no exported action (export-audit writes nothing to the log); approved is the demo's action
+    # filter that, like exported in the mockup, hides the subjects, so each referrer hangs off a "hidden by the filters" ghost
+    dashboard: '#/audit?act=approved&view=chain'
     view: audit
     landmarks:
       - id: title

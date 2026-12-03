@@ -81,7 +81,7 @@ describe('the catalog read', () => {
     providers.mockResolvedValue({ providers: [{ name: 'Crossplane', cluster: 'production', status: 'available', provenance: 'inferred', usedFor: ['provisioning engine; profile idp offers it'] }, { name: 'Flux', status: 'available', usedFor: ['service-grouping'] }] });
     const pgPage = await offeringPage('postgresql');
     expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
-    expect(audit).toHaveBeenCalledWith({ object: ['postgresql'], limit: 5 });
+    expect(audit).toHaveBeenCalledWith({ object: ['postgresql'], limit: 50 });
     expect(pgPage?.engines).toEqual([{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }]);
     expect(await offeringPage('nope')).toBeNull();
   });

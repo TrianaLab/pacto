@@ -1,7 +1,7 @@
 <script module lang="ts">
   // The mockup's viewStage (#600, phase M8): one service in one environment. Where its changes come from, where it is
-  // placed and each target's own state, then its promotions; Request promotion plans on the server and proposes after
-  // the undo window. The page's data loads before it renders.
+  // placed and each target's own state, then its promotions. As in the mockup the page carries no write: its Agent
+  // prompt plans a promotion through pacto delivery plan. The page's data loads before it renders.
   import { readStage } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
   export async function load(r: Route): Promise<Record<string, unknown>> {
@@ -35,7 +35,7 @@
 </script>
 
 <Crumb parts={[['Delivery', '#/delivery'], ['Stages', '#/delivery/stages'], [`${S.svc} / ${S.env}`]]} />
-<div class="ph"><h1>{S.svc} → {S.env}</h1><span class="asof">{S.running ? `running ${S.running}` : ''}</span>{#if S.promote || S.code}<span class="ph-actions">{#if S.promote}<button type="button" class="btn primary" data-act={S.promote}>Request promotion</button>{/if}{#if S.code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => S.code && openDialog({ kind: 'code', code: S.code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span>{/if}</div>
+<div class="ph"><h1>{S.svc} → {S.env}</h1><span class="asof">{S.running ? `running ${S.running}` : ''}</span>{#if S.code}<span class="ph-actions">{#if S.code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => S.code && openDialog({ kind: 'code', code: S.code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span>{/if}</div>
 <p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p><div class="ap-row"><AgentPrompt {spec} /></div>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 <Fig question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>

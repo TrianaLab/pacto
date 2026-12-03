@@ -5,6 +5,7 @@ import { actions } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { cached } from '../core.ts';
+import { resolve } from './entity.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ } from '../../kit/kit.ts';
 
@@ -162,16 +163,24 @@ export function problemsOf(items: AttItem[]): Problem[] {
   return [...seen.values()];
 }
 // drillItems: the findings a drill key names, out of the attention list
+// (an undeclared call and a contract gap open the service's dependency and completeness findings)
+const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 'knowledge' };
 export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
   const [type, s0, d0] = key.split(':');
   // the mockup's short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
-  if (!['checks', 'range', 'gap'].includes(type) || !svc) return null;
-  // a completeness gap (gap:<service>) is the service's contract-complete findings
-  const dim = type === 'range' ? 'deps' : type === 'gap' ? 'knowledge' : d0;
+  if (!['checks', 'range', 'undecl', 'gap'].includes(type) || !svc) return null;
+  const dim = DRILL_DIM[type] ?? d0;
   const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
   const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
+}
+// drillItemsFor: off Home, a drill reads the findings of the one service its key names
+export async function drillItemsFor(key: string): Promise<AttItem[]> {
+  const svc = key.split(':')[1];
+  const r = svc ? await resolve('service', svc) : null;
+  if (!r || !('key' in r)) return [];
+  return (await cached(`att:drill:${r.key}`, () => api.fleetAttention({ service: r.key, limit: 200 }))).items ?? [];
 }
 export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 

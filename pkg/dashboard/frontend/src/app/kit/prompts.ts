@@ -13,8 +13,7 @@ export type Svc = { name: string; team?: string; version?: string; consumers?: n
 export type Payoff = { text: string; origin?: string; score: number };
 // One problem: its key (pk: range:a:b, undecl:a:b, held:a, gap:a, checks:a:dim), the reason in words (starting with the
 // service name), its severity and dimension; ref is the other service of a range, src the source that is not answering,
-// contact the owner's first contact point as a link (Message owner opens it; without one it opens the owner's page).
-export type Problem = { v: Svc; pk: string; text: string; sev: string; dim: string; payoff?: Payoff; ref?: Svc; src?: string; contact?: string };
+export type Problem = { v: Svc; pk: string; text: string; sev: string; dim: string; payoff?: Payoff; ref?: Svc; src?: string };
 export type Item = { sev: string; kind: string; name: string; why: string; cmd: string; pay?: string; person?: boolean };
 export type Spec = {
   kind: string; name: string; goal: string; cmd: string; mcp?: string; ev?: (string | null | undefined | false)[]; codes?: string[]; steps?: string[] | null;

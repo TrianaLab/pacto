@@ -2,7 +2,7 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 
@@ -46,7 +46,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (seg0 === 'sources') {
     // a source page: the snapshot's sources and the Audit log section about it (an unreadable log is unknown, not empty)
     const id = r.seg.slice(1).join('/');
-    const [src, aud] = await Promise.all([readSources(), readAudit({ object: [id] }, undefined, 5).catch(() => null)]);
+    const [src, aud] = await Promise.all([readSources(), readAudit({ object: [id] }, undefined, AUD_CHAIN).catch(() => null)]);
     return { src, id, aud };
   }
   return {};

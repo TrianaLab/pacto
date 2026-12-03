@@ -6,14 +6,18 @@
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
   import { withQ, pathOf, G } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillItems, drillNeighborhood } from '../../data/api/home.ts';
+  import { drillItems, drillItemsFor, drillNeighborhood } from '../../data/api/home.ts';
   import { nav } from '../../ui.svelte.ts';
   import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
-  let { items }: { items: Item[] } = $props();
+  // Home passes the fleet's attention list; any other page leaves it out and the drill reads its service's findings
+  let { items: fleet }: { items?: Item[] } = $props();
 
   const p = $derived((nav.hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const key = $derived(p.get('drill') || '');
+  let own = $state<Item[]>([]);
+  $effect(() => { const k = key; if (fleet || !k) return; drillItemsFor(k).then((x) => { if (key === k) own = x; }).catch(() => (own = [])); });
+  const items = $derived(fleet ?? own);
   const M = $derived(key ? drillItems(key, items) : null);
   let nb = $state<ProductNeighborhood | null>(null);
   let nbErr = $state(false);
@@ -38,7 +42,7 @@
   const spec = $derived.by((): FocusSpec | null => {
     if (!M) return null;
     const center = { label: M.svc, sub: `${M.label}: ${M.items.length ? 'no' : 'unknown'}`, tone: worst, href: svcLink({ name: M.svc }) };
-    if (cur === 'fleet') return { center: { label: 'Fleet', sub: `${items.filter((i) => i.severity === 'error').length} errors`, tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'needs someone', tone: worst } }] };
+    if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? `${items.filter((i) => i.severity === 'error').length} errors` : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'needs someone', tone: worst } }] };
     if (cur === 'reach') return { center, lt: 'Calls it', rt: 'Owned by', left: callers.slice(0, 7).map((c) => node(c, { label: 'calls', tone: worst })), right: owner ? [{ label: owner, sub: 'owns it', tone: 'none', href: `#/owners/${encodeURIComponent(owner)}`, edge: { label: 'owns' } }] : [{ label: 'no owner', sub: 'nobody is asked to fix it', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } }] };
     return { center, lt: 'Calls it', rt: 'Failing', left: callers.slice(0, 7).map((c) => node(c, { label: 'calls' })), right: M.items.map((it) => ({ label: it.code || it.check || it.label, sub: it.summary, tone: TONE[it.severity], drill: 'finding', edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
   });

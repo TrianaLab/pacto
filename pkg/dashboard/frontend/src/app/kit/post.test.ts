@@ -55,7 +55,7 @@ describe('problem marks', () => {
   });
   it('opens its drill on click or Enter, on top of the link it sits in, and leaves a mark with no cause alone', async () => {
     history.replaceState(null, '', '#/services/a/contract');
-    document.body.innerHTML = '<span class="g g-err" id="m" data-drill="checks:a:runtime">✕</span><a id="l" href="#/x"><span class="g g-warn" id="n" data-drill="gap:a">▲</span></a><div data-ent="svc:b"><span class="g g-warn" id="o">▲</span></div>';
+    document.body.innerHTML = '<span class="g g-err" id="m" data-drill="checks:a:runtime">✕</span><a id="l" href="#/x"><span class="g g-warn" id="n" data-drill="gap:a">▲</span></a><div data-ent="team:b"><span class="g g-warn" id="o">▲</span></div>';
     markProblems(); const off = installPost();
     $('#m').click(); expect(location.hash).toBe('#/services/a/contract?drill=checks%3Aa%3Aruntime');
     history.replaceState(null, '', '#/services/a/contract'); key($('#m'), 'Enter'); expect(location.hash).toContain('drill=checks');
@@ -64,11 +64,28 @@ describe('problem marks', () => {
     off(); await new Promise((r) => setTimeout(r, 0)); // the hashchange events land here, not in a later test
   });
   it('opens the drill the data layer answers for the entity, and none when it does not know', () => {
-    document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div>';
-    expect(problemFor($('#m'))).toBeNull();
+    document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div><div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div>';
+    expect(problemFor($('#m'))).toBe('checks:b'); // a service's mark opens its findings
+    expect(problemFor($('#t'))).toBeNull();
+    const of = problems.of;
     problems.of = (e) => (e === 'svc:b' ? 'range:b:c' : null);
     expect(problemFor($('#m'))).toBe('range:b:c');
-    problems.of = () => null;
+    problems.of = of;
+  });
+  it('opens the drill for its cause when a mark is clicked, over the page it is on', async () => {
+    history.replaceState(null, '', '#/owners/t?tq=a');
+    document.body.innerHTML = '<span class="g g-err" data-drill="checks:a:runtime">✕</span>';
+    const off = installPost();
+    $('.g').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    off();
+    expect(location.hash).toBe('#/owners/t?tq=a&drill=checks%3Aa%3Aruntime');
+    await new Promise((r) => setTimeout(r, 0)); // let its hashchange pass before the next test
+  });
+  it('leaves a glyph with no cause to open as a plain glyph, never a dead control', () => {
+    document.body.innerHTML = '<div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div><span class="fn-gp" id="f">?</span>';
+    markProblems();
+    expect($('#t').getAttribute('role')).toBeNull();
+    expect($('#f').classList.contains('pmark')).toBe(false);
   });
 });
 

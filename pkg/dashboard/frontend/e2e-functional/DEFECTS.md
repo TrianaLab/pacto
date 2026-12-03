@@ -24,7 +24,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-08.14 | services | Break-glass has no Reason field. | crawl service*; gaps UC-BREAK-GLASS edge; UC-BREAK-GLASS happy |
 | D-08.15 | services | Break-glass does not point at breakGlass.enabled in Settings. | gaps UC-BREAK-GLASS edge |
 | D-10.3 | services | The Delete claim confirm cannot be cancelled (no confirm). | UC-SERVICE-LIFECYCLE edge; gaps |
-| D-11.2 | owners | "Message owner" is a `mailto:` link; the mockup's opens the owning team's page. | UC-ASK-OWNER edge; gaps |
 | D-14.1 | repositories | `#/repositories/<repo>` is an "arrives with the repository catalog" stub (508-S9 not ported). | UC-REPO-BADGE happy; gaps |
 | D-14.2 | repositories | The repository page has no "CI connection" fold with the workflow snippet. | gaps UC-REPO-BADGE happy |
 | D-14.3 | repositories | The repository page has no "Publish and CI runs" list with its pager. | gaps UC-REPO-BADGE happy |
@@ -73,20 +72,17 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-20.18 | settings | Settings header links are missing: "Reference" (schema docs), "See the page as a reader", "With Argo CD". | asym settings |
 | D-20.19 | settings | Settings has no "{ } Code" view. | asym settings |
 | D-20.20 | settings | Export as chart has no target choice (Download a folder / Push to an OCI repository). | asym settings toggle:xp-to |
-| D-24.1 | declare | An inferred service has no "Declare it" action on its page. | UC-DECLARE happy; gaps |
-| D-24.5 | declare | The declare panel has no per-field "Accept service.*" toggles. | crawl service-declare; gaps |
-| D-24.6 | declare | The declare panel has no per-field "Accept <section>.<field>" toggles beyond service. | crawl service-declare; gaps |
-| D-31.1 | detail pages | The problem marks (▲ ? ✕ "explain cause") on service are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
+| D-24.5 | declare | The declare panel has no per-field "Accept service.*" toggles: the accept route takes dependency names only (backend on feat/600-m11a; the panel sends each toggled field once it accepts them). | crawl service-declare; gaps |
+| D-24.6 | declare | The declare panel has no per-field "Accept <section>.<field>" toggles beyond the dependency ranges: same accept route as D-24.5 (feat/600-m11a). | crawl service-declare; gaps |
 | D-31.5 | detail pages | The problem marks (▲ ? ✕ "explain cause") on cluster are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.6 | detail pages | The problem marks (▲ ? ✕ "explain cause") on external are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.7 | detail pages | The problem marks (▲ ? ✕ "explain cause") on golden-path are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.8 | detail pages | The problem marks (▲ ? ✕ "explain cause") on offering are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.9 | detail pages | The problem marks (▲ ? ✕ "explain cause") on owner are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.10 | detail pages | The problem marks (▲ ? ✕ "explain cause") on domain are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.11 | detail pages | The problem marks (▲ ? ✕ "explain cause") on person are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.12 | detail pages | The problem marks (▲ ? ✕ "explain cause") on target are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
+| D-31.12 | detail pages | The target page draws no problem mark on the demo: its payments-service target is compliant with no finding. A target that is not compliant marks its state word, which opens its service's findings in the drill; the demo needs a target with a finding. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.13 | detail pages | The problem marks (▲ ? ✕ "explain cause") on repository are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
-| D-31.14 | detail pages | The problem marks (▲ ? ✕ "explain cause") on an inferred service are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
+| D-31.14 | detail pages | The inferred page draws no problem mark on the demo: legacy-billing has no range kept unknown. A range kept unknown is a mark that opens the gap drill; the demo needs an inferred service with an unproposed range. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.15 | delivery | The Delivery map (Delivery, Stages, Autonomy) draws no problem marks on its environments. | asym delivery* |
 | D-32.1 | search | The top search box (`#q`) suggests nothing for a prefix (Home, every Home variant, Me, the Fleet map). | crawl; gaps UC-SEARCH-SUGGEST |
 | D-32.2 | search | The top search box does not say when a prefix matches nothing. | gaps UC-SEARCH-SUGGEST edge |
@@ -115,24 +111,18 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-52 | home | The drill lists no finding links ("CONFIG_KEY_UNKNOWN in staging", "IMAGE_DIGEST_MISMATCH in production") and no problem marks. | asym home-drill |
 | D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
 | D-54 | home | The externals fold (`#/?fold=externals`) has no "Search / table view". | asym home-externals |
-| D-63 | detail pages | Stage and source pages draw problem marks the mockup does not have there. | asym stage, source (extra) |
-| D-64 | clusters | The cluster page's "Coverage by kind of evidence" fold summary is cut ("Coverage by kind of *") without "workloads, edges, traces…". | asym cluster |
-| D-65 | detail pages | Entity pages draw no clickable record rows (the digest-labelled audit and run rows that open the record) on cluster, golden-path, golden-paths, offering, offerings, repository, settings, metrics runs and source. | asym (missing <data rows>) |
-| D-66 | lists | The filtered lists (cluster, audit chain) have no "subject hidden by the filters: it exists; clear a filter" row. | asym cluster, audit-chain |
-| D-67 | owners | The owner page's folds differ: "Delivery N held" without the Stages count, "Repositories unknown" instead of "Repositories N repositories", and an extra "Offerings it uses" fold. | asym owner |
-| D-68 | owners | The owner page has no inline decisions ("Approve: <x> promotes on its own…", "Confirm placement: apply to …"). | asym owner |
-| D-69 | owners | The owner page's service list has no pager (Next page / Previous page). | asym owner |
-| D-70 | owners | The owner page has no "Details" and "Docs" links. | asym owner |
-| D-71 | services | The service page has no "Observed runtime" fold. | asym service |
-| D-72 | services | The service page has no "Recent runs" fold. | asym service |
-| D-73 | services | The service page's Security fold says "Unknown: no SBOM" where the mockup summarises the SBOM (SPDX, packages, critical). | asym service |
-| D-74 | glossary | The glossary term buttons ("claim", "claims", "digest") are missing on service, inferred, declare and settings pages. | asym service*, settings |
-| D-75 | cost | Service and offering pages have no "Cloud costs" link. | asym service, offering |
-| D-76 | services | The service page has no links "Production Stage history: what ran when", "Runtime details live in your observability tool" and "Staging". | asym service |
-| D-77 | declare | The declare panel shows a control reading "the demo has no …": demo placeholder copy is a control. | asym service-declare (extra) |
-| D-78 | declare | The inferred service has no evidence links to its Backstage system and its observed workload. | asym service-inferred, service-declare |
-| D-79 | targets | The target page's "Observed runtime" summary has no replica count, and it has an extra "{ } Code" the mockup does not. | asym target |
-| D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
+| D-64 | clusters | Blocked on demo data: the "Coverage by kind of evidence" fold now names the kinds of evidence the cluster's sources report (workloads, edges, traces, egress, evidence, catalog), but the demo's cluster is reported by a target snapshot only, so it reads "evidence" where the mockup's lists six. | asym cluster |
+| D-65 | detail pages | The repository page (508-S9 stub), Settings (main chain) and the metrics run records (their "Copy <digest>" rows) draw no clickable record rows. The entity Audit log sections (cluster, golden path, golden paths, offering, offerings, source) draw their newest object's chain. | asym (missing <data rows>) |
+| D-66 | clusters | Blocked on demo data: the Audit log chain draws a "subject hidden by the filters: it exists; clear a filter" ghost (the Audit log Chain view shows it under an action filter), but no referrer in the demo cluster's newest chain has its subject outside the read. | asym cluster |
+| D-67 | owners | The owner page's Repositories fold says "unknown" where the mockup counts the team's repositories (the repository kind arrives with 508-S9), and its "Offerings it uses" summary names the demo's offerings where the mockup names its own. | asym owner |
+| D-68 | owners | The owner page shows no inline decision on the demo: no held change waits on payments-team (a waiting change shows Approve or Confirm placement with Details, unit-tested). | asym owner |
+| D-70 | owners | The owner page has no "Details" link on the demo (it comes with a waiting decision, D-68) and no "Docs" link: the demo team declares no docs contact. | asym owner |
+| D-72 | services | The service page has no "Recent runs" fold: get-stats-records cannot filter by service (needs a service parameter on the run-records read). | asym service |
+| D-73 | services | The service page's Security fold says "Unknown: no SBOM" where the mockup summarises the SBOM: the demo's payments-service revision carries no SBOM (the fold summarises one when the revision has it). | asym service |
+| D-74 | glossary | The glossary terms differ on the demo: payments-service has one claim (the term reads "claim", the mockup's service "claims"); "digest" needs the per-target revision match the service detail does not carry; the inferred and declare pages' "claim" sits in the day-2 facts (D-08); settings is the main chain's. | asym service*, settings |
+| D-76 | services | The service page has no "Runtime details live in your observability tool" link (Pacto reads no observability URL), and no Stage history links for payments-service: the demo delivers it through no Stage (a service with Stages links each one). | asym service |
+| D-78 | declare | The inferred service's figure names the demo's sources (cluster detection) where the mockup names a Backstage system and a workload: the demo reads no Backstage entity for legacy-billing. | asym service-inferred, service-declare |
+| D-80 | stages | The Stage page's Values fold says "no values file read" and lacks "<file>, same artifact <stage> verified": the demo's Stages report no applier values file. | asym stage |
 | D-81 | delivery | Delivery (and its tabs) and Metrics have no "Showing: <team> (your team) ▾" scope; the Delivery scope reads "<x> itself · N Stages" without the hub and production. | asym delivery*, metrics |
 | D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
 | D-83 | delivery | Delivery and the decision page have no "Confirm placement" action. | asym delivery*, delivery-decision |

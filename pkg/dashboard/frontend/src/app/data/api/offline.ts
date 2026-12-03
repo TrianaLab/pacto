@@ -35,6 +35,7 @@ export function offlineService(d: Details): ServiceModel {
     consumers: [], hiddenConsumers: 0, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, status: 'unknown' }],
     capabilities: [], limitations: [], offering: d.offering, problems: [], problemsTotal: 0, code: codeOf(d),
     envs: envs(d), envTotal: d.environments?.length ?? 0, claims: [], sbom: null, aud: NONE, wins: [],
+    workload: '', observed: null, stages: null,
   };
 }
 

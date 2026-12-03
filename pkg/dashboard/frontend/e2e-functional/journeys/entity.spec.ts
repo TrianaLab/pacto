@@ -183,6 +183,8 @@ test.describe('UC-OWNERS', () => {
     await unknownEntity(page, '#/owners/no-such-team-e2e');
     await unknownEntity(page, '#/people/no-such-person-e2e');
     await unknownEntity(page, '#/domains/no-such-domain-e2e');
+    // a team with more services than one page holds pages them (Previous page, Next page)
+    await open(page, '#/owners/payments-team'); await pagesIfLong(page);
   });
 });
 

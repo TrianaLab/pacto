@@ -26,6 +26,8 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   stages: () => import('./views/delivery/ViewStage.svelte'),
   glossary: () => import('./views/arrives/ViewGlossary.svelte'),
 };
+// The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
+export const DRILL = () => import('./views/home/RenderDrill.svelte');
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
 // listRedirect: the old list pages land on Home with their grouping).
@@ -102,5 +104,3 @@ export function route(hash = location.hash): Resolved {
   const load = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || (AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined);
   return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
 }
-// The drill draws over every page (DrillHost); its chunk loads with the first ?drill= address.
-export const loadDrill = () => import('./views/home/RenderDrill.svelte');

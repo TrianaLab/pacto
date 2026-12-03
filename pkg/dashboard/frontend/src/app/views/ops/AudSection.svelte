@@ -4,6 +4,8 @@
   // here; a registry it cannot read makes the answer partial, never empty.
   import AudRow from './AudRow.svelte';
   import Cli from '../../kit/Cli.svelte';
+  import ChainOne from './ChainOne.svelte';
+  import { chainObjs } from './ops.ts';
   import { plural, withQ } from '../../kit/kit.ts';
   import type { AuditPage } from './ops.ts';
   let { page, objs, label = objs[0] }: { page: AuditPage | null; objs: string[]; label?: string } = $props();
@@ -17,7 +19,7 @@
 
 <section class="sec aud-mini" aria-labelledby="audm-h" data-aud-ref={objs.join(',')} data-aud-cmd={cmd}><h2 class="h4" id="audm-h">Audit log <span class="more">{sub}</span></h2>
   {#if !page}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
-  {:else if L.length}<ul class="aud-list aud-mrows">{#each L as e (e.digest)}<AudRow {e} c mini />{/each}</ul>
+  {:else if L.length}<ul class="aud-list aud-mrows">{#each L as e (e.digest)}<AudRow {e} c mini />{/each}</ul>{@const c = chainObjs(page.events ?? [])[0]}{#if c?.subj.length}<div class="ch aud-mchain"><ChainOne o={c} max={3} window={!!page.next} /></div>{/if}
   {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
   {#if page?.hidden}<p class="more aud-hid">{plural(page.hidden, 'event')} about {label} hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}

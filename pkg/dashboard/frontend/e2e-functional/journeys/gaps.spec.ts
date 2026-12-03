@@ -80,7 +80,7 @@ test.describe('UC-BREAK-GLASS', () => {
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: the declare panel lists saved drafts that can be withdrawn or accepted, field by field', async ({ page }) => {
     await open(page, `#/services/${INF}`);
-    await known('D-24.1', async () => { const d = ctl(page, /^Declare (it|this service|legacy-billing)/); await expect(d, 'an inferred service offers Declare it').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); });
+    { const d = ctl(page, /^Declare (it|this service|legacy-billing)/); await expect(d, 'an inferred service offers Declare it').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
     await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
     await expect(ctl(page, 'Save draft')).toBeVisible();
@@ -109,7 +109,7 @@ test.describe('UC-ASK-OWNER', () => {
     await expect(view(page)).toContainText('Needs attention');
     const m = view(page).getByRole('link', { name: 'Message owner' }).first();
     await expect(m, 'a runtime problem line offers Message owner').toBeVisible({ timeout: 3000 });
-    await known('D-11.2', async () => { await expect(m).toHaveAttribute('href', /#\/owners\//, { timeout: 3000 }); });
+    await expect(m).toHaveAttribute('href', /#\/owners\//, { timeout: 3000 });
   });
 });
 
@@ -175,9 +175,9 @@ test.describe('UC-VERSION-HISTORY', () => {
 
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page the mockup draws them ----
 const MARKS: [string, string, string][] = [
-  ['D-31.1', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
+  ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
   ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['D-31.5', 'cluster', '#/clusters/eu-prod'], ['D-31.6', 'external', '#/externals/stripe'],
-  ['D-31.7', 'golden-path', '#/golden-paths/http-service'], ['D-31.8', 'offering', '#/offerings/postgresql'], ['D-31.9', 'owner', '#/owners/payments-team'],
+  ['D-31.7', 'golden-path', '#/golden-paths/http-service'], ['D-31.8', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments-team'],
   ['D-31.10', 'domain', '#/domains/payments'], ['D-31.11', 'person', '#/people/james.wilson'], ['D-31.12', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service'],
   ['D-31.13', 'repository', '#/repositories/github.com/trianalab/payments-service'], ['D-31.14', 'service-inferred', `#/services/${INF}`],
 ];
@@ -185,15 +185,14 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   for (const [id, r, hash] of MARKS) {
     test(`[UC-EXPLAIN-CAUSE] happy: a problem mark on ${r} explains its cause`, async ({ page }) => {
       await open(page, hash);
-      // an empty id: the mark is fixed and asserted plainly
-      const run = async () => {
+      const check = async () => {
         const m = view(page).locator('[role=button][aria-label*="explain cause"], button[aria-label*="explain cause"], button:has-text("explain cause")').filter({ visible: true }).first();
         await expect(m, `${r} draws an explain-cause mark`).toBeVisible({ timeout: 3000 });
         const h = await page.evaluate(() => location.hash);
         await m.click();
         await expect.poll(async () => (await page.evaluate(() => location.hash)) !== h || (await page.locator('#drill-root *:visible, [role=dialog]:visible, .drill:visible').count()) > 0, { timeout: 3000, message: 'the mark opens the drill or the explanation' }).toBe(true);
       };
-      if (id) await known(id, run); else { await run(); await expect(page.locator('.drill[role=dialog]'), 'the drill opens over the page').toBeVisible(); }
+      if (id) await known(id, check); else { await check(); await expect(page.locator('.drill'), `the drill opens over ${r}`).toBeVisible({ timeout: 5000 }); }
     });
   }
   test('[UC-EXPLAIN-CAUSE] edge: a drill opened on Home names its cause and can be closed', async ({ page }) => {
