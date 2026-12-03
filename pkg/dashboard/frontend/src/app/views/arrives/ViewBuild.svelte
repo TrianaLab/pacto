@@ -76,6 +76,9 @@
   $effect(() => { if (impact && map && !plan && !refused && !busy) void preview(); });
   const errs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
 
+  // the mockup's "N offerings" on a station: the declared offerings available in that environment, by its label; unknown
+  // when Pacto did not read the catalog or the availability of one of them
+  const offIn = (r: Rung) => (!cat || offered.some((o) => !o.envs) ? 'offerings unknown' : plural(offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).length, 'offering'));
   const ladIn = (r: Rung) => map?.ladders.filter((l) => l.path.includes(r.id)) ?? [];
   const gatesAt = (l: Ladder, a: string, b: string) => l.gates[`${a}>${b}`] ?? [];
   // a gate focus is <ladder>:<from>><to>; the ladder id may itself hold a colon, so the segment is after the last one
@@ -114,7 +117,7 @@
         <ul class="rows">{#each map.rungs as r (r.id)}<li><a class="t1" href={mFHref('env:' + r.id)}>{r.name}</a><span class="s">environment · {plural(ladIn(r).length, 'ladder')}</span></li>{/each}{#each map.ladders as l (l.id)}<li><a class="t1" href={mFHref('ladder:' + l.id)}>{l.name}</a><span class="s">ladder · {l.path.join(' → ')}</span></li>{/each}{#each map.gates as g (g.type)}<li><span class="t1">{g.type}</span><span class="s">gate · {g.label}</span></li>{/each}{#each offered as o (o.key)}<li><a class="t1" href="#/offerings/{encodeURIComponent(o.n)}">{o.n}</a><span class="s">offering</span></li>{/each}</ul>
       {:else if !map.rungs.length}<p class="more">No environment declares a Stage yet: create one with New environment.</p>
       {:else}
-        {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{plural(r.envs.length, 'target')} · {plural(ls.length, 'ladder')}</span></button>{/snippet}
+        {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{offIn(r)} · {plural(ls.length, 'ladder')}</span></button>{/snippet}
         {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{#if gs.length}<button type="button" class="mt-gate l{k % 6}" data-mgate="{l.id}:{a}>{b}" data-mseg={mseg} style={pos} onclick={(e) => { e.stopPropagation(); location.hash = mFHref(`env:${b}/gate:${l.id}:${a}>${b}`); }} title="{l.name}: {gs.map((g) => g.type).join(', ')}"><span aria-hidden="true">◆{gs.length > 1 ? gs.length : ''}</span><span class="visually-hidden">Gates on {l.name}, {a} to {b}: {gs.map((g) => g.label).join(', ')}</span></button>{/if}{/snippet}
         {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? map!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? map!.ladders.find((x) => x.id === f.ladder) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}
           <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
@@ -131,7 +134,7 @@
           {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
         {#snippet legendExtra()}<li><a class="btn sm" href="#/build/environments?step=2"><span aria-hidden="true">+</span>{' '}New ladder</a></li>{/snippet}
         {#snippet barExtra()}<a class="btn sm" href="#/build/new?goal=environment&step=1"><span aria-hidden="true">+</span>{' '}New environment</a>{/snippet}
-        <MetroCore G={{ rungs: map.rungs, lads: map.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${plural(r.envs.length, 'target')} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} />
+        <MetroCore G={{ rungs: map.rungs, lads: map.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${offIn(r)} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} />
         <details class="mp-shelf" open><summary><b>Golden paths</b> <span class="more">{golden.length} · bundle offerings for new services</span></summary><ul class="mp-gps">{#each golden as g (g.key)}<li class="mp-gp" class:inf={g.prov === 'inferred'}><span class="mp-gph"><a class="mp-gpn" href="#/golden-paths/{encodeURIComponent(g.n)}"><b>{g.n}</b></a>{#if g.prov === 'inferred'} <span class="tag dash">inferred</span>{/if}</span></li>{:else}<li class="more">{cat ? 'No golden path is published yet.' : 'Golden paths unknown: Pacto could not read the catalog.'}</li>{/each}</ul></details>
       {/if}
       <div id="cv-live" class="visually-hidden" aria-live="polite">{published ? `Published ${published}` : ''}</div>
@@ -146,7 +149,7 @@
   {/if}
   <aside class="cv-side" id="cv-ins" aria-labelledby="cvs-h">
     {#if sel}<div class="cv-ins-h"><h2 id="cvs-h" class="h4" tabindex="-1">{sel.t} <span class="more">{sel.kind}</span></h2><button type="button" class="icon-btn" aria-label="Close the inspector" title="Close the inspector" onclick={() => (sel = null)}>⇥</button></div>
-      <p class="more">{sel.src}</p>{#if sel.kind === 'offering' || sel.kind === 'composite'}<p class="more">Where it is available per environment is unknown: availability arrives with environments as blocks.</p>{/if}
+      <p class="more">{sel.src}</p>{#if sel.kind === 'offering'}{@const o = offered.find((x) => 'off:' + x.key === sel?.key)}<p class="more">{o?.envs ? (o.envs.length ? `Available in ${o.envs.join(', ')}.` : 'Available in no environment yet.') : o ? 'Where it is available is unknown: Pacto could not read it.' : 'Found running: teams can request it once a person accepts it.'}</p>{/if}
       {#if sel.href}<div class="actions"><a class="btn" href={sel.href}>{sel.kind === 'composite' ? 'Create an offering' : sel.key.startsWith('st:') ? `Start from ${sel.t}` : `Open ${sel.t}`}</a></div>{/if}
     {:else}<div class="cv-ins-h"><h2 id="cvs-h" class="h4" tabindex="-1">Map summary</h2></div>
       <dl class="kv"><dt>environments</dt><dd>{map ? map.rungs.length : 'unknown'}</dd><dt>ladders</dt><dd>{map ? map.ladders.length : 'unknown'}</dd><dt>gates</dt><dd>{map ? map.gates.length : 'unknown'}</dd><dt>offerings</dt><dd>{cat ? offered.length : 'unknown'}</dd><dt>refusals</dt><dd>{errs.length ? errs.map((e) => e.code).join(', ') : plan ? 'none' : 'not checked'}</dd></dl>
