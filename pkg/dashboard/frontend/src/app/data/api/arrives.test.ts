@@ -92,8 +92,10 @@ describe('the arrives-with routes (M10)', () => {
 
   it('reads the registries, the installation and what Pacto found; vulnerabilities read nothing', async () => {
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/o', state: 'unknown', events: 0 }], facets: { kinds: [{ value: 'contract', count: 3 }] }, total: 3, hidden: 1, ...meta });
+    api.deliveryEnvironments.mockResolvedValue({ ...ENV, environments: [{ environment: 'prod', pointer: 'sha256:aa' }], ...meta });
     const reg = await load(at('#/build/registry'));
     expect(reg.registry).toMatchObject({ total: 3, hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
+    expect(reg.runs).toEqual({ by: { 'sha256:aa': ['prod'] }, partial: false });
     expect(reg.cur).toMatchObject({ k: 'contract', t: 'Contracts' });
     expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
     api.fleetOverview.mockResolvedValue({ summary: { services: 9, inferredServices: 4, goldenPaths: 2 }, meta });
