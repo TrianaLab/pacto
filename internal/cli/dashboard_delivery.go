@@ -504,7 +504,7 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	if a.d.Records == nil {
 		return a.memberRefusals(ctx, nil), nil
 	}
-	stages, err := a.d.Stages(ctx, ns)
+	stages, unread, err := a.refusalStages(ctx, ns)
 	if err != nil {
 		return nil, deliveryRefusalOf(err)
 	}
@@ -533,6 +533,9 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 	out := &dashboard.PublishRefusals{Completeness: "complete", Refusals: []dashboard.PublishRefusal{},
 		Note: "read from each service's contract bundle repository (refused publishes; their signatures are not checked here) " +
 			"and delivery record stream (refused promotes and provisions, verified with the delivery trust config)"}
+	if len(unread) > 0 {
+		out.Completeness, out.Unreadable = "partial", unread
+	}
 	for _, svc := range services {
 		if err := a.refusalsOf(ctx, svc, repos[svc], out); err != nil {
 			out.Completeness, out.Unreadable = "partial", append(out.Unreadable, svc+": "+err.Error())
@@ -544,6 +547,31 @@ func (a dashDelivery) PublishRefusals(ctx context.Context, ns string) (*dashboar
 		}
 	}
 	return a.memberRefusals(ctx, out), nil
+}
+
+// refusalStages are the Stages the refusals are read for: those in ns, or
+// cluster-wide when allowed, else those in each namespace the caller may
+// list Stages in (StageNamespaces), naming a namespace whose list failed.
+// When the host cannot tell those namespaces, the cluster-wide refusal stands.
+func (a dashDelivery) refusalStages(ctx context.Context, ns string) ([]delivery.StageObject, []string, error) {
+	stages, err := a.d.Stages(ctx, ns)
+	if ns != "" || !apierrors.IsForbidden(err) {
+		return stages, nil, err
+	}
+	nss, nerr := a.StageNamespaces(ctx)
+	if nerr != nil || nss == nil {
+		return nil, nil, err
+	}
+	var unread []string
+	for _, n := range nss {
+		s, err := a.d.Stages(ctx, n)
+		if err != nil {
+			unread = append(unread, n+": "+err.Error())
+			continue
+		}
+		stages = append(stages, s...)
+	}
+	return stages, unread, nil
 }
 
 // applyRefusalsOf appends the apply refusals of svc kept in the streams
