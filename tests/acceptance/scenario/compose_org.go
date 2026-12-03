@@ -1,8 +1,10 @@
 package scenario
 
 import (
+	_ "embed"
 	"fmt"
 	"io/fs"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
@@ -13,9 +15,59 @@ import (
 // the teams and services the WebAssembly demo shows, as ONE inline document
 // rather than a config per file: composeOrgMarker lines name each file as
 // "<marker> <service>/<version> <path>" and the lines up to the next marker
-// are its content. The seed splits it and pushes every revision, so the
-// Compose demo shows the WebAssembly demo's fleet.
+// are its content. The organization service (org.sh) splits it and pushes
+// every revision, so the Compose demo shows the WebAssembly demo's fleet.
 const ComposeOrgFile = ComposeArtifactMount + "/org.txt"
+
+// composeOrgScript publishes ComposeOrgFile once the dashboard has looked.
+const composeOrgScript = ComposeArtifactMount + "/org.sh"
+
+// composeOrgPublished is the organization service's marker: every revision is
+// published. Its healthcheck reads it, so `up --wait` returns with the fleet whole.
+const composeOrgPublished = "/tmp/org-published"
+
+//go:embed org.sh
+var orgScript string
+
+// composeOrgInputs are the organization service's two configs.
+func composeOrgInputs() ([]composeInput, error) {
+	org, err := composeOrg()
+	if err != nil {
+		return nil, err
+	}
+	return []composeInput{
+		{name: "org.sh", target: composeOrgScript, content: literal(orgScript)},
+		{name: "org.txt", target: ComposeOrgFile, content: literal(org)},
+	}, nil
+}
+
+// composeOrganization publishes the organization AFTER the dashboard's first
+// read of the seeded fleet: the feed records only what arrives between two
+// snapshots it read, so a revision published before that read is never a
+// change, and the Compose demo's feed would hold nothing to page through.
+func composeOrganization(image string, in []composeInput) composeService {
+	return composeService{
+		Image:      image,
+		Restart:    "unless-stopped",
+		Entrypoint: []string{"/bin/sh", composeOrgScript},
+		Environment: map[string]string{
+			"PACTO_INSECURE_REGISTRIES": ComposeRegistryHost,
+			"PACTO_DEMO_PUBLISH_TO":     ComposeDomain,
+			"PACTO_DEMO_ORG":            ComposeOrgFile,
+			"PACTO_DEMO_DASHBOARD_URL":  "http://dashboard:" + strconv.Itoa(composeDashboardPort),
+			"PACTO_DEMO_ORG_PUBLISHED":  composeOrgPublished,
+		},
+		DependsOn: map[string]composeDep{"dashboard": {Condition: "service_healthy"}},
+		Configs:   mounts(in),
+		Healthcheck: &composeHealth{
+			Test:        []string{"CMD-SHELL", "test -f " + composeOrgPublished},
+			Interval:    "3s",
+			Timeout:     "3s",
+			Retries:     100,
+			StartPeriod: "120s",
+		},
+	}
+}
 
 // composeOrgMarker starts a file record in ComposeOrgFile.
 const composeOrgMarker = "=== "

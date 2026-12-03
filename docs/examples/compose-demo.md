@@ -54,11 +54,15 @@ Then open <http://localhost:8080/#/fleet>.
 
 ## What you get
 
-The demo has four services. `checkout` has two published revisions, and 1.1.0
+The demo's story has four services. `checkout` has two published revisions, and 1.1.0
 drops an API path 1.0.0 exposed. `orders` declares `checkout` and is seen calling it, declares
 `payments` and is never seen calling it. `payments` reaches the fleet as signed
 evidence from a remote environment; `checkout` is seen calling it with no
 contract declaring so.
+
+Around them, the `organization` service publishes the teams and services the
+browser demo shows, every revision of each, once the dashboard has read the
+fleet, so Home's feed shows each revision arrive.
 
 The three edges show one of each on purpose: matched, declared but never
 observed and observed but never declared. The observed calls come from a

@@ -1360,13 +1360,13 @@ if [ -n "${RUN_BROWSER:-}" ]; then
 	pass "the documented browser journeys work on the published demo"
 	# One demo fleet, three runtimes: the organization the browser demo shows.
 	# What Compose cannot produce is named, never quietly absent: it runs no
-	# delivery engine, so nothing moves and nothing waits for a decision, and
-	# the seed publishes before the dashboard's first snapshot, so the feed sees
-	# no revision arrive.
-	( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$V1_BASE/" PW_RICH_SKIP=moving,decisions,feed \
+	# delivery engine, so nothing moves and nothing waits for a decision. The
+	# organization service publishes after the dashboard's first look, so the
+	# feed pages through its revisions arriving.
+	( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$V1_BASE/" PW_RICH_SKIP=moving,decisions \
 		npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) ||
 		fail "the Compose demo does not show the organization's fleet"
-	pass "the Compose demo shows the organization's services and domains, its audit events and work to fix"
+	pass "the Compose demo shows the organization's services and domains, its feed, its audit events and work to fix"
 fi
 
 echo "== 10. restart persistence =="
