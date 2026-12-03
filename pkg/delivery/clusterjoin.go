@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -17,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -91,7 +91,7 @@ type AdvertisedEnvironment struct {
 var snapshotNameSources = []string{fleet.ClusterNameFromNodeLabel, fleet.ClusterNameFromContext, fleet.ClusterNameFromFile, fleet.ClusterNameFromUID}
 
 // checkJoin refuses a join block of cluster uid whose key id is not the
-// fingerprint of its Ed25519 key, whose name or an environment name is not a
+// fingerprint of its Ed25519 or ML-DSA key, whose name or an environment name is not a
 // DNS label, whose name source is unknown or approval, with over 16
 // environments or a source that is empty, over 200 bytes or not printable
 // ASCII, a recorder key or a stream checkJoinStreams refuses, and requests
@@ -190,7 +190,7 @@ func (r *JoinRequests) Check() error {
 }
 
 // checkKeyID refuses a publicKey that is not the base64 PKIX DER of an
-// Ed25519 key, and a keyID that is not the hex sha256 of that DER.
+// Ed25519 or ML-DSA key, and a keyID that is not the hex sha256 of that DER.
 func checkKeyID(publicKey, keyID string) error {
 	der, err := base64.StdEncoding.DecodeString(publicKey)
 	if err != nil {
@@ -200,8 +200,8 @@ func checkKeyID(publicKey, keyID string) error {
 	if err != nil {
 		return fmt.Errorf("public key: %w", err)
 	}
-	if _, ok := pub.(ed25519.PublicKey); !ok {
-		return fmt.Errorf("public key is a %T, want Ed25519", pub)
+	if evidenceenvelope.Algorithm(pub) == "" {
+		return fmt.Errorf("public key is a %T, want Ed25519 or ML-DSA", pub)
 	}
 	if sum := sha256.Sum256(der); keyID != hex.EncodeToString(sum[:]) {
 		return fmt.Errorf("key id %q is not the sha256 of the public key", keyID)

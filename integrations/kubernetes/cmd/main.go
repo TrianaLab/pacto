@@ -10,7 +10,7 @@ package main
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -207,6 +207,7 @@ type options struct {
 	deliveryPolicyConfigMap string
 	recordedTTL             time.Duration
 	recorderTrustFile       string
+	installKeyAlgorithm     string
 	memberStreamsRepository string
 
 	ownerPolicy        string
@@ -612,6 +613,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"signers verify member requests.")
 	fs.DurationVar(&o.recordedTTL, "recorded-ttl", 0,
 		"How long the delivery recorder keeps a concluded Operation: no member request outlives it. 0 adds no bound.")
+	fs.StringVar(&o.installKeyAlgorithm, "installation-key-algorithm", "ed25519",
+		"Algorithm of the installation key the operator creates: "+strings.Join(installkey.Algorithms(), ", ")+
+			". ml-dsa-* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start.")
 	fs.StringVar(&o.recorderTrustFile, "recorder-trust-file", "",
 		"File holding a one-key trust config: the key the delivery recorder signs Stage records with, named in the "+
 			"join block so other members can follow them. A file that does not parse stops the operator.")
@@ -1314,7 +1318,8 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
 		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
 		ProviderRepos: strings.FieldsFunc(a.providerRepos, func(r rune) bool { return r == ',' }),
-		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o)}, nil
+		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o),
+		KeyAlgorithm: o.installKeyAlgorithm}, nil
 }
 
 // memberBaseline is what a cluster an environment offering produces reads
@@ -1459,7 +1464,7 @@ func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
 // addIntake takes member requests when --member-requests is set: it opens <registry>/pacto-targets through
 // the push scope and signs its outcomes with the installation key the hub already trusts. It returns the
 // intake, nil while requests are off.
-func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key ed25519.PrivateKey,
+func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key crypto.Signer,
 	kc authn.Keychain) (*member.Intake, error) {
 	if !o.memberRequests {
 		return nil, nil
@@ -1477,7 +1482,7 @@ func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key ed2
 	if err != nil {
 		return nil, fmt.Errorf("the member request repository: %w", err)
 	}
-	kp, _ := signing.FromPrivateKey(key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(key) // an Ed25519 or ML-DSA key always loads
 	setupLog.Info("Member requests are on", "cluster", ident.ID)
 	in := &member.Intake{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Records: &deliveryrecord.Reader{},
 		Repo: repo, Signer: signing.Keyed(kp, ""), Key: key,
@@ -1499,7 +1504,7 @@ func commaList(v string) []string {
 // addMember makes this cluster a member when --hub-url is set: the elected leader dials the hub and answers
 // its reviews with this cluster's SelfSubjectReview and SubjectAccessReview. It needs --registry (the
 // installation key the hub approved) and the cluster id, and stops the operator at start without them.
-func addMember(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key ed25519.PrivateKey) error {
+func addMember(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key crypto.Signer) error {
 	if o.hubURL == "" {
 		return nil
 	}
@@ -1574,7 +1579,7 @@ var firstPush, closeFirstPush = func() (<-chan struct{}, func()) {
 func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kubecluster.Identity,
 	evidenceURL func() string, kc authn.Keychain, inst *detect.Installation,
 	linked func() core.LinkedTargets, requests func() *core.JoinRequests,
-) (ed25519.PrivateKey, func() *detect.OfferingsAd, error) {
+) (crypto.Signer, func() *detect.OfferingsAd, error) {
 	if o.registry == "" {
 		setupLog.Info("Target snapshot and inferred contracts are off: set the registry value")
 		return nil, nil, nil
@@ -1585,7 +1590,7 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 			"the installation key Secret is named after the operator Deployment")
 	}
 	key, err := installkey.Ensure(context.Background(), mgr.GetAPIReader(), mgr.GetClient(), namespace,
-		installkey.SecretName(deploy))
+		installkey.SecretName(deploy), o.installKeyAlgorithm)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1629,7 +1634,7 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 // leader. It runs on a cluster-wide operator with --crossplane-offerings, members included (each cluster
 // writes its own repository), and asks on every tick whether Crossplane is served. It returns the
 // publisher's advertisement, nil when it does not run.
-func addOfferings(mgr ctrl.Manager, o *options, clusterID string, key ed25519.PrivateKey,
+func addOfferings(mgr ctrl.Manager, o *options, clusterID string, key crypto.Signer,
 	kc authn.Keychain) (func() *detect.OfferingsAd, error) {
 	if !o.crossplaneOfferings {
 		return nil, nil
@@ -1649,7 +1654,7 @@ func addOfferings(mgr ctrl.Manager, o *options, clusterID string, key ed25519.Pr
 
 // addInferred publishes the inferred contracts of the externals the Pactos name, signed with the installation
 // key, under <registry>/pacto-inferred: the same push scope, on the elected leader. A member publishes none.
-func addInferred(mgr ctrl.Manager, o *options, key ed25519.PrivateKey, kc authn.Keychain) error {
+func addInferred(mgr ctrl.Manager, o *options, key crypto.Signer, kc authn.Keychain) error {
 	if o.hubURL != "" {
 		setupLog.Info("Inferred contracts are off on a member: its hub publishes them")
 		return nil

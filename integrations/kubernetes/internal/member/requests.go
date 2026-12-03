@@ -9,7 +9,7 @@ package member
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"slices"
@@ -85,7 +85,7 @@ type Intake struct {
 	Records *deliveryrecord.Reader
 	Repo    *remote.Repository
 	Signer  core.Signer
-	Key     ed25519.PrivateKey
+	Key     crypto.Signer
 	// ClusterID is this cluster's uid; ClusterName and NameSource its
 	// display name, which says the environments it hosts.
 	ClusterID, ClusterName, NameSource string
@@ -290,7 +290,7 @@ func (i *Intake) outcomes(ctx context.Context, request string) (map[core.Request
 	if err != nil {
 		return nil, false
 	}
-	pub, _ := core.PublicKeyPEM(i.Key.Public()) // an Ed25519 key always encodes
+	pub, _ := core.PublicKeyPEM(i.Key.Public()) // an Ed25519 or ML-DSA key always encodes
 	trust := &core.TrustConfig{Keys: []core.TrustedKey{{Name: "installation", PublicKey: pub, Streams: []string{i.ClusterID + "/*/*"}}}}
 	states := map[core.RequestState]bool{}
 	for _, f := range recs {

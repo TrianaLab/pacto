@@ -330,6 +330,11 @@
       "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
       "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$"
     },
+    "installationKeyAlgorithm": {
+      "type": "string",
+      "description": "Algorithm of the installation key the operator creates: ed25519 or a post-quantum ML-DSA key (FIPS 204).",
+      "enum": ["ed25519", "ml-dsa-44", "ml-dsa-65", "ml-dsa-87"]
+    },
     "hub": {
       "type": "object",
       "additionalProperties": false,

@@ -9,7 +9,7 @@ package evidence
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -37,6 +37,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
 
 const (
@@ -105,6 +106,9 @@ type Adapter struct {
 	// EnvironmentConfig MemberBaselineName while the adapter is on; nil
 	// writes none.
 	Baseline *MemberBaseline
+	// KeyAlgorithm is the algorithm of the adapter key the operator
+	// creates: the installation key algorithm (empty is ed25519).
+	KeyAlgorithm string
 
 	state    atomic.Pointer[detect.Entry]
 	checksum atomic.Pointer[string]
@@ -216,7 +220,7 @@ func (r *Reconciler) syncAdapter(ctx context.Context, evidenceOn bool, evidence 
 // order, and returns the managed trust checksum.
 func (r *Reconciler) ensureAdapter(ctx context.Context, recorder *corev1.ConfigMap) (string, error) {
 	a, ns := r.Adapter, r.Config.Namespace
-	key, err := installkey.Ensure(ctx, r.APIReader, r.Client, ns, a.KeySecret())
+	key, err := installkey.Ensure(ctx, r.APIReader, r.Client, ns, a.KeySecret(), a.KeyAlgorithm)
 	if err != nil {
 		return "", err
 	}
@@ -272,7 +276,7 @@ type managedTrustKey struct {
 // may report ResourceProvisioned only, about the contracts under the
 // Evidence Server's subjects and the providers of ProviderRepos (the
 // installation registry when none is set).
-func (a *Adapter) managedTrust(key ed25519.PrivateKey, cfg Config) map[string][]byte {
+func (a *Adapter) managedTrust(key crypto.Signer, cfg Config) map[string][]byte {
 	providers := a.ProviderRepos
 	if len(providers) == 0 && a.Registry != "" {
 		providers = []string{a.Registry}
@@ -283,7 +287,7 @@ func (a *Adapter) managedTrust(key ed25519.PrivateKey, cfg Config) map[string][]
 			PublicKeyFile: managedPubFile, AllowedContractRepos: contractRepos(cfg),
 			AllowedObservationKinds: []string{"ResourceProvisioned"}, AllowedProviderRepos: providers}},
 	})
-	pub := base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
+	pub := base64.StdEncoding.EncodeToString(evidenceenvelope.PublicKeyBytes(key.Public()))
 	return map[string][]byte{managedTrustFile: cfgYAML, managedPubFile: []byte(pub)}
 }
 

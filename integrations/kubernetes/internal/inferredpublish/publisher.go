@@ -13,7 +13,7 @@ package inferredpublish
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -53,7 +53,7 @@ type Config struct {
 	// nothing.
 	Registry string
 	// Key is the installation key (installkey.Ensure).
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes (credentials.OperatorKeychain
 	// with allowHostOnly).
 	Keychain authn.Keychain
@@ -76,10 +76,10 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 	if cfg.Registry == "" {
 		return nil, nil
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the inferred contracts need the installation key")
 	}
-	kp, _ := signing.FromPrivateKey(cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(cfg.Key) // an Ed25519 or ML-DSA key always loads
 	reg := publish.NewScopedClient(cfg.Keychain, oci.NewPushScope(cfg.Registry), remote.DefaultTransport, cfg.Insecure...)
 	return &InferredPublisher{Reader: cfg.Reader, Root: oci.InstallationRepository(cfg.Registry, oci.InferredRepository),
 		Namespaces: cfg.Watched, Interval: InferredInterval, Log: ctrl.Log.WithName("inferred"), Detected: cfg.Detected,

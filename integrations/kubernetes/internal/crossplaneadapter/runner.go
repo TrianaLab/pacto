@@ -11,7 +11,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -100,7 +100,7 @@ type Runner struct {
 	// HTTP posts reports; nil is a client with a 30s timeout.
 	HTTP *http.Client
 	// Key signs the reports as KeyID.
-	Key   ed25519.PrivateKey
+	Key   crypto.Signer
 	KeyID string
 	// Interval is how often Start ticks; ReadyBound how long a change is
 	// watched for Ready; ReadyPoll how often it is read meanwhile.

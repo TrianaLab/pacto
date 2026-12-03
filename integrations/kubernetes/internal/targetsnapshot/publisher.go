@@ -14,7 +14,7 @@ package targetsnapshot
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -72,7 +72,7 @@ type TargetPublisher struct {
 	ClusterID string
 	// Key is the installation key Signer signs with; the join block names
 	// its public half, so a hub can approve this cluster as a member.
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// ClusterName and ClusterNameSource are the join block's display name,
 	// a DNS label, and where it came from.
 	ClusterName, ClusterNameSource string
@@ -287,7 +287,7 @@ func (p *TargetPublisher) addLinked(s *core.TargetSnapshot, sec *core.SnapshotSo
 // sec partial.
 func (p *TargetPublisher) join(ctx context.Context, pactos []core.PactoView, sec *core.SnapshotSource) *core.SnapshotJoin {
 	pub := p.Key.Public()
-	der, _ := x509.MarshalPKIXPublicKey(pub) // an Ed25519 key always marshals
+	der, _ := x509.MarshalPKIXPublicKey(pub) // an Ed25519 or ML-DSA key always marshals
 	j := &core.SnapshotJoin{Name: p.ClusterName, NameSource: p.ClusterNameSource, KeyID: signing.Hint(pub),
 		PublicKey: base64.StdEncoding.EncodeToString(der), Environments: core.AdvertisedEnvironments(pactos, p.ClusterName, p.ClusterNameSource),
 		RecorderKey: p.RecorderKey}

@@ -2,7 +2,9 @@ package memberlink
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -15,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
 
 func TestNewHubRequiresHost(t *testing.T) {
@@ -110,10 +114,13 @@ func TestVerifyHello(t *testing.T) {
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
 	sig := base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, SignedMessage("h", "n", "c1")))
 	good := Hello{Cluster: "c1", KeyID: "k", Signature: sig}
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	mlSig, _ := evidenceenvelope.SignMessage(ml, SignedMessage("h", "n", "c1"))
+	mlGood := Hello{Cluster: "c1", KeyID: "k", Signature: base64.RawURLEncoding.EncodeToString(mlSig)}
 	cases := []struct {
 		name     string
 		hello    Hello
-		pub      ed25519.PublicKey
+		pub      crypto.PublicKey
 		approved bool
 		want     string
 	}{
@@ -123,12 +130,30 @@ func TestVerifyHello(t *testing.T) {
 		{"short key", good, pub[:3], true, "approved key"},
 		{"bad base64", Hello{Cluster: "c1", KeyID: "k", Signature: "!"}, pub, true, "bad signature"},
 		{"other cluster", Hello{Cluster: "c2", KeyID: "k", Signature: sig}, pub, true, "bad signature"},
+		{"ML-DSA", mlGood, ml.PublicKey(), true, ""},
+		{"Ed25519 hello, ML-DSA key", good, ml.PublicKey(), true, "bad signature"},
+		{"ML-DSA hello, Ed25519 key", mlGood, pub, true, "bad signature"},
+		{"other key type", good, "not a key", true, "approved key"},
 	}
 	for _, c := range cases {
 		err := verifyHello("h", "n", c.hello, c.pub, "k", c.approved)
 		if (c.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
 		}
+	}
+}
+
+// TestMemberLinksWithMLDSAKey: a member whose installation key is ML-DSA
+// (installationKeyAlgorithm ml-dsa-65) signs its hello with it and the hub
+// verifies it against the approved ML-DSA key (sec-c SEC-C-095).
+func TestMemberLinksWithMLDSAKey(t *testing.T) {
+	f := newFixture(t)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	f.key, f.pub = ml, ml.PublicKey()
+	f.app.set("c1", f.pub, "kid-1")
+	f.member(t, func(context.Context, Review) Answer { return Answer{} })
+	if !f.hub.approved(context.Background(), f.current("c1")) {
+		t.Fatal("the hub no longer counts the ML-DSA link as approved")
 	}
 }
 

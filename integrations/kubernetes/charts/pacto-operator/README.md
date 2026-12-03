@@ -508,6 +508,7 @@ The chart and the controller image are signed keyless with Sigstore. [Published 
 | image.tag | string | `""` | Overrides the image tag (default is the chart appVersion) |
 | imagePullSecrets | list | `[]` | Image pull secrets of the controller pod, after `global.imagePullSecrets`. The managed node agent gets them too |
 | insecureRegistries | list | `[]` | Registry hosts (`host:port`) to reach over plain HTTP, for a controlled in-cluster registry. Scoped per host, so every other registry stays HTTPS-only. The controller, the managed dashboard and the managed Evidence Server all inherit it, because each one resolves contract refs itself. |
+| installationKeyAlgorithm | string | `"ed25519"` | Algorithm of the installation key the operator creates, which signs the target snapshot, the provider adapter's reports and the member link hello: `ed25519` or a post-quantum ML-DSA key (FIPS 204), `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`. ML-DSA keys and signatures are larger. A key Secret that already holds another algorithm stops the operator: delete the Secret to rotate, then give readers the new trust entry. |
 | leaderElection.enabled | bool | `true` | Enable leader election for HA deployments |
 | metrics.enabled | bool | `true` | Enable the metrics endpoint |
 | metrics.secure | bool | `true` | Serve metrics over HTTPS |

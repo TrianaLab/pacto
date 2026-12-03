@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/x509"
+	"encoding/base64"
 	"flag"
 	"io"
 	"os"
@@ -62,14 +66,37 @@ func isOfferings(r manager.Runnable) bool { _, ok := r.(*offeringpublish.Publish
 
 var testIdent = kubecluster.Identity{ID: "uid-1", Name: "eu-prod"}
 
+// TestAddTargetSnapshotMLDSAKey: --installation-key-algorithm ml-dsa-65
+// makes the installation key post-quantum, and the snapshot key the
+// installation advertises is that key (sec-c SEC-C-095).
+func TestAddTargetSnapshotMLDSAKey(t *testing.T) {
+	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
+	inst := &detect.Installation{}
+	o := &options{registry: "registry.example/acme", installKeyAlgorithm: "ml-dsa-65"}
+	key, _, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil)
+	ml, ok := key.(*mldsa.PrivateKey)
+	if err != nil || !ok || ml.PublicKey().Parameters() != mldsa.MLDSA65() {
+		t.Fatalf("addTargetSnapshot = %T, %v; want an ML-DSA-65 installation key", key, err)
+	}
+	der, _ := base64.StdEncoding.DecodeString(inst.SnapshotKey)
+	if pub, err := x509.ParsePKIXPublicKey(der); err != nil || !ml.PublicKey().Equal(pub) {
+		t.Fatalf("advertised snapshot key = %v, %v", pub, err)
+	}
+	o.installKeyAlgorithm = "rsa"
+	_, _, err = addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, &detect.Installation{}, nil, nil)
+	if err == nil {
+		t.Fatal("an unknown installation key algorithm started the target snapshot")
+	}
+}
+
 func TestAddTargetSnapshotReturnsKey(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	m := newFakeManager()
 	inst := &detect.Installation{}
 	o := &options{registry: "registry.example/acme"}
 	key, _, err := addTargetSnapshot(m, o, "pacto", testIdent, nil, nil, inst, nil, nil)
-	if err != nil || len(key) != ed25519.PrivateKeySize {
-		t.Fatalf("addTargetSnapshot = %d-byte key, %v; want the installation key", len(key), err)
+	if _, ok := key.(ed25519.PrivateKey); err != nil || !ok {
+		t.Fatalf("addTargetSnapshot = %T, %v; want the Ed25519 installation key", key, err)
 	}
 	if !m.has(isInferred) || inst.SnapshotKeyID == "" {
 		t.Fatal("a registry install publishes inferred contracts and advertises the snapshot key")
@@ -302,7 +329,7 @@ func TestAddIntakeRefusals(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(nil)
 	cases := map[string]struct {
 		o    options
-		key  ed25519.PrivateKey
+		key  crypto.Signer
 		want string
 	}{
 		"no registry key": {options{memberRequests: true}, nil, "needs --registry"},

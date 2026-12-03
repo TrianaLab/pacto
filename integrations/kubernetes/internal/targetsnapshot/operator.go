@@ -9,7 +9,7 @@ package targetsnapshot
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,7 +52,7 @@ type Config struct {
 	// Watched are the namespaces a scoped operator reads; empty reads all.
 	Watched []string
 	// Key is the installation key (installkey.Ensure).
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes (credentials.OperatorKeychain
 	// with allowHostOnly).
 	Keychain authn.Keychain
@@ -90,14 +90,14 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 	if cfg.ClusterID == "" {
 		return nil, errors.New("the target snapshot needs the cluster id: the operator could not read the kube-system namespace UID")
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the target snapshot needs the installation key")
 	}
 	repo, err := openTargets(cfg)
 	if err != nil {
 		return nil, err
 	}
-	kp, _ := signing.FromPrivateKey(cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(cfg.Key) // an Ed25519 or ML-DSA key always loads
 	log := ctrl.Log.WithName("targets")
 	name, source := joinName(cfg, log)
 	return &TargetPublisher{Client: cfg.Reader, Repo: repo, Signer: signing.Keyed(kp, ""), Key: cfg.Key,

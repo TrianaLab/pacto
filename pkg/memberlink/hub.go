@@ -1,8 +1,9 @@
 package memberlink
 
 import (
+	"bytes"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
 
 var (
@@ -46,7 +49,7 @@ type HubOptions struct {
 	Host string
 	// Approved returns the approved installation key of a cluster and its
 	// key ID. It must read memory only: anonymous clients reach it.
-	Approved func(ctx context.Context, uid string) (ed25519.PublicKey, string, bool)
+	Approved func(ctx context.Context, uid string) (crypto.PublicKey, string, bool)
 	Now      func() time.Time
 	Logger   *slog.Logger
 }
@@ -159,15 +162,15 @@ func (h *Hub) handshake(ws *websocket.Conn) (*link, error) {
 
 // verifyHello checks a hello against the approved key of its cluster, over
 // the hub's configured host.
-func verifyHello(host, nonce string, hello Hello, pub ed25519.PublicKey, keyID string, approved bool) error {
+func verifyHello(host, nonce string, hello Hello, pub crypto.PublicKey, keyID string, approved bool) error {
 	if !approved {
 		return ErrNotApproved
 	}
-	if hello.KeyID != keyID || len(pub) != ed25519.PublicKeySize {
+	if hello.KeyID != keyID || evidenceenvelope.Algorithm(pub) == "" {
 		return errors.New("key does not match the approved key")
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(hello.Signature)
-	if err != nil || !ed25519.Verify(pub, SignedMessage(host, nonce, hello.Cluster), sig) {
+	if err != nil || !evidenceenvelope.VerifyMessage(pub, SignedMessage(host, nonce, hello.Cluster), sig) {
 		return errors.New("bad signature")
 	}
 	return nil
@@ -228,7 +231,7 @@ func (h *Hub) Review(ctx context.Context, uid string, r Review) (Answer, error) 
 // approved says whether l's cluster is still approved with l's key.
 func (h *Hub) approved(ctx context.Context, l *link) bool {
 	pub, keyID, ok := h.opts.Approved(ctx, l.uid)
-	return ok && keyID == l.keyID && pub.Equal(l.pub)
+	return ok && keyID == l.keyID && bytes.Equal(evidenceenvelope.PublicKeyBytes(pub), evidenceenvelope.PublicKeyBytes(l.pub))
 }
 
 // Recheck closes every link whose cluster is no longer approved, or is now
@@ -351,7 +354,7 @@ func (h *Hub) IssuerRefused(uid, issuer string) bool {
 type link struct {
 	w          *writer
 	uid, keyID string
-	pub        ed25519.PublicKey
+	pub        crypto.PublicKey
 
 	mu      sync.Mutex
 	next    uint64

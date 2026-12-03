@@ -15,7 +15,7 @@ package offeringpublish
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
@@ -73,7 +73,7 @@ type Config struct {
 	// registry never write one repository.
 	ClusterID string
 	// Key is the installation key.
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes.
 	Keychain authn.Keychain
 	Insecure []string
@@ -94,7 +94,7 @@ func ForOperator(cfg Config) (*Publisher, error) {
 	if cfg.Registry == "" || len(cfg.Watched) > 0 {
 		return nil, nil
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the inferred offerings need the installation key")
 	}
 	if cfg.ClusterID == "" {
@@ -433,7 +433,7 @@ func (p *Publisher) push(ctx context.Context, reg publish.Registry, repo string,
 	if err := reg.Tag(ctx, repo, h.String(), tag); err != nil {
 		return fmt.Errorf("tagging %s: %w", tag, err)
 	}
-	kp, _ := signing.FromPrivateKey(p.cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(p.cfg.Key) // an Ed25519 or ML-DSA key always loads
 	if err := publish.SignDigest(ctx, reg, signing.Keyed(kp, ""), repo, h.String()); err != nil {
 		return fmt.Errorf("signing %s: %w", tag, err)
 	}

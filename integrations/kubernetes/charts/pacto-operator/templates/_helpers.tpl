@@ -197,6 +197,9 @@ Controller arguments derived from values
 {{- with .Values.registry }}
 - --registry={{ . }}
 {{- end }}
+{{- with .Values.installationKeyAlgorithm }}{{ if ne . "ed25519" }}
+- --installation-key-algorithm={{ . }}
+{{- end }}{{ end }}
 {{- with .Values.registryPullSecret }}
 {{- if not $.Values.registry }}
 {{- fail "registryPullSecret needs registry: the Secret is used only under the registry's push prefixes" }}

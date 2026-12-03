@@ -83,14 +83,26 @@ old key, then turn on the rule. Records the old key signed read as unverified
 once the rule is on. The rule is part of the trust config's digest, which
 every record cites.
 
+Evidence envelopes take an ML-DSA key too. Create one with
+`pacto evidence keygen --algorithm ml-dsa-65`: the private key is a PKCS#8
+PEM and the public key the base64 of its PKIX encoding, and both drop into
+the same trust store as an Ed25519 key. The trusted key fixes the algorithm:
+an envelope signed with another algorithm than its key's is refused.
+
+The operator's installation key signs the target snapshot, the provider
+adapter's reports and the member link hello. It stays Ed25519 by default. Set
+the chart value `installationKeyAlgorithm` to `ml-dsa-44`, `ml-dsa-65` or
+`ml-dsa-87` for a post-quantum key on a new installation. The operator never
+replaces a key: when the Secret already holds a key of another algorithm, it
+stops at start and says so. Delete the Secret and restart the operator to
+rotate, then give readers and the hub the new key.
+
 ## What waits on upstream
 
 | Where | Algorithm today | What Pacto does |
 |---|---|---|
 | Keyless Sigstore signing: `pacto publish` without a key, person signatures, signed approvals, join records | ECDSA P-256 certificates from Fulcio | Sigstore's post-quantum certificates and transparency log are experimental. Pacto adds them behind an option once sigstore-go and cosign release them |
 | Flux and cosign checking what `pacto publish` signs | ECDSA or the key you sign with | Their ML-DSA support is experimental: sign artifacts Flux checks with `ecdsa-p256` |
-| Evidence envelopes (`pacto evidence keygen`) | Ed25519 | Classical for now: the envelope format names its algorithm, so ML-DSA can follow |
-| The installation key that signs target snapshots and the member link | Ed25519 | Classical for now: it signs public data, so no harvested traffic depends on it |
 | Dashboard session cookies and tokens | HMAC-SHA-256 and the cluster's own token signatures | Symmetric keys keep their margin. Kubernetes signs ServiceAccount tokens |
 | OIDC ID tokens | the identity provider's algorithm, usually RS256 or ES256 | Pacto checks what the provider signs |
 
@@ -102,7 +114,8 @@ every record cites.
 | TLS at your ingress | what the ingress negotiates | Until you turn on the hybrid group |
 | Trust config keys, `--sign-key`, `--trust-key` | ML-DSA, Ed25519, ECDSA P-256 or RSA | No: signatures carry no secret |
 | Keyless Sigstore certificates | ECDSA P-256 | No: forgery needs a quantum computer at signing time |
-| Evidence, installation and member link keys | Ed25519 | No |
+| Evidence envelope keys | Ed25519 by default, ML-DSA with `--algorithm` | No |
+| Installation key: target snapshots, adapter reports, member link hello | Ed25519 by default, ML-DSA with `installationKeyAlgorithm` | No |
 | Digests | SHA-256 | No |
 
 See [Record keys](integrations/kubernetes/delivery-record-keys.md) for the

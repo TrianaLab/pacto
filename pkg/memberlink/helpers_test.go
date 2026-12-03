@@ -3,6 +3,7 @@ package memberlink
 import (
 	"cmp"
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
@@ -18,6 +19,8 @@ import (
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
 
 var quiet = slog.New(slog.DiscardHandler)
@@ -25,11 +28,11 @@ var quiet = slog.New(slog.DiscardHandler)
 // approvals is an in-memory approved list a test can change.
 type approvals struct {
 	mu   sync.Mutex
-	keys map[string]ed25519.PublicKey
+	keys map[string]crypto.PublicKey
 	ids  map[string]string
 }
 
-func (a *approvals) set(uid string, pub ed25519.PublicKey, id string) {
+func (a *approvals) set(uid string, pub crypto.PublicKey, id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.keys[uid], a.ids[uid] = pub, id
@@ -41,7 +44,7 @@ func (a *approvals) revoke(uid string) {
 	delete(a.keys, uid)
 }
 
-func (a *approvals) approved(_ context.Context, uid string) (ed25519.PublicKey, string, bool) {
+func (a *approvals) approved(_ context.Context, uid string) (crypto.PublicKey, string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	pub, ok := a.keys[uid]
@@ -54,8 +57,8 @@ type fixture struct {
 	srv  *httptest.Server
 	host string
 	app  *approvals
-	pub  ed25519.PublicKey
-	key  ed25519.PrivateKey
+	pub  crypto.PublicKey
+	key  crypto.Signer
 	now  time.Time
 	mu   sync.Mutex
 }
@@ -86,7 +89,7 @@ func newFixtureHost(t *testing.T, host string, tune ...func(*httptest.Server)) *
 		t.Fatal(err)
 	}
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	f := &fixture{host: ln.Addr().String(), app: &approvals{keys: map[string]ed25519.PublicKey{}, ids: map[string]string{}},
+	f := &fixture{host: ln.Addr().String(), app: &approvals{keys: map[string]crypto.PublicKey{}, ids: map[string]string{}},
 		pub: pub, key: key, now: time.Unix(1_800_000_000, 0)}
 	f.app.set("c1", pub, "kid-1")
 	f.hub, err = NewHub(HubOptions{Host: cmp.Or(host, f.host), Approved: f.app.approved, Now: f.clock, Logger: quiet})
@@ -130,13 +133,13 @@ func (f *fixture) dial(t *testing.T, edit ...func(*websocket.Config)) (*websocke
 }
 
 // hello answers the challenge on ws, signing host as cluster uid with key.
-func hello(t *testing.T, ws *websocket.Conn, host, uid, keyID string, key ed25519.PrivateKey) {
+func hello(t *testing.T, ws *websocket.Conn, host, uid, keyID string, key crypto.Signer) {
 	t.Helper()
 	var c Challenge
 	if err := readFrame(ws, frameChallenge, &c); err != nil {
 		t.Fatal(err)
 	}
-	sig := ed25519.Sign(key, SignedMessage(host, c.Nonce, uid))
+	sig, _ := evidenceenvelope.SignMessage(key, SignedMessage(host, c.Nonce, uid))
 	if err := codec.Send(ws, Hello{Type: frameHello, Cluster: uid, KeyID: keyID, Signature: base64.RawURLEncoding.EncodeToString(sig)}); err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ package evidence
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"strings"
 	"time"
 
@@ -77,7 +77,7 @@ type Installer struct {
 	// Registry is the installation registry producers are published under.
 	Registry string
 	// Key is the installation key; its hint is this cluster's identity.
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Packages reads the packages the verified producers naming an identity
 	// install (producerinstaller.Runner.Packages).
 	Packages func(ctx context.Context, id string) ([]string, error)

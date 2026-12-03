@@ -41,6 +41,14 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
+# -- Algorithm of the installation key the operator creates, which signs the
+# target snapshot, the provider adapter's reports and the member link hello:
+# `ed25519` or a post-quantum ML-DSA key (FIPS 204), `ml-dsa-44`, `ml-dsa-65`
+# or `ml-dsa-87`. ML-DSA keys and signatures are larger. A key Secret that
+# already holds another algorithm stops the operator: delete the Secret to
+# rotate, then give readers the new trust entry.
+installationKeyAlgorithm: ed25519
+
 # -- Installation profile: default, hardened or idp, or a list such as
 # `{hardened,idp}` (hardened wins where they disagree). hardened needs
 # controller.watchNamespaces and renders no ClusterRole, no managed dashboard,
