@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,9 @@ type orgWorld struct {
 	d    *demoDelivery
 	at   map[string]int // "env/service" → the version it runs, as orgSvc.Version's m
 	next int
+	// seq numbers the Operations this world admits, in order: their names hash it, never the clock, so a
+	// decision's address stays the same across reloads of the demo
+	seq int
 }
 
 // orgArtifact is the artifact digest of a generated service's version.
@@ -129,7 +133,8 @@ func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time)
 	spec := delivery.OperationSpec{Type: id, Stage: s.Name, Facet: typ.Facet,
 		Params: delivery.Params{From: st.Status.Pointer, To: orgArtifact(s.Name, v)}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
-	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, v, stamp(at)), "sha256:")
+	w.seq++
+	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, v, strconv.Itoa(w.seq)), "sha256:")
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.Name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at)}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	o.Status.Phase, o.Status.Times.Admitted = delivery.PhasePending, stamp(at)
