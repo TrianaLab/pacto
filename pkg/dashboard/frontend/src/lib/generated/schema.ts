@@ -9157,7 +9157,7 @@ export interface components {
             clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
-            /** @description At most 3 changes at a gate on Stages the caller can read, newest held first */
+            /** @description At most 3 changes at a gate on Stages the caller can read, the ones the caller may decide first, each group newest held first */
             decisions: components["schemas"]["InflightDecision"][] | null;
             /**
              * Format: int64

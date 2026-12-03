@@ -46,6 +46,8 @@ func TestDeliveryInflight(t *testing.T) {
 	}
 	expect(t, len(decisions) == 3 && strings.Contains(strings.Join(decisions, ","), "for-checkout:payments:yes") &&
 		strings.Contains(strings.Join(decisions, ","), "for-ledger:payments:no"), "decisions say which are mine: %v", decisions)
+	expect(t, strings.HasSuffix(decisions[0], ":yes") && strings.HasSuffix(decisions[1], ":yes") && strings.HasSuffix(decisions[2], ":no"),
+		"mine first, so Waiting for you lists what waits for me: %v", decisions)
 
 	f.listErr = errors.New("down")
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
