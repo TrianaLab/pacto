@@ -17,7 +17,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 
 import { setValuesOf, setShow, setCode, SETI, SETG } from './settings.ts';
 const SETG_N = SETG.length;
-import { load, srcWord, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -239,7 +239,35 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(document.body.querySelector('[data-cftab="starter"]')?.getAttribute('aria-selected')).toBe('true');
     expect(document.body.querySelector('#cf-ph')?.textContent).toContain('cache');
+    // Your own (build-23): I have a chart reads where it lives and continues with the helm wrap it names
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
+    flushSync();
+    (document.body.querySelector('[data-cfownmode="have"]') as HTMLButtonElement).click();
+    flushSync();
+    const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;
+    ref.value = 'bitnami/redis'; ref.dispatchEvent(new Event('input')); flushSync();
+    expect(document.body.querySelector('#cf-own-r')?.textContent).toContain('ProducerVersionMissing');
+    ref.value = 'bitnami/redis:19.0.1'; ref.dispatchEvent(new Event('input')); flushSync();
+    (document.body.querySelector('[data-cfuseown]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('#cf-ph')?.textContent).toContain('redis');
     unmount(cf);
+    sessionStorage.clear();
+    // Add to… (build-14): a declared offering lists the environments that do not have it, and one click drafts it there
+    const dev = { ...decl, envs: ['dev'], envsPartial: false };
+    const b = mount(Page, { target: document.body, props: { route: at('#/build'), map: mapOf({ ...ENV, ...meta } as never), cat: { ...CAT, offerings: [dev] } } });
+    flushSync();
+    (document.body.querySelector('[data-cvadd="off:postgresql"]') as HTMLButtonElement).click();
+    flushSync();
+    const targets = [...document.body.querySelectorAll('.mp-addto [data-maddto]')] as HTMLButtonElement[];
+    expect(targets.map((x) => x.textContent)).not.toContain('available in dev');
+    expect(targets.length).toBeGreaterThan(0);
+    const t = targets[0]; const env = t.textContent!.replace('available in ', '');
+    t.click(); flushSync();
+    expect(document.body.querySelector('.mp-addto + p[role="status"]')?.textContent).toContain(`postgresql is available in ${env} in this draft.`);
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).avail).toEqual({ [t.dataset.maddto!.slice(4)]: ['postgresql'] });
+    unmount(b);
+    sessionStorage.clear();
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
@@ -377,6 +405,13 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(7);
     unmount(app);
+  });
+  it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {
+    expect((cfChartPick('bitnami/redis:19.0.1') as { start: unknown }).start).toEqual({ wrap: { kind: 'helm', chart: 'redis', chartVersion: '19.0.1', repository: 'bitnami' } });
+    expect((cfChartPick(' oci://ghcr.io/acme/producers/objectstore:v1.2.0 ') as { start: unknown }).start).toEqual({ wrap: { kind: 'helm', chart: 'objectstore', chartVersion: '1.2.0', repository: 'oci://ghcr.io/acme/producers' } });
+    expect(cfChartPick('bitnami/redis')).toMatchObject({ code: 'ProducerVersionMissing' });
+    expect(cfChartPick('bitnami/redis:latest')).toMatchObject({ code: 'ProducerVersionMissing' });
+    expect(cfChartPick('redis')).toMatchObject({ code: 'OfferingWithoutProducer' });
   });
   it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);

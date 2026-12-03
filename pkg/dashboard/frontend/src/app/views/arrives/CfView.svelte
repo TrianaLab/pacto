@@ -13,7 +13,7 @@
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
   type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null };
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null }: Props = $props();
@@ -92,6 +92,8 @@
   const nm = $derived(d.name || '<name>');
   const code = $derived<CodeSpec | null>(builds ? { title: `${kind} ${d.name || 'draft'}`, ref: `pacto block plan ${kind}`, cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
     files: [{ name: `${d.name || 'draft'}.yaml`, kind: plan?.declarations ? 'declarations the plan publishes' : 'the change the plan sends', text: cfYaml(d, plan?.declarations) }] } : null);
+  const ownSpec = $derived(promptOf({ kind: 'offering (draft)', name: d.name || 'a new offering', goal: 'Help me offer something to teams in Pacto: find out whether it is already packaged and draft the offering', ev: ['I am not a platform engineer; explain each choice in plain words.'], cmd: 'pacto block plan -f draft.yaml', mcp: 'pacto_block_list, then pacto_block_plan',
+    steps: ['Ask what teams need and where it should run.', 'Look for a chart or package that already exists (pacto_block_list).', 'Draft the offering and show what one request creates; stop before publishing.'] }));
   const spec = $derived(promptOf({ kind, name: d.name || label, goal: `Plan a new ${kind}: ${what}`, cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
     steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Fix every refusal code the plan answers.', 'Stop before publishing: a person publishes it.'] }));
   let sheet = $state(false);
@@ -120,10 +122,18 @@
       <button type="button" role="tab" data-cftab="found" aria-selected={d.tab === 'found'} onclick={() => (d.tab = 'found')}>Found<span class="cf-tl">{' '}in your clusters</span> <span class="more">{found.length}</span></button><button type="button" role="tab" data-cftab="starter" aria-selected={d.tab === 'starter'} onclick={() => (d.tab = 'starter')}>Starters <span class="more">{starters.length}</span></button><button type="button" role="tab" data-cftab="own" aria-selected={d.tab === 'own'} onclick={() => (d.tab = 'own')}>Your own</button>
     </div>
     <div role="tabpanel">
-      {#if d.tab === 'own'}
-        <label class="fld"><span>{k === 'offer' ? 'Where the catalog lives' : 'Where the template lives'}</span><input data-cfownref="1" bind:value={d.ownRef} placeholder={k === 'offer' ? 'ghcr.io/acme/catalog:1.0.0@sha256:…' : 'default/springboot-service'} autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
-        <p class="more" id="cf-own-r">{k === 'offer' ? 'A signed catalog of offerings: Pacto checks its signature and every offering in it when it plans.' : 'A template your catalog holds, as namespace/name: Pacto reads it when it plans.'}</p>
-        <div class="actions"><button type="button" class="btn" data-cfuseown="1" disabled={!d.ownRef.trim()} onclick={() => pick(cfOwnPick(k, d.ownRef.trim()))}>Continue with this {k === 'offer' ? 'catalog' : 'template'}</button></div>
+      {#if d.tab === 'own' && k === 'offer'}{@const mode = d.ownMode || ''}{@const x = d.ownRef.trim() ? cfChartPick(d.ownRef) : null}
+        <section class="cf-own" aria-labelledby="cf-own-q"><h3 class="h4" id="cf-own-q">Do you already have this packaged somewhere?</h3><div class="cf-own2" role="radiogroup" aria-labelledby="cf-own-q">{#each [['have', 'Yes — I have a chart or package', 'Paste where it lives. Pacto reads it and shows what one request would create.'], ['build', 'No — build it here', 'Pick what each request should create. Pacto sets up the rest.']] as [m, t, w] (m)}<button type="button" role="radio" class="cf-card3 cf-ownc" class:on={mode === m} data-cfownmode={m} aria-checked={mode === m} tabindex={mode === m || (!mode && m === 'have') ? 0 : -1} onclick={() => (d.ownMode = m as 'have' | 'build')} onkeydown={(e) => { if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); d.ownMode = m === 'have' ? 'build' : 'have'; queueMicrotask(() => document.querySelector<HTMLElement>(`[data-cfownmode="${d.ownMode}"]`)?.focus()); } }}><b>{t}</b><span class="more">{w}</span></button>{/each}</div>
+          {#if mode === 'have'}<label class="fld"><span>Where it lives</span><input data-cff="ownRef" data-cfownref="1" bind:value={d.ownRef} placeholder="bitnami/redis:19.0.1 or oci://ghcr.io/acme/producers/objectstore:1.2.0" autocomplete="off" spellcheck="false" aria-describedby="cf-own-r"><small>A Helm chart: an oci:// address, or the repository and the name, with its version.</small></label>
+            {#if !x}<p class="more" id="cf-own-r">Pacto reads it as you type; the plan checks the chart and where it comes from.</p>
+            {:else if 'code' in x}<p class="ferr" id="cf-own-r">{x.message} <span class="mono cf-code">{x.code}</span></p>
+            {:else}<div id="cf-own-r" class="cf-own-ok"><p><span class="g g-ok" aria-hidden="true">✓</span> Read {x.says}. The plan checks that it exists and comes from a trusted source.</p><button type="button" class="btn primary" data-cfuseown="1" onclick={() => pick(x)}>Continue with this chart</button></div>{/if}
+          {:else if mode === 'build'}<p class="callout info" id="cf-own-r">Pacto reads no list of the resources your clusters can create yet, so it cannot offer them here. Pick one from Found in your clusters, or ask an agent to draft it.</p>{/if}
+          <p class="more cf-ask">Not sure? Ask an agent <AgentPrompt spec={ownSpec} /></p></section>
+      {:else if d.tab === 'own'}
+        <label class="fld"><span>Where the template lives</span><input data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
+        <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
+        <div class="actions"><button type="button" class="btn" data-cfuseown="1" disabled={!d.ownRef.trim()} onclick={() => pick(cfOwnPick(d.ownRef.trim()))}>Continue with this template</button></div>
       {:else if d.tab === 'starter'}
         {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
         {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more">{items.length}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}

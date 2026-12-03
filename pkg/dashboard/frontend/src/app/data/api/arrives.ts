@@ -52,7 +52,7 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list.
 export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string };
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build' };
 export type Release = { cluster: string; ns: string; name: string };
 export const CF_KINDS = ['offer', 'golden-path'];
 export const cfKind = (goal: string) => (goal === 'offer' ? 'offering' : 'golden-path');
@@ -80,8 +80,19 @@ export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: (
 export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
-// A reference you point to: a signed catalog of offerings, or a template as <namespace>/<name>.
-export const cfOwnPick = (goal: string, ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: goal === 'offer' ? 'a signed catalog you point to' : 'a template you point to', tag: 'your own', start: goal === 'offer' ? { catalog: ref } : { inferred: ref }, params: [] });
+// A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
+export const cfOwnPick = (ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: 'a template you point to', tag: 'your own', start: { inferred: ref }, params: [] });
+// The mockup's "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read
+// into the kernel's helm wrap (chart, chartVersion, repository). This only reads the words: whether the chart exists and
+// comes from a trusted source is the plan's answer. A version is required, as the mockup says: Pacto never follows latest.
+export function cfChartPick(ref: string): CfPick | { code: string; message: string } {
+  const r = ref.trim();
+  const m = r.match(/^((?:oci:\/\/)?[^\s:@]+)\/([a-z0-9][a-z0-9._-]*)(?::v?([\w.+-]+))?$/i);
+  if (!m) return { code: 'OfferingWithoutProducer', message: `Pacto cannot read a chart in ${r}: write the repository and the name, for example bitnami/redis:19.0.1, or an oci:// address.` };
+  const [, repository, chart, chartVersion] = m;
+  if (!chartVersion || !/^[0-9]/.test(chartVersion)) return { code: 'ProducerVersionMissing', message: `Add a version, for example ${repository}/${chart}:1.0.0. Pacto never follows "latest".` };
+  return { src: 'own', id: chart, title: `${chart} ${chartVersion}`, says: `the Helm chart ${chart}, version ${chartVersion}, from ${repository}`, tag: 'your chart', start: { wrap: { kind: 'helm', chart, chartVersion, repository } }, params: [] };
+}
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: 'helm', name: r.name, namespace: r.ns } }, params: [] });
 // The mockup's STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
