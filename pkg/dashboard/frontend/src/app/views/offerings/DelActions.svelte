@@ -9,7 +9,8 @@
   // shows the steps and what uses the item, read from the fleet. Planning a deletion from the page arrives with the
   // platform builder (510-S10), so the dialog hands over the command and writes nothing.
   import { openDialog, copyText } from '../../ui.svelte.ts';
-  let { items, copyRef = '', auditHref = '' }: { items: DelItem[]; copyRef?: string; auditHref?: string } = $props();
+  // by and hint name what brings the write from this page and what to do until then (Settings: the declarative platform update)
+  let { items, copyRef = '', auditHref = '', story = '510-S10', by = 'the platform builder (510-S10)', hint = 'Plan it from your terminal: the plan lists what uses it and refuses an unsafe change with its code.' }: { items: DelItem[]; copyRef?: string; auditHref?: string; story?: string; by?: string; hint?: string } = $props();
   const extra = $derived(!!(copyRef || auditHref));
   const n = $derived(items.length + (extra ? 2 : 0));
   let cur = $state<DelItem | null>(null);
@@ -21,8 +22,8 @@
 {#snippet dlg()}{#if cur}{@const x = cur}<h2 tabindex="-1">{x.label} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', 'Confirm', 'Publish'] as s, i (s)}<li aria-current={i === 0 ? 'step' : undefined}>{s}</li>{/each}</ol>
   <h3 class="h4">{x.usesLabel} <span class="more">{x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u (u)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else}<p class="more">Nothing uses it that you can see.</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
-  <p class="more" data-arrives="510-S10"><span class="g g-wait" aria-hidden="true">⧗</span> {x.verb} from this page arrives with the platform builder (510-S10). Plan it from your terminal: the plan lists what uses it and refuses an unsafe change with its code.</p>
-  <details class="md"><summary>Code</summary><pre class="code">{cmd(x)}</pre></details>
+  <p class="more" data-arrives={story}><span class="g g-wait" aria-hidden="true">⧗</span> {x.verb} from this page arrives with {by}. {hint}</p>
+  {#if story === '510-S10'}<details class="md"><summary>Code</summary><pre class="code">{cmd(x)}</pre></details>{/if}
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/snippet}
 
 {#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}

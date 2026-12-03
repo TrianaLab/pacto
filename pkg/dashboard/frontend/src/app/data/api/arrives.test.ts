@@ -15,7 +15,9 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, srcWord, factsOf, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { setValuesOf, setShow, setCode, SETI, SETG } from './settings.ts';
+const SETG_N = SETG.length;
+import { load, srcWord, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -123,10 +125,40 @@ describe('the arrives-with routes (M10)', () => {
     expect(badgeLine('https://p.io/', 'pay[x]', 'github.com/o/r')).toBe('[![Pacto ci-plan for pay\\[x\\]](https://p.io/badge/pay%5Bx%5D/ci-plan.svg)](https://p.io/#/repositories/github.com/o/r)');
   });
 
-  it('says unknown for an installation fact the host has not read, never a default', () => {
+  it('says unknown for a setting the host has not read, never a default', () => {
     const f = (x: object) => ({ provenance: 'host', source: 'chart', completeness: 'unknown', asOf: null, ...x });
-    const facts = factsOf({ profile: f({ value: null }), registry: f({ value: 'ghcr.io/o' }), delivery: f({ enabled: null, appliers: [] }), provisioning: f({ engine: 'unknown' }), mcp: f({ served: true }), clusters: f({}) } as never);
-    expect(facts.map((x) => [x.label, x.value])).toEqual([['profile', 'unknown'], ['registry', 'ghcr.io/o'], ['delivery', 'unknown'], ['provisioning', 'unknown'], ['MCP endpoint', 'served']]);
+    const v = setValuesOf({ profile: f({ value: null }), registry: f({ value: 'ghcr.io/o' }), delivery: f({ enabled: null, appliers: [{ manager: 'flux', mode: 'adopted' }] }), provisioning: f({ engine: 'unknown' }), mcp: f({ served: true }), clusters: f({}) } as never);
+    expect(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.v]))).toEqual({ profile: null, 'registry.url': 'ghcr.io/o', 'mcp.enabled': 'on', 'integrations.flux.enabled': 'on' });
+    expect(setShow(SETI.find((x) => x.key === 'logging.level')!, null)).toBe('unknown');
+    const y = setCode(v);
+    expect(y).toContain('registry:\n  url: ghcr.io/o');
+    expect(y).toContain('# profile: unknown');
+    expect(y).not.toContain('logging:\n  level: info');
+  });
+
+  it('draws Settings in the mockup groups, filters them, shows them as code and refuses a request with no reason', () => {
+    location.hash = '#/settings';
+    const f = (x: object) => ({ provenance: 'host', source: 'chart', completeness: 'complete', asOf: null, ...x });
+    const inst = { profile: f({ value: ['govern'] }), registry: f({ value: 'ghcr.io/o' }), delivery: f({ enabled: true, appliers: [] }), provisioning: f({ engine: 'none' }), mcp: f({ served: false }), clusters: f({}) };
+    const app = mount(Page, { target: document.body, props: { route: at('#/settings'), inst, audit: null, clusters: ['hub'] } }); flushSync();
+    const b = document.body;
+    expect(b.querySelectorAll('.set-g')).toHaveLength(SETG_N);
+    expect(b.querySelector('#set-qn')!.textContent).toBe(`${SETI.length} settings in ${SETG_N} groups`);
+    expect(b.querySelector('[data-skey="registry.url"] .set-ro')!.textContent).toBe('ghcr.io/o');
+    expect(b.querySelector('[data-skey="logging.level"] .set-ro')!.textContent).toBe('unknown');
+    const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'log level'; qi.dispatchEvent(new Event('input')); flushSync();
+    expect(b.querySelector('#set-qn')!.textContent).toBe('1 setting match');
+    expect(b.querySelector<HTMLElement>('[data-skey="registry.url"]')!.hidden).toBe(true);
+    (b.querySelector('[data-bg-req]') as HTMLButtonElement).click(); flushSync();
+    expect(b.querySelector('#bg-err')!.textContent).toContain('ParameterRequired');
+    (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
+    (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
+    expect(b.querySelector('#xp-repo-e')!.textContent).toContain('ParameterRequired');
+    expect(b.querySelector('a[href="#/build/new?goal=agent&step=1"]')).not.toBeNull();
+    unmount(app);
+    const code = mount(Page, { target: document.body, props: { route: at('#/settings?code=1'), inst, audit: null, clusters: null } }); flushSync();
+    expect(b.querySelector('.fc-code pre')!.textContent).toContain('mcp:\n  enabled: false');
+    unmount(code); document.body.innerHTML = '';
   });
 
   it('keeps the create step between 1 and 4 and knows the goals', () => {

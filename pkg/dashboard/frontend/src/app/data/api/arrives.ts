@@ -132,7 +132,6 @@ type Count = components['schemas']['Auditlog.Count'];
 
 export type RegistryData = { registries: Registry[]; kinds: Count[]; total: number; hidden: number; asOf: string; completeness: string } | null;
 export type Found = { services: number; inferred: number; goldenPaths: number; providers: { name: string; status: string }[]; asOf: string; completeness: string } | null;
-export type Fact = { label: string; value: string; provenance: string; source: string; completeness: string };
 
 // A read that fails is unknown: the page says so instead of failing whole.
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
@@ -309,20 +308,10 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
     ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });
   return { ...m, rungs, ladders };
 }
-// The installation as the host reads it, one fact per row with where Pacto learned it. A fact the host has not read is
-// unknown, never a default.
-export function factsOf(i: Installation | null | undefined): Fact[] {
-  if (!i) return [];
-  const row = (label: string, value: string | null | undefined, f: { provenance: string; source: string; completeness: string }) => ({ label, value: value || 'unknown', provenance: f.provenance, source: f.source, completeness: f.completeness });
-  return [
-    row('profile', i.profile.value?.join(', '), i.profile),
-    row('registry', i.registry.value, i.registry),
-    row('delivery', i.delivery.enabled == null ? '' : i.delivery.enabled ? 'served' : 'not served', i.delivery),
-    row('provisioning', i.provisioning.engine === 'unknown' ? '' : i.provisioning.engine, i.provisioning),
-    row('MCP endpoint', i.mcp.served ? 'served' : 'not served', i.mcp),
-  ];
-}
-export const readInstallation = (): Promise<Fact[] | null> => cached('arr:install', () => soft(api.capabilities().then((c) => factsOf(c.installation))));
+// The installation as the host reads it (capabilities), and the Audit log about the settings declaration: the
+// Settings page reads its values from the first; a read that fails leaves every value unknown.
+export const readInstallation = (): Promise<Installation | null> => cached('arr:install', () => soft(api.capabilities().then((c) => c.installation ?? null)));
+export const readSettingsAudit = () => cached('arr:set-aud', () => soft(api.audit({ object: ['pacto-settings'], limit: 6 })));
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
 const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
@@ -374,7 +363,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
-  if (a === 'settings') return { facts: await readInstallation() };
+  if (a === 'settings') { const [inst, audit, clusters] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters()]); return { inst, audit, clusters }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
   return {};
 }
