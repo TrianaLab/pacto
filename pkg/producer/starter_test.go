@@ -43,7 +43,7 @@ func TestStarterComposition(t *testing.T) {
 		t.Fatal(s.Fields)
 	}
 	// Every base is labelled and inventoried; nothing is refused.
-	if r := CheckHosted(BaseComposition, files, nil, starterLabels); len(r) != 0 {
+	if r := CheckHosted(BaseComposition, files, nil, starterLabels, Outputs{}); len(r) != 0 {
 		t.Fatal(r)
 	}
 	found, _ := Inventory(files, nil)
@@ -95,7 +95,7 @@ func TestStarterChart(t *testing.T) {
 		!strings.Contains(string(files["templates/_helpers.tpl"]), "commonLabels") {
 		t.Fatal(files)
 	}
-	if r := CheckHosted(BaseChart, files, nil, starterLabels); len(r) != 0 {
+	if r := CheckHosted(BaseChart, files, nil, starterLabels, Outputs{}); len(r) != 0 {
 		t.Fatal(r)
 	}
 }
@@ -120,7 +120,7 @@ spec:
           - name: bucket
             base: {apiVersion: s3.aws.upbound.io/v1beta1, kind: Bucket}
 `)
-	r := CheckHosted(BaseOwn, map[string][]byte{"own.yaml": own}, nil, starterLabels)
+	r := CheckHosted(BaseOwn, map[string][]byte{"own.yaml": own}, nil, starterLabels, Outputs{})
 	var got []string
 	for _, x := range r {
 		got = append(got, string(x.Code)+"@"+x.Path)
@@ -134,8 +134,54 @@ spec:
 		t.Fatal(got)
 	}
 	chart := map[string][]byte{"templates/role.yaml": []byte("apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\n---\nkind: {{ .Values.kind }}\n"), "Chart.yaml": []byte("name: x\n")}
-	r = CheckHosted(BaseChart, chart, nil, starterLabels)
+	r = CheckHosted(BaseChart, chart, nil, starterLabels, Outputs{})
 	if len(r) != 2 || r[0].Path != "templates/role.yaml:[1]" || r[1].Path != "templates/role.yaml:[0]" || r[1].Code != refusal.ProducerResourceNotAllowed {
 		t.Fatal(r)
+	}
+}
+
+// TestCheckHostedAllowsOnlyTheDeclaredConnectionSecret: the Secret the
+// offering's outputs declare (named from the composite, holding exactly
+// outputs.keys) is allowed; an undeclared one stays refused.
+func TestCheckHostedAllowsOnlyTheDeclaredConnectionSecret(t *testing.T) {
+	compose := func(name, keys string) map[string][]byte {
+		return map[string][]byte{"c.yaml": []byte(`apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+spec:
+  pipeline:
+    - step: compose
+      functionRef: {name: function-patch-and-transform}
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: secret
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              metadata: {labels: {app.kubernetes.io/managed-by: pacto, pacto.trianalab.io/block: rds}}
+              spec: {forProvider: {manifest: {apiVersion: v1, kind: Secret, metadata: {name: unset}, stringData: ` + keys + `}}}
+            patches:
+              - {type: FromCompositeFieldPath, fromFieldPath: ` + name + `, toFieldPath: spec.forProvider.manifest.metadata.name}
+`)}
+	}
+	declared := Outputs{Keys: []string{"endpoint"}}
+	if r := CheckHosted(BaseOwn, compose("metadata.name", "{endpoint: x}"), nil, starterLabels, declared); len(r) != 0 {
+		t.Fatalf("the declared connection Secret was refused: %+v", r)
+	}
+	for name, c := range map[string]struct {
+		files   map[string][]byte
+		outputs Outputs
+	}{
+		"no outputs":   {compose("metadata.name", "{endpoint: x}"), Outputs{}},
+		"other key":    {compose("metadata.name", "{password: x}"), declared},
+		"extra key":    {compose("metadata.name", "{endpoint: x, password: y}"), declared},
+		"other name":   {compose("spec.secretName", "{endpoint: x}"), declared},
+		"keys missing": {compose("metadata.name", "{}"), Outputs{Keys: []string{"endpoint", "password"}}},
+	} {
+		r := CheckHosted(BaseOwn, c.files, nil, starterLabels, c.outputs)
+		if len(r) != 1 || r[0].Code != refusal.ProducerResourceNotAllowed || !strings.Contains(r[0].Message, "outputs.keys") {
+			t.Errorf("%s: an undeclared Secret was not refused: %+v", name, r)
+		}
 	}
 }

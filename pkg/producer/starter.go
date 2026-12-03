@@ -164,11 +164,13 @@ func yamlOf(v any) []byte {
 
 // CheckHosted is the line-level refusals of a hosted producer's files on
 // base: every kind its Compositions (or, for a chart, its templates)
-// create that grants access, at the file and path it is read at
-// (ProducerResourceNotAllowed), what cannot be inventoried, and every
-// composed base that lacks a label of labels (ObjectNotLabeled). A
-// chart's labels are set when it renders, so they are not read here.
-func CheckHosted(base string, files map[string][]byte, charts ChartReader, labels map[string]string) []refusal.Refusal {
+// create that grants access or is a Secret, at the file and path it is
+// read at (ProducerResourceNotAllowed), what cannot be inventoried, and
+// every composed base that lacks a label of labels (ObjectNotLabeled).
+// The one Secret allowed is the connection Secret outputs (the outputs of
+// the offering the producer makes) declares (ConnectionSecret). A chart's
+// labels are set when it renders, so they are not read here.
+func CheckHosted(base string, files map[string][]byte, charts ChartReader, labels map[string]string, outputs Outputs) []refusal.Refusal {
 	var found []Found
 	var out []refusal.Refusal
 	if base == BaseChart {
@@ -178,7 +180,7 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 	}
 	for _, f := range found {
 		at := f.File + ":" + f.Path
-		if why := Denied(f.GVK); why != "" {
+		if why := Denied(f.GVK); why != "" && !ConnectionSecret(f, outputs) {
 			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why))
 		}
 		if f.Object == nil || !strings.HasSuffix(f.Path, ".base") {
@@ -193,4 +195,54 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 		}
 	}
 	return out
+}
+
+// ConnectionSecret reports whether f is the connection Secret outputs
+// declares: a composed core Secret, read as an object, named from the
+// composite's metadata.name (the resource name Pacto gives the use, which
+// the workload reads) in the composite's namespace, whose keys are exactly
+// outputs.keys. Anything Pacto cannot read for certain (a patch set, a
+// combine or transform on the name, a whole data map patched) is not it.
+func ConnectionSecret(f Found, outputs Outputs) bool {
+	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || dig(f.Object, "metadata", "namespace") != nil {
+		return false
+	}
+	keys := map[string]bool{}
+	for _, field := range []string{"data", "stringData"} {
+		m, _ := f.Object[field].(map[string]any)
+		for k := range m {
+			keys[k] = true
+		}
+	}
+	prefix := f.Rel
+	if prefix != "" {
+		prefix += "."
+	}
+	named := false
+	for _, p := range f.Patches {
+		typ, _ := p["type"].(string)
+		from, _ := p["fromFieldPath"].(string)
+		to, _ := p["toFieldPath"].(string)
+		if typ == "PatchSet" {
+			return false
+		}
+		rest, ok := strings.CutPrefix(cmp.Or(to, from), prefix)
+		if !ok {
+			continue
+		}
+		switch {
+		case rest == "metadata.name":
+			if cmp.Or(typ, "FromCompositeFieldPath") != "FromCompositeFieldPath" || from != "metadata.name" || p["transforms"] != nil {
+				return false
+			}
+			named = true
+		case strings.HasPrefix(rest, "metadata.namespace"), rest == "data", rest == "stringData", rest == "metadata", rest == "":
+			return false
+		case strings.HasPrefix(rest, "data."):
+			keys[strings.TrimPrefix(rest, "data.")] = true
+		case strings.HasPrefix(rest, "stringData."):
+			keys[strings.TrimPrefix(rest, "stringData.")] = true
+		}
+	}
+	return named && len(keys) == len(outputs.Keys) && !slices.ContainsFunc(outputs.Keys, func(k string) bool { return !keys[k] })
 }
