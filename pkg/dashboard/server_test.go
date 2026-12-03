@@ -460,6 +460,20 @@ func TestOfflineOperationsAreNotServedLive(t *testing.T) {
 	for _, p := range []string{"/api/services", "/api/graph", "/api/diff", "/api/services/x/refs"} {
 		expectStatus(t, base+p, http.StatusNotFound)
 	}
+	// A client of the legacy service reads gets a problem document naming the
+	// fleet read that answers it, never the static server's plain 404.
+	for _, p := range []string{"/api/services", "/api/services/no-such"} {
+		resp, err := http.Get(base + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Code, Detail string }
+		err = json.NewDecoder(resp.Body).Decode(&body)
+		_ = resp.Body.Close()
+		if err != nil || body.Code != "NotFound" || !strings.Contains(body.Detail, "/api/fleet/services") {
+			t.Errorf("%s: %+v, %v", p, body, err)
+		}
+	}
 }
 
 func TestOfflineHandler(t *testing.T) {

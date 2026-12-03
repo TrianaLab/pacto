@@ -121,6 +121,10 @@ type DeclareRequest struct {
 	// Fleet is the fleet the offering's providers are read from; nil reads
 	// the offerings published under Registry.
 	Fleet *fleet.FleetSnapshot
+	// Proposed are the service fields a source outside the cluster read
+	// (a catalog) reports for the workload: service.owner as an owner key
+	// and service.domain. Each stays inferred unless Accept names it.
+	Proposed []ProposedField
 	// Create creates Service from a golden path: its first version, a
 	// declaration with no workload behind it.
 	Create *CreateFrom
@@ -172,6 +176,9 @@ type DeclarePlan struct {
 	// Deploy is the baseline deploy artifact the version reuses, or none.
 	Deploy string          `json:"deploy"`
 	Ranges []DeclaredRange `json:"ranges"`
+	// Fields are the service fields a source proposes (service.owner,
+	// service.domain): each stays out of pacto.yaml unless Accept names it.
+	Fields []DeclaredField `json:"fields,omitempty"`
 	Owner  string          `json:"owner,omitempty"`
 	// MayAccept names who may set the owner this plan changes: the current
 	// owner's members and the default approvers. Empty when the owner does
@@ -278,6 +285,28 @@ type DeclaredRange struct {
 	Observed      string `json:"observed,omitempty"`
 	Accepted      bool   `json:"accepted,omitempty"`
 }
+
+// ProposedField is a service field a source proposes for a declaration:
+// service.owner (an owner key, team:<name> or dri:<name>) or service.domain,
+// and where it was read.
+type ProposedField struct {
+	Field, Value, Source string
+}
+
+// DeclaredField is a service field the plan proposes and whether the
+// declaration accepts it into pacto.yaml.
+type DeclaredField struct {
+	Field    string `json:"field"`
+	Value    string `json:"value"`
+	Source   string `json:"source"`
+	Accepted bool   `json:"accepted,omitempty"`
+}
+
+// The service fields a declaration may accept besides the proposed ranges.
+const (
+	fieldOwner  = "service.owner"
+	fieldDomain = "service.domain"
+)
 
 // SignerView is who signs a declare run: the identity (empty for a person
 // before the login), its class, where it comes from (key, ambient, login or
@@ -924,8 +953,11 @@ func (pl *declarePlanner) edit(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, accepted, err := applyAccept(raw, pl.rec, pl.req.Accept)
+	raw, accepted, err := applyAccept(raw, pl.rec, slices.DeleteFunc(slices.Clone(pl.req.Accept), isServiceField))
 	if err != nil {
+		return nil, err
+	}
+	if raw, err = pl.domain(raw); err != nil {
 		return nil, err
 	}
 	pl.rec.Fields = withoutDeclaredProposals(pl.rec.Fields, pl.folder, accepted)
@@ -958,7 +990,11 @@ func (pl *declarePlanner) owner(ctx context.Context) ([]byte, error) {
 	if pl.req.Create != nil {
 		return pl.createOwner(ctx), nil
 	}
-	planned := pl.folder.Service.Owner
+	folder := pl.req.Dir != "" || pl.claiming || pl.offering
+	planned, source, err := pl.proposedOwner(folder)
+	if err != nil {
+		return nil, err
+	}
 	current, err := pl.currentOwner(ctx)
 	if err != nil {
 		return nil, err
@@ -968,7 +1004,9 @@ func (pl *declarePlanner) owner(ctx context.Context) ([]byte, error) {
 	if !ownerChange(current, proposed, !planned.IsEmpty(), true) {
 		return pl.raw, nil
 	}
-	folder := pl.req.Dir != "" || pl.claiming || pl.offering
+	if pl.acceptOwner(planned, source) {
+		folder = true // an accepted proposal is the person's own owner: it stays in pacto.yaml under the owner rule
+	}
 	if !folder && pl.baseline != nil {
 		return pl.keepCurrentOwner(current, planned)
 	}
@@ -987,6 +1025,9 @@ func (pl *declarePlanner) owner(ctx context.Context) ([]byte, error) {
 	}
 	rec := pl.rec
 	pl.plan.Owner = ""
+	if pl.folder.Service.Owner.IsEmpty() {
+		return pl.raw, nil // a catalog's owner is listed in the plan alone: the record holds what Pacto read itself
+	}
 	pl.plan.Notes = append(pl.plan.Notes, "service.owner "+planned.KeyString()+" stays in pacto.inferred.yaml as inferred: "+
 		"a label sets no owner; declare it in pacto.yaml with --dir to set it")
 	rec.Fields = append(rec.Fields, ownerField(planned, rec))
@@ -1027,6 +1068,95 @@ func ownerField(o contract.Owner, rec *contract.InferredRecord) contract.Inferre
 	}
 	return contract.Inferred{Field: "service.owner", Value: value, Source: "cluster:label " + rec.Inputs.Cluster.Object + " team",
 		Confidence: contract.ConfidenceLikely, Declare: declare, AsOf: rec.Inputs.Cluster.AsOf}
+}
+
+// proposedOwner is the owner a first cluster draft proposes and where it
+// was read: the workload's team label, else the owner a catalog reports. A
+// folder's owner is the person's own and a baseline's stays, so neither
+// proposes anything (source "").
+// Accepting service.owner when nothing proposes one is refused.
+func (pl *declarePlanner) proposedOwner(folder bool) (contract.Owner, string, error) {
+	planned := pl.folder.Service.Owner
+	switch {
+	case folder || pl.baseline != nil || pl.rec.Inputs.Cluster == nil:
+		// the person's folder, or the baseline's owner, which a cluster read never changes
+		if slices.Contains(pl.req.Accept, fieldOwner) {
+			return planned, "", refusal.New(refusal.RangeNotProposed, "--accept", "no owner is proposed for "+pl.req.Service+": only a first declaration from a cluster read proposes one")
+		}
+		return planned, "", nil
+	case !planned.IsEmpty():
+		return planned, ownerField(planned, pl.rec).Source, nil
+	}
+	if f, ok := pl.proposal(fieldOwner); ok {
+		if k, err := contract.ParseOwnerKey(f.Value); err == nil {
+			o := contract.Owner{Team: k.Value}
+			if k.Kind == contract.OwnerKindDRI {
+				o = contract.Owner{DRI: k.Value}
+			}
+			return o, f.Source, nil
+		}
+	}
+	if slices.Contains(pl.req.Accept, fieldOwner) {
+		return planned, "", refusal.New(refusal.RangeNotProposed, "--accept", "no owner is proposed for "+pl.req.Service+": neither a team label nor a catalog names one")
+	}
+	return planned, "", nil
+}
+
+// domain lists the domain a catalog proposes when pacto.yaml declares none
+// and declares it when Accept names service.domain; the record holds only
+// what Pacto read itself, so an unaccepted one is in the plan alone. Accepting service.domain when nothing proposes one is
+// refused.
+func (pl *declarePlanner) domain(raw []byte) ([]byte, error) {
+	take := slices.Contains(pl.req.Accept, fieldDomain)
+	f, ok := pl.proposal(fieldDomain)
+	if !ok || pl.folder.Service.Domain != "" {
+		if take {
+			return nil, refusal.New(refusal.RangeNotProposed, "--accept", "no domain is proposed for "+pl.req.Service+": no catalog names one, or pacto.yaml declares it")
+		}
+		return raw, nil
+	}
+	pl.plan.Fields = append(pl.plan.Fields, DeclaredField{Field: fieldDomain, Value: f.Value, Source: f.Source, Accepted: take})
+	if take {
+		return contract.SetServiceDomain(raw, f.Value)
+	}
+	return raw, nil
+}
+
+// proposal is the proposed service field named field.
+func (pl *declarePlanner) proposal(field string) (ProposedField, bool) {
+	i := slices.IndexFunc(pl.req.Proposed, func(p ProposedField) bool { return p.Field == field && p.Value != "" })
+	if i < 0 {
+		return ProposedField{}, false
+	}
+	return pl.req.Proposed[i], true
+}
+
+// isServiceField reports whether an accepted name is a proposed service
+// field rather than a dependency.
+func isServiceField(name string) bool { return name == fieldOwner || name == fieldDomain }
+
+// acceptOwner lists the owner a source proposes (none when source is "")
+// and, when Accept names service.owner, declares it in pacto.yaml; it
+// reports whether it did.
+func (pl *declarePlanner) acceptOwner(o contract.Owner, source string) bool {
+	if source == "" {
+		return false
+	}
+	take := slices.Contains(pl.req.Accept, fieldOwner)
+	pl.plan.Fields = append(pl.plan.Fields, DeclaredField{Field: fieldOwner, Value: o.KeyString(), Source: source, Accepted: take})
+	if take {
+		pl.raw = setOwner(pl.raw, o)
+	}
+	return take
+}
+
+// setOwner is raw declaring o as service.owner.
+func setOwner(raw []byte, o contract.Owner) []byte {
+	out, err := contract.SetServiceOwner(raw, o)
+	if err != nil {
+		return raw // ponytail: raw parsed as a contract with a service, so this does not fail
+	}
+	return out
 }
 
 // applyAccept declares the proposed range of each named dependency in raw,

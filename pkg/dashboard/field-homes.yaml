@@ -2039,6 +2039,7 @@ api:
     "pending[].name": {today: "none", home: {page: owner, section: waiting}}
     "pending[].namespace": {today: "none", home: {page: owner, section: waiting}}
     "pending[].stage": {today: "none", home: {page: owner, section: waiting}}
+    "pending[].type": {today: "none", home: {page: owner, section: waiting}}
     "relations": {container: its fields have their own entries}
     "relations.callees": {today: "none", home: {page: owner, section: relations}}
     "relations.callers": {today: "none", home: {page: owner, section: relations}}

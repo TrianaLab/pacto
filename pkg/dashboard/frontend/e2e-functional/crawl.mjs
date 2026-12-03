@@ -69,8 +69,9 @@ const PAGE_LIB = () => {
     return parts.join(' > ');
   };
   // the entity names on the page (path segments of its links) become * in a label, so "Details of postgresql" on the
-  // mockup and "Details of messaging" on the demo are the same control; digits go too (counts, dates)
-  const names = () => { const s = new Set(); for (const a of document.querySelectorAll('a[href^="#/"]')) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); return [...s].sort((a, b) => b.length - a.length); };
+  // mockup and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
+  // the visible view and its overlays count: the mockup keeps every other view in the DOM, the build does not
+  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); return [...s].sort((a, b) => b.length - a.length); };
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) o = o.replace(new RegExp('(?<![\\w-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'g'), '*'); return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean);
   window.__ctl = {

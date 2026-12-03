@@ -2775,7 +2775,7 @@ export interface components {
             tag?: string;
         };
         DeclareAcceptInput: {
-            /** @description The dependencies whose proposed range the declaration accepts */
+            /** @description The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes */
             accept?: string[] | null;
             /** @description Accept this draft: its tag must still name the digest the plan showed */
             fromDraft?: components["schemas"]["DraftRef"];
@@ -2836,8 +2836,17 @@ export interface components {
             state: string;
             tag: string;
         };
+        DeclareField: {
+            accepted?: boolean;
+            /** @enum {string} */
+            field: "service.owner" | "service.domain";
+            /** @description Where it was read: the workload's team label or the catalog record */
+            source: string;
+            /** @description The proposed value: an owner key (team:<name> or dri:<name>) or a domain */
+            value: string;
+        };
         DeclareInput: {
-            /** @description The dependencies whose proposed range the declaration accepts */
+            /** @description The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes */
             accept?: string[] | null;
             /** @description Plan accepting this draft instead: its own texts, what nothing backs and an intent digest that covers the draft digest */
             fromDraft?: components["schemas"]["DraftRef"];
@@ -2865,6 +2874,8 @@ export interface components {
             coverage?: components["schemas"]["Contract.InferredCoverage"][] | null;
             /** @description The baseline deploy artifact the version reuses, or none */
             deploy: string;
+            /** @description The service fields a source proposes (service.owner, service.domain); each stays out of pacto.yaml unless accept names it */
+            fields?: components["schemas"]["DeclareField"][] | null;
             /** @description The called Services and callers the person's own credentials could not read: left out of the ranges */
             hidden?: components["schemas"]["Contract.InferredHidden"];
             inferredFrom: string;

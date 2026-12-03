@@ -58,6 +58,8 @@ usecases:
     actions: [Review and accept, Accept and sign, Cancel]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
+    cli: [pacto block plan, pacto block publish]
+    mcp: [pacto_block_plan, pacto_block_publish]
     stories: [515-S3, 515-S4]
   - id: UC-OFFER-AUTHOR
     title: Create, retire or delete an offering and its producer from the Build area
@@ -94,6 +96,8 @@ usecases:
     routes: [service-inferred, service-declare]
     actions: [Save draft, Accept, Declare it, Withdraw draft]
     ops: [fleet-declare, fleet-declare-accept]
+    cli: [pacto block plan, pacto block publish]
+    mcp: [pacto_block_plan, pacto_block_publish]
     stories: [508-S2, 508-S2a, 509-S1, 509-S3, 509-S4, 513-S3, 513-S5, 513-S6, 513-S7, 513-S8]
     docs: [Describe a service]
   - id: UC-CHECK-CHANGE
@@ -103,7 +107,7 @@ usecases:
     actions: [Check a change, Check another, Contract diff]
     sections: ['Change analysis']
     ops: [fleet-impact, fleet-impact-post, get-diff]
-    cli: [pacto impact, pacto diff, pacto ci, pacto validate]
+    cli: [pacto impact, pacto diff, pacto ci, pacto validate, pacto ci comment]
     mcp: [pacto_impact]
     stories: [471, 508-S3, 517-S4]
     docs: [Check a change in CI, See who a change affects]
@@ -287,7 +291,7 @@ usecases:
     routes: [home, service, offerings, build, delivery, settings]
     actions: [Agent prompt, '{ } Code']
     sections: ['Agent prompts', 'Agents:', 'One page header for every route']
-    cli: [pacto agent, pacto mcp]
+    cli: [pacto agent, pacto mcp, pacto skills]
     mcp: [pacto_capabilities, pacto_skill, pacto_schema, pacto_feedback]
     stories: [473, 510-S9, 510-S10, 515-S12]
   - id: UC-PUBLISH
@@ -304,7 +308,7 @@ usecases:
     kind: parity
     routes: [contract]
     cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto skills, pacto version, pacto completion, pacto run]
-    mcp: [pacto_edit, pacto_check, pacto_schema]
+    mcp: [pacto_edit, pacto_check, pacto_schema, pacto_block_plan]
     stories: [508-S1, 508-S4, 508-S5, 513-S1, 513-S2]
     docs: [Describe a service]
   - id: UC-EVIDENCE
@@ -359,7 +363,7 @@ usecases:
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'Mockup app', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
     cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map]
-    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map]
+    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_investigate]
     stories: [457, 460, 509-S12]
     docs: [See who a change affects]
   - id: UC-MAP
@@ -437,7 +441,7 @@ usecases:
     sections: ['Metrics', 'Run records', 'Cost, read from OpenCost']
     ops: [get-stats, get-stats-records]
     cli: [pacto stats]
-    mcp: [pacto_stats]
+    mcp: [pacto_stats, pacto_feedback]
     stories: [468, 493-s3, 493-s4, 493-s5, 597]
     docs: [Investigate a problem]
   - id: UC-GLOSSARY

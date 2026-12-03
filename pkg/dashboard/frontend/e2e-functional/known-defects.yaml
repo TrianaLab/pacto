@@ -12,12 +12,7 @@ crawler:
   # UC-OFFER-REQUEST asserts the parameters are editable
   - { spec: UC-OFFER-REQUEST, match: '^offering-create@\d+ text:(sz|backupRetentionDays)\.\*$' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
-  - { defect: D-08.6, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > select:Reverts after' }
-  - { defect: D-08.7, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Reason' }
   - { defect: D-08.8, match: '^(service|service-inferred|service-declare)@\d+ button:Rotate secret > toggle:Restart the' }
-  - { defect: D-08.10, match: '^(service|service-inferred|service-declare)@\d+ button:Restore > select:Snapshot' }
-  - { defect: D-08.13, match: '^(service|service-inferred|service-declare)@\d+ button:\* > select:For$' }
-  - { defect: D-08.14, match: '^(service|service-inferred|service-declare)@\d+ button:\* > text:Reason$' }
   - { defect: D-37, match: '^build-envs@\d+ button:Move \S+ earlier$', got: 'Timeout' }
   - { defect: D-16.4, match: '^build-envs@\d+ select:Add an environment to ' }
   - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
@@ -49,7 +44,6 @@ crawler:
   - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
   - { defect: D-38.3, match: '^(contract|revision|compare)@\d+ text:j$' }
   - { defect: D-38.4, match: '^(contract|revision|compare)@\d+ toggle:Only breaking' }
-  - { defect: D-39, match: '^golden-path-create@\d+ select:Language' }
   - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
   - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
@@ -180,7 +174,6 @@ asymmetry:
   - { defect: D-91, match: '^build-goal-offer missing button:' }
   - { defect: D-17.1, match: '^build-registry missing button:Remove imported catalog' }
   - { defect: D-92, match: '^build-registry extra link:every one, in the Audit log' }
-  - { defect: D-39, match: '^golden-path-create missing select:Language' }
   - { defect: D-93, match: '^golden-path-create extra text:(Namespace|Owner)' }
   - { spec: UC-OFFER-REQUEST, match: '^offering-create missing text:sz\.' }
   - { spec: UC-OFFER-REQUEST, match: '^offering-create missing text:backupRetentionDays\.' }

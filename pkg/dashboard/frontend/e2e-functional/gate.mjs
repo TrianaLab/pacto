@@ -33,8 +33,9 @@ const srcText = fs.readdirSync(path.join(FE, 'src'), { recursive: true }).filter
 const ops = Object.entries(OAS.paths).flatMap(([p, o]) => Object.values(o).map((v) => ({ id: v.operationId, p }))).filter((o) => srcText.includes(`'${o.p}'`) || srcText.includes(`"${o.p}"`)).map((o) => o.id);
 const cliDoc = rd(path.join(ROOT, 'docs', 'cli-reference.md'));
 const cli = [...new Set([...cliDoc.matchAll(/^#+ `(pacto [a-z -]+)`/gm)].map((m) => m[1].trim()))];
-// a tool the docs list only as removed ("Removed, no alias") is not served: it maps to no use case
-const mcp = [...new Set(['mcp-reference.md', 'mcp-delivery-tools.md', 'fleet-tools.md'].flatMap((f) => rd(path.join(ROOT, 'docs', f)).split('\n').filter((l) => !/Removed, no alias/.test(l)).flatMap((l) => [...l.matchAll(/`(pacto_[a-z_]*[a-z])`/g)].map((m) => m[1]))))];
+// a tool the removed-tools table of mcp-reference.md marks Removed is no source item: no server lists it
+const mcpRemoved = new Set([...rd(path.join(ROOT, 'docs', 'mcp-reference.md')).matchAll(/^\| `(pacto_[a-z_]*[a-z])` \|.*\| Removed\b/gm)].map((m) => m[1]));
+const mcp = [...new Set(['mcp-reference.md', 'mcp-delivery-tools.md', 'fleet-tools.md'].flatMap((f) => [...rd(path.join(ROOT, 'docs', f)).matchAll(/`(pacto_[a-z_]*[a-z])`/g)].map((m) => m[1])))].filter((t) => !mcpRemoved.has(t));
 const stories = CAT.sources.stories.map(String);
 const docs = CAT.sources.docs;
 // the plans folder is gitignored: when present, the pinned story list must still be the folder's

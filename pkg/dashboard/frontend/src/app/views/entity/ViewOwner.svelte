@@ -16,6 +16,9 @@
   import AudMini from './AudMini.svelte';
   import Wins from './Wins.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import ContactLinks from '../../kit/ContactLinks.svelte';
+  import { openDialog } from '../../ui.svelte.ts';
+  import { contactLink } from '../../kit/kit.ts';
   import { plural, detailHref, q, withQ, pathOf, STL, ORDER } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
@@ -44,12 +47,20 @@
   const decHref = (x: (typeof pending)[number]) => withQ('#/delivery/stages', { stage: x.stage, ns: x.namespace });
   const outcome = (x: (typeof pending)[number]) => decisionAction(x.type);
   const decSpec = (x: (typeof pending)[number]) => promptOf({ kind: 'decision', name: `${x.name} on ${x.stage}`, goal: `Prepare the decision: ${outcome(x).toLowerCase()} ${x.name} on Stage ${x.stage}`, person: true, personAct: `${outcome(x).toLowerCase()} ${x.name}`, ev: [x.decision ? `waits for ${x.decision}` : 'waits on this team'], codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox', steps: ['Read the change and its gate verdicts.', 'Stop: a person of this team decides.'] });
+  // Message owner: the team's declared contact points and its members' addresses, as real links; none is said so
+  const contacts = $derived((m.team?.contacts ?? []).map(contactLink).filter((l) => l.href));
+  const mails = $derived((m.team?.members ?? []).filter((x) => x.email));
+  const message = () => openDialog({ kind: 'custom', label: `Message ${m.name}`, body: msgDlg });
   const SEVR: Record<string, number> = { err: 3, warn: 2, unknown: 1 };
   const att = $derived(m.problems.slice().sort((a, b) => (SEVR[b.sev] ?? 0) - (SEVR[a.sev] ?? 0)).slice(0, 8));
 </script>
 
+{#snippet msgDlg()}<h2 tabindex="-1">Message {m.name}</h2>
+  {#if contacts.length}<h3 class="h4">Contact points</h3><div class="chips"><ContactLinks links={contacts} /></div>{:else}<p class="more">{m.name} declares no contact point. Declare one under service.owner in a contract it owns.</p>{/if}
+  {#if mails.length}<h3 class="h4">Members</h3><ul class="rows">{#each mails as x (x.identity)}<li><a class="t1" href="mailto:{x.email}">{x.identity}</a><span class="s">{x.role}</span></li>{/each}</ul>{:else if !contacts.length}<p class="more">Pacto knows no member address for {m.name}: membership is unknown.</p>{/if}
+  <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/snippet}
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><button type="button" class="btn" onclick={message}>Message owner</button><CodeBtn code={m.code} /></span></div>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} />
   <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig></div>
 <Wins W={m.wins} id="own" of={m.name} /><section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problems.length}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>

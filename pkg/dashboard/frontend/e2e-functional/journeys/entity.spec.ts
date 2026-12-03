@@ -12,12 +12,15 @@ test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: an inferred service shows what Pacto saw and what a contract would say, with its drafts', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await expect(view(page)).toContainText('What did Pacto see, and what would a contract say?');
-    await known('D-24.1', async () => expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible({ timeout: 3000 }));
+    await expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible();
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
     await expect(ctl(page, 'Save draft')).toBeVisible();
-    await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible({ timeout: 3000 });
-    await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible({ timeout: 3000 });
+    await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible();
+    await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
+    await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();
+    // the catalog's owner and domain are proposed beside the ranges, each with its own Accept
+    for (const f of ['owner.team', 'service.domain']) await expect(view(page).getByRole('checkbox', { name: `Accept ${f}`, exact: true }), `Accept ${f}`).toBeVisible();
   });
   test('[UC-DECLARE] edge: declaring an unknown workload or accepting without the planned intent is refused', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
@@ -25,6 +28,19 @@ test.describe('UC-DECLARE', () => {
     expect(a.status >= 400 || /refus|not found|unknown/i.test(JSON.stringify(a.body)), JSON.stringify(a.body).slice(0, 200)).toBe(true);
     const b = await api(page, 'POST', '/api/fleet/declare/accept', { serviceKey: 'k8s:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' });
     expect(b.status).toBeGreaterThanOrEqual(400);
+  });
+  test('[UC-DECLARE] edge: an accepted catalog domain is declared, a field nobody proposes is refused', async ({ page }) => {
+    await open(page, '#/services/legacy-billing?declare=1');
+    const found = await api(page, 'GET', '/api/fleet/entities?text=legacy-billing&kinds=service');
+    const serviceKey = (found.body?.entities ?? []).find((e: { label?: string; key: string }) => e.label?.endsWith('/legacy-billing'))?.key;
+    expect(serviceKey, JSON.stringify(found.body).slice(0, 300)).toBeTruthy();
+    const none = await api(page, 'POST', '/api/fleet/declare', { serviceKey, accept: ['service.summary'] });
+    expect(JSON.stringify(none.body), 'a field nobody proposes is refused').toMatch(/RangeNotProposed/);
+    const plan = await api(page, 'POST', '/api/fleet/declare', { serviceKey, accept: ['service.domain'] });
+    const body = plan.body as { plan?: { contract?: { text?: string }; fields?: { field: string; accepted?: boolean }[] }; refusal?: unknown };
+    expect(body.refusal, JSON.stringify(body.refusal)).toBeUndefined();
+    expect(body.plan?.contract?.text).toContain('domain: billing');
+    expect(body.plan?.fields?.find((f) => f.field === 'service.domain')?.accepted).toBe(true);
   });
 });
 
@@ -37,8 +53,9 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
   test('[UC-SERVICE-LIFECYCLE] edge: deleting a claim shows what it removes and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await act(page, /^Delete claim/); await expect(dialog(page), 'Delete claim (in More actions) asks first').toBeVisible();
-    await known('D-10.3', async () => { await dialog(page).getByRole('button', { name: 'Cancel' }).click({ timeout: 3000 }); await expect(dialog(page)).toHaveCount(0); });
+    await act(page, /^Delete claim/);
+    await expect(dialog(page), 'Delete claim opens its plan with the impact').toContainText(/Impact|deletionPolicy/);
+    await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
   });
 });
 
@@ -52,8 +69,9 @@ test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] edge: message owner gives a real contact route, never a dead button', async ({ page }) => {
     await open(page, `#/owners/payments-team`);
     const m = btn(page, 'Message owner');
-    await expect(m).toBeVisible({ timeout: 3000 });
-    await known('D-11.2', async () => expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 }));
+    await expect(m).toBeVisible();
+    await m.click(); await expect(dialog(page).or(page.locator('#toast')).first()).toBeVisible();
+    await expect(dialog(page)).toContainText(/Contact points|Members|declares no contact point/);
   });
 });
 
@@ -163,7 +181,9 @@ test.describe('UC-AUTHOR', () => {
     await expect(dialog(page)).toContainText(/pacto/);
   });
   test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
-    await known('D-23', async () => { await draws(page, '#/services/legacy-billing/contract'); await expect(view(page)).toContainText(/no contract|inferred|declare|not declared|has no/i, { timeout: 3000 }); });
+    await draws(page, '#/services/legacy-billing/contract');
+    await expect(view(page)).toContainText(/has no contract yet/);
+    await expect(ctl(page, 'Declare it')).toHaveAttribute('href', /legacy-billing\?declare=1/);
   });
 });
 

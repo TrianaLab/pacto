@@ -134,10 +134,14 @@ test.describe('UC-LEGACY-READS', () => {
   test('[UC-LEGACY-READS] happy: the service list and sources reads answer', async ({ page }) => {
     await open(page, '#/');
     const s = await api(page, 'GET', '/api/sources'); expect(s.status).toBe(200);
-    await known('D-27.1', async () => { const r = await api(page, 'GET', '/api/services'); expect(r.status, '/api/services is served').toBe(200); });
+    // the service list a live dashboard serves is /api/fleet/services; /api/services belongs to the offline export
+    const f = await api(page, 'GET', '/api/fleet/services'); expect(f.status, '/api/fleet/services is served').toBe(200);
+    const r = await api(page, 'GET', '/api/services');
+    expect(r.status).toBe(404); expect(String(r.body?.detail), 'the legacy read names the fleet read').toContain('/api/fleet/services');
   });
   test('[UC-LEGACY-READS] edge: an unknown service read is a 404 problem', async ({ page }) => {
     await open(page, '#/');
-    await known('D-27.2', async () => { const r = await api(page, 'GET', '/api/services/no-such-e2e'); expect(r.status).toBe(404); expect(typeof r.body, 'a problem document, not the router 404').toBe('object'); });
+    const r = await api(page, 'GET', '/api/services/no-such-e2e'); expect(r.status).toBe(404); expect(typeof r.body, 'a problem document, not the router 404').toBe('object');
+    expect(r.body?.code).toBe('NotFound');
   });
 });

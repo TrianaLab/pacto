@@ -147,6 +147,7 @@ func (d *dashboardDeclarer) request(r *http.Request, w dashboard.DeclareWorkload
 	if from != nil {
 		req.FromDraft = from.Tag
 	}
+	req.Proposed = proposedFields(w)
 	cfg := d.clusterConfig(r.Context(), w.Cluster)
 	if w.Offering != "" {
 		return d.offeringRequest(r, req, w, cmp.Or(off, &dashboard.OfferingInput{}), cfg)
@@ -439,6 +440,18 @@ func sameSource(a, b string) bool {
 // plan never signs, so it is never called.
 func plannedLogin(context.Context) (string, error) { return "", errors.New("a plan never signs") }
 
+// proposedFields are the owner and domain a catalog reports for w, as the
+// service fields the plan proposes.
+func proposedFields(w dashboard.DeclareWorkload) []app.ProposedField {
+	var out []app.ProposedField
+	for field, f := range map[string]*fleet.InferredFact{"service.owner": w.Owner, "service.domain": w.Domain} {
+		if f != nil {
+			out = append(out, app.ProposedField{Field: field, Value: f.Value, Source: strings.TrimSpace(f.Source + " " + f.Where)})
+		}
+	}
+	return out
+}
+
 // declareCommand is the pacto block command a person runs for req:
 // accepting its draft with the ranges it accepts (planned again, so no
 // intent), or the plan replayed with intent.
@@ -482,6 +495,9 @@ func planView(p *app.DeclarePlan, decl declarationTexts) *dashboard.DeclarePlan 
 	}
 	for _, r := range p.Ranges {
 		out.Ranges = append(out.Ranges, dashboard.DeclareRange(r))
+	}
+	for _, f := range p.Fields {
+		out.Fields = append(out.Fields, dashboard.DeclareField(f))
 	}
 	if decl != nil {
 		out.Contract, out.Record = dashboard.NewDeclareText(decl.Contract()), dashboard.NewDeclareText(decl.Record())

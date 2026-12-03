@@ -198,18 +198,25 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
 
 export type InferredModel = {
   kind: 'inferred'; name: string; key: string; label: string; scope: string; workload: string; image: string; meta: Meta;
-  sources: { key: string; status: string }[]; fields: { path: string; value: string; source: string; accepted: boolean }[];
-  declare: components['schemas']['DeclareAnswer'] | null; code: CodeSpec; aud: Aud;
+  sources: { key: string; status: string }[]; fields: { path: string; accept: string; value: string; source: string; accepted: boolean }[];
+  declare: components['schemas']['DeclareAnswer'] | null; code: CodeSpec; aud: Aud; consumers?: number;
 };
+// a proposed service field as the mockup names it: service.owner team:x is owner.team x; it stays out of the contract
+// until accepted, so it reads proposed (on) by default as the mockup shows
+const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | 'service.domain') => (declare?.plan?.fields ?? []).filter((f) => f.field === field).map((f) => {
+  const [kind, name] = f.field === 'service.owner' && f.value.includes(':') ? f.value.split(/:(.*)/s) : ['', f.value];
+  return { path: kind ? `owner.${kind}` : f.field, accept: f.field, value: name, source: f.source, accepted: true };
+});
 export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
   const s = d.service;
   const w = s.workload as { kind?: string; image?: string } | undefined;
   return {
     kind: 'inferred', name, key: d.entity.key, label: d.entity.label, scope: ref?.scope ?? '', workload: w?.kind ?? ref?.secondary ?? '', image: w?.image ?? ref?.image ?? '', meta: metaOf(d.meta),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })),
-    // what a contract would say: each range the cluster read proposes; a range nobody accepted stays unknown
-    fields: (declare?.plan?.ranges ?? []).map((r) => ({ path: `dependencies.${r.dependency}`, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no call observed', accepted: !!r.proposed })),
-    declare, code, aud,
+    // what a contract would say: the owner a label or catalog proposes, each range the cluster read proposes and the
+    // domain a catalog proposes, in the mockup's order; a range nobody accepted stays unknown
+    fields: [...svcFields(declare, 'service.owner'), ...(declare?.plan?.ranges ?? []).map((r) => ({ path: `dependencies.${r.dependency}`, accept: r.dependency, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no call observed', accepted: !!r.proposed })), ...svcFields(declare, 'service.domain')],
+    declare, code, aud, consumers: s.dependents?.total,
   };
 }
 
@@ -321,7 +328,8 @@ export async function loadContract(name: string, version?: string) {
   const s = await detail('service', r.key);
   const svc = s && isServiceDetail(s) ? s.service : undefined;
   if (!version) revKey = svc?.currentRevision?.key;
-  if (!revKey) return { name, version, candidates: [] };
+  // an inferred service has no contract yet: say so, never "not found" for a service that runs
+  if (!revKey) return { name, version, candidates: [], inferred: s?.entity.declaration === 'inferred' };
   const d = await detail('revision', revKey);
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   const code = await codeFor(`${name} ${d.revision.version ?? ''}`.trim(), revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`);

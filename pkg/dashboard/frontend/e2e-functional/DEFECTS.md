@@ -77,15 +77,9 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-20.18 | settings | Settings header links are missing: "Reference" (schema docs), "See the page as a reader", "With Argo CD". | asym settings |
 | D-20.19 | settings | Settings has no "{ } Code" view. | asym settings |
 | D-20.20 | settings | Export as chart has no target choice (Download a folder / Push to an OCI repository). | asym settings toggle:xp-to |
-| D-23 | contracts | `#/services/<inferred>/contract` answers "Service not found / No service named legacy-billing" for an inferred service that exists. It should say that the service has no contract yet. | UC-AUTHOR edge |
 | D-24.1 | declare | An inferred service has no "Declare it" action on its page. | UC-DECLARE happy; gaps |
 | D-24.5 | declare | The declare panel has no per-field "Accept service.*" toggles. | crawl service-declare; gaps |
 | D-24.6 | declare | The declare panel has no per-field "Accept <section>.<field>" toggles beyond service. | crawl service-declare; gaps |
-| D-27.1 | api | The demo answers the router "404 page not found" for `GET /api/services` (legacy read the UI source still references). | UC-LEGACY-READS happy |
-| D-27.2 | api | The demo answers the router "404 page not found" for `GET /api/services/{name}` instead of a problem document. | UC-LEGACY-READS edge |
-| D-28.1 | api | The demo answers "404 page not found" for `POST /api/fleet/accept`. | UC-OFFER-ACCEPT edge |
-| D-28.2 | api | The demo answers "404 page not found" for `POST /api/fleet/accept/execute`. | UC-OFFER-ACCEPT edge |
-| D-29 | golden paths | Creating a service from a golden path with a taken name (`payments-service`) is planned as a draft instead of refused with `ServiceExists`. | UC-GP-CREATE edge |
 | D-30.3 | contracts | Revision and compare have no "<a>: pick <x> for <y>" picker button, and "Compare" scrolls instead of opening the compare. | asym compare, revision |
 | D-31.1 | detail pages | The problem marks (▲ ? ✕ "explain cause") on service are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.2 | detail pages | The problem marks (▲ ? ✕ "explain cause") on contract are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
@@ -118,7 +112,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-38.5 | contracts | Version history has no quick ranges "First version", "Last breaking", "Running now", "Since my last visit". | asym contract, revision, compare |
 | D-38.6 | contracts | Version history has no "From" / "to" range fields. | asym contract, revision, compare |
 | D-38.7 | contracts | Version history has no "End of the range" slider. | asym contract, revision, compare |
-| D-39 | golden paths | The golden-path create page has no "Language" select. | crawl golden-path-create |
 | D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |
 | D-41 | sources | The source page links to `#/services/k8s-production-mesh` (a source id used as a service name), which is not found. | crawl (link target) |
 | D-42 | offerings | On `#/offerings/<inferred>?accept=1` the page header's Agent prompt and the "What a consumer may set" fold cannot be clicked: the header covers them. The mockup's accept view keeps them reachable. | crawl offering-accept |

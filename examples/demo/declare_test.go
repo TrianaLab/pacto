@@ -513,19 +513,75 @@ func TestDemoDeclareTemplateDraft(t *testing.T) {
 	}
 }
 
-// TestDemoSeededDraft: the demo opens with legacy-billing's draft-1 waiting
-// for alice, unsigned, requesting the proposed range on payments-service.
-func TestDemoSeededDraft(t *testing.T) {
-	who := demoApprover
+// The accept routes are served: a declared service answers that nothing is
+// proposed, with the command; an unknown one is a 404 problem on both.
+func TestDemoAcceptPlanRoutes(t *testing.T) {
+	who := "alice@acme.io"
 	q := fleet.NewQuery(demoFleet(t))
 	state := func(*http.Request) dashboard.AuthState {
 		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
 	}
-	dec := newDemoDeclarer(func(r *http.Request) string { return state(r).User })
-	dec.drafts = seededDrafts()
-	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: &dashboard.Auth{Login: true, State: state}, Declare: dec})
+	h := demoHandler(dashboard.Options{
+		Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: &dashboard.Auth{Login: true, State: state},
+		Declare: newDemoDeclarer(func(*http.Request) string { return who }), AcceptPlan: demoAcceptPlan,
+	})
+	var a dashboard.AcceptPlanAnswer
+	post(t, h, "/api/fleet/accept", map[string]string{"serviceKey": string(fleet.NewServiceKey("payments-service"))}, &a)
+	if a.Refusal == nil || a.Refusal.Code != "AcceptNothingProposed" || !strings.Contains(a.Refusal.CLI, "--proposed") {
+		t.Fatalf("%+v", a)
+	}
+	for _, p := range []string{"/api/fleet/accept", "/api/fleet/accept/execute"} {
+		body := `{"serviceKey":"service:no-such","intentDigest":"sha256:00","mode":"sign"}`
+		if p == "/api/fleet/accept" {
+			body = `{"serviceKey":"service:no-such"}`
+		}
+		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", "browser-demo")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "detail") {
+			t.Errorf("%s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+// TestDemoSeededDrafts: legacy-billing opens with three drafts, newest
+// first; bob's requests the payments-service range and loads its own plan.
+func TestDemoSeededDrafts(t *testing.T) {
+	who := "alice@example.com"
+	q := fleet.NewQuery(demoFleet(t))
+	d := newDemoDeclarer(func(*http.Request) string { return who })
+	d.seedDrafts()
+	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Declare: d,
+		Auth: &dashboard.Auth{Login: true, State: func(*http.Request) dashboard.AuthState {
+			return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+		}}})
 	a := plan(t, h, dashboard.DeclareInput{})
-	if a.DraftsTotal != 1 || a.Drafts[0].Tag != "draft-1" || a.Drafts[0].OnBehalfOf != demoApprover || a.Drafts[0].Signed || !slices.Equal(a.Drafts[0].Requested, []string{"payments-service ^2.1.0"}) {
+	if a.DraftsTotal != 3 || a.Drafts[0].Tag != "draft-3" || a.Drafts[0].OnBehalfOf != "bob@acme.io" || !slices.Equal(a.Drafts[0].Requested, []string{"payments-service ^2.1.0"}) {
 		t.Fatalf("%+v", a.Drafts)
+	}
+	got := plan(t, h, dashboard.DeclareInput{FromDraft: &dashboard.DraftRef{Tag: "draft-3", Digest: a.Drafts[0].Digest}})
+	if got.Refusal != nil || got.Plan == nil || !strings.HasSuffix(got.Command, "--from-draft draft-3") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestDemoDeclareProposesCatalogFields: the Backstage catalog's owner and
+// domain for legacy-billing are proposed and stay out of pacto.yaml until
+// accepted.
+func TestDemoDeclareProposesCatalogFields(t *testing.T) {
+	who := "ana@acme.io"
+	h := declareDemo(t, &who)
+	a := plan(t, h, dashboard.DeclareInput{})
+	want := []dashboard.DeclareField{{Field: "service.owner", Value: "team:billing-ops", Source: "backstage-catalog component:default/legacy-billing"},
+		{Field: "service.domain", Value: "billing", Source: "backstage-catalog component:default/legacy-billing"}}
+	if a.Plan == nil || !reflect.DeepEqual(a.Plan.Fields, want) || strings.Contains(a.Plan.Contract.Text, "owner") {
+		t.Fatalf("%+v", a.Plan)
+	}
+	a = plan(t, h, dashboard.DeclareInput{Accept: []string{"service.owner", "service.domain"}})
+	if code(a.Refusal) != "" || !a.Plan.Fields[0].Accepted || !strings.Contains(a.Plan.Contract.Text, "  owner:\n    team: billing-ops\n") ||
+		!strings.Contains(a.Plan.Contract.Text, "  domain: billing\n") || !strings.Contains(a.Command, "--accept service.owner") {
+		t.Fatalf("%+v %s", a.Refusal, a.Plan.Contract.Text)
 	}
 }
