@@ -45,6 +45,14 @@ func TestLadderAndGatesPublishSignedAndReadBack(t *testing.T) {
 	if err != nil || len(gates) != 2 || gates["release"] != "approval" || gates["score"] != "readiness" {
 		t.Fatalf("%v %v", gates, err)
 	}
+	gateDeleted(t, e, publish)
+	ladderPublished(t, e, publish, gates)
+}
+
+// gateDeleted deletes the score gate no ladder step uses by publishing its
+// empty declaration, and reads only the release gate back.
+func gateDeleted(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.Change) (block.Ref, error)) {
+	t.Helper()
 	removed := e.person
 	removed.Map = &block.PlatformMap{} // no step references score
 	if r, err := publish(removed, block.Change{Kind: block.KindPolicy, Name: "score", Action: block.ActionDelete}); err != nil || r.Version != "score-2" {
@@ -53,7 +61,6 @@ func TestLadderAndGatesPublishSignedAndReadBack(t *testing.T) {
 	if after, err := e.svc.InstalledGates(t.Context(), e.registry); err != nil || len(after) != 1 || after["release"] != "approval" {
 		t.Fatalf("after the delete: %v %v", after, err)
 	}
-	ladderPublished(t, e, publish, gates)
 }
 
 // ladderPublished publishes a map that puts the gates on one step, reads
