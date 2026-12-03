@@ -1314,6 +1314,7 @@ type historyInput struct {
 	Cluster       string `query:"cluster" doc:"With namespace and stage: the cluster of the Stage, as the answer's cluster names it; empty for the dashboard's own"`
 	Service       string `query:"service" doc:"Without a stage: keep only the Stages of the service with exactly this name"`
 	Domain        string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
+	Environment   string `query:"environment" doc:"Without a stage: keep only the Stages in the environment with exactly this name, so the page, its total and its counts follow the filter"`
 	Since         string `query:"since" doc:"RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept"`
 	Until         string `query:"until" doc:"RFC 3339 time: keep only changes that started at or before it. A change with no time is kept"`
 	Timed         bool   `query:"timed" doc:"With since or until: keep only the changes whose own time (finished, else applied, else since when waiting) is at or after since and before until, as a timeline column counts them. A change with no time, or one that only overlaps the window, is left out"`
@@ -1536,7 +1537,7 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 	}
 	stages = filter(stages, func(st delivery.StageObject) bool {
 		return matches(in.Q, delivery.StageKey(st.Metadata, st.Metadata.Name), st.Spec.Service.Name, st.Spec.Environment) &&
-			delivery.OfService(st, in.Service, in.Domain)
+			delivery.OfService(st, in.Service, in.Domain) && (in.Environment == "" || st.Spec.Environment == in.Environment)
 	})
 	out.Body.Counts = historyCounts(stages, ops)
 	out.Body.Timeline = clusterTimeline(stages, ops, since, until, keep)

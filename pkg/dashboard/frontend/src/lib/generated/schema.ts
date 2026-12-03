@@ -14042,6 +14042,8 @@ export interface operations {
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
                 domain?: string;
+                /** @description Without a stage: keep only the Stages in the environment with exactly this name, so the page, its total and its counts follow the filter */
+                environment?: string;
                 /** @description RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept */
                 since?: string;
                 /** @description RFC 3339 time: keep only changes that started at or before it. A change with no time is kept */
