@@ -346,7 +346,7 @@ func deliveryRows() []surfaceRow {
 		},
 		alike("delivery status", "pacto_delivery_status", "", "the dashboard shows a service's Stages on the environments board (GET /api/delivery/environments?service)", "domain", "service"),
 		alike("delivery history", "pacto_delivery_history", "GET /api/delivery/history", "", "at", "cause", "domain", "service", "since", "stage", "until"),
-		alike("", "", "GET /api/delivery/history", whyDashboardPage, "limit", "offset", "q", "timed"),
+		alike("", "", "GET /api/delivery/history", whyDashboardPage, "changes", "environment", "limit", "offset", "q", "timed"),
 		alike("delivery blame", "pacto_delivery_blame", "GET /api/delivery/blame", "", "digest", "stage"),
 		alike("delivery candidates", "pacto_delivery_candidates", "", "the dashboard lists candidates in its propose panel through plan", "stage"),
 		alike("delivery record get", "pacto_delivery_record_get", "GET /api/delivery/record", "", "stage"),

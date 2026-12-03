@@ -9183,6 +9183,26 @@ export interface components {
             frozen: number;
             /**
              * Format: int64
+             * @description With changes: changes that failed, errored or were rejected
+             */
+            refused?: number;
+            /**
+             * Format: int64
+             * @description With changes: changes with no outcome yet
+             */
+            unfinished?: number;
+            /**
+             * Format: int64
+             * @description With changes: changes that succeeded and were not verified
+             */
+            unverified?: number;
+            /**
+             * Format: int64
+             * @description With changes: changes that succeeded and were verified, over every page
+             */
+            verified?: number;
+            /**
+             * Format: int64
              * @description Stages with a change waiting for a person
              */
             waiting: number;
@@ -14054,8 +14074,10 @@ export interface operations {
                 cause?: string;
                 /** @description Keep only changes with exactly this correlation id. It narrows the timeline too */
                 correlationID?: string;
-                /** @description RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause or correlationID */
+                /** @description RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause, correlationID or changes */
                 at?: string;
+                /** @description Without a stage: page the changes of every Stage that matches, newest first (finished, else applied, else since), instead of the Stages. page then counts changes, histories holds only the Stages with a change on this page, each with those changes, and entriesPage says how many of the Stage's changes this page holds out of its total */
+                changes?: boolean;
                 /** @description Where the page starts. Past the end answers the last page */
                 offset?: number;
                 /** @description How many per page; 0 means the list's default */

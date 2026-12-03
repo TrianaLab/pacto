@@ -374,9 +374,9 @@ export const readAudit = (object: string) => cached(`dlv:aud:${object}`, () => a
 export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
 // number past the end reads the last page (the server's pageOf).
-export const HIST_PER = 25, PUB_PER = 15;
+export const HIST_PER = 20, PUB_PER = 15;
 // env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter
-export const readHistory = (pg = 1, env = '') => cached(`dlv:history:${env}:${pg}`, () => api.deliveryHistory('', '', { offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}) }));
+export const readHistory = (pg = 1, env = '') => cached(`dlv:history:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}) }));
 export const readPublished = (pg = 1) => cached(`dlv:published:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER }));
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);

@@ -438,11 +438,14 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.segb[aria-current="true"]')!.textContent).toBe('prod');
   });
 
-  it('pages History by the server\'s page of Stages', async () => {
+  it('pages History by change: the header, the pager and the counts read the server\'s changes (delivery-09, delivery-25)', async () => {
     const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
-    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 40, offset: 25, limit: 25 }, envs: [], asOf: '', route: route('/delivery/history?hp=2') } });
+    const counts = { waiting: 0, frozen: 0, verified: 30, unverified: 6, refused: 4 };
+    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 40, offset: 20, limit: 20 }, counts, envs: [], asOf: '', route: route('/delivery/history?hp=2') } });
     await settle();
-    expect(document.querySelector('.pager span')!.textContent).toBe('26–40 of 40 Stages');
+    expect(document.querySelector('.pager span')!.textContent).toBe('21–40 of 40');
+    expect(document.querySelector('.pager [role="navigation"]')!.getAttribute('aria-label')).toBe('changes pages');
+    expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 refused');
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
   });
