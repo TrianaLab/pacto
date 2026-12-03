@@ -174,16 +174,51 @@ func TestCIProductionEnvironmentNeedsPerson(t *testing.T) {
 }
 
 // TestCIEnvironmentRefusedPipelineReadsNothing: a pull request pipeline
-// publishes nothing, so it reads no environment either.
+// with no environment, or one no contract of the run declares (a ladder
+// rung included), publishes nothing, so it reads no environment either.
 func TestCIEnvironmentRefusedPipelineReadsNothing(t *testing.T) {
 	t.Parallel()
+	for name, env := range map[string]string{"no environment": "", "undeclared": "pr-999", "ladder rung": "staging"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newCIPub(t)
+			e.write(t, map[string]string{"payments/pacto.yaml": e.contract("payments", "0.9.0", e.envPR482(t), e.deployPub("payments")), "payments/render.sh": "#!/bin/sh\n"})
+			called := false
+			var ce *CIEnvironment
+			if env != "" {
+				ce = &CIEnvironment{Name: env, Hub: func(context.Context, string) (CIHub, error) {
+					called = true
+					return CIHub{Rungs: []string{"staging"}}, nil
+				}}
+			}
+			p, err := e.svc.CIPublish(t.Context(), CIPublishOptions{CI: CIOptions{Root: e.root, Registry: e.host + "/acme", Getenv: mapEnv(prEnv)}, Revision: "r2", Environment: ce})
+			if err != nil || called || p.Refused != RefusedPullRequest || p.Environment != "" || pubRow(t, p, "payments").State != ci.StateRefused {
+				t.Fatalf("err %v called %v %+v", err, called, p)
+			}
+			if n := e.reg.writes.Load(); n != 0 {
+				t.Fatalf("a refused pull request wrote %d times", n)
+			}
+		})
+	}
+}
+
+// prEnv is a GitHub Actions pull request pipeline.
+var prEnv = map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request", "GITHUB_BASE_REF": "main"}
+
+// TestCIPullRequestPublishesIntoDeclaredEnvironment: a pull request
+// pipeline naming an environment its contract declares publishes into it.
+func TestCIPullRequestPublishesIntoDeclaredEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newCIPub(t)
-	e.write(t, map[string]string{"payments/pacto.yaml": e.contract("payments", "0.9.0", "", "")})
-	called := false
-	p, err := e.svc.CIPublish(t.Context(), CIPublishOptions{CI: CIOptions{Root: e.root, Registry: e.host + "/acme", Getenv: mapEnv(map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_BASE_REF": "main"})},
-		Environment: &CIEnvironment{Name: "pr-999", Hub: func(context.Context, string) (CIHub, error) { called = true; return CIHub{}, nil }}})
-	if err != nil || called || p.Refused != RefusedPullRequest || p.Environment != "" {
-		t.Fatalf("err %v called %v %+v", err, called, p)
+	e.write(t, map[string]string{"payments/pacto.yaml": e.contract("payments", "0.9.0", e.envPR482(t), e.deployPub("payments")), "payments/render.sh": "#!/bin/sh\n"})
+	var asked []delivery.Request
+	p, err := e.svc.CIPublish(t.Context(), CIPublishOptions{CI: CIOptions{Root: e.root, Registry: e.host + "/acme", Getenv: mapEnv(prEnv)}, Revision: "r2",
+		Environment: &CIEnvironment{Name: "pr-482", Hub: fakeHub(nil, func(_ int, req delivery.Request) delivery.MemberPlan { return readyPlan(req) }, &asked)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := pubRow(t, p, "payments"); p.Refused != "" || p.Exit != 0 || p.Environment != "pr-482" || r.State != ci.StatePublished || len(asked) != 1 {
+		t.Fatalf("refused %q exit %d %q row %+v asked %v", p.Refused, p.Exit, p.Reason, r, asked)
 	}
 }
 

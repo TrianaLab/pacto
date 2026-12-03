@@ -162,8 +162,10 @@ apply only to a contract that declares no `publish` section, and
 
 ## What it refuses
 
-- A pull or merge request pipeline: `refused: pull request pipelines do not publish; publish runs on the merged commit`,
-  before any token is asked for or anything is built.
+- A pull or merge request pipeline: `refused: pull request pipelines do not publish; publish runs on the merged commit, or pass --environment naming an environment the contract declares`,
+  before any token is asked for or anything is built. With `--environment`
+  naming an environment a contract of the run declares, the pull request
+  publishes into it.
 - A stale checkout: `superseded: <service> <version> was published from <revision>, which this checkout does not contain`.
   In a shallow clone without that commit, Pacto compares the commit times; a
   baseline published before this check says `fetch more history to check` and
@@ -206,6 +208,9 @@ run, such as `environment: pr-${{ github.event.number }}` with
   and no ladder rung declares is refused `EnvironmentNotDeclared` before
   anything is built. The run never creates an environment: the promoter does,
   from the accepted declaration.
+- A pull or merge request pipeline publishes only into an environment a
+  contract of the run declares; a ladder rung or a declaration read only from
+  the registry leaves it refused as a pull request.
 - Once published, the run reads the promotion of each deploy artifact into
   the environment from the hub (the current kubeconfig context, read with
   `--detected`), the same plan `pacto delivery plan --service --environment`
