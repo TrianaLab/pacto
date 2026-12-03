@@ -49,7 +49,7 @@ func orgRevisions(golden string) ([]fleet.RawRevision, map[string]*contract.Bund
 			dg := orgDigest("contract", s.Name, v)
 			ref := orgRegistry + s.Name + "@" + dg
 			at := demoNow().Add(-time.Duration(2-m) * 26 * time.Hour)
-			out = append(out, fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(orgRegistry, s.Name, v), ResolvedRef: ref, Digest: dg, FetchedAt: &at})
+			out = append(out, fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(orgRegistry, s.Name, v), ResolvedRef: ref, Digest: dg, FetchedAt: &at, Evidence: orgEvidence(s, v, m)})
 			refs[ref] = b
 		}
 	}
