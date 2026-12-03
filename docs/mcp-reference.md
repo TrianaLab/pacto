@@ -103,6 +103,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_graph installation=<child>` | 8192 | 150 | 250 | 3 child installations of 3000 services each: one child service, partial: the child answers its own edges |
 | mcp | `pacto_fleet_explain installation=<child>` | 8192 | 150 | 250 | 3 child installations of 3000 services each: one child service, partial: the child answers its own reasons |
 | mcp | `pacto_fleet_versions` | 8192 | 100 | 100 | the generated fleet declares no offering: one offering's versions, bounded per provider |
+| mcp | `pacto_fleet_affected` | 8192 | 300 | 1000 | summary first: a page of revisions, each with at most 10 targets and 10 consumers |
 | mcp | `pacto_fleet_overview` | 8192 | 300 | 500 |  |
 | mcp | `pacto_fleet_revision_document` | 8192 | 100 | 100 | the generated fleet publishes no document: one document a revision lists, as published |
 | mcp | `pacto_block_list` | 8192 | 100 | 100 |  |
@@ -126,6 +127,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | cli | `fleet overview` | 32768 | 200 | 600 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet offerings` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet providers` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet affected` | 65536 | 300 | 1000 | --output-format json prints one page of 50 revisions; --page-size pages it |
 | http | `fleet-related` | 12288 | 100 | 100 | the dashboard reads the whole answer; detail full a page per list |
 <!-- budgets:end -->
 
