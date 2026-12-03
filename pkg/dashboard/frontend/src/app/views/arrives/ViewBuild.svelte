@@ -14,7 +14,7 @@
   import SelfBanner from './SelfBanner.svelte';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { mFocus, mFHref } from '../delivery/delivery.ts';
+  import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { mapYaml, refusalOf, cfHref, STARTER, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -117,6 +117,7 @@
         {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{plural(r.envs.length, 'target')} · {plural(ls.length, 'ladder')}</span></button>{/snippet}
         {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{#if gs.length}<button type="button" class="mt-gate l{k % 6}" data-mgate="{l.id}:{a}>{b}" data-mseg={mseg} style={pos} onclick={(e) => { e.stopPropagation(); location.hash = mFHref(`env:${b}/gate:${l.id}:${a}>${b}`); }} title="{l.name}: {gs.map((g) => g.type).join(', ')}"><span aria-hidden="true">◆{gs.length > 1 ? gs.length : ''}</span><span class="visually-hidden">Gates on {l.name}, {a} to {b}: {gs.map((g) => g.label).join(', ')}</span></button>{/if}{/snippet}
         {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? map!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? map!.ladders.find((x) => x.id === f.ladder) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}
+          <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
           {#if gseg}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Gates on the way into {gseg.b} <span class="more">{gseg.l?.name ?? gseg.lid} · {gseg.a} → {gseg.b}</span></h3>
             <ul class="rows mt-gl">{#each gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : [] as g (g.type)}<li><span class="t1"><a href={mFHref('gb:' + g.type)}>◆ {g.type}</a> <span class="more">{g.rule || g.label}</span></span><span class="s more">{g.state}</span></li>{:else}<li class="more">No gate yet: changes pass straight through.</li>{/each}</ul>
             <div class="mt-add"><a class="btn sm" href="#/build/new?goal=gate&step=1">Create a gate</a></div>
@@ -127,9 +128,9 @@
             <p><a class="btn sm" href="#/delivery?focus=env:{encodeURIComponent(r.id)}">Open in Delivery</a></p>
           {:else if l}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{l.name} <span class="more">Ladder</span></h3><h4 class="h4">Steps, in order</h4><ol class="mt-steps">{#each l.path as id, i (id)}<li><span class="t1">{id}</span>{#if i}<span class="mt-gw"><span class="more">Gates on the way in:</span> {#each gatesAt(l, l.path[i - 1], id) as g (g.type)}<a class="tag" href={mFHref('gb:' + g.type)}>◆ {g.type}</a> {:else}<span class="more">none</span>{/each} <a class="btn sm" href={mFHref(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}>Gates on this step</a></span>{/if}</li>{/each}</ol>
             <h4 class="h4">Who follows it</h4><p>{l.services ? plural(l.services, 'service') : 'No services yet.'}</p><p><a class="btn sm" href="#/build/environments">Edit in Environments</a></p>
-          {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}{/snippet}
-        {#snippet legendExtra()}<li><a class="btn sm" href="#/build/environments?step=2"><span aria-hidden="true">+</span> New ladder</a></li>{/snippet}
-        {#snippet barExtra()}<a class="btn sm" href="#/build/new?goal=environment&step=1"><span aria-hidden="true">+</span> New environment</a>{/snippet}
+          {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
+        {#snippet legendExtra()}<li><a class="btn sm" href="#/build/environments?step=2"><span aria-hidden="true">+</span>{' '}New ladder</a></li>{/snippet}
+        {#snippet barExtra()}<a class="btn sm" href="#/build/new?goal=environment&step=1"><span aria-hidden="true">+</span>{' '}New environment</a>{/snippet}
         <MetroCore G={{ rungs: map.rungs, lads: map.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${plural(r.envs.length, 'target')} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} />
         <details class="mp-shelf" open><summary><b>Golden paths</b> <span class="more">{golden.length} · bundle offerings for new services</span></summary><ul class="mp-gps">{#each golden as g (g.key)}<li class="mp-gp" class:inf={g.prov === 'inferred'}><span class="mp-gph"><a class="mp-gpn" href="#/golden-paths/{encodeURIComponent(g.n)}"><b>{g.n}</b></a>{#if g.prov === 'inferred'} <span class="tag dash">inferred</span>{/if}</span></li>{:else}<li class="more">{cat ? 'No golden path is published yet.' : 'Golden paths unknown: Pacto could not read the catalog.'}</li>{/each}</ul></details>
       {/if}
