@@ -87,7 +87,10 @@ code and next step, and one prompt to fix it with an agent on each service
 with something to fix. Compliance reads
 `compliant`, `warning`, `noncompliant`, `invalid` or `unknown`, and
 `not running` when the fleet knows the changed service and runs it nowhere; a consumer Pacto cannot
-verify is marked `?` in the table and the diagram. The links line adds the
+verify is marked `?` in the table and the diagram. Each changed service also
+names the [vulnerability verdict](vulnerabilities.md) of the published version
+it replaces: affected with its open vulnerabilities, not affected as of its
+last scan, or unknown with the reason. The links line adds the
 dashboard's Audit log once the dashboard serves one. When a fix is
 known, an inline suggestion lands on the `pacto.yaml` line. A check run named
 Pacto carries the verdict and one annotation per suggestion and refusal.

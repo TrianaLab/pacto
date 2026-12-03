@@ -47,6 +47,8 @@ flowchart LR
 
 </details>
 
+**Vulnerabilities** · ✕ affected: 2 open vulnerabilities in `1.4.0`
+
 <details>
 <summary><b>Refusals</b> · 1</summary>
 
