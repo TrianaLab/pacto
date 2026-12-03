@@ -138,12 +138,13 @@ describe('Home', () => {
   });
   it('ends the whole fleet on the pillars with their links and More details, and leaves Both unpressed', () => {
     const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
-    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', full);
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
     expect(links['What if it changes?']).toBe('#/externals/stripe/changes');
     expect(links['Open Inbox']).toBe('#/delivery');
     expect(links['Review']).toBe('#/offerings?tab=offerings');
+    expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
     expect(document.querySelector('#seg-lens [data-v="both"]')?.getAttribute('aria-pressed')).toBe('false');
     expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');

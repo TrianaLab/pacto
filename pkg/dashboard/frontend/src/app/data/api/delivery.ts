@@ -52,7 +52,9 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 
 // A vulnerability gate reads unknown until Pacto reads scans (515-S15): it never counts as passed.
 // The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person), read from its rule.
-export function gateLabel(type: string, rule: string): string {
+// The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
+export function gateLabel(type: string, full: string): string {
+  const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
   if (type === 'readiness') { const m = rule.match(/(\d+)/); return m ? `readiness ${m[1]}` : 'readiness'; }
   if (type === 'vuln') return 'vulnerabilities';
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }

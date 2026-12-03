@@ -62,7 +62,7 @@ export type HomeExtra = {
   wins: Win[] | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
   teams: string[];
-  clusters: { hub: string; members: number } | null;
+  clusters: { hub: string; members: number; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor (the mockup's Done today); no person, no list
   done?: { t: string; at: string }[] | null;
 };
@@ -111,7 +111,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: hrefOf(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
     teams: owners,
-    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length } : null,
+    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
   };
 }

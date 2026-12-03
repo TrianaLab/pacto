@@ -116,6 +116,7 @@ describe('the Delivery data layer', () => {
 
   it('says the gate in the mockup words', () => {
     expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
+    expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
     expect(gateLabel('person', 'one approver')).toBe('person');
     expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
