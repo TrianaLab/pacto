@@ -19,8 +19,6 @@ export type Arrival = { story: string; text: string; hint: string };
 // One arrives-with state per capability. story is the owning story's plan id, kept in data-arrives for the suite and the
 // waivers; the reader sees the product words.
 export const ARRIVES = {
-  create: { story: '511-S9', text: 'Creating environments, gates and agent access arrives with the declarative platform update', hint: 'Until then, you add environments and gates in your Stages and Pacto reads them. Offerings and golden paths are created here today.' },
-  availability: { story: '515-S13', text: 'Choosing where an offering is available arrives with the environments update', hint: 'Until then, an offering is available wherever its producer runs, to every team.' },
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
@@ -68,10 +66,12 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 
 // What Pacto found to start from: inferred offerings with the source they were read from, or inferred templates a catalog
 // holds that a person may still accept.
+// a data source id names its kind and a generated uuid; the card names the kind (build-32)
+export const srcWord = (id: string) => { const k = id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, ''); return k === id ? id : `found by ${k}`; };
 export function cfFound(goal: string, cat: Catalog | null): CfPick[] {
   if (!cat) return [];
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub || 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
-  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub || 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub ? srcWord(o.pub) : 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
+  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub ? srcWord(g.pub) : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
@@ -84,6 +84,13 @@ export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.ki
 export const cfOwnPick = (goal: string, ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: goal === 'offer' ? 'a signed catalog you point to' : 'a template you point to', tag: 'your own', start: goal === 'offer' ? { catalog: ref } : { inferred: ref }, params: [] });
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: 'helm', name: r.name, namespace: r.ns } }, params: [] });
+// The mockup's STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
+// new one in catalog/starter shows up before this list learns it.
+const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['http-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
+export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
+  const named = new Set(STARTER_GRP.flatMap((g) => g[2]));
+  return [...STARTER_GRP.map(([k, l, ids]) => [k, l, ids.map((id) => items.find((x) => x.id === id)).filter((x): x is CfPick => !!x)] as [string, string, CfPick[]]), ['other', 'Other', items.filter((x) => !named.has(x.id))] as [string, string, CfPick[]]].filter((g) => g[2].length);
+}
 // A target's label is "cluster / namespace / name", or "namespace/kind/name" where its cluster is unnamed.
 export function releaseOf(label: string): Release | null {
   const a = label.split(' / ');
@@ -159,6 +166,8 @@ export function reposOf(kinds: Count[]): Repo[] {
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
 export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+// One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
+export const readVersionRefs = (digest: string): Promise<RepoEvents> => cached(`arr:ver:${digest}`, () => soft(api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Where a repository's artifacts live: the one repository its events name, or one repository per object.
 export function repoPath(e: { registry: string; repository: string; object?: string; kind: string }[]): string {
   const paths = [...new Set(e.map((x) => `${x.registry}/${x.repository}`))];
@@ -207,6 +216,8 @@ export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformM
   return { rungs, ladders, gates: [...gates.values()], asOf: env.asOf, completeness: env.completeness };
 }
 export const readMap = (): Promise<PlatformMap> => cached('arr:map', () => soft(api.deliveryEnvironments({}).then(mapOf)));
+// the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
+export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(api.fleetClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 
 // The platform map as declarations: one Ladder document with every line, its stations and the gates on each step, all
@@ -338,7 +349,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) { const [map, cat] = await Promise.all([readMap(), readCatalog()]); return { map, cat }; }
   if (a === 'build' && b === 'new') {
-    if (!CF_KINDS.includes(r.query.get('goal') || '')) return {};
+    if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusters()]); return { map, clusters }; }
     const [cat, releases, teams] = await Promise.all([readCatalog(), r.query.get('goal') === 'offer' ? readReleases() : null, readTeams()]);
     return { cat, releases, teams };
   }
@@ -346,7 +357,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const registry = await readRegistry();
     const repos = reposOf(registry?.kinds ?? []);
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
-    return { registry, repos, cur: cur ?? null, events: cur ? await readRepo(cur) : null };
+    const ver = r.query.get('ver');
+    const [events, refs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null]);
+    return { registry, repos, cur: cur ?? null, events, ver, refs };
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }

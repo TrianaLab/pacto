@@ -64,11 +64,15 @@ describe('the catalog read', () => {
       return list([pg, { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' }]);
     });
     const use = (label: string, status: string) => ({ consumer: { key: label, label, status } });
-    detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] } } } : Promise.reject(new Error('404'))));
+    detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] }, availability: { byEnvironment: [{ environment: 'staging', state: 'available' }, { environment: 'production', state: 'degraded' }, { environment: 'dev', state: 'unknown' }, { environment: '', state: 'available' }] } } } : Promise.reject(new Error('404'))));
     const c = await catalog();
     // the card's squares: each service once, in its state; a detail Pacto could not read draws none
     expect(c.offerings[0].cs).toEqual([{ n: 'a', st: 'ok' }, { n: 'b', st: 'err' }]);
     expect(c.offerings[1].cs).toBeUndefined();
+    // where each is available: environments whose state is available or degraded; an unread detail stays unknown
+    expect(c.offerings[0].envs).toEqual(['staging', 'production']);
+    expect(c.offerings[0].envsPartial).toBe(true); // dev is unknown, and so is the unlabelled environment
+    expect(c.offerings[1].envs).toBeUndefined();
     expect(c.offerings.map((o) => [o.n, o.prov, o.requestable, o.pub])).toEqual([['postgresql', 'declared', true, 'ci@acme'], ['redis', 'declared', false, 'infra'], ['xbucket', 'inferred', false, 'crossplane']]);
     expect(c.offerings[0]).toMatchObject({ v: '17.0.0', src: 'provided by postgresql', consumers: 8, hidden: 2, life: 'deprecated', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql', digest: 'sha256:ab' } });
     expect(c.offerings[2]).toMatchObject({ xrd: true, src: 'xbuckets.acme.io', _muted: true, tune: [{ k: 'class', kind: 'enum', vals: ['small'] }] });

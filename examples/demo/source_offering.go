@@ -274,7 +274,13 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	}
 	declared := demoDeclaredOfferings[c.Name]
 	v, verr := semver.StrictNewVersion(c.Version)
-	x, ok := demoOfferingSources()[c.Start.Inferred.String()]
+	// A start other than an inferred offering (a starter, a catalog of
+	// your own, a running release) names no source this tab read.
+	from := ""
+	if c.Start != nil && c.Start.Inferred != nil {
+		from = c.Start.Inferred.String()
+	}
+	x, ok := demoOfferingSources()[from]
 	var doc any
 	_ = json.Unmarshal([]byte(x.schema()), &doc) // a constant above
 	open := schemax.OpenPaths(doc)
@@ -283,8 +289,10 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 		return refuse(refusal.VersionRequired, "set the version the declared offering is published at")
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+	case from == "":
+		return refuse(refusal.OfferingSourceInvalid, "the demo plans only an offering Pacto found running: pick one under Found in your clusters")
 	case !ok:
-		return refuse(refusal.OfferingSourceInvalid, c.Start.Inferred.String()+" is no inferred offering this tab read")
+		return refuse(refusal.OfferingSourceInvalid, from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
 		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
 	case len(open) > 0:

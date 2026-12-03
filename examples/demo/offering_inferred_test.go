@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io/fs"
 	"net/url"
 	"os"
@@ -8,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -233,5 +236,17 @@ func TestDemoTourAcceptOfferingStep(t *testing.T) {
 	want := `var XBUCKET = "#/fleet/services/` + url.PathEscape(string(demoXBucketKey)) + `";`
 	if !strings.Contains(string(js), want) {
 		t.Errorf("tours.js lacks %s", want)
+	}
+}
+
+// TestDemoOfferingPlanNoInferredStart: a create flow that starts from a
+// starter or a catalog of your own sends no inferred start; the planner
+// refuses it instead of dereferencing a nil start (build-01).
+func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
+	for _, st := range []*block.Start{nil, {}} {
+		_, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid {
+			t.Errorf("start %+v: err = %v", st, err)
+		}
 	}
 }
