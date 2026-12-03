@@ -86,7 +86,7 @@ describe('Metrics', () => {
     expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 75% to 75%');
     const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
     expect(parseFloat(dot.style.left)).toBeLessThan(90);
-    expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5 h', '5 h']);
+    expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5\u00a0h', '5\u00a0h']);
     // the Showing filter sits in the header row, as the mockup's showMount places it
     expect(document.querySelector('.ph .show-f')).not.toBeNull();
     expect(document.querySelector('#show-row')).toBeNull();

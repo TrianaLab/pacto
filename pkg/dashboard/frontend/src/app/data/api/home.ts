@@ -254,7 +254,7 @@ let palSeq = 0;
 async function inboxActions(): Promise<PaletteItem[]> {
   if (frame.caps?.delivery !== true) return [];
   const inbox = await api.deliveryInbox({ limit: 20 }).catch(() => null);
-  return (inbox?.held ?? []).map((h) => ({ k: 'Action', t: `Approve: ${h.type === 'raise' ? 'raise' : 'promote'} ${h.service || h.name}${h.toVersion ? ' ' + h.toVersion : ''} to ${h.stage}`, s: 'approve decision confirm', h: `#/delivery/decisions/${encodeURIComponent(h.name)}` }));
+  return (inbox?.held ?? []).map((h) => ({ k: 'Action', t: `Approve: ${h.type === 'raise' ? 'raise' : 'promote'} ${h.service || h.name}${h.toVersion ? ' ' + h.toVersion : ''}`, s: `approve decision confirm ${h.stage}`, h: `#/delivery/decisions/${encodeURIComponent(h.name)}` }));
 }
 export function installPalette(wait = 200) {
   palette.items = [...PAL_ACTIONS];

@@ -13,7 +13,7 @@
   const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
   const read = $derived((cost?.sources ?? []).filter((s) => s.status === 'available' || s.asOf));
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
-  const win = $derived([...new Set(read.map((s) => s.window).filter(Boolean))].join(' and ') || 'the sources\' window');
+  const win = $derived([...new Set(read.map((s) => (s.window || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
   const sum = (xs: { currency: string; amount: number }[] | null | undefined, cur: string) => (xs ?? []).filter((x) => x.currency === cur).reduce((a, x) => a + x.amount, 0);
   const srcOf = (cur: string) => (cost?.sources ?? []).filter((s) => s.currencies?.includes(cur)).map((s) => s.id.replace(/^opencost:/, '')).join(' and ');
