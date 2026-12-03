@@ -367,7 +367,8 @@ test.describe('Browser demo: the delivery story', () => {
     const text = page.getByTestId('demo-tour-text');
     const next = page.getByTestId('demo-tour-next');
     await expect(text).toContainText('simulated', { timeout: T });
-    for (let i = 0; i < 4; i++) await next.click();
+    // The five read-only moments before the first gated step (playTour names them).
+    for (let i = 0; i < 5; i++) await next.click();
 
     const step = async (says: string, sel: string) => {
       await expect(text).toContainText(says, { timeout: T });
