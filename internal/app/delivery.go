@@ -190,6 +190,13 @@ func (d *Delivery) WorkloadAccess(ctx context.Context, ns string, w delivery.Wor
 	if a.Unverified != "" {
 		return a
 	}
+	return d.selfReview(ctx, a, group)
+}
+
+// selfReview asks the apiserver whether the caller may do a, a resource of
+// group: allowed, refused, or unverified with why.
+func (d *Delivery) selfReview(ctx context.Context, a delivery.WorkloadAccess, group string) delivery.WorkloadAccess {
+	ns := a.Namespace
 	a.Source = delivery.AccessBySelfReview
 	review := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview",
@@ -1050,11 +1057,44 @@ func (d *Delivery) Freshness(ctx context.Context, ns, name string) (time.Duratio
 	if err != nil {
 		return 0, err
 	}
+	if environmentOperation(op.Spec) {
+		return 0, nil // no Stage publishes a freshness for it
+	}
 	st, err := d.Stage(ctx, ns, op.Spec.Stage)
 	if err != nil {
 		return 0, err
 	}
 	return delivery.PublishedFreshness(st.Status.AuthFreshness), nil
+}
+
+// environmentResource is the virtual resource whose update on an
+// environment's name the promoter asks of a person who approves its
+// Stage-less operation; no CRD serves it.
+const environmentResource = "environments"
+
+// environmentOperation reports whether op is a Stage-less environment
+// operation.
+func environmentOperation(op delivery.OperationSpec) bool {
+	return op.Stage == "" && op.Environment != ""
+}
+
+// approvalAccess is the caller's access to decide op in ns, as the promoter
+// asks it, and the login freshness its Stage publishes: update on the
+// environment for a Stage-less environment operation, else on the Stage's
+// workload (every listed Stage's for a service-wide raise). A Stage it
+// cannot read leaves the freshness unknown: an error, rather than a
+// decision the promoter may not count.
+func (d *Delivery) approvalAccess(ctx context.Context, ns string, op delivery.OperationSpec) (delivery.WorkloadAccess, time.Duration, error) {
+	if environmentOperation(op) {
+		a := delivery.WorkloadAccess{Resource: environmentResource, Name: op.Environment, Namespace: ns}
+		return d.selfReview(ctx, a, DeliveryGroup), 0, nil
+	}
+	st, err := d.Stage(ctx, ns, op.Stage)
+	if err != nil {
+		return delivery.WorkloadAccess{}, 0, err
+	}
+	memo := delivery.AccessMemo(append([]delivery.StageObject{*st}, delivery.RampStages(ctx, op, d.Stage)...), d.WorkloadAccess)
+	return delivery.OperationAccess(ctx, memo, ns, op), delivery.PublishedFreshness(st.Status.AuthFreshness), nil
 }
 
 // Approve records a person's decision on one operation, bound to its uid and
@@ -1073,22 +1113,16 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	if caller.Class == delivery.ClassAgent {
 		return "", errors.New("agents cannot approve: Pacto delivery asks a person, and there is no approve tool for agents")
 	}
-	// A Stage it cannot read leaves the login freshness unknown: refuse rather
-	// than record a decision the promoter may not count.
-	st, err := d.Stage(ctx, ns, op.Spec.Stage)
+	access, freshness, err := d.approvalAccess(ctx, ns, op.Spec)
 	if err != nil {
 		return "", err
 	}
-	freshness := delivery.PublishedFreshness(st.Status.AuthFreshness)
 	if freshness > 0 && caller.AuthTime == "" {
 		return "", errors.New("approving needs a fresh interactive login, and the apiserver reports no login time " +
 			"(userInfo.extra[" + authn.AuthTimeExtra + "]); log in again through your identity provider")
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
 		Decision: decision, Note: note, By: caller.User, AuthTime: caller.AuthTime, Groups: caller.Groups}
-	// A service-wide raise counts only when the caller may update every Stage it lists.
-	memo := delivery.AccessMemo(append([]delivery.StageObject{*st}, delivery.RampStages(ctx, op.Spec, d.Stage)...), d.WorkloadAccess)
-	access := delivery.OperationAccess(ctx, memo, ns, op.Spec)
 	switch code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), caller.Policy, freshness, access); code {
 	case "":
 	case refusal.CannotUpdateWorkload:

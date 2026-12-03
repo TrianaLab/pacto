@@ -584,6 +584,38 @@ func TestDeliveryApproveReadsTheStage(t *testing.T) {
 	}
 }
 
+// TestDeliveryApprovesAnEnvironmentOperation: a Stage-less environment
+// operation reads no Stage: no freshness is published for it, and the
+// caller is asked for update on the environment, as the promoter asks.
+func TestDeliveryApprovesAnEnvironmentOperation(t *testing.T) {
+	t.Parallel()
+	op := obj("delivery.pacto.trianalab.io/v1", "Operation", "pacto-delivery", "qa-1-provision", map[string]any{
+		"spec":   map[string]any{"intentDigest": "sha256:i", "type": "provision", "environment": "qa-1", "actor": map[string]any{"user": "bot"}},
+		"status": map[string]any{"phase": "Held", "times": map[string]any{"held": "2027-01-15T07:00:00Z"}},
+	})
+	ctx := context.Background()
+	d, c, _ := deliveryFixture(t, "carol", []string{"team-payments"}, nil, op)
+	var asked map[string]any
+	c.PrependReactor("create", "selfsubjectaccessreviews", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		asked, _, _ = unstructured.NestedMap(a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured).Object, "spec", "resourceAttributes")
+		return false, nil, nil
+	})
+	c.PrependReactor("create", "approvals", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u := a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		u.SetName("qa-1-x")
+		return true, u, nil
+	})
+	if f, err := d.Freshness(ctx, "pacto-delivery", "qa-1-provision"); err != nil || f != 0 {
+		t.Fatalf("an environment operation's freshness: %s %v", f, err)
+	}
+	if name, err := d.Approve(ctx, "pacto-delivery", "qa-1-provision", delivery.Approve, ""); err != nil || name != "qa-1-x" {
+		t.Fatalf("approve an environment operation: %q %v", name, err)
+	}
+	if asked["group"] != DeliveryGroup || asked["resource"] != "environments" || asked["name"] != "qa-1" || asked["namespace"] != "pacto-delivery" {
+		t.Fatalf("asked %+v, want update on environments/qa-1", asked)
+	}
+}
+
 // TestDeliveryReadsThePublishedPolicy: the caller is classified with the
 // policy the chart's delivery section publishes, and a client without it falls back to
 // the one it was given.

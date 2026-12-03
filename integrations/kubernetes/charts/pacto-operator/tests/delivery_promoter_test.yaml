@@ -506,6 +506,9 @@ tests:
             - apiGroups: [delivery.pacto.trianalab.io]
               resources: [operations]
               verbs: [create, delete]
+            - apiGroups: [delivery.pacto.trianalab.io]
+              resources: [environments]
+              verbs: [update]
         documentSelector:
           path: metadata.name
           value: RELEASE-NAME-pacto-operator-delivery-edit

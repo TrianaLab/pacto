@@ -287,7 +287,9 @@ rules:
 # Whoever may edit a namespace (the built-in edit and admin roles, which also
 # update its workloads) may approve and propose there. The promoter counts an
 # approval only when a SubjectAccessReview says its author may update the
-# Stage's workload, so the two agree for the common case.
+# Stage's workload, so the two agree for the common case. A Stage-less
+# environment operation has no workload: its approver needs update on the
+# virtual resource environments/<name>, which no CRD serves.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -303,4 +305,7 @@ rules:
   - apiGroups: [delivery.pacto.trianalab.io]
     resources: [operations]
     verbs: [create, delete]
+  - apiGroups: [delivery.pacto.trianalab.io]
+    resources: [environments]
+    verbs: [update]
 {{- end }}

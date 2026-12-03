@@ -2260,6 +2260,9 @@ tests:
         - apiGroups: [delivery.pacto.trianalab.io]
           resources: [operations]
           verbs: [create, delete]
+        - apiGroups: [delivery.pacto.trianalab.io]
+          resources: [environments]
+          verbs: [update]
       documentIndex: 8
   - it: 'delivery: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
@@ -3198,6 +3201,9 @@ tests:
         - apiGroups: [delivery.pacto.trianalab.io]
           resources: [operations]
           verbs: [create, delete]
+        - apiGroups: [delivery.pacto.trianalab.io]
+          resources: [environments]
+          verbs: [update]
       documentIndex: 8
   - it: 'watchNamespaces with delivery: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
@@ -5909,6 +5915,9 @@ tests:
         - apiGroups: [delivery.pacto.trianalab.io]
           resources: [operations]
           verbs: [create, delete]
+        - apiGroups: [delivery.pacto.trianalab.io]
+          resources: [environments]
+          verbs: [update]
       documentIndex: 9
   - it: 'idp: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
@@ -7734,6 +7743,9 @@ tests:
         - apiGroups: [delivery.pacto.trianalab.io]
           resources: [operations]
           verbs: [create, delete]
+        - apiGroups: [delivery.pacto.trianalab.io]
+          resources: [environments]
+          verbs: [update]
       documentIndex: 9
   - it: 'idp with registry: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
