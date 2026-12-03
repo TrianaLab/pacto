@@ -103,6 +103,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		// workloads may have changed hands since the Stage last reconciled.
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
 		in.Status.Applier = &st
+		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 	}
 	return delivery.PlanFor(ctx, in), nil
 }

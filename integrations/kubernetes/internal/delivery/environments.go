@@ -71,6 +71,10 @@ type EnvironmentReconciler struct {
 	// <registry>/pacto-ladder (settings.NewestOf): its bundle and digest,
 	// "" when none is published; nil reads none.
 	Platform func(context.Context) ([]byte, string, error)
+	// Gate reads the newest declaration of the gate block name in
+	// <registry>/pacto-gates: its bundle and repo@digest, "" when none is
+	// published; nil reads none.
+	Gate func(ctx context.Context, name string) ([]byte, string, error)
 	// Off publishes nothing (--environments=false).
 	Off    bool
 	Now    func() time.Time

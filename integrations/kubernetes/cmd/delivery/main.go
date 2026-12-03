@@ -269,7 +269,7 @@ func runPromoter(args []string) error {
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
-	if envs.Platform, err = platformMap(*registry, recordOpts); err != nil {
+	if err := readDeclarations(envs, *registry, recordOpts); err != nil {
 		return err
 	}
 	if err := envs.SetupWithManager(mgr); err != nil {
@@ -308,6 +308,36 @@ func platformMap(registry string, o ocireferrer.Options) (func(context.Context) 
 		return nil, fmt.Errorf("the platform map repository: %w", err)
 	}
 	return settings.NewestOf(repo, core.LadderTagPrefix), nil
+}
+
+// readDeclarations sets envs to read the platform map and the gate blocks
+// a person published under registry.
+func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o ocireferrer.Options) (err error) {
+	if envs.Platform, err = platformMap(registry, o); err != nil {
+		return err
+	}
+	envs.Gate, err = gateBlocks(registry, o)
+	return err
+}
+
+// gateBlocks reads the newest declaration of a gate block in
+// <registry>/pacto-gates, cited repo@digest; nil without a registry.
+func gateBlocks(registry string, o ocireferrer.Options) (func(context.Context, string) ([]byte, string, error), error) {
+	if registry == "" {
+		return nil, nil
+	}
+	name := oci.InstallationRepository(registry, oci.GatesRepository)
+	repo, err := ocireferrer.Open(name, o)
+	if err != nil {
+		return nil, fmt.Errorf("the gates repository: %w", err)
+	}
+	return func(ctx context.Context, gate string) ([]byte, string, error) {
+		bundle, dgst, err := settings.NewestOf(repo, gate+"-")(ctx)
+		if dgst != "" {
+			dgst = name + "@" + dgst
+		}
+		return bundle, dgst, err
+	}, nil
 }
 
 // namespacedName parses namespace/name; empty is the zero name.

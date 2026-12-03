@@ -83,6 +83,8 @@ func RerunHint(v Verdict) string {
 			" provider, following next with after, and count the rows; the window bounds are absolute"
 	case v.Gate == GateContract || v.Gate == GateRuntime || c["provider"] == GateContract || c["provider"] == GateRuntime:
 		return "read contractStatus, findings and evaluatedRevision of the Pactos named here; the promoter re-runs it when the verdict is cited as a cause"
+	case c["block"] != "":
+		return "read the gate block " + c["block"] + "; pacto delivery plan judges it again from the same block, contracts and clock"
 	case c["provider"] != "":
 		return "POST {\"input\": input, \"params\": params} to the " + c["provider"] + " provider"
 	}

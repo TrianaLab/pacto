@@ -217,6 +217,10 @@ type PlanInput struct {
 	// BreakGlassMinutes is the published ClassPolicy.BreakGlassMinutes: the
 	// longest break-glass elevation, zero when break-glass is off.
 	BreakGlassMinutes int32
+	// DeclaredGates are the gate blocks the platform map's ladder step into
+	// the Stage lists, which a promote plans as verdicts cited by the
+	// block (declaredGates); nil when none applies.
+	DeclaredGates []DeclaredGate
 }
 
 // PlanFor predicts what the promoter will do with an operation: its intent digest,
@@ -252,6 +256,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
 		levelPromote(in, &p)
+		declaredGates(in, &p)
 		routeToServiceTeam(in, &p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:
@@ -581,6 +586,8 @@ func predict(in PlanInput, p *Plan) Prediction {
 	switch {
 	case unknownRunning:
 		return PredictWaits
+	case slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, conflictWindowClosed) }):
+		return PredictWaits // a person is asked once the window opens
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:
