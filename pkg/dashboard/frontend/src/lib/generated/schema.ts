@@ -4738,8 +4738,17 @@ export interface components {
             /** @description The schema files the parameters come from, in the bundle that declares each */
             schemaPaths: string[] | null;
             service: components["schemas"]["Fleet.EntityRef"];
-            snippet: components["schemas"]["Fleet.ConsumeSnippet"];
+            snippet: components["schemas"]["Fleet.ConsumableSnippet"];
             version: string;
+        };
+        "Fleet.ConsumableSnippet": {
+            compatibility?: string;
+            configuration: boolean;
+            dependency: boolean;
+            exposeUI?: components["schemas"]["Fleet.ConsumeUIExposure"];
+            policy: boolean;
+            ref: string;
+            yaml: string;
         };
         "Fleet.ConsumeConfiguration": {
             configuration?: string;

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -199,8 +200,8 @@ type configuration struct {
 }
 
 // consumable reads the consumable offerings and builds the database entry
-// from the postgresql row's snippet: class small and every required
-// parameter's default.
+// from the postgresql row's snippet YAML (the row carries no entries):
+// class small and every required parameter's default.
 func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 	var list struct {
 		Meta struct {
@@ -212,9 +213,7 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 			Consumable *struct {
 				Providers []struct {
 					Snippet *struct {
-						Entries struct {
-							Configurations []configuration `json:"configurations"`
-						} `json:"entries"`
+						YAML string `json:"yaml"`
 					} `json:"snippet"`
 					Classes    []string `json:"classes"`
 					Parameters []struct {
@@ -237,10 +236,18 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 			continue
 		}
 		p := e.Consumable.Providers[0]
-		if p.Snippet == nil || len(p.Snippet.Entries.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
+		var sn struct {
+			Configurations []configuration `yaml:"configurations"`
+		}
+		if p.Snippet != nil {
+			if err := yaml.Unmarshal([]byte(p.Snippet.YAML), &sn); err != nil {
+				return configuration{}, fmt.Errorf("the consumable postgresql row's snippet is not YAML: %w", err)
+			}
+		}
+		if len(sn.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
 			return configuration{}, fmt.Errorf("the consumable postgresql row has no configuration snippet or no class small: %+v", p)
 		}
-		entry := p.Snippet.Entries.Configurations[0]
+		entry := sn.Configurations[0]
 		// ponytail: the golden path names its postgresql configuration database,
 		// so the resource is invoices-database-staging.
 		entry.Name, entry.Values = "database", map[string]any{"class": "small"}
