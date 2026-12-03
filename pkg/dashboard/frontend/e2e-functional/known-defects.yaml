@@ -9,6 +9,9 @@
 #                a row from D-105 on names its blind-audit finding as finding: <area>-<n>.
 #   asymmetry[]  match: a regex over an asym.mjs line "<route> <missing|copy|effect|extra> <key>"; defect: a DEFECTS.md
 #                row, or spec: the use case whose journeys assert that control. asym.mjs fails on an asymmetry neither covers.
+#   console[]    defect + finding; match: a regex over a journey's page or console error.
+#   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
+#                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
   - { defect: D-16.4, match: '^build-envs@\d+ select:Add an environment to ' }
@@ -73,6 +76,9 @@ crawler:
   - { defect: D-205, finding: catalog-25 catalog-26 catalog-27 catalog-29, match: '^(x-sources-crossplane@\d+ select:Cluster|x-sources-crossplane@\d+ select:Provider|x-sources-crossplane@\d+ select:\* on hub binds to|x-sources-crossplane@\d+ text:Add by referenceany OCI package \(\*, \* or|x-sources-crossplane@\d+ text:Role ARN|x-sources-crossplane@\d+ toggle:\*|x-sources-crossplane@\d+ toggle:hub \(control plane\)|x-sources-touched@\d+ text:Search by kind, name, cluster or block)$' }
   - { defect: D-206, finding: metrics-06 metrics-09 metrics-08, match: '^(x-metrics-cost@\d+ button:Agent prompt: Read the \* of the fleet by \* from  > text:Prompt text, editable)$' }
 
+  # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
+  - { defect: D-139, finding: catalog-07, match: '^offerings@\d+ sibling:link:Request \(preview\)$' }
+  - { defect: D-124, finding: delivery-02, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-decision|x-delivery-env)@\d+ button:Confirm perf > button:Confirm perf > end$' }
 asymmetry:
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   - { defect: D-100, match: '^(contract|revision|compare) (copy button:Accepted ranges and breaks|missing button:Copy https://|missing link:Last breaking|extra link:(objectstore|redis)satisfied|effect select:Signed by)' }
@@ -194,3 +200,17 @@ asymmetry:
 # console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)
 console:
   - { defect: D-167, finding: contracts-34, match: 'pageerror: .*each_key_duplicate' }
+lint:
+  # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
+  - { defect: D-141, finding: home-12 build-04 build-22 catalog-01 catalog-20 contracts-10, match: '^#/(|build|build/new|graph|offerings/[^ ]+|services/[^ ]+|settings|sources|sources/connect|vulnerabilities/[^ ]+) lint:stub$' }
+  - { defect: D-142, finding: home-12 home-13 catalog-10 catalog-13, match: '^#/(|graph|offerings/[^ ]+) lint:story-id$' }
+  - { defect: D-144, finding: home-09 home-20 home-21 contracts-35, match: '^#/(|delivery/[^ ]+|domains/[^ ]+|graph|owners/[^ ]+|services/[^ ]+|stages/[^ ]+) lint:plural$' }
+  - { defect: D-145, finding: contracts-15 contracts-29, match: '^#/(services/[^ ]+) lint:example-host$' }
+  - { defect: D-146, finding: home-15 build-32 catalog-09, match: '^#/(build/new|clusters/[^ ]+|services/[^ ]+|sources|targets/[^ ]+) lint:uuid$' }
+  - { defect: D-147, finding: catalog-35, match: '^#/(clusters/[^ ]+|domains/[^ ]+|owners/[^ ]+|services/[^ ]+|stages/[^ ]+) lint:media-type$' }
+  - { defect: D-148, finding: contracts-22, match: '^#/(audit|build/registry|changes|golden-paths/[^ ]+|services/[^ ]+) lint:placeholder$' }
+  - { defect: D-149, finding: metrics-14 delivery-12, match: '^#/(|owners/[^ ]+|services/[^ ]+|targets/[^ ]+) lint:enum$' }
+  - { defect: D-150, finding: contracts-01, match: '^#/(services/[^ ]+) lint:unnamed-env$' }
+  - { defect: D-151, finding: contracts-02, match: '^#/(services/[^ ]+) lint:(object|href-broken)$' }
+  - { defect: D-151, finding: contracts-02, match: '^#/(services/[^ ]+) lint:repeated-word$', got: '\[object Object\]' }
+  - { defect: D-159, finding: catalog-15, match: '^#/(offerings) lint:href-legacy$' }

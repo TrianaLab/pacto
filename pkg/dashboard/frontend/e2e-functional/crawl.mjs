@@ -7,6 +7,9 @@
 //   selects, toggles,  must change their value
 //   sliders
 //   in-page links      must point at a route that draws (each distinct target is opened once)
+//   repeated cards     a card lacks no control two or more of its siblings have (sibling:<key>, copy-lint.mjs siblingGaps)
+//   confirms           a write confirmed inside an overlay on the demo reaches its signed end (<key> > end): the simulated
+//                      sign-in is answered and the toast says it signed, never "Not signed" or a copied command
 // The mockup's behaviour for the same control is the expectation: MODE=record crawls the approved mockup (MOCK_BASE, its
 // `mock:` hashes) into mock-controls.json, which is committed because the mockup itself is not in the repository. A field
 // the mockup edits or that suggests there must edit and suggest on the real build too.
@@ -24,7 +27,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
-import { lint, hrefLint } from './copy-lint.mjs';
+import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -103,7 +106,7 @@ const PAGE_LIB = () => {
     // open every closed fold of the view, so the controls inside it are listed and exercised
     unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open])')) { d.open = true; n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
-    copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only'; const parts = [], heads = [], hrefs = [];
+    copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], heads = [], hrefs = [];
       for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) parts.push(t); }
         for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push(h.innerText.trim());
         for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href')); }
@@ -130,6 +133,20 @@ const PAGE_LIB = () => {
 };
 
 const keyOf = (c) => c.key;
+// the confirm buttons of a write, and what their end says
+const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
+const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
+// endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
+// ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
+async function endState(p) {
+  const s = p.locator('#pacto-signin button.primary'); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {});
+  let last = '';
+  for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
+  const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
+  const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  return 'no end: ' + (last || 'no toast and no signed state in the view').slice(0, 100);
+}
 // a toast that says the click did not do its job is a failure, never an effect
 const FAIL_TOAST = /Copy failed|Not done|not available|arrives? with|Copied the command|could not|failed/i;
 // a link target that opened, drew a heading and then says it has nothing there
@@ -171,10 +188,12 @@ async function crawlRoute(ctx, r, vp) {
     const seen = new Set(); for (const l of await p.evaluate((o) => window.__ctl.layout(o ? window.__ctl.opened() : undefined), !!only)) if (!seen.has(l.rule)) { seen.add(l.rule); results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'layout:' + l.rule, kind: 'layout', err: l.sample }); }
   };
   if (!RECORD) await lintRoot();
+  // a repeated card lacking a control its siblings have (catalog-07): one finding per card and control
+  if (!RECORD) for (const g of await p.evaluate(siblingGaps)) results.push({ route: r.id, vp: vp.w, key: 'sibling:' + g.key, kind: 'sibling', err: `the card "${g.card}" lacks it` });
   const ctls = await p.evaluate(() => window.__ctl.list());
   // one exercise per distinct control: the first of each key (a repeated row action is the same control)
   const todo = ctls.filter((c) => c.nth === 0);
-  let dirty = false;
+  let dirty = false; const endSeen = new Set();
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
@@ -219,6 +238,10 @@ async function crawlRoute(ctx, r, vp) {
         const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
         rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
         if (failToast) rec.toast = failToast;
+        // a confirm inside an overlay reaches its signed end on the demo: the simulated sign-in is answered, the undo
+        // window is waited out, and the toast or the view must say it signed, never that it could not (suite change 2);
+        // a confirm that opens the next dialog is not the end yet
+        if (parent && !TOKEN && !opened && CONFIRM.test(c.key) && !endSeen.has(rec.key)) { endSeen.add(rec.key); rec.end = await endState(p); }
         // what the click opened: its title, buttons and headings, its copy and layout; then one level down, its fields
         // and its buttons (a destructive confirm only on the demo, never on a live dashboard)
         if (!parent && opened) {
@@ -295,6 +318,8 @@ const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]))
 for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
+  if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
+  if (x.end && x.end !== 'signed') F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];

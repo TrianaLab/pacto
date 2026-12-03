@@ -149,7 +149,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-121 | golden paths | Publishing from a golden path does not reach a declared service whose Download zip downloads [catalog-16]. | audit UC-GP-CREATE happy |
 | D-122 | golden paths | The created-service result has no `step=done` address and does not survive a reload [catalog-17]. | audit UC-GP-CREATE happy |
 | D-123 | contracts | The default Compare (running against latest) draws no diff [contracts-03]. | audit UC-VERSION-HISTORY happy |
-| D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy |
+| D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
 | D-126 | delivery | The approve dialog has no Impact, Consumers or Signer row [delivery-12, delivery-04]. | audit UC-APPROVE happy |
 | D-127 | delivery | The sidebar's Delivery badge does not equal the page's "N need you" [delivery-20]. | audit UC-PROMOTE edge |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
@@ -158,22 +158,22 @@ the journeys in `journeys/audit.spec.ts`.
 | D-134 | services | The remove request opens no dialog with a "Request: remove" confirm [contracts-17]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-135 | offerings | Retire offering opens a dialog with Close only, no Retire confirm [catalog-13, catalog-18]. | audit UC-OFFER-AUTHOR edge |
 | D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
-| D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge |
+| D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
-| D-141 | copy | Stub copy ("arrives with ...") on a route or in a dialog. [home-12, build-04, build-22, contracts-10, catalog-01, catalog-04, catalog-20, catalog-29, metrics-09] | crawl lint:stub |
-| D-142 | copy | A story id (510-S10, 515-S15, 508-S9) in the copy. [home-12, home-13, build-27, catalog-04, catalog-10, catalog-13, metrics-18] | crawl lint:story-id |
+| D-141 | copy | Stub copy ("arrives with ...") on a route or in a dialog. [home-12, build-04, build-22, contracts-10, catalog-01, catalog-04, catalog-20, catalog-29, metrics-09] | crawl lint:stub; journey lint (guard in journeys/lib.ts) |
+| D-142 | copy | A story id (510-S10, 515-S15, 508-S9) in the copy. [home-12, home-13, build-27, catalog-04, catalog-10, catalog-13, metrics-18] | crawl lint:story-id; journey lint (guard in journeys/lib.ts) |
 | D-143 | copy | A raw id as a heading or dialog title (approve:<id>, claim:stripe). [home-03, catalog-33, build-15] | crawl lint:raw-title |
-| D-144 | copy | A count of one with a plural noun (1 services, 1 interfaces). [home-09, home-20, home-21, contracts-35, catalog-08, catalog-36] | crawl lint:plural |
-| D-145 | copy | An example host (registry.example, grafana.example) shown as real data. [contracts-15, contracts-29] | crawl lint:example-host |
-| D-146 | copy | A raw UUID in a visible label. [home-15, build-32, catalog-09, catalog-14] | crawl lint:uuid |
-| D-147 | copy | A raw media type (application/vnd.pacto...) in the copy. [catalog-35] | crawl lint:media-type |
-| D-148 | copy | A placeholder (<repository>, <file>) in the copy. [contracts-22] | crawl lint:placeholder |
-| D-149 | copy | A raw enum (NON_BREAKING) in prose. [metrics-14, delivery-12] | crawl lint:enum |
-| D-150 | copy | "unnamed environment" where the environment has a name. [contracts-01] | crawl lint:unnamed-env |
-| D-151 | copy | [object Object] in the copy or in a link; the link opens nothing. [contracts-02] | crawl lint:object; crawl lint:href-broken; crawl link targets |
+| D-144 | copy | A count of one with a plural noun (1 services, 1 interfaces). [home-09, home-20, home-21, contracts-35, catalog-08, catalog-36] | crawl lint:plural; journey lint (guard in journeys/lib.ts) |
+| D-145 | copy | An example host (registry.example, grafana.example) shown as real data. [contracts-15, contracts-29] | crawl lint:example-host; journey lint (guard in journeys/lib.ts) |
+| D-146 | copy | A raw UUID in a visible label. [home-15, build-32, catalog-09, catalog-14] | crawl lint:uuid; journey lint (guard in journeys/lib.ts) |
+| D-147 | copy | A raw media type (application/vnd.pacto...) in the copy. [catalog-35] | crawl lint:media-type; journey lint (guard in journeys/lib.ts) |
+| D-148 | copy | A placeholder (<repository>, <file>) in the copy. [contracts-22] | crawl lint:placeholder; journey lint (guard in journeys/lib.ts) |
+| D-149 | copy | A raw enum (NON_BREAKING) in prose. [metrics-14, delivery-12] | crawl lint:enum; journey lint (guard in journeys/lib.ts) |
+| D-150 | copy | "unnamed environment" where the environment has a name. [contracts-01] | crawl lint:unnamed-env; journey lint (guard in journeys/lib.ts) |
+| D-151 | copy | [object Object] in the copy or in a link; the link opens nothing. [contracts-02] | crawl lint:object; crawl lint:href-broken; crawl link targets; journey lint (guard in journeys/lib.ts) |
 | D-152 | copy | "This page is not on the new dashboard yet" or "could not load" where the mockup draws a page. [build-29, catalog-35] | crawl lint:not-on-dashboard |
 | D-156 | copy | A repeated word or name (check check, unsigned unsigned). [build-31, home-10, contracts-11, contracts-35, catalog-37] | crawl lint:repeated-word |
-| D-159 | copy | A link leaves the new dashboard for a legacy #/fleet address. [catalog-15] | crawl lint:href-legacy |
+| D-159 | copy | A link leaves the new dashboard for a legacy #/fleet address. [catalog-15] | crawl lint:href-legacy; journey lint (guard in journeys/lib.ts) |
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-162 | layout | Text is drawn under another region (the map over the inspector, cards over cards). [build-11, home-17] | crawl layout:covered |
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |

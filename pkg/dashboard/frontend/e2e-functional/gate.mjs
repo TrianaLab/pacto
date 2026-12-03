@@ -88,7 +88,7 @@ const DEFROWS = new Set([...rd(path.join(HERE, 'DEFECTS.md')).matchAll(/^\| (D-[
 const jdir = path.join(HERE, 'journeys');
 const knownIds = fs.readdirSync(jdir).filter((f) => f.endsWith('.ts')).flatMap((f) => [...rd(path.join(jdir, f)).matchAll(/(?:known\(|'text:[^']*': )'(D-[\d.]+)'/g)].map((m) => m[1]));
 const KD = yaml.load(rd(path.join(HERE, 'known-defects.yaml'))) || {};
-const kdIds = [...(KD.crawler || []), ...(KD.asymmetry || []), ...(KD.console || [])].map((k) => k.defect).filter(Boolean);
+const kdIds = [...(KD.crawler || []), ...(KD.asymmetry || []), ...(KD.console || []), ...(KD.lint || [])].map((k) => k.defect).filter(Boolean);
 for (const id of new Set([...knownIds, ...kdIds])) if (!DEFROWS.has(id)) bad.push(`expected failure ${id} has no DEFECTS.md row`);
 for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.spec && !ids.has(k.spec)) bad.push(`known-defects.yaml names ${k.spec}, which is not a use case`); else if (!k.spec && !k.defect) bad.push(`known-defects.yaml entry ${k.match} names neither a defect nor a spec`);
 // ---- laundering (blind audit 2026-12-03, suite change 9) ----
@@ -99,7 +99,8 @@ for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.spec) { 
 // a defect regex ending in a bare "button:" or "link:" swallows every control of that kind (the D-91 pattern)
 for (const k of [...(KD.crawler || []), ...(KD.asymmetry || [])]) if (k.defect && /(button|link|text|select):'?$/.test(k.match.replace(/\$$/, ''))) bad.push(`known-defects.yaml ${k.defect} matches every control of a kind (${k.match}): name the controls`);
 // an entry for a blind-audit row names the finding it catches
-for (const k of [...(KD.crawler || []), ...(KD.asymmetry || []), ...(KD.console || [])]) if (k.defect && +k.defect.slice(2).split('.')[0] >= 105 && !/^[a-z]+-\d+( [a-z]+-\d+)*$/.test(k.finding || '')) bad.push(`known-defects.yaml ${k.defect} names no audit finding (finding: <area>-<n>)`);
+for (const k of [...(KD.crawler || []), ...(KD.asymmetry || []), ...(KD.console || []), ...(KD.lint || [])]) if (k.defect && +k.defect.slice(2).split('.')[0] >= 105 && !/^[a-z]+-\d+( [a-z]+-\d+)*$/.test(k.finding || '')) bad.push(`known-defects.yaml ${k.defect} names no audit finding (finding: <area>-<n>)`);
+for (const k of KD.lint || []) if (!k.defect || k.spec || /UC-/.test(k.match)) bad.push(`known-defects.yaml lint: ${k.match} must name a DEFECTS.md row and a hash path, never a use case`);
 // every create goal a journey opens is one the product names (a goal=gp typo can never turn green)
 const goals = new Set([...rd(path.join(FE, 'src', 'app', 'data', 'api', 'arrives.ts')).matchAll(/^\s+\['([a-z-]+)', '/gm)].map((m) => m[1]));
 for (const [f, t] of Object.entries(jtext)) for (const m of t.matchAll(/goal=([a-z-]+)/g)) if (!goals.has(m[1]) && m[1] !== 'nope') bad.push(`${f} opens goal=${m[1]}, which src/app/data/api/arrives.ts does not name`);

@@ -43,6 +43,33 @@ export function hrefLint(href) {
   return '';
 }
 
+// siblingGaps(): a repeated card (an article, a .card or .tile among at least three siblings of its kind) that lacks a
+// control two or more of its siblings have (blind audit 2026-12-03, suite change 1, catalog-07). An inferred card is
+// muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate), so it is self-contained.
+// A control's key is its label with the card's own names (its heading, heading words, link path segments) and digits as *.
+// ponytail: cards only; a table row that lacks a row action is a design choice often enough to need its own allowlist
+export function siblingGaps() {
+  const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
+  const root = document.querySelector('main .view.on') || document.querySelector('#app');
+  const cls = (c) => (typeof c.className === 'string' ? c.className : '');
+  const card = (c) => (c.tagName === 'ARTICLE' || /(^|\s)(card|tile)(\s|$)/.test(cls(c))) && !/(^|\s)muted(\s|$)/.test(cls(c));
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out = [];
+  for (const p of new Set([...root.querySelectorAll('article, .card, .tile')].map((a) => a.parentElement))) {
+    const cards = [...p.children].filter((c) => card(c) && vis(c));
+    if (cards.length < 3) continue;
+    const name = (c) => (c.querySelector('h2, h3, h4, strong')?.textContent || '').trim().replace(/\s+/g, ' ');
+    const keys = cards.map((c) => {
+      const words = new Set([...name(c).split(' '), ...[...c.querySelectorAll('a[href^="#/"]')].flatMap((a) => a.getAttribute('href').slice(2).split(/[/?&=]/))].filter((w) => w.length > 2));
+      const re = words.size ? new RegExp('(?<![\\w-])(' + [...words].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?![\\w-])', 'g') : null;
+      return new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => { let l = (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' '); const n = name(c); if (n.length > 2) l = l.split(n).join('*'); if (re) l = l.replace(re, '*'); return (b.tagName === 'A' ? 'link:' : 'button:') + l.replace(/\d[\d.,:%]*/g, '#').slice(0, 40); }).filter((k) => !/:[*#\s]*$/.test(k)));
+    });
+    const count = new Map(); for (const s of keys) for (const k of s) count.set(k, (count.get(k) || 0) + 1);
+    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
+  }
+  return out;
+}
+
 // self-check: node e2e-functional/copy-lint.mjs
 if (import.meta.url === `file://${process.argv[1]}`) {
   const hit = (t, r) => lint({ text: t }).some((x) => x.rule === r);

@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
+import { lint, hrefLint } from '../copy-lint.mjs';
 
 export const LIVE = !!process.env.BASE_URL;
 export { expect };
@@ -12,7 +13,19 @@ export { expect };
 // The guard every journey runs under (blind audit 2026-12-03, suite change 4): a page error or a console error (the
 // engine exiting, "Pacto engine failed to load", a chunk that did not load) fails the test, unless known-defects.yaml
 // `console:` names it with its DEFECTS.md row, which then shows as an expected failure.
-const KD = yaml.load(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'known-defects.yaml'), 'utf8')) as { console?: { defect: string; match: string }[] };
+const KD = yaml.load(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'known-defects.yaml'), 'utf8')) as { console?: { defect: string; match: string }[]; lint?: { defect: string; match: string; got?: string }[] };
+// The copy a person reads where the journey ends (the view and any open dialog), for copy-lint.mjs: the end states of a
+// flow are pages the crawler never loads. Text inside pre, code, textarea and the Code view is a file, not copy.
+const COPY = () => {
+  const vis = (x: Element) => (x as HTMLElement).checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
+  const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; // .mtx th: a config key name
+  const roots = [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean) as Element[];
+  const parts: string[] = [], heads: string[] = [], hrefs: string[] = [];
+  for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = (n.textContent || '').trim(); if (t) parts.push(t); }
+    for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push((h as HTMLElement).innerText.trim());
+    for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href') || ''); }
+  return { text: parts.join(' \u2063 '), heads, hrefs, at: location.hash.split('?')[0] || '#/' };
+};
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {
     const errs: string[] = [];
@@ -20,10 +33,19 @@ export const test = base.extend<{ guard: void }>({
     page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
     await use();
     const open: string[] = [];
+    // copy lint where the journey ends: each hit is keyed "<hash path> lint:<rule>" and known-defects.yaml lint: names the
+    // DEFECTS.md row of the finding it is (match over the key, got over the sample), never the use case
+    const c = page.isClosed() ? null : await page.evaluate(COPY).catch(() => null);
+    // a test that breaks the page on purpose names the copy it expects (annotation allow-lint: <regex over the key>)
+    const allowLint = test.info().annotations.filter((a) => a.type === 'allow-lint').map((a) => new RegExp(a.description || '^$'));
+    if (c) {
+      const hits = [...lint(c), ...[...new Set(c.hrefs)].map((h) => ({ rule: hrefLint(h), sample: h })).filter((h) => h.rule)] as { rule: string; sample: string }[];
+      for (const h of hits.filter((x) => !allowLint.some((r) => r.test(`${c.at} lint:${x.rule}`)))) { const key = `${c.at} lint:${h.rule}`; const k = (KD.lint || []).find((x) => new RegExp(x.match).test(key) && (!x.got || new RegExp(x.got).test(h.sample))); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${key}: ${h.sample}` }); else open.push(`${key}: ${h.sample}`); }
+    }
     // a test that breaks the page on purpose names the error it causes (annotation allow-console: <regex>)
     const allow = test.info().annotations.filter((a) => a.type === 'allow-console').map((a) => new RegExp(a.description || '^$'));
     for (const e of new Set(errs)) { if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
-    expect(open, 'no page error and no console error').toEqual([]);
+    expect(open, 'no page error, no console error and no copy-lint hit (copy-lint.mjs)').toEqual([]);
   }, { auto: true }],
 });
 

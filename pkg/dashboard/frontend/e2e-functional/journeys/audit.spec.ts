@@ -79,7 +79,7 @@ test.describe('UC-HOME', () => {
   });
   test('[UC-HOME] edge: a chunk that fails to load says so and offers a retry (home-19)', async ({ page }) => {
     await open(page, '#/');
-    test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' });
+    test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
     // every lazily loaded view chunk now fails, as an interrupted connection does
     await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/delivery/published'; });
