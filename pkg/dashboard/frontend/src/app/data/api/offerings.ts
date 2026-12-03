@@ -20,8 +20,9 @@ export type Off = {
   snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
   // the services that use it, each in its state, as the card's squares draw them (a preview: at most USERS_SHOWN)
   cs?: { n: string; st: string }[];
-  // the environment labels where it is available, from its detail; undefined when Pacto did not read it
-  envs?: string[];
+  // the environment labels where it is available, from its detail; undefined when Pacto did not read it. envsPartial:
+  // some environment's state is unknown, so a label missing from envs is unknown, never unavailable
+  envs?: string[]; envsPartial?: boolean;
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
@@ -41,14 +42,16 @@ export async function usersOf(key: string): Promise<{ n: string; st: string }[] 
 }
 // What an offering's detail says beyond the list: its users and the environments where it is available (its
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
-async function factsOf(key: string): Promise<{ cs: { n: string; st: string }[]; envs: string[] } | null> {
+async function factsOf(key: string): Promise<{ cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean } | null> {
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).catch(() => null);
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
   const seen = new Map<string, string>();
   for (const u of o.consumers.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, stateOf(u.consumer.status));
-  const envs = (o.availability?.byEnvironment ?? []).filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs };
+  const by = o.availability?.byEnvironment ?? [];
+  const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
+  const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -201,7 +204,7 @@ export function catalog(): Promise<Catalog> {
       const o = offOf(r, byKey.get(r.key));
       // ponytail: one detail read per declared offering (at most LIMIT); an aggregate availability read when catalogs grow
       const f = await factsOf(o.key);
-      return f ? { ...o, cs: o.consumers ? f.cs : undefined, envs: f.envs } : o;
+      return f ? { ...o, cs: o.consumers ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o;
     }));
     const offerings = declared.concat(waiting);
     const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);

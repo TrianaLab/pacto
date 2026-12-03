@@ -77,8 +77,10 @@
   const errs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
 
   // the mockup's "N offerings" on a station: the declared offerings available in that environment, by its label; unknown
-  // when Pacto did not read the catalog or the availability of one of them
-  const offIn = (r: Rung) => (!cat || offered.some((o) => !o.envs) ? 'offerings unknown' : plural(offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).length, 'offering'));
+  // when Pacto did not read the catalog or one offering's availability is unknown somewhere (then a missing one is unknown)
+  // ponytail: matches availability's environment label to the station's id or name; an aggregate per-environment read
+  // when the labels and the Stage environments differ
+  const offIn = (r: Rung) => (!cat || offered.some((o) => !o.envs || o.envsPartial) ? 'offerings unknown' : plural(offered.filter((o) => o.envs!.includes(r.id) || o.envs!.includes(r.name)).length, 'offering'));
   const ladIn = (r: Rung) => map?.ladders.filter((l) => l.path.includes(r.id)) ?? [];
   const gatesAt = (l: Ladder, a: string, b: string) => l.gates[`${a}>${b}`] ?? [];
   // a gate focus is <ladder>:<from>><to>; the ladder id may itself hold a colon, so the segment is after the last one
@@ -149,7 +151,7 @@
   {/if}
   <aside class="cv-side" id="cv-ins" aria-labelledby="cvs-h">
     {#if sel}<div class="cv-ins-h"><h2 id="cvs-h" class="h4" tabindex="-1">{sel.t} <span class="more">{sel.kind}</span></h2><button type="button" class="icon-btn" aria-label="Close the inspector" title="Close the inspector" onclick={() => (sel = null)}>⇥</button></div>
-      <p class="more">{sel.src}</p>{#if sel.kind === 'offering'}{@const o = offered.find((x) => 'off:' + x.key === sel?.key)}<p class="more">{o?.envs ? (o.envs.length ? `Available in ${o.envs.join(', ')}.` : 'Available in no environment yet.') : o ? 'Where it is available is unknown: Pacto could not read it.' : 'Found running: teams can request it once a person accepts it.'}</p>{/if}
+      <p class="more">{sel.src}</p>{#if sel.kind === 'offering'}{@const o = offered.find((x) => 'off:' + x.key === sel?.key)}<p class="more">{o?.envs ? (o.envs.length ? `Available in ${o.envs.join(', ')}.${o.envsPartial ? ' Elsewhere unknown: no target reports it.' : ''}` : o.envsPartial ? 'Where it is available is unknown: no target reports it.' : 'Available in no environment yet.') : o ? 'Where it is available is unknown: Pacto could not read it.' : 'Found running: teams can request it once a person accepts it.'}</p>{/if}
       {#if sel.href}<div class="actions"><a class="btn" href={sel.href}>{sel.kind === 'composite' ? 'Create an offering' : sel.key.startsWith('st:') ? `Start from ${sel.t}` : `Open ${sel.t}`}</a></div>{/if}
     {:else}<div class="cv-ins-h"><h2 id="cvs-h" class="h4" tabindex="-1">Map summary</h2></div>
       <dl class="kv"><dt>environments</dt><dd>{map ? map.rungs.length : 'unknown'}</dd><dt>ladders</dt><dd>{map ? map.ladders.length : 'unknown'}</dd><dt>gates</dt><dd>{map ? map.gates.length : 'unknown'}</dd><dt>offerings</dt><dd>{cat ? offered.length : 'unknown'}</dd><dt>refusals</dt><dd>{errs.length ? errs.map((e) => e.code).join(', ') : plan ? 'none' : 'not checked'}</dd></dl>

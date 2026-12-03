@@ -71,6 +71,7 @@ describe('the catalog read', () => {
     expect(c.offerings[1].cs).toBeUndefined();
     // where each is available: environments whose state is available or degraded; an unread detail stays unknown
     expect(c.offerings[0].envs).toEqual(['staging', 'production']);
+    expect(c.offerings[0].envsPartial).toBe(true); // dev is unknown, and so is the unlabelled environment
     expect(c.offerings[1].envs).toBeUndefined();
     expect(c.offerings.map((o) => [o.n, o.prov, o.requestable, o.pub])).toEqual([['postgresql', 'declared', true, 'ci@acme'], ['redis', 'declared', false, 'infra'], ['xbucket', 'inferred', false, 'crossplane']]);
     expect(c.offerings[0]).toMatchObject({ v: '17.0.0', src: 'provided by postgresql', consumers: 8, hidden: 2, life: 'deprecated', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql', digest: 'sha256:ab' } });
