@@ -34,7 +34,7 @@ asymmetry:
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   - { defect: D-100, match: '^(contract|revision|compare) (copy button:Accepted ranges and breaks|missing button:Copy https://|missing link:Last breaking|extra link:(objectstore|redis)satisfied|effect select:Signed by)' }
   - { defect: D-101, match: '^(home(-[a-z]+)?|me) (missing link:Use an offering in one of your services|effect (button:(Names|Services|Groups)|canvas:Fleet map grouped by))' }
-  - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement)' }
+  - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement|missing button:(Approve: |Confirm placement: ))' }
   - { spec: UC-DAY2-OP, match: '^service(-inferred|-declare)? (copy button:Rotate secret > toggle:Restart the|extra button:(Scale|Restore) > text:|missing button:Restore > text:Point in time|effect button:Restore > select:Snapshot)' }
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstage|CODEOWNERS)→' }
   - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
@@ -87,7 +87,7 @@ asymmetry:
   - { defect: D-64, match: '^cluster copy button:Coverage by kind of evidence' }
   - { defect: D-65, match: '^(repository|settings|metrics-runs) missing (button|link):<data rows>' }
   - { defect: D-66, match: '^cluster missing button:subject hidden by the filters' }
-  - { defect: D-67, match: '^owner (extra button:(Offerings it uses|Repositoriesunknown)|missing button:Repositories# repositories)' }
+  - { defect: D-67, match: '^owner extra button:Offerings it uses' }
   # the contract page draws the mockup's sections and summaries from the revision answer; where the demo's data differs
   # (the demo's own signer, no field provenance for an earlier revision, a readiness score, the crawler's own word folding)
   # UC-CONTRACT asserts each summary and that every completeness row links to its fold
@@ -103,10 +103,9 @@ asymmetry:
   # the crawler opens every route in a fresh browser, a first visit: no last visit, so no "Since my last visit" chip;
   # UC-VERSION-HISTORY sets a last visit and presses the chip
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
-  - { defect: D-68, match: '^owner missing button:(Approve: |Confirm placement: )' }
   # the demo's payments-team fits one page; UC-OWNERS pages a team whose services do not (pagesIfLong)
   - { spec: UC-OWNERS, match: '^owner missing button:(Next|Previous) page' }
-  - { defect: D-70, match: '^owner missing link:(Details|Docs)$' }
+  - { defect: D-70, match: '^owner missing link:Docs$' }
   - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
   - { defect: D-76, match: '^service missing link:(Production Stage history|Staging)' }

@@ -113,6 +113,13 @@ describe('the entity pages', () => {
     expect(document.querySelectorAll('.scard')).toHaveLength(2);
     expect(text('.teamcard')).toContain('membership is unknown');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
+    expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
+    unmount(app!);
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, [], undefined, [], null, ['github.com/acme/fraud', 'github.com/acme/payments']) } });
+    flushSync();
+    expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');
+    expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
   });
 
   it('contract: the version in the header is the revision the body and the Code view read', () => {
