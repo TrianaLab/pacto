@@ -313,6 +313,9 @@ eventually 40 idp_answer || {
 kill "$DASH_PF" 2>/dev/null || true
 pass "GET /api/capabilities reads installation profile [platform], delivery enabled and mcp served true"
 helm uninstall "$PLATFORM" -n "$PLATFORM" --wait >/dev/null
+# The platform operator applied the dashboard's ClusterRole at run time, so
+# helm leaves it; scenario 8's observe install renders its own and would collide.
+kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null
 helm_teardown "$PLATFORM"
 kubectl delete ns "$DNS" pacto-environments --wait=false >/dev/null 2>&1 || true
 
