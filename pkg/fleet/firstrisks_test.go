@@ -75,7 +75,12 @@ func TestFirstRisksUnknownWithoutSource(t *testing.T) {
 	if fr := riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "team-a")}, traces).Overview().FirstRisks; !reflect.DeepEqual(fr.UndeclaredCalls, RiskLine{}) {
 		t.Errorf("with a trace source: %+v", fr.UndeclaredCalls)
 	}
-	// So does a detected provider that reads observed calls.
+	// An idle OTLP receiver, which every cluster runs, is no call source.
+	idle := NewMemorySource("otlp", SourceKindOTLPReceiver, &Collection{Advisory: true, State: &SourceState{Status: SourcePartial}})
+	if fr := riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "team-a")}, idle).Overview().FirstRisks; !reflect.DeepEqual(fr.UndeclaredCalls, RiskLine{Unknown: RiskNoTraceSource}) {
+		t.Errorf("with an idle receiver: %+v", fr.UndeclaredCalls)
+	}
+	// A detected provider that reads observed calls makes zero real too.
 	mesh := NewMemorySource("mesh", "observation", &Collection{Providers: []Provider{{ID: ProviderIstio, Name: "Istio", UsedFor: []string{UseObservedEdges}, Status: SourceAvailable}}})
 	if fr := riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "team-a")}, mesh).Overview().FirstRisks; !reflect.DeepEqual(fr.UndeclaredCalls, RiskLine{}) {
 		t.Errorf("with a mesh row: %+v", fr.UndeclaredCalls)
