@@ -10,19 +10,12 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-02.3 | offerings | A parameter value out of its range is not refused at its field with a code. | UC-OFFER-REQUEST edge |
 | D-04.1 | offerings | The offering's ⋯ menu > Delete offering opens no confirm. | UC-OFFER-AUTHOR edge |
 | D-04.2 | offerings | Delete offering shows no impact (consumers, refusal) before it acts. | UC-OFFER-AUTHOR edge |
-| D-08.2 | services | Day-2 dialogs have no impact line naming what happens to the consumers. | gaps UC-DAY2-OP happy x5 |
 | D-08.3 | services | Day-2 dialogs do not say who may run the operation (operation policy) and at which level. | gaps UC-DAY2-OP happy x5 |
 | D-08.4 | services | Day-2 dialogs say "does not run this operation yet": Request approval does not plan the operation. No write path. | gaps UC-DAY2-OP happy x5; UC-DAY2-OP edge |
 | D-08.5 | services | Scale has no Replicas field bounded by the contract's replica range. | crawl service*; gaps UC-DAY2-OP edge |
 | D-08.6 | services | Scale has no "Reverts after" select (1h, 4h, 24h). | crawl service*; gaps UC-DAY2-OP edge |
-| D-08.7 | services | Scale has no Reason field. | crawl service*; gaps UC-DAY2-OP edge |
-| D-08.8 | services | Rotate secret has no "Restart the N consumers that read it" toggle. | crawl service*; gaps UC-DAY2-OP edge |
-| D-08.9 | services | Restore has no "Restore from" choice (a snapshot, a point in time). | crawl service*; gaps UC-DAY2-OP edge |
 | D-08.10 | services | Restore has no Snapshot select. | crawl service*; gaps UC-DAY2-OP edge |
-| D-08.11 | services | Restore has no point-in-time field bounded by the claim's backupRetentionDays. | crawl service*; gaps UC-DAY2-OP edge |
 | D-08.13 | services | Break-glass has no "For" duration select (15 min, 1 hour, 4 hours). | crawl service*; gaps UC-BREAK-GLASS edge |
-| D-08.14 | services | Break-glass has no Reason field. | crawl service*; gaps UC-BREAK-GLASS edge; UC-BREAK-GLASS happy |
-| D-08.15 | services | Break-glass does not point at breakGlass.enabled in Settings. | gaps UC-BREAK-GLASS edge |
 | D-10.3 | services | The Delete claim confirm cannot be cancelled (no confirm). | UC-SERVICE-LIFECYCLE edge; gaps |
 | D-14.1 | repositories | `#/repositories/<repo>` is an "arrives with the repository catalog" stub (508-S9 not ported). | UC-REPO-BADGE happy; gaps |
 | D-14.2 | repositories | The repository page has no "CI connection" fold with the workflow snippet. | gaps UC-REPO-BADGE happy |
@@ -72,8 +65,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-20.18 | settings | Settings header links are missing: "Reference" (schema docs), "See the page as a reader", "With Argo CD". | asym settings |
 | D-20.19 | settings | Settings has no "{ } Code" view. | asym settings |
 | D-20.20 | settings | Export as chart has no target choice (Download a folder / Push to an OCI repository). | asym settings toggle:xp-to |
-| D-24.5 | declare | The declare panel has no per-field "Accept service.*" toggles: the accept route takes dependency names only (backend on feat/600-m11a; the panel sends each toggled field once it accepts them). | crawl service-declare; gaps |
-| D-24.6 | declare | The declare panel has no per-field "Accept <section>.<field>" toggles beyond the dependency ranges: same accept route as D-24.5 (feat/600-m11a). | crawl service-declare; gaps |
 | D-31.5 | detail pages | The problem marks (▲ ? ✕ "explain cause") on cluster are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.6 | detail pages | The problem marks (▲ ? ✕ "explain cause") on external are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.7 | detail pages | The problem marks (▲ ? ✕ "explain cause") on golden-path are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
@@ -127,3 +118,8 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-95 | welcome | First run has no "Why?" explainer. | asym welcome |
 | D-96 | audit | The audit log has an extra "Copy digest" button per row. | asym audit (extra) |
 | D-99 | sources | Data sources: OpenCost is an "arrives with OpenCost" row; the mockup's "OpenCost · on N of N clusters" is missing. | asym sources, sources-connect |
+| D-100 | contracts | Contract, revision and compare differ from the mockup after the fix lines merged: the "Accepted ranges and breaks" summary counts breaks without the number, there is no "Copy https://" evidence button and no "Last breaking" link, the dependency list adds "objectstore" and "redis" satisfied rows, and "Signed by" redraws the page where the mockup filters in place. | asym contract, revision, compare (M10c) |
+| D-101 | home | Home and its groupings have no "Use an offering in one of your services" link, and the map's level buttons (Names, Services, Groups) and a click on the canvas do something other than the mockup (they scroll or navigate where the mockup redraws in place). | asym home*, me (M10c) |
+| D-102 | owners | The owner page adds team relation links ("receipts", "payments") and a "Confirm placement" decision for receipts' held raise (the wave-8 demo data) that the mockup does not draw. | asym owner (M10c) |
+| D-103 | detail pages | Some lists page or draw record rows where the mockup does not: the service page's Previous/Next page buttons and its record rows, the domain page's record rows and the Build code view's record rows. | asym service, domain, build-code (M10c) |
+| D-104 | golden paths | The golden-path create page's Language select is disabled on the demo (one language offered) where the mockup lets a person pick one. | asym golden-path-create (M10c) |

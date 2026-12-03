@@ -40,7 +40,7 @@ test.describe('UC-DAY2-OP', () => {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
       await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
-      await known('D-08.2', async () => expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 }));
+      await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
       await known('D-08.3', async () => expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 }));
       await known('D-08.4', async () => { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); });
       await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
@@ -53,17 +53,17 @@ test.describe('UC-DAY2-OP', () => {
     const d = await day2(page, 'Scale');
     await known('D-08.5', async () => { const r = fld(d, /^Replicas/); await edits(r, '4'); await expect(r, 'replicas are bounded by the contract').toHaveAttribute('max', /\d+/); });
     await known('D-08.6', async () => selects(fld(d, /Reverts after/)));
-    await known('D-08.7', async () => edits(fld(d, /^Reason/), 'load test e2e'));
+    await edits(fld(d, /^Reason/), 'load test e2e');
   });
   test('[UC-DAY2-OP] edge: Rotate secret offers to restart the consumers that read it', async ({ page }) => {
     const d = await day2(page, 'Rotate secret');
-    await known('D-08.8', async () => toggles(fld(d, /Restart the .*consumers/)));
+    await toggles(fld(d, /Restart the .*consumers/));
   });
   test('[UC-DAY2-OP] edge: Restore picks a snapshot or a point in time inside the claim retention', async ({ page }) => {
     const d = await day2(page, 'Restore');
-    await known('D-08.9', async () => { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); });
+    { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
     await known('D-08.10', async () => selects(fld(d, /^Snapshot/)));
-    await known('D-08.11', async () => { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); });
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }
     await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes|becomes a snapshot first/i, { timeout: 3000 });
   });
 });
@@ -71,8 +71,8 @@ test.describe('UC-BREAK-GLASS', () => {
   test('[UC-BREAK-GLASS] edge: break-glass asks for a duration and a reason and points at the setting that enables it', async ({ page }) => {
     const d = await day2(page, 'Break-glass');
     await known('D-08.13', async () => selects(fld(d, /^For/)));
-    await known('D-08.14', async () => edits(fld(d, /^Reason/), 'incident e2e'));
-    await known('D-08.15', async () => { await expect(d).toContainText(/breakGlass\.enabled/, { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); });
+    await edits(fld(d, /^Reason/), 'incident e2e');
+    { await expect(d).toContainText(/breakGlass\.enabled/, { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
   });
 });
 
@@ -88,8 +88,8 @@ test.describe('UC-DECLARE', () => {
     { await ctl(page, 'Withdraw draft').click({ timeout: 3000 }); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
     await open(page, `#/services/${INF}?declare=1&drafts=1`);
     { const a = view(page).getByRole('button', { name: 'Accept', exact: true }).first(); await expect(a, 'a draft can be accepted whole').toBeEnabled({ timeout: 3000 }); }
-    await known('D-24.5', async () => { const t = view(page).getByRole('checkbox', { name: /^Accept service\./ }).first(); await toggles(t); });
-    await known('D-24.6', async () => { const t = view(page).getByRole('checkbox', { name: /^Accept [a-z]+\.[a-z]/ }).nth(1); await toggles(t); });
+    { const t = view(page).getByRole('checkbox', { name: /^Accept service\./ }).first(); await toggles(t); }
+    { const t = view(page).getByRole('checkbox', { name: /^Accept [a-z]+\.[a-z]/ }).nth(1); await toggles(t); }
   });
 });
 

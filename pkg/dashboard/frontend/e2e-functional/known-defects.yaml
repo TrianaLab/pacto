@@ -12,7 +12,6 @@ crawler:
   # UC-OFFER-REQUEST asserts the parameters are editable
   - { spec: UC-OFFER-REQUEST, match: '^offering-create@\d+ text:(sz|backupRetentionDays)\.\*$' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
-  - { defect: D-08.8, match: '^(service|service-inferred|service-declare)@\d+ button:Rotate secret > toggle:Restart the' }
   - { defect: D-16.4, match: '^build-envs@\d+ select:Add an environment to ' }
   - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
   - { defect: D-16.7, match: '^build-envs@\d+ select:Services that follow it$' }
@@ -25,13 +24,22 @@ crawler:
   - { defect: D-20.12, match: '^settings@\d+ select:Agent identity$' }
   - { defect: D-20.13, match: '^settings@\d+ select:For$' }
   - { defect: D-20.14, match: '^settings@\d+ text:Reason$' }
-  - { defect: D-24.5, match: '^service-declare@\d+ toggle:Accept service\.\*$' }
-  - { defect: D-24.6, match: '^service-declare@\d+ toggle:Accept \*\.\*$' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
   - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
 asymmetry:
+  # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
+  - { defect: D-100, match: '^(contract|revision|compare) (copy button:Accepted ranges and breaks|missing button:Copy https://|missing link:Last breaking|extra link:(objectstore|redis)satisfied|effect select:Signed by)' }
+  - { defect: D-101, match: '^(home(-[a-z]+)?|me) (missing link:Use an offering in one of your services|effect (button:(Names|Services|Groups)|canvas:Fleet map grouped by))' }
+  - { defect: D-102, match: '^owner extra (link:✓(receipts|payments)payments|button:Confirm placement)' }
+  - { spec: UC-DAY2-OP, match: '^service(-inferred|-declare)? (copy button:Rotate secret > toggle:Restart the|extra button:(Scale|Restore) > text:|missing button:Restore > text:Point in time|effect button:Restore > select:Snapshot)' }
+  - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstage|CODEOWNERS)→' }
+  - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
+  - { defect: D-65, match: '^cluster missing button:<data rows>' }
+  - { defect: D-103, match: '^(domain extra button|build-code extra link):<data rows>' }
+  - { defect: D-104, match: '^golden-path-create effect select:Language' }
+  - { defect: D-76, match: '^service missing link:Runtime details live' }
   - { defect: D-99, match: '^(sources|sources-connect) (extra button:OpenCost\?arrives with|missing button:OpenCost · on)' }
   - { spec: UC-GLOSSARY, match: '^glossary effect link:Read more in the docs' }
   - { spec: UC-APPROVE, match: '^delivery-decision extra button:(Approve|Why\?)' }
@@ -107,15 +115,8 @@ asymmetry:
   - { defect: D-80, match: '^stage (extra button:Valuesno values|missing button:\*, same artifact)' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
   - { defect: D-08.6, match: '^(service|service-inferred|service-declare) missing button:Scale > select:Reverts after' }
-  - { defect: D-08.7, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Reason' }
-  - { defect: D-08.8, match: '^(service|service-inferred|service-declare) missing button:Rotate secret > toggle:' }
-  - { defect: D-08.9, match: '^(service|service-inferred|service-declare) missing button:Restore > toggle:rsfrom' }
   - { defect: D-08.10, match: '^(service|service-inferred|service-declare) missing button:Restore > select:Snapshot' }
-  - { defect: D-08.11, match: '^(service|service-inferred|service-declare) missing button:Restore > text:Point in time' }
   - { defect: D-08.13, match: '^(service|service-inferred|service-declare) missing button:\* > select:For' }
-  - { defect: D-08.14, match: '^(service|service-inferred|service-declare) missing button:\* > text:Reason' }
-  - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
-  - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
   - { defect: D-82.1, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: readiness #' }
   - { defect: D-82.2, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: vulnerabilities' }
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }
