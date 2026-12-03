@@ -1,0 +1,97 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pacto Evidence Server API",
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/api/evidence/v1/envelopes": {
+      "post": {
+        "operationId": "postEnvelope",
+        "summary": "Submit a signed evidence envelope",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted and published to the registry."
+          },
+          "400": {
+            "description": "Malformed envelope."
+          },
+          "403": {
+            "description": "The envelope does not verify against the trust store."
+          }
+        }
+      }
+    },
+    "/api/evidence/v1/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Liveness probe",
+        "responses": {
+          "200": {
+            "description": "Always 200."
+          }
+        }
+      }
+    },
+    "/api/evidence/v1/ready": {
+      "get": {
+        "operationId": "ready",
+        "summary": "Readiness probe",
+        "responses": {
+          "200": {
+            "description": "Every subject resolves and every registry answers."
+          },
+          "503": {
+            "description": "A subject or a registry cannot be read."
+          }
+        }
+      }
+    },
+    "/api/evidence/v1/producers": {
+      "get": {
+        "operationId": "producers",
+        "summary": "Trusted producer ids",
+        "responses": {
+          "200": {
+            "description": "The advertised producer ids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evidence/v1/targets": {
+      "get": {
+        "operationId": "targets",
+        "summary": "Latest accepted targets",
+        "responses": {
+          "200": {
+            "description": "The latest accepted targets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
