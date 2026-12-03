@@ -275,7 +275,7 @@ pass "the delete of producer/kube-config is refused with BlockInUse naming offer
 
 section "case_govern_returns_manifests"
 TIMING_PHASE=govern
-helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=default --set idp=null \
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=default --set idp.crossplane.install=false \
   --wait --timeout 300s >/dev/null || fail "helm upgrade to profile default did not roll out"
 installer_gone() { ! deploy_exists "$INSTALLER"; }
 eventually 120 installer_gone || fail "$INSTALLER still runs at the govern level"
