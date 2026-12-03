@@ -23,6 +23,8 @@ test.describe('UC-OFFER-REQUEST', () => {
     }
     {
       await svc.fill('payments-service'); await svc.press('Enter');
+      // storageGi is required and has no default: the request sets it (its field takes 10 to 1000)
+      { const g = view(page).locator('fieldset.ci-envv input[name$="storageGi"]').first(); await g.fill('20'); await g.press('Tab'); }
       await view(page).getByRole('link', { name: 'See the contract change' }).click();
       await expect(view(page).locator('[data-arrives]')).toHaveCount(0, { timeout: 3000 });
       await expect(view(page).locator('pre, .code').filter({ visible: true }).first(), 'the plan preview shows the contract change').toContainText(/payments-service|claims|offering/);
