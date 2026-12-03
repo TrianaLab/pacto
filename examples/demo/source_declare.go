@@ -150,18 +150,14 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 }
 
 // Accept implements dashboard.Declarer: Save draft writes the next
-// draft-<n>, unless the newest draft is this one again; nobody signs.
+// draft-<n>, unless the newest draft is this one again; a person signs a
+// workload's declaration (sign) and anyone withdraws a draft (withdraw).
 func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
 		return d.acceptClaim(d.who(r), id, in)
 	}
 	if w.Offering != "" {
-		// Nobody signs in the demo and it saves no offering draft.
-		a := planOffering(w, in.OfferingAcceptance)
-		if a.Refusal != nil {
-			return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}, nil
-		}
-		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
+		return acceptOffering(w, in), nil
 	}
 	who := d.who(r)
 	if in.Mode == "withdraw" {
@@ -265,6 +261,16 @@ func declaredRevision(w dashboard.DeclareWorkload, text string, rec *contract.In
 			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
 			Source:  "local", CheckedAt: demoNow()},
 	}, nil
+}
+
+// acceptOffering refuses accepting an inferred offering: nobody signs one
+// in the demo and it saves no offering draft.
+func acceptOffering(w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) *dashboard.DeclareAcceptAnswer {
+	a := planOffering(w, in.OfferingAcceptance)
+	if a.Refusal != nil {
+		return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}
+	}
+	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}
 }
 
 func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAcceptAnswer {
