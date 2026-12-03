@@ -4,6 +4,7 @@ import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttent
 import { actions } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
+import { PAL_ACTIONS } from '../../palette.ts';
 import { cached } from '../core.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -249,8 +250,17 @@ export const paletteItem = (e: Ref): PaletteItem => ({
 });
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
+// the decisions waiting for this person, as the mockup's inbox commands ("Approve: …"), each opening its decision page
+async function inboxActions(): Promise<PaletteItem[]> {
+  if (frame.caps?.delivery !== true) return [];
+  const inbox = await api.deliveryInbox({ limit: 20 }).catch(() => null);
+  return (inbox?.held ?? []).map((h) => ({ k: 'Action', t: `Approve: ${h.type === 'raise' ? 'raise' : 'promote'} ${h.service || h.name}${h.toVersion ? ' ' + h.toVersion : ''} to ${h.stage}`, s: 'approve decision confirm', h: `#/delivery/decisions/${encodeURIComponent(h.name)}` }));
+}
 export function installPalette(wait = 200) {
+  palette.items = [...PAL_ACTIONS];
+  let inboxRead = false;
   palette.query = (text: string) => {
+    if (!inboxRead) { inboxRead = true; void inboxActions().then((xs) => (palette.items = palette.items.concat(xs))); }
     clearTimeout(palT);
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;

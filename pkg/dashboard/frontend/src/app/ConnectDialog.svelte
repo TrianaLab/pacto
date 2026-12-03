@@ -3,7 +3,9 @@
   import Dialog from './Dialog.svelte';
   import { copyText } from './ui.svelte.ts';
   import { connJSON } from './kit/prompts.ts';
+  import { frame } from './data/frame.svelte.ts';
   let { origin = location.origin }: { origin?: string } = $props();
+  const served = $derived(frame.caps?.installation?.mcp?.served === true);
   let scope = $state('');
   const json = $derived(connJSON(scope, origin));
   const SCOPES: [string, string][] = [['', 'As granted'], ['read-only', 'Read-only'], ['authoring', 'Authoring']];
@@ -11,7 +13,7 @@
 
 <Dialog label="Connect an agent to Pacto" slide><div id="cn-body"><h2 tabindex="-1">Connect an agent to Pacto</h2><p class="more">Do this once per agent. After that, every Agent prompt in the dashboard pastes straight into it.</p>
     <div class="ap-cl"><span class="k" id="cn-sc-k">Scope</span><span class="seg" role="group" aria-labelledby="cn-sc-k">{#each SCOPES as [v, l] (v)}<button type="button" data-cnscope={v} aria-pressed={scope === v} onclick={() => (scope = v)}>{l}</button>{/each}</span><span class="more">{!scope ? 'Whatever the agent\'s access grant allows.' : scope === 'read-only' ? 'Narrows to fleet reads, impact and check; nothing is written.' : 'Narrows to drafts and contract edits; signing and approvals stay with a person.'} The optional <span class="mono">?scope=</span> only narrows the grant.</span></div>
-    <h3 class="h4">1. Add it to your MCP client</h3><pre class="code" id="cn-json">{json}</pre><div class="actions"><button type="button" class="btn sm" data-cncopy="json" onclick={() => copyText(json, 'Configuration copied')}>Copy the JSON</button></div>
+    {#if !served}<p class="callout warn" role="status">This Pacto serves no MCP endpoint, so <span class="mono">{origin}/mcp</span> does not answer; the demo runs offline in your browser. Use the address of a Pacto installation that serves one.</p>{/if}<h3 class="h4">1. Add it to your MCP client</h3><pre class="code" id="cn-json">{json}</pre><div class="actions"><button type="button" class="btn sm" data-cncopy="json" onclick={() => copyText(json, 'Configuration copied')}>Copy the JSON</button></div>
     <p class="more cn-op"><b>Operate through Pacto; use the cluster directly only for break-glass.</b></p>
     <p class="callout info">The agent signs in with its own identity through the installation's sign-in. No token or secret is included, and Pacto records the agent as the actor.</p>
     <p class="more">The platform builder tools (<span class="mono">pacto_block_list</span>, <span class="mono">pacto_block_plan</span>, <span class="mono">pacto_block_publish</span>) need authoring in the grant; publishing a gate still needs a person to approve.</p>
