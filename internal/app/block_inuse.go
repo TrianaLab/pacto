@@ -20,11 +20,16 @@ import (
 // is unknown, so it counts for a delete and a retire. A consumer the view
 // hides is counted, never named, and so is a provider of the offering it
 // hides. For a golden path, the services whose service.origin names any
-// revision of it. A fleet read in part for any other reason, or one that
+// revision of it. For a cluster member, the environments placed on it
+// (memberUses). A fleet read in part for any other reason, or one that
 // holds no such service, is an error: who uses the block is then unknown.
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	if kind == block.KindSource {
 		return s.sourceUses(ctx, r)
+	}
+	if kind == block.KindClusterMember {
+		members, read := s.producerMembers(ctx)
+		return memberUses(members, read, r)
 	}
 	snap := BlockCallerOf(ctx).Declare.Fleet
 	if snap == nil {

@@ -92,6 +92,7 @@ var mcpElsewhere = map[string]string{
 	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
 	"source in use":                            "internal/app TestSourceDeleteInUse",
+	"member in use":                            "internal/app TestMemberPlan",
 	// A federated read answers in pacto_fleet_status, never a block plan.
 	"federation cycle":    "internal/mcp TestStatusFederationRefusals",
 	"federation too deep": "internal/mcp TestStatusFederationRefusals",
