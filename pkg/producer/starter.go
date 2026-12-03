@@ -207,13 +207,25 @@ func ConnectionSecret(f Found, outputs Outputs) bool {
 	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || dig(f.Object, "metadata", "namespace") != nil {
 		return false
 	}
-	keys := map[string]bool{}
+	keys, named := patchedSecret(f)
+	if !named {
+		return false
+	}
 	for _, field := range []string{"data", "stringData"} {
 		m, _ := f.Object[field].(map[string]any)
 		for k := range m {
 			keys[k] = true
 		}
 	}
+	return len(keys) == len(outputs.Keys) && !slices.ContainsFunc(outputs.Keys, func(k string) bool { return !keys[k] })
+}
+
+// patchedSecret is the keys the patches of f's resource write into the
+// Secret f, and whether one names it from the composite's metadata.name and
+// none writes what Pacto cannot read for certain (a patch set, a combine or
+// transform on the name, its namespace, a whole data map).
+func patchedSecret(f Found) (map[string]bool, bool) {
+	keys := map[string]bool{}
 	prefix := f.Rel
 	if prefix != "" {
 		prefix += "."
@@ -223,26 +235,23 @@ func ConnectionSecret(f Found, outputs Outputs) bool {
 		typ, _ := p["type"].(string)
 		from, _ := p["fromFieldPath"].(string)
 		to, _ := p["toFieldPath"].(string)
-		if typ == "PatchSet" {
-			return false
-		}
 		rest, ok := strings.CutPrefix(cmp.Or(to, from), prefix)
-		if !ok {
-			continue
-		}
 		switch {
+		case typ == "PatchSet":
+			return nil, false
+		case !ok:
 		case rest == "metadata.name":
 			if cmp.Or(typ, "FromCompositeFieldPath") != "FromCompositeFieldPath" || from != "metadata.name" || p["transforms"] != nil {
-				return false
+				return nil, false
 			}
 			named = true
 		case strings.HasPrefix(rest, "metadata.namespace"), rest == "data", rest == "stringData", rest == "metadata", rest == "":
-			return false
+			return nil, false
 		case strings.HasPrefix(rest, "data."):
 			keys[strings.TrimPrefix(rest, "data.")] = true
 		case strings.HasPrefix(rest, "stringData."):
 			keys[strings.TrimPrefix(rest, "stringData.")] = true
 		}
 	}
-	return named && len(keys) == len(outputs.Keys) && !slices.ContainsFunc(outputs.Keys, func(k string) bool { return !keys[k] })
+	return keys, named
 }
