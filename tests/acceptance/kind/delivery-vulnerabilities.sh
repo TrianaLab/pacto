@@ -12,16 +12,31 @@
 #     ships, recorded as an accepted unknown, never a pass;
 #   - a version whose contract declares no image deploys none and passes the
 #     gate with no person.
-# The confirmed-vulnerability case (a signed scan that blocks, cleared by an
-# exception the service's owner signs) is planned on the client and the
-# promoter from the same reads by TestGateCodesParity and
-# TestPromoterGateHonoursException, and read from a seeded registry by
-# tests/integration/vulnerability_test.go.
-#
-# ponytail: the run signs with a cosign key, which names no publisher, so a
-# scan it attached would read EvidenceUnsigned; signing scans and the
-# exception keylessly against a private Sigstore (as laddersign does) is the
-# upgrade path to the blocked-then-excepted promote on the cluster.
+# Then, alone after every other phase (phase_vulnexception, the end of
+# delivery.sh), the confirmed-vulnerability case: CI scans scanner 1.2.0's
+# image and reports a High CVE, and the promote is refused with
+# VulnerabilityBlocksPromotion until the owner attaches a signed exception
+# for it; the next promote passes the gate with no person. The scan and the
+# exception are signed keylessly against a private Sigstore
+# (tests/acceptance/kind/vulnsign): the run's cosign key names no publisher,
+# so a scan it signed would read EvidenceUnsigned. That needs a publisher
+# rule, a trusted root and person signers on the promoter, a chart upgrade
+# that restarts it, so it waits for the phases running beside this one.
+
+# scanner_contract VERSION [IMAGE] — scanner's bundle, declaring an image
+# artifact unless IMAGE is "none"; prints its in-cluster digest-pinned ref.
+scanner_contract() {
+  local d digest publish=""
+  [ "${2:-}" = none ] || publish="publish:
+  bundle: oci://${REG_HOST}/demo/scanner
+  artifacts:
+    - {name: app, type: image, ref: \"oci://${REG_HOST}/apps/scanner-image\", build: {command: [./build.sh]}}"
+  d="$(contract_dir scanner "$1" service "$publish")"
+  sed -i.orig "s/^pactoVersion: '2.0'/pactoVersion: '2.1'/" "$d/pacto.yaml"
+  digest="$(push_bundle "$PACTO" "$LOCAL_REG_PORT" "$d" "scanner:$1")"
+  [ -n "$digest" ] || fail "pushing scanner $1 resolved no digest"
+  echo "oci://${REG_HOST}/demo/scanner@${digest}"
+}
 
 phase_vulnerabilities() {
   section "phase 10: a Stage that opts into pacto.vulnerabilities holds a version with no SBOM for a person"
@@ -30,20 +45,6 @@ phase_vulnerabilities() {
   kubectl create namespace "$N" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   people_may_update "$N"
   kubectl -n "$N" create secret generic cosign-pub --from-file=cosign.pub="$KEYDIR/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  # scanner_contract VERSION [IMAGE] — scanner's bundle, declaring an image
-  # artifact unless IMAGE is "none"; prints its in-cluster digest-pinned ref.
-  scanner_contract() {
-    local d digest publish=""
-    [ "${2:-}" = none ] || publish="publish:
-  bundle: oci://${REG_HOST}/demo/scanner
-  artifacts:
-    - {name: app, type: image, ref: \"oci://${REG_HOST}/apps/scanner-image\", build: {command: [./build.sh]}}"
-    d="$(contract_dir scanner "$1" service "$publish")"
-    sed -i.orig "s/^pactoVersion: '2.0'/pactoVersion: '2.1'/" "$d/pacto.yaml"
-    digest="$(push_bundle "$PACTO" "$LOCAL_REG_PORT" "$d" "scanner:$1")"
-    [ -n "$digest" ] || fail "pushing scanner $1 resolved no digest"
-    echo "oci://${REG_HOST}/demo/scanner@${digest}"
-  }
   S1="$(scanner_contract 1.0.0)"
   S2="$(scanner_contract 1.1.0 none)"
   V1="$(publish V1 "$S1" scanner)"; candidate V1 scanner
@@ -96,4 +97,54 @@ YAML
     and (.status.approvals // [] | length == 0)' >/dev/null \
     || fail "scanner 1.1.0 did not pass the vulnerability gate on its own: $(kubectl -n "$N" get operation "$OP2" -o jsonpath='{.status.verdicts}')"
   pass "scanner 1.1.0 deploys no image and passed pacto.vulnerabilities with no approval"
+}
+
+# phase_vulnexception — the confirmed-vulnerability leg of phase 10, run
+# alone after every phase: blocked by a signed scan, cleared by the owner's
+# signed exception.
+phase_vulnexception() {
+  section "phase 10: a signed scan blocks scanner 1.2.0 until its owner signs an exception"
+  local N=vulns T=team-scanner S3 V3 BUNDLE OPB OPX out
+  local source=https://github.com/acme/shop cve=CVE-2026-0001
+  local bin="$KEYDIR/vulnsign" root="$KEYDIR/vulns-root.json" exc="$KEYDIR/vulns-exception.json"
+  (cd "$_PACTO_ROOT" && go build -o "$bin" ./tests/acceptance/kind/vulnsign) || fail "could not build vulnsign"
+  S3="$(scanner_contract 1.2.0)"
+  BUNDLE="${S3#oci://"${REG_HOST}"/}"
+  V3="$(publish V3 "$S3" scanner)"
+  # CI scans the image 1.2.0 deploys and signs what it attached; the owner
+  # (scanner's email contact) signs an exception for the CVE, kept aside.
+  out="$("$bin" -root "$root" -registry "127.0.0.1:${LOCAL_REG_PORT}" -as "$REG_HOST" -bundle "$BUNDLE" -image apps/scanner-image \
+    -subject "$source/.github/workflows/release.yml@refs/heads/main" -repository "$source" -email a@e.com -cve "$cve" \
+    -exception "$exc" 2>&1)" || { echo "$out" >&2; fail "vulnsign could not publish scanner 1.2.0's signed scan"; }
+  local signers
+  signers="$(jq -nc --rawfile r "$root" '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $r}]')"
+  helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values \
+    --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$root" \
+    --set-json "delivery.identities.signers=$signers" --wait --timeout 240s >/dev/null \
+    || fail "the pacto-operator chart did not roll out the publisher rule and the owner's signer"
+  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=120s >/dev/null || fail "the promoter did not roll out"
+  candidate V3 scanner
+  eventually 60 published_in "$N" scanner "$V3" || fail "scanner 1.2.0 was never verified as published in $N"
+  pass "scanner 1.2.0's image carries a signed SBOM and a signed scan reporting $cve (High)"
+
+  section "the signed scan blocks scanner 1.2.0"
+  OPB=scanner-vulnerable
+  as_person alice "$T" propose -n "$N" --stage scanner --to "$V3" --name "$OPB" --reason "phase 10" >/dev/null
+  wait_concluded "$N" "$OPB" Rejected/
+  kubectl -n "$N" get operation "$OPB" -o json | jq -e --arg c "$cve" '[.status.verdicts[]? | select(.gate == "pacto.vulnerabilities")]
+    | length == 1 and .[0].result == "Fail" and .[0].citation.code == "VulnerabilityBlocksPromotion" and .[0].citation.ids == $c' >/dev/null \
+    || fail "the vulnerability verdict is not Fail with VulnerabilityBlocksPromotion naming $cve: $(kubectl -n "$N" get operation "$OPB" -o jsonpath='{.status.verdicts}')"
+  pass "scanner 1.2.0 is refused: pacto.vulnerabilities reads Fail (VulnerabilityBlocksPromotion, $cve)"
+
+  section "the owner's signed exception clears scanner 1.2.0"
+  out="$("$bin" -registry "127.0.0.1:${LOCAL_REG_PORT}" -bundle "$BUNDLE" -attach "$exc" 2>&1)" \
+    || { echo "$out" >&2; fail "vulnsign could not attach the owner's exception"; }
+  OPX=scanner-excepted
+  as_person alice "$T" propose -n "$N" --stage scanner --to "$V3" --name "$OPX" --reason "phase 10" >/dev/null
+  wait_concluded "$N" "$OPX" Succeeded/Verified
+  runs "$N" scanner "$V3" || fail "$N does not run scanner 1.2.0"
+  kubectl -n "$N" get operation "$OPX" -o json | jq -e '[.status.verdicts[]? | select(.gate == "pacto.vulnerabilities")][0].result == "Pass"
+    and (.status.approvals // [] | length == 0)' >/dev/null \
+    || fail "the excepted version did not pass the vulnerability gate on its own: $(kubectl -n "$N" get operation "$OPX" -o jsonpath='{.status.verdicts}')"
+  pass "a@e.com's exception covers $cve; scanner 1.2.0 passed pacto.vulnerabilities with no approval and runs"
 }

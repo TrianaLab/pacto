@@ -2028,7 +2028,8 @@ source "$(dirname "$0")/delivery-ladder.sh"
 # Phase 8 runs beside the others, in its own namespaces.
 # shellcheck source=tests/acceptance/kind/delivery-appliers.sh
 source "$(dirname "$0")/delivery-appliers.sh"
-# Phase 10 runs beside the others, in its own namespace.
+# Phase 10 runs beside the others, in its own namespace; its
+# confirmed-vulnerability leg runs last (see the end of this script).
 # shellcheck source=tests/acceptance/kind/delivery-vulnerabilities.sh
 source "$(dirname "$0")/delivery-vulnerabilities.sh"
 # Phase 9 runs alone, last: it moves the recorder to distribution.
@@ -2044,6 +2045,9 @@ timing_end
 run_phases
 if phase_runs records; then ( phase_body audit ); fi
 if phase_runs registrytags; then ( phase_body registrytags ); fi
+# Phase 10's confirmed-vulnerability leg runs last, alone: its chart upgrade
+# adds a publisher rule and restarts the promoter.
+if phase_runs vulnerabilities; then ( phase_body vulnexception ); fi
 TIMING_PHASE=teardown
 kill "$REG_PF_PID" 2>/dev/null || true
 echo "DELIVERY PASS"
