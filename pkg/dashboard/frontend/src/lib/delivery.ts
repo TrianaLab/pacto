@@ -28,6 +28,16 @@ const TYPE_LABELS: Record<string, string> = {
   [TRUST_TYPE]: 'Confirm publisher',
   [RAMP_TYPE]: 'Service-wide raise',
   [PROVISION_TYPE]: 'Provision',
+  'delivery.pacto.trianalab.io/restore': 'Restore',
+  'delivery.pacto.trianalab.io/adopt': 'Adopt',
+  'delivery.pacto.trianalab.io/release': 'Release',
+  'delivery.pacto.trianalab.io/restart': 'Restart',
+  'delivery.pacto.trianalab.io/scale-override': 'Scale override',
+  'delivery.pacto.trianalab.io/rotate-secret': 'Rotate secret',
+  'delivery.pacto.trianalab.io/pause': 'Pause',
+  'delivery.pacto.trianalab.io/resume': 'Resume',
+  'delivery.pacto.trianalab.io/break-glass': 'Break glass',
+  'delivery.pacto.trianalab.io/unplanned-change': 'Unplanned change',
 };
 
 /** typeLabel names an operation type in plain words. */
