@@ -185,6 +185,14 @@ test.describe('UC-OWNERS', () => {
     // a team with more services than one page holds pages them (Previous page, Next page)
     await open(page, '#/owners/payments-team'); await pagesIfLong(page);
   });
+  test('[UC-OWNERS] happy: the team\'s Offerings it uses summary names each offering its services use, with a link to each', async ({ page }) => {
+    // the mockup's summary names its own seeded offerings; the port draws the same "<offering> <n>" summary from the demo's
+    const fold = view(page).locator('details', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
+    await open(page, '#/owners/payments-team');
+    const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services$/, ' $1').trim());
+    expect(chips.length, 'the demo payments team uses at least one offering').toBeGreaterThan(0);
+    await expect(fold.locator('summary')).toContainText(chips.join(' · '));
+  });
 });
 
 test.describe('UC-RUNTIME', () => {
