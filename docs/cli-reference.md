@@ -1827,7 +1827,7 @@ pacto evidence [flags]
 
 ### `pacto evidence keygen`
 
-Writes the private seed to &lt;keyId&gt;.key (base64, 0600) and the public key into --out. With --producer, the public key is written as &lt;producer&gt;__&lt;keyId&gt;.pub, which binds the key to that producer in the trust store. Hand that file to the platform. Sign with the SAME --producer and --key-id. With no --producer, a bare &lt;keyId&gt;.pub binds the key to a producer named after the key id (the single-producer default).
+Writes the private key to &lt;keyId&gt;.key (0600) and the public key into --out. --algorithm ed25519 (the default) writes a base64 seed; ml-dsa-44, ml-dsa-65 or ml-dsa-87 writes a post-quantum ML-DSA key (FIPS 204) as a PKCS#8 PEM, with larger keys and signatures. With --producer, the public key is written as &lt;producer&gt;__&lt;keyId&gt;.pub, which binds the key to that producer in the trust store. Hand that file to the platform. Sign with the SAME --producer and --key-id. With no --producer, a bare &lt;keyId&gt;.pub binds the key to a producer named after the key id (the single-producer default).
 
 ```
 pacto evidence keygen [flags]
@@ -1836,6 +1836,7 @@ pacto evidence keygen [flags]
 **Flags:**
 
 ```
+      --algorithm string     key algorithm: ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87 (default "ed25519")
       --force[=true|false]   overwrite existing key files instead of failing
   -h, --help[=true|false]    help for keygen
       --key-id string        key id (defaults to a fingerprint of the public key)
@@ -1917,7 +1918,7 @@ pacto evidence serve [flags]
 
 ### `pacto evidence sign`
 
-Reads an EvidenceSet JSON file (- reads stdin), wraps it in an Ed25519-signed envelope and prints the envelope JSON. Only --issued-at is non-deterministic (it defaults to now), so pinning it is enough to make re-signing the same evidence produce a byte-identical envelope.
+Reads an EvidenceSet JSON file (- reads stdin), wraps it in an envelope signed with --key (Ed25519 or ML-DSA) and prints the envelope JSON. Only --issued-at is non-deterministic (it defaults to now), so pinning it is enough to make re-signing the same evidence produce a byte-identical envelope.
 
 ```
 pacto evidence sign <evidence.json> [flags]

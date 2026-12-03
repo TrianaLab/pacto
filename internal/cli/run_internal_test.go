@@ -499,7 +499,7 @@ func TestRunSignalHelper(t *testing.T) {
 }
 func TestRunCommand_Evidence(t *testing.T) {
 	d := stubRun(t, &runStubs{})
-	kp, err := (&app.Service{}).GenerateKey(t.TempDir(), "", "", false)
+	kp, err := (&app.Service{}).GenerateKey(t.TempDir(), "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

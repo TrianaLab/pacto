@@ -3,7 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/base64"
 	"errors"
 	"slices"
@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -90,15 +91,19 @@ func (m *verifiedMemo) put(k, keyID string) {
 // contributorKey is one advertised key, decoded.
 type contributorKey struct {
 	id, encoded string
-	pub         ed25519.PublicKey
+	pub         crypto.PublicKey
 }
 
-// decodeKeys are the advertised keys that hold an Ed25519 public key.
+// decodeKeys are the advertised keys that hold an Ed25519 or ML-DSA public key.
 func decodeKeys(keys []evidenceingest.ContributorKey) []contributorKey {
 	var out []contributorKey
 	for _, k := range keys {
-		if raw, err := base64.StdEncoding.DecodeString(k.PublicKey); err == nil && len(raw) == ed25519.PublicKeySize {
-			out = append(out, contributorKey{id: k.KeyID, encoded: k.PublicKey, pub: raw})
+		raw, err := base64.StdEncoding.DecodeString(k.PublicKey)
+		if err != nil {
+			continue
+		}
+		if pub, err := evidenceenvelope.ParsePublicKeyBytes(raw); err == nil {
+			out = append(out, contributorKey{id: k.KeyID, encoded: k.PublicKey, pub: pub})
 		}
 	}
 	return out

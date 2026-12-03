@@ -240,7 +240,7 @@ func TestPrintRound(t *testing.T) {
 
 func TestEvidenceEmitter(t *testing.T) {
 	svc := &app.Service{}
-	kp, err := svc.GenerateKey(t.TempDir(), "", "", false)
+	kp, err := svc.GenerateKey(t.TempDir(), "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

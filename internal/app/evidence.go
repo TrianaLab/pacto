@@ -4,16 +4,21 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	neturl "net/url"
@@ -36,9 +41,11 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
-// KeyPair describes an Ed25519 signing keypair written to disk. The private key
-// is the base64 32-byte seed (0600); the public key is the base64 32-byte key.
-// The public-key file is named <keyId>.pub so its base name IS the trust-store
+// KeyPair describes a signing keypair written to disk. An Ed25519 private key
+// is the base64 32-byte seed (0600) and its public key the base64 32-byte key;
+// an ML-DSA private key is a PKCS#8 PEM (0600), whose algorithm identifier
+// tells it apart from an Ed25519 seed of the same size, and its public key the
+// base64 PKIX DER. The public-key file is named <keyId>.pub so its base name IS the trust-store
 // key id consumed by VerifyEnvelope.
 type KeyPair struct {
 	KeyID          string `json:"keyId"`
@@ -46,17 +53,38 @@ type KeyPair struct {
 	PrivateKeyPath string `json:"privateKeyPath"`
 	PublicKeyPath  string `json:"publicKeyPath"`
 	PublicKey      string `json:"publicKey"`
+	Algorithm      string `json:"algorithm"`
 }
 
-// GenerateKey creates an Ed25519 keypair in dir. When keyID is empty it defaults
+// evidenceKeyAlgorithms are the algorithms GenerateKey takes, each the
+// parameter set of a key built from a 32-byte seed. ML-DSA (FIPS 204) is
+// post-quantum and opt-in: Ed25519 stays the default.
+var evidenceKeyAlgorithms = map[string]func(seed []byte) crypto.Signer{
+	"ed25519":   func(seed []byte) crypto.Signer { return ed25519.NewKeyFromSeed(seed) },
+	"ml-dsa-44": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA44(), seed); return k },
+	"ml-dsa-65": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed); return k },
+	"ml-dsa-87": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed); return k },
+}
+
+// EvidenceKeyAlgorithms are the names GenerateKey's algorithm takes, sorted.
+func EvidenceKeyAlgorithms() []string { return slices.Sorted(maps.Keys(evidenceKeyAlgorithms)) }
+
+// GenerateKey creates a keypair of algorithm (one of EvidenceKeyAlgorithms;
+// empty is ed25519) in dir. When keyID is empty it defaults
 // to a short fingerprint of the public key. Files are <keyId>.key (private seed,
 // 0600) and <keyId>.pub (public key, 0644). Existing files are NOT overwritten
 // unless force is set, so a re-run can never silently destroy a private seed.
-func (s *Service) GenerateKey(dir, producer, keyID string, force bool) (KeyPair, error) {
-	pub, priv, err := ed25519.GenerateKey(s.env().rand)
-	if err != nil {
+func (s *Service) GenerateKey(dir, producer, keyID, algorithm string, force bool) (KeyPair, error) {
+	newKey, ok := evidenceKeyAlgorithms[cmp.Or(algorithm, "ed25519")]
+	if !ok {
+		return KeyPair{}, fmt.Errorf("algorithm %q is not one of %s", algorithm, strings.Join(EvidenceKeyAlgorithms(), ", "))
+	}
+	seed := make([]byte, ed25519.SeedSize) // ed25519.SeedSize == mldsa.PrivateKeySize
+	if _, err := io.ReadFull(s.env().rand, seed); err != nil {
 		return KeyPair{}, err
 	}
+	priv := newKey(seed)
+	pub := priv.Public()
 	if keyID == "" {
 		keyID = keyFingerprint(pub)
 	}
@@ -95,15 +123,20 @@ func (s *Service) GenerateKey(dir, producer, keyID string, force bool) (KeyPair,
 			}
 		}
 	}
-	pubB64 := base64.StdEncoding.EncodeToString(pub)
-	seed := base64.StdEncoding.EncodeToString(priv.Seed())
-	if err := s.env().writeFile(privPath, []byte(seed+"\n"), 0o600); err != nil {
+	pubB64 := base64.StdEncoding.EncodeToString(evidenceenvelope.PublicKeyBytes(pub))
+	privText := base64.StdEncoding.EncodeToString(seed) + "\n"
+	if _, ok := priv.(*mldsa.PrivateKey); ok {
+		der, _ := x509.MarshalPKCS8PrivateKey(priv) // an ML-DSA key always marshals
+		privText = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	}
+	if err := s.env().writeFile(privPath, []byte(privText), 0o600); err != nil {
 		return KeyPair{}, err
 	}
 	if err := s.env().writeFile(pubPath, []byte(pubB64+"\n"), 0o644); err != nil {
 		return KeyPair{}, err
 	}
-	return KeyPair{KeyID: keyID, ProducerID: producer, PrivateKeyPath: privPath, PublicKeyPath: pubPath, PublicKey: pubB64}, nil
+	alg := evidenceenvelope.Algorithm(pub)
+	return KeyPair{KeyID: keyID, ProducerID: producer, PrivateKeyPath: privPath, PublicKeyPath: pubPath, PublicKey: pubB64, Algorithm: alg}, nil
 }
 
 // validateKeyIdent enforces a closed grammar for a producer id or key id: a
@@ -131,9 +164,9 @@ func validateKeyIdent(kind, s string) error {
 	return nil
 }
 
-// keyFingerprint derives a stable short key id from a public key.
-func keyFingerprint(pub ed25519.PublicKey) string {
-	sum := sha256.Sum256(pub)
+// keyFingerprint derives a stable short key id from a public key's wire bytes.
+func keyFingerprint(pub crypto.PublicKey) string {
+	sum := sha256.Sum256(evidenceenvelope.PublicKeyBytes(pub))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -511,11 +544,24 @@ func addTrustKey(ts evidenceenvelope.MapTrustStore, path string) error {
 	return nil
 }
 
-// loadPrivateKey reads a base64 32-byte Ed25519 seed and expands it.
-func loadPrivateKey(path string) (ed25519.PrivateKey, error) {
-	raw, err := readBase64(path)
+// loadPrivateKey reads a signing key: a PKCS#8 PEM Ed25519 or ML-DSA key, or
+// a base64 32-byte Ed25519 seed. A seed carries no algorithm, so an ML-DSA key
+// is always a PEM.
+func loadPrivateKey(path string) (crypto.Signer, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	if block, _ := pem.Decode(data); block != nil {
+		k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if signer, ok := k.(crypto.Signer); err == nil && ok && evidenceenvelope.Algorithm(signer.Public()) != "" {
+			return signer, nil
+		}
+		return nil, fmt.Errorf("invalid private key %q: want a PKCS#8 Ed25519 or ML-DSA key", path)
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+	if err != nil {
+		return nil, fmt.Errorf("decode key %q: %w", path, err)
 	}
 	if len(raw) != ed25519.SeedSize {
 		return nil, fmt.Errorf("invalid private key %q: expected %d-byte seed, got %d", path, ed25519.SeedSize, len(raw))
@@ -523,16 +569,18 @@ func loadPrivateKey(path string) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(raw), nil
 }
 
-// loadPublicKey reads a base64 32-byte Ed25519 public key.
-func loadPublicKey(path string) (ed25519.PublicKey, error) {
+// loadPublicKey reads a base64 public key: the 32 bytes of an Ed25519 key or
+// the PKIX DER of an Ed25519 or ML-DSA key.
+func loadPublicKey(path string) (crypto.PublicKey, error) {
 	raw, err := readBase64(path)
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("invalid public key %q: expected %d bytes, got %d", path, ed25519.PublicKeySize, len(raw))
+	pub, err := evidenceenvelope.ParsePublicKeyBytes(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid public key %q: %w", path, err)
 	}
-	return ed25519.PublicKey(raw), nil
+	return pub, nil
 }
 
 // readBase64 reads a file and base64-decodes its trimmed contents.

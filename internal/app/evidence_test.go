@@ -59,7 +59,7 @@ func writeEvidenceFile(t *testing.T, dir string, set evidence.EvidenceSet) strin
 func TestGenerateKey_DefaultKeyID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	kp, err := (&Service{}).GenerateKey(dir, "", "", false)
+	kp, err := (&Service{}).GenerateKey(dir, "", "", "", false)
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestGenerateKey_DefaultKeyID(t *testing.T) {
 func TestGenerateKey_ExplicitKeyID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	kp, err := (&Service{}).GenerateKey(dir, "", "mykey", false)
+	kp, err := (&Service{}).GenerateKey(dir, "", "mykey", "", false)
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestGenerateKey_ExplicitKeyID(t *testing.T) {
 func TestGenerateKey_WithProducer(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	kp, err := (&Service{}).GenerateKey(dir, "prod-eu", "k1", false)
+	kp, err := (&Service{}).GenerateKey(dir, "prod-eu", "k1", "", false)
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestGenerateKey_WithProducer(t *testing.T) {
 func TestLoadTrustStore_DuplicateKeyID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	kp, err := (&Service{}).GenerateKey(dir, "", "k1", false) // k1.pub (bare → producer k1)
+	kp, err := (&Service{}).GenerateKey(dir, "", "k1", "", false) // k1.pub (bare → producer k1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestLoadTrustStore_DuplicateKeyID(t *testing.T) {
 
 func TestGenerateKey_RandError(t *testing.T) {
 	t.Parallel()
-	if _, err := (&Service{sys: sysDeps{rand: errReader{}}}).GenerateKey(t.TempDir(), "", "", false); err == nil {
+	if _, err := (&Service{sys: sysDeps{rand: errReader{}}}).GenerateKey(t.TempDir(), "", "", "", false); err == nil {
 		t.Fatal("expected error from failing entropy source")
 	}
 }
@@ -161,7 +161,7 @@ func TestGenerateKey_MkdirError(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A directory cannot be created beneath a regular file.
-	if _, err := (&Service{}).GenerateKey(filepath.Join(file, "sub"), "", "", false); err == nil {
+	if _, err := (&Service{}).GenerateKey(filepath.Join(file, "sub"), "", "", "", false); err == nil {
 		t.Fatal("expected mkdir error")
 	}
 }
@@ -170,7 +170,7 @@ func TestGenerateKey_WriteErrors(t *testing.T) {
 	t.Parallel()
 	// Private-key write fails.
 	svc := &Service{sys: sysDeps{writeFile: func(string, []byte, os.FileMode) error { return errors.New("disk full") }}}
-	if _, err := svc.GenerateKey(t.TempDir(), "", "", false); err == nil {
+	if _, err := svc.GenerateKey(t.TempDir(), "", "", "", false); err == nil {
 		t.Fatal("expected private-key write error")
 	}
 
@@ -183,7 +183,7 @@ func TestGenerateKey_WriteErrors(t *testing.T) {
 		}
 		return errors.New("disk full")
 	}
-	if _, err := svc.GenerateKey(t.TempDir(), "", "", false); err == nil {
+	if _, err := svc.GenerateKey(t.TempDir(), "", "", "", false); err == nil {
 		t.Fatal("expected public-key write error")
 	}
 }
@@ -194,7 +194,7 @@ func signAndWrite(t *testing.T, opts SignOptions) (KeyPair, string) {
 	t.Helper()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, err := svc.GenerateKey(dir, "", "", false)
+	kp, err := svc.GenerateKey(dir, "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestSignEvidence_Sequence(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, _ := svc.GenerateKey(dir, "", "", false)
+	kp, _ := svc.GenerateKey(dir, "", "", "", false)
 	ev := writeEvidenceFile(t, dir, sampleEvidenceSet())
 	env, err := svc.SignEvidence(SignOptions{
 		EvidencePath: ev, KeyPath: kp.PrivateKeyPath, KeyID: kp.KeyID, ProducerID: "p", Sequence: 7, TTL: time.Hour,
@@ -290,7 +290,7 @@ func TestSignEvidence_Sequence(t *testing.T) {
 func TestLoadStructuredTrustStore_Valid(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", "", false); err != nil {
 		t.Fatal(err)
 	}
 	cfgPath := filepath.Join(dir, "trust.yaml")
@@ -348,7 +348,7 @@ func TestLoadStructuredTrustStore_SecretVolumeLayout(t *testing.T) {
 	if err := os.Mkdir(data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (&Service{}).GenerateKey(data, "platform-adapter", "adapter-2026", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(data, "platform-adapter", "adapter-2026", "", false); err != nil {
 		t.Fatal(err)
 	}
 	cfg := "apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n  - keyId: adapter-2026\n" +
@@ -377,7 +377,7 @@ func TestLoadStructuredTrustStore_SecretVolumeLayout(t *testing.T) {
 func TestLoadStructuredTrustStore_Rejects(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", "", false); err != nil {
 		t.Fatal(err)
 	}
 	head := "apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n"
@@ -476,7 +476,7 @@ func TestGenerateKey_RejectsUnsafeIdentifiers(t *testing.T) {
 		{"", "a/b"},
 		{"", `a\b`},
 	} {
-		if _, err := svc.GenerateKey(dir, tc.producer, tc.keyID, false); err == nil {
+		if _, err := svc.GenerateKey(dir, tc.producer, tc.keyID, "", false); err == nil {
 			t.Errorf("GenerateKey(producer=%q, keyID=%q) must be rejected", tc.producer, tc.keyID)
 		}
 	}
@@ -494,18 +494,18 @@ func TestGenerateKey_NoSilentOverwrite(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, err := svc.GenerateKey(dir, "", "k1", false)
+	kp, err := svc.GenerateKey(dir, "", "k1", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	seed1, _ := os.ReadFile(kp.PrivateKeyPath)
-	if _, err := svc.GenerateKey(dir, "", "k1", false); err == nil {
+	if _, err := svc.GenerateKey(dir, "", "k1", "", false); err == nil {
 		t.Error("re-generating over an existing key must fail without --force")
 	}
 	if seed2, _ := os.ReadFile(kp.PrivateKeyPath); string(seed1) != string(seed2) {
 		t.Error("the existing private seed must be untouched when overwrite is refused")
 	}
-	if _, err := svc.GenerateKey(dir, "", "k1", true); err != nil {
+	if _, err := svc.GenerateKey(dir, "", "k1", "", true); err != nil {
 		t.Fatalf("force overwrite should succeed: %v", err)
 	}
 	if seed3, _ := os.ReadFile(kp.PrivateKeyPath); string(seed3) == string(seed1) {
@@ -521,7 +521,7 @@ func TestSignEvidence_DefaultIDProducerSafe(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, _ := svc.GenerateKey(dir, "", "", false)
+	kp, _ := svc.GenerateKey(dir, "", "", "", false)
 	ev := writeEvidenceFile(t, dir, sampleEvidenceSet())
 	sign := func(producer string, seq uint64) string {
 		env, err := svc.SignEvidence(SignOptions{EvidencePath: ev, KeyPath: kp.PrivateKeyPath, KeyID: kp.KeyID, ProducerID: producer, Sequence: seq})
@@ -550,7 +550,7 @@ func TestSignEvidence_ContentHashID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, _ := svc.GenerateKey(dir, "", "", false)
+	kp, _ := svc.GenerateKey(dir, "", "", "", false)
 	ev := writeEvidenceFile(t, dir, sampleEvidenceSet())
 	env, err := svc.SignEvidence(SignOptions{EvidencePath: ev, KeyPath: kp.PrivateKeyPath, KeyID: kp.KeyID, ProducerID: "p", TTL: time.Hour})
 	if err != nil {
@@ -571,7 +571,7 @@ func TestSignEvidence_Errors(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, _ := svc.GenerateKey(dir, "", "", false)
+	kp, _ := svc.GenerateKey(dir, "", "", "", false)
 	good := writeEvidenceFile(t, dir, sampleEvidenceSet())
 
 	cases := []struct {
@@ -596,7 +596,7 @@ func TestSignEvidence_BadEvidenceJSON(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, _ := svc.GenerateKey(dir, "", "", false)
+	kp, _ := svc.GenerateKey(dir, "", "", "", false)
 
 	bad := filepath.Join(dir, "bad.json")
 	if err := os.WriteFile(bad, []byte("{ not json"), 0o644); err != nil {
@@ -862,7 +862,7 @@ func evidenceFixtureOn(t *testing.T, host string) evidenceFixture {
 	}
 	contractRef := "oci://" + host + "/svc-a@" + digest
 
-	kp, err := (&Service{}).GenerateKey(dir, "", "k1", false)
+	kp, err := (&Service{}).GenerateKey(dir, "", "k1", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1309,7 +1309,7 @@ func TestVerify_UsesEnvelopePackage(t *testing.T) {
 func TestSignEvidenceSetAndPostEnvelope(t *testing.T) {
 	t.Parallel()
 	svc := &Service{}
-	kp, err := svc.GenerateKey(t.TempDir(), "", "", false)
+	kp, err := svc.GenerateKey(t.TempDir(), "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1393,7 +1393,7 @@ func TestSignEvidenceStdin(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, _ := svc.GenerateKey(dir, "", "", false)
+	kp, _ := svc.GenerateKey(dir, "", "", "", false)
 	data, _ := json.Marshal(sampleEvidenceSet())
 	env, err := svc.SignEvidence(SignOptions{
 		EvidencePath: "-", Stdin: bytes.NewReader(data), KeyPath: kp.PrivateKeyPath, KeyID: kp.KeyID, ProducerID: "p",
@@ -1499,7 +1499,7 @@ func TestProvisionedEvidence_Rejects(t *testing.T) {
 func TestTrustConfigProviderReposNeedKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "edgekey", "", false); err != nil {
 		t.Fatal(err)
 	}
 	for name, kinds := range map[string]string{"no kinds": "", "runtime kind only": ", allowedObservationKinds: [WorkloadObserved]"} {
@@ -1624,7 +1624,7 @@ func newScopedFixture(t *testing.T, opts testutil.ReferrersOptions) scopedFixtur
 	}
 	f := scopedFixture{svc: svc, dir: t.TempDir(), contractRef: "oci://" + host + "/orders@" + digest, keys: map[string]KeyPair{}}
 	for _, p := range []string{"db-adapter", "cache-adapter"} {
-		kp, err := (&Service{}).GenerateKey(f.dir, p, p+"-key", false)
+		kp, err := (&Service{}).GenerateKey(f.dir, p, p+"-key", "", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1807,7 +1807,7 @@ func newPrefixFixture(t *testing.T) prefixFixture {
 	host, _ := referrersRegistry(t)
 	svc, client := mxService(mxHostKeychain{})
 	dir := t.TempDir()
-	kp, err := (&Service{}).GenerateKey(dir, "prod-eu", "k1", false)
+	kp, err := (&Service{}).GenerateKey(dir, "prod-eu", "k1", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1947,7 +1947,7 @@ func TestServeEvidenceWiresContributors(t *testing.T) {
 	t.Parallel()
 	f := serveTestFixtures(t)
 	dir := t.TempDir()
-	kp, err := (&Service{}).GenerateKey(dir, "", "idp-key", false)
+	kp, err := (&Service{}).GenerateKey(dir, "", "idp-key", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

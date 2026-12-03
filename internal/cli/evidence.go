@@ -17,7 +17,7 @@ import (
 )
 
 // newEvidenceCommand builds the `pacto evidence` command group: produce, verify,
-// serve and send signed evidence envelopes. keygen mints an Ed25519 signing
+// serve and send signed evidence envelopes. keygen mints an Ed25519 or ML-DSA signing
 // keypair, sign wraps an EvidenceSet in a signed envelope, verify checks one
 // against a trust store, serve runs the ingestion host and send posts an
 // envelope to one.
@@ -326,9 +326,11 @@ func newEvidenceSendCommand(svc *app.Service, _ *viper.Viper) *cobra.Command {
 func newEvidenceKeygenCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "keygen",
-		Short: "Generate an Ed25519 signing keypair",
-		Long: "Writes the private seed to <keyId>.key (base64, 0600) and the public key " +
-			"into --out. With --producer, the public key is written as " +
+		Short: "Generate an Ed25519 or ML-DSA signing keypair",
+		Long: "Writes the private key to <keyId>.key (0600) and the public key " +
+			"into --out. --algorithm ed25519 (the default) writes a base64 seed; ml-dsa-44, " +
+			"ml-dsa-65 or ml-dsa-87 writes a post-quantum ML-DSA key (FIPS 204) as a PKCS#8 PEM, " +
+			"with larger keys and signatures. With --producer, the public key is written as " +
 			"<producer>__<keyId>.pub, which binds the key to that producer in the trust " +
 			"store. Hand that file to the platform. Sign with the SAME --producer and " +
 			"--key-id. With no --producer, a bare <keyId>.pub binds the key to a producer " +
@@ -339,7 +341,8 @@ func newEvidenceKeygenCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			keyID, _ := cmd.Flags().GetString("key-id")
 			producer, _ := cmd.Flags().GetString("producer")
 			force, _ := cmd.Flags().GetBool("force")
-			kp, err := svc.GenerateKey(dir, producer, keyID, force)
+			alg, _ := cmd.Flags().GetString("algorithm")
+			kp, err := svc.GenerateKey(dir, producer, keyID, alg, force)
 			if err != nil {
 				return err
 			}
@@ -350,6 +353,7 @@ func newEvidenceKeygenCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.Flags().String("key-id", "", "key id (defaults to a fingerprint of the public key)")
 	cmd.Flags().String("producer", "", "producer id to bind the key to (writes <producer>__<keyId>.pub)")
 	cmd.Flags().Bool("force", false, "overwrite existing key files instead of failing")
+	cmd.Flags().String("algorithm", "ed25519", "key algorithm: "+strings.Join(app.EvidenceKeyAlgorithms(), ", "))
 	return cmd
 }
 
@@ -357,7 +361,7 @@ func newEvidenceSignCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sign <evidence.json>",
 		Short: "Sign an EvidenceSet into a signed envelope",
-		Long: "Reads an EvidenceSet JSON file (- reads stdin), wraps it in an Ed25519-signed envelope and " +
+		Long: "Reads an EvidenceSet JSON file (- reads stdin), wraps it in an envelope signed with --key (Ed25519 or ML-DSA) and " +
 			"prints the envelope JSON. Only --issued-at is non-deterministic (it defaults " +
 			"to now), so pinning it is enough to make re-signing the same evidence produce " +
 			"a byte-identical envelope.",
@@ -435,6 +439,7 @@ func printEvidenceKeygen(cmd *cobra.Command, kp app.KeyPair, format string) erro
 		_, _ = fmt.Fprintf(w, "key id:      %s\n", kp.KeyID)
 		_, _ = fmt.Fprintf(w, "private key: %s\n", kp.PrivateKeyPath)
 		_, _ = fmt.Fprintf(w, "public key:  %s\n", kp.PublicKeyPath)
+		_, _ = fmt.Fprintf(w, "algorithm:   %s\n", kp.Algorithm)
 		return nil
 	}, nil)
 }
