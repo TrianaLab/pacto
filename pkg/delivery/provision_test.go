@@ -376,6 +376,11 @@ func TestRunningRevisionFromLabelledPacto(t *testing.T) {
 	if ref, why := RunningRevision(stage, Revision{}, pactos); ref != "oci://reg.example/pactos/invoices@"+c2 || why != "" {
 		t.Fatalf("scheme-less resolvedRef: got %q %q", ref, why)
 	}
+	// Nor a tag: a Pacto that names its bundle by version reads the same.
+	pactos = []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", "reg.example/pactos/invoices:1.4.0", c2)}
+	if ref, why := RunningRevision(stage, Revision{}, pactos); ref != "oci://reg.example/pactos/invoices@"+c2 || why != "" {
+		t.Fatalf("tagged resolvedRef: got %q %q", ref, why)
+	}
 }
 
 func TestRunningRevisionDisagreementIsUnknown(t *testing.T) {
