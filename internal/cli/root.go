@@ -154,9 +154,14 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	v := viper.New()
 
 	root := &cobra.Command{
-		Use:           "pacto",
-		Short:         "Pacto: know which services a change breaks before it ships",
-		Long:          "Pacto tells you which services a change breaks before it ships, and checks what is actually running. A contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.",
+		Use:   "pacto",
+		Short: "Pacto: let agents change your platform safely",
+		Long: "Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.\n\n" +
+			"It knows who owns what, who calls whom, what runs where and what a change breaks, and that operational context is what makes the checks possible.\n\n" +
+			"See what runs: people and agents ask who owns a service, what it calls and what runs where, every answer says what is declared, observed or inferred, and what Pacto cannot observe is Unknown, never counted as fine.\n" +
+			"Gate every change: each dependency records the version range it accepts, so pacto diff says whether a change is breaking and pacto impact names the consumers it breaks before it ships.\n" +
+			"Deliver through Stages: opt-in promotion on top of the platform you run, or platform mode with Crossplane and Flux when you have none.\n\n" +
+			"A contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

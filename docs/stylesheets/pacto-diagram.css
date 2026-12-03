@@ -1,0 +1,326 @@
+/* The diagram component (javascripts/pacto-diagram.js): the card, the drawing's
+   colours and the details drawer. One design for every diagram on the site; the
+   semantic classes are listed in CONTRIBUTING.md. Kind colours are the site
+   tokens plus three hues the palette lacks. */
+[data-md-color-scheme="default"] {
+  --pd-violet: #7c3aed;
+  --pd-teal: #0f766e;
+  --pd-sky: #0369a1;
+  --pd-edge: #94a3b8;
+  --pd-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 12px 32px -12px rgba(15, 23, 42, .14);
+  --pd-drawer-shadow: -24px 0 48px -24px rgba(15, 23, 42, .28);
+  --pd-grid: rgba(79, 70, 229, .07);
+}
+[data-md-color-scheme="slate"] {
+  --pd-violet: #a78bfa;
+  --pd-teal: #2dd4bf;
+  --pd-sky: #38bdf8;
+  --pd-edge: #64748b;
+  --pd-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 16px 40px -16px rgba(0, 0, 0, .6);
+  --pd-drawer-shadow: -24px 0 48px -16px rgba(0, 0, 0, .7);
+  --pd-grid: rgba(129, 140, 248, .07);
+}
+
+.pd-svg .node, .pd-drawer { --pd-k: var(--c-info); }
+.pd-svg .node.actor, .pd-drawer[data-kind="actor"] { --pd-k: var(--c-accent); }
+.pd-svg .node.agent, .pd-drawer[data-kind="agent"] { --pd-k: var(--pd-violet); }
+.pd-svg .node.service, .pd-drawer[data-kind="service"] { --pd-k: var(--c-info); }
+.pd-svg .node.core, .pd-drawer[data-kind="core"] { --pd-k: var(--c-accent); }
+.pd-svg .node.registry, .pd-drawer[data-kind="registry"] { --pd-k: var(--pd-teal); }
+.pd-svg .node.cluster, .pd-drawer[data-kind="cluster"] { --pd-k: var(--pd-sky); }
+.pd-svg .node.gate, .pd-drawer[data-kind="gate"] { --pd-k: var(--c-warn); }
+.pd-svg .node.stage, .pd-drawer[data-kind="stage"] { --pd-k: var(--c-ok); }
+.pd-svg .node.external, .pd-drawer[data-kind="external"] { --pd-k: var(--c-neutral); }
+.pd-svg .node.bad, .pd-drawer[data-kind="bad"] { --pd-k: var(--c-err); }
+.pd-svg .node.unknown, .pd-drawer[data-kind="unknown"] { --pd-k: var(--c-neutral); }
+.pd-drawer[data-kind="edge"] { --pd-k: var(--c-text-3); }
+.pd-drawer[data-kind="edge"][data-tone="bad"] { --pd-k: var(--c-err); }
+.pd-drawer[data-kind="edge"][data-tone="ok"] { --pd-k: var(--c-ok); }
+.pd-drawer[data-kind="edge"][data-tone="unknown"] { --pd-k: var(--c-neutral); }
+.pd-drawer[data-kind="edge"][data-tone="gate"] { --pd-k: var(--c-warn); }
+
+/* ---- The page: value sentence, card, a line or two ---------------------- */
+.md-typeset .pd-lead {
+  font-size: 1.12rem;
+  line-height: 1.6;
+  color: var(--c-text-2);
+  max-width: 40rem;
+  margin: 0 0 1.6rem;
+}
+.md-typeset .pd-after {
+  max-width: 40rem;
+  color: var(--c-text-2);
+  margin-top: 1.4rem;
+}
+
+.md-typeset figure.pd-card {
+  display: block;
+  width: auto;
+  max-width: none;
+  position: relative;
+  margin: 0 0 1.2rem;
+  padding: 2rem .75rem 1.1rem;
+  background:
+    linear-gradient(var(--pd-grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--pd-grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 14px;
+  box-shadow: var(--pd-shadow);
+  text-align: center;
+}
+.md-typeset .pd-card figcaption {
+  margin: .9rem auto 0;
+  max-width: 34rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: .9rem;
+  line-height: 1.5;
+  color: var(--c-text-2);
+}
+.pd-canvas {
+  overflow-x: auto;
+  min-height: 6rem;
+  padding: .25rem 0;
+}
+/* Drawn at build time: as wide as drawn, shrunk to the column down to the
+   min-width the drawing carries (70 percent), then scrolled. */
+.pd-canvas svg { display: block; margin: 0 auto; max-width: 100%; height: auto; overflow: visible; transition: transform .22s cubic-bezier(.2, .7, .2, 1); }
+/* A left-to-right flow has a top-to-bottom drawing for phones. */
+.pd-flip .pd-v-tall { display: none; }
+@media (max-width: 640px) {
+  .pd-flip .pd-v-wide { display: none; }
+  .pd-flip .pd-v-tall { display: block; }
+}
+
+/* ---- Details: text under the diagram without JavaScript, in print and for
+   search; a drawer otherwise ------------------------------------------------ */
+@media screen { html:not(.no-js) .md-typeset .pd-details { display: none; } }
+html.no-js .md-typeset .pd-hint { display: none; }
+.md-typeset .pd-details section { margin: 0 0 1.4rem; }
+.md-typeset .pd-details section[data-kicker]::before {
+  content: attr(data-kicker);
+  display: block;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-weight: 600;
+  font-size: .78rem;
+  color: var(--c-text-3);
+}
+@media print {
+  .pd-drawer, .md-typeset .pd-hint { display: none !important; }
+  .md-typeset .pd-details { display: block !important; }
+}
+
+.md-typeset .pd-hint {
+  margin: .6rem 0 0;
+  font-size: .72rem;
+  color: var(--c-accent);
+  transition: opacity .3s;
+}
+.md-typeset .pd-hint::before {
+  content: "";
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin: 0 .45em .1em 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+.md-typeset .pd-hint.is-done { opacity: 0; }
+
+/* ---- Interaction on the drawing ----------------------------------------- */
+.pd-svg .pd-item { cursor: pointer; outline: none; }
+.pd-svg .node.pd-item > :is(rect, path, polygon) { transition: filter .15s, stroke-width .15s; }
+.pd-svg .node.pd-item:hover > :is(rect, path, polygon),
+.pd-svg .node.pd-item:focus-visible > :is(rect, path, polygon),
+.pd-svg .node.is-open > :is(rect, path, polygon) {
+  stroke-width: 2.5px;
+  filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--pd-k) 28%, transparent));
+}
+.pd-svg .node.pd-item:focus-visible > :is(rect, path, polygon) {
+  stroke: var(--c-accent);
+  stroke-width: 3px;
+}
+/* Every box and labelled arrow carries a dot; only those with details show it. */
+.pd-svg .pd-dot { display: none; }
+.pd-svg .pd-item .pd-dot, .pd-svg .pd-wired .pd-dot { display: inline; }
+.pd-svg .pd-dot {
+  fill: var(--pd-k, var(--c-text-3));
+  opacity: .55;
+  transition: opacity .15s;
+  pointer-events: none;
+}
+.pd-svg .pd-item:hover .pd-dot, .pd-svg .is-open .pd-dot, .pd-svg .is-hot .pd-dot { opacity: 1; }
+
+.pd-svg .pd-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18px;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.pd-svg .pd-hit.pd-item { pointer-events: stroke; }
+.pd-svg .pd-hit:focus-visible { stroke: color-mix(in srgb, var(--c-accent) 22%, transparent); }
+.pd-svg .flowchart-link { transition: stroke .15s, stroke-width .15s; }
+.pd-svg .flowchart-link.is-hot { stroke: var(--c-accent) !important; stroke-width: 2.25px !important; }
+
+.pd-svg .pd-edge-label.pd-wired { cursor: pointer; }
+
+/* ---- The drawer: a sheet laid over the page, never pushing it ------------ */
+.pd-drawer {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(27rem, 92vw);
+  visibility: hidden;
+  transform: translateX(104%);
+  transition: transform .22s cubic-bezier(.2, .7, .2, 1), visibility 0s .22s;
+}
+.pd-drawer.is-open {
+  visibility: visible;
+  transform: none;
+  transition: transform .22s cubic-bezier(.2, .7, .2, 1);
+}
+.pd-sheet {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 2.2rem 1.8rem 2rem;
+  background: var(--c-surface);
+  border-left: 1px solid var(--c-border);
+  box-shadow: var(--pd-drawer-shadow);
+}
+/* The kind's colour runs down the sheet's spine. */
+.pd-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--pd-k);
+}
+.pd-grip { display: none; }
+.pd-close {
+  position: absolute;
+  top: .9rem;
+  right: .9rem;
+  width: 2.2rem;
+  height: 2.2rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--c-text-2);
+  cursor: pointer;
+}
+.pd-close:hover { background: var(--c-surface-raised); color: var(--c-text); }
+.pd-close:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.pd-close svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+
+.md-typeset .pd-kicker {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0 0 .5rem;
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-weight: 600;
+  letter-spacing: var(--role-label-tracking);
+  font-size: .82rem;
+  color: var(--c-text-2);
+}
+.pd-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1.5px solid var(--pd-k);
+  background: color-mix(in srgb, var(--pd-k) 18%, var(--c-surface));
+}
+.pd-drawer[data-kind="edge"] .pd-swatch { width: 18px; height: 0; border-radius: 0; border-width: 1.5px 0 0; }
+.pd-drawer[data-kind="actor"] .pd-swatch, .pd-drawer[data-kind="agent"] .pd-swatch { border-radius: 999px; width: 16px; }
+.pd-drawer[data-kind="unknown"] .pd-swatch { border-style: dashed; }
+
+.md-typeset .pd-title {
+  margin: 0 2.2rem 1.1rem 0;
+  padding-bottom: .55rem;
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.55rem;
+  line-height: 1.2;
+  color: var(--c-text);
+  border-bottom: 3px double var(--c-text);
+  outline: none;
+}
+.md-typeset .pd-body { font-size: .8rem; line-height: 1.65; color: var(--c-text); }
+.md-typeset .pd-body > p { margin: 0 0 .8em; }
+.md-typeset .pd-body code { font-size: .86em; word-break: break-word; }
+
+/* "In the CLI" and "For agents", side by side. */
+.md-typeset .pd-body dl, .md-typeset .pd-details dl {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: .2rem 1rem;
+  margin: 1.3rem 0 0;
+  padding: .9rem 1rem;
+  background: var(--c-surface-inset);
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+}
+.md-typeset :is(.pd-body, .pd-details) dl dt {
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  letter-spacing: var(--role-label-tracking);
+  font-weight: 600;
+  font-size: .78rem;
+  color: var(--c-text-3);
+}
+.md-typeset :is(.pd-body, .pd-details) dl dd { margin: 0; font-size: .78rem; color: var(--c-text-2); }
+.md-typeset :is(.pd-body, .pd-details) dl dd code { background: var(--c-surface); border: 1px solid var(--c-border); }
+
+/* A drawer's "next" list: its last list when every item opens with a link
+   (pacto-diagram.js marks it). A list of facts that happens to end the
+   drawer keeps its bullets. */
+.md-typeset .pd-body > ul.pd-next { margin: 1.4rem 0 0 !important; padding: 0; list-style: none; border-top: 1px solid var(--c-border); }
+.md-typeset .pd-body > ul.pd-next li { margin: 0 !important; padding: .55rem 0; border-bottom: 1px solid var(--c-border); }
+.md-typeset .pd-body > ul.pd-next a { display: block; font-weight: 500; }
+.md-typeset .pd-body > ul.pd-next a::after { content: " \203A"; color: var(--c-text-3); }
+
+/* ---- Phone: the drawer becomes a bottom sheet --------------------------- */
+@media (max-width: 640px) {
+  .pd-drawer {
+    top: auto;
+    left: 0;
+    width: 100%;
+    max-height: 78vh;
+    transform: translateY(104%);
+  }
+  .pd-sheet {
+    max-height: 78vh;
+    height: auto;
+    padding: 1.6rem 1.25rem 1.5rem;
+    border-left: 0;
+    border-top: 1px solid var(--c-border);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -20px 48px -20px rgba(15, 23, 42, .4);
+  }
+  .pd-sheet::before { inset: 0 0 auto 0; width: auto; height: 3px; border-radius: 18px 18px 0 0; }
+  .pd-grip {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: -.6rem auto 1rem;
+    border-radius: 999px;
+    background: var(--c-border);
+  }
+  .md-typeset .pd-card { padding: 1.4rem .6rem .9rem; margin-left: -.4rem; margin-right: -.4rem; }
+  .md-typeset :is(.pd-body, .pd-details) dl { grid-auto-flow: row; grid-template-rows: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-drawer, .pd-drawer.is-open, .pd-svg * { transition: none !important; }
+}

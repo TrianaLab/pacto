@@ -46,7 +46,7 @@ const (
 	// inClusterServer is the server Argo CD names its own cluster by.
 	inClusterServer = "https://kubernetes.default.svc"
 	// pushCredentialStep is the one comment a generated install carries.
-	pushCredentialStep = "Each member publishes its snapshot once it holds a push credential on %s/pacto-targets: create that Secret in namespace pacto and set registryPullSecret in your own values overlay (https://pacto.run/latest/install-members/)."
+	pushCredentialStep = "Each member publishes its snapshot once it holds a push credential on %s/pacto-targets: create that Secret in namespace pacto and set registryPullSecret in your own values overlay (https://pacto.run/latest/multi-cluster/)."
 )
 
 // ErrNoChartVersion is MemberInstall's answer when no chart version is named

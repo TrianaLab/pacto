@@ -17,7 +17,7 @@ maxTokensPerTask: 400000
 taskTimeout: 10m
 deadline: 75m
 # The write rules of the chart's pacto-operator-delivery-agent ClusterRole
-# (helm template with profile idp). The runner compares the live ClusterRole
+# (helm template with profile platform). The runner compares the live ClusterRole
 # at run start and stops when it differs.
 allowedWrites:
   - group: delivery.pacto.trianalab.io

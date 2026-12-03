@@ -1,49 +1,185 @@
-# Install the Kubernetes operator
+# Install and upgrade
 
-Install the operator with one Helm command, then point it at a contract and it
-tells you whether the running service matches. This page takes you from an
-empty cluster to your first verdict.
+Install the operator with one Helm command, pick how much it may do in your
+cluster and keep it current with `helm upgrade`.
 
-The operator ships as a Helm chart and a controller image. Coordinates are on
-the [published artifacts](artifact-hub.md) page; every value is on the
+Four steps take an empty cluster to a first verdict on the dashboard the
+operator deploys for you. The same page covers the profiles, upgrades, the
+standalone dashboard container and uninstalling. Chart coordinates are on the
+[published artifacts](artifact-hub.md) page and every value is on the
 [Helm reference](helm-reference.md).
+
+Select a step for its commands and expected output:
+
+```mermaid
+flowchart LR
+    %% caption: From an empty cluster to your first verdict, plus the paths you take later.
+    accTitle: Install and upgrade the Kubernetes operator
+    accDescr: Check the prerequisites, choose a profile, install the chart with Helm, verify the install and bind your first contract. Upgrading, running the dashboard as a container and uninstalling are separate paths.
+    pre("Prerequisites"):::service --> profile{{"Pick a profile"}}:::gate
+    profile --> helm("helm install"):::core
+    helm --> verify{{"Verify"}}:::gate
+    verify --> bind("Bind a contract"):::core
+    subgraph other["Later"]
+        direction TB
+        upgrade[["helm upgrade"]]:::stage
+        docker("Dashboard container"):::external
+        uninstall("Uninstall"):::bad
+    end
+    upgrade -.-> helm
+```
+
+- One `helm install` installs the operator, its CRDs and a dashboard.
+- The `profile` value decides how much the operator may do: `default`, `hardened` or `idp`.
+- An upgrade is one `helm upgrade`, which updates the CRDs too.
+- `Unknown` is the expected first verdict: nothing contradicted the contract and some claims could not be observed yet.
+
+<div class="pd-details" markdown>
+<section data-for="pre" data-kicker="Step 1 of 4" markdown>
 
 ## Prerequisites
 
 - A Kubernetes cluster, watched whole or as a list of namespaces
-  ([run with least privilege](least-privilege.md)). The
-  chart declares no `kubeVersion` floor. The acceptance suite runs on whatever
-  [kind](https://kind.sigs.k8s.io/) ships by default, so older clusters are
-  untested. The chart still installs on them.
+  ([run with least privilege](access-and-security.md#the-operators-own-rights)). The chart declares no
+  `kubeVersion` floor; the acceptance suite runs on the default
+  [kind](https://kind.sigs.k8s.io/) release.
 - Helm 3.8 or newer (OCI registry support).
-- Cluster-admin permissions to install the CRDs, the operator's `ClusterRole`
-  and its namespaced `Role` (see [RBAC](rbac.md)). A CRD (custom resource
-  definition) teaches Kubernetes a new kind of object, here `Pacto`.
+- Cluster-admin permissions to install the CRDs and the operator's roles (see
+  [RBAC](rbac.md)).
 - No Pod Security exemption for the release namespace: the operator, the
-  dashboard and the Evidence Server run under `restricted`. The optional
-  [node agent](runtime-conformance.md#turn-it-on) gets its own namespace,
-  which the chart creates privileged.
-- The [`pacto` CLI](../../installation.md) for the steps after the install. The
-  Helm install itself does not need it.
+  dashboard and the Evidence Server run under `restricted`.
+- The [`pacto` CLI](../../quickstart.md#step-1-of-5-install-pacto) for the steps after the install.
 - Network access from the cluster to the registry holding your contracts. For a
-  private repository, put credentials in a Secret and name it in
-  `spec.contractRef.pullSecretRef` on each `Pacto` resource; without one the
-  operator pulls anonymously and a private contract reports `Unknown`.
+  private repository, name a pull Secret in `spec.contractRef.pullSecretRef`;
+  without one a private contract reports `Unknown`.
+
+</section>
+<section data-for="profile" data-kicker="Step 2 of 4" markdown>
+
+## Pick a profile
+
+The chart value `profile` is one ordered level of what Pacto may write in
+your cluster: `observe` (reads only), `govern` (the default: contracts, gates
+and approvals over the GitOps tool you run) or `platform` (Pacto also applies
+and provisions). The separate value `scope` says where Pacto acts: `cluster`
+(the default) or `namespace`, and combines with any level. Moving between
+levels is a signed settings declaration (`pacto block plan settings`), never a
+reinstall. The old names fail with the new spelling: `default` is `govern`,
+`hardened` is `scope: namespace` and `idp` is `platform`.
+
+### Scope namespace
+
+For a reviewer who signs off on namespaced privilege only:
+
+```bash
+kubectl create namespace pacto-operator-system
+helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system \
+  --set scope=namespace \
+  --set 'controller.watchNamespaces={payments,ledger}'
+```
+
+The chart renders no ClusterRole, no managed dashboard, no node agent and no
+Pacto delivery. Without `controller.watchNamespaces` the install fails with
+`scope namespace needs controller.watchNamespaces`, and a value that adds
+cluster-wide privilege fails it with its own message.
+
+### observe
+
+A first look with no contract: `--set profile=observe` writes nothing outside
+the release namespace. Pacto delivery, the node agent and the Flux gate are
+refused, and the block plan of an adoption's OCI step refuses with
+`ReadOnlyProfile`.
+
+### platform
+
+For a platform team that runs Pacto as its platform layer:
+`--set profile=platform` turns probing and metrics observation `on` in every
+watched namespace and turns Pacto delivery on, with the
+[manifest inspector](delivery-setup.md#how-a-change-moves). It adds the read of
+ServiceMonitors and PodMonitors, delivery's cluster roles, the promoter's Flux
+grants and the Evidence Server lifecycle in the release namespace. To observe
+only labelled namespaces, use `--set profile=govern --set delivery.enabled=true`.
+
+### The packaged Flux
+
+`platform.flux.install=true` installs upstream Flux 2.10.1 with this release, with
+cross-namespace references, remote bases and the notification-controller
+turned off. The privilege is upstream's, listed in the chart README. The chart
+refuses the value outside `idp` and when another Flux already runs
+(`Flux is already installed: leave platform.flux.install false`); `helm template`
+cannot look, so check first ([platform mode](delivery-setup.md#platform-mode)).
+
+### What platform mode turns on when the cluster supports it {#what-platform-mode-turns-on}
+
+Each piece runs only where its prerequisite holds. The rows of
+`pacto fleet providers` and Detected providers on Data sources say whether
+each one is on and why.
+
+| Piece | Prerequisite | How to turn it off |
+|---|---|---|
+| Evidence Server | The registry serves OCI Referrers, a subject or subject prefix is set and the trust Secret holds a public key | Remove the public keys from the trust Secret, or leave profile platform |
+| Recorder | Delivery renders, a streams repository and exactly one complete signing method | `delivery.recorder.enabled=false` |
+| Crossplane | Installed only with `platform.crossplane.install=true` | `platform.crossplane.install=false` |
+| Provider adapter | Crossplane serves its API, the Evidence Server runs and the recorder published its identity | `crossplane.adapter.enabled=false` |
+| Namespace guard | The adapter, the recorder and a known Crossplane namespace | `platform.namespaceGuard.enabled=false` |
+
+### Crossplane
+
+Under idp with no Crossplane, the `Crossplane` row proposes the bootstrap:
+
+```bash
+helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --reset-then-reuse-values \
+  --set platform.crossplane.install=true
+```
+
+It installs upstream Crossplane with its own cluster-wide privilege, and the
+install fails when another Crossplane runs. Turning it off removes the core and
+keeps its CRDs and claims. The [first-party adapter](../../provision-infrastructure.md#read-the-plan)
+then writes the claims of installed XRDs and never Secrets.
+
+### Gateway, certificates and DNS
+
+Each install is off by default, runs through Flux from a chart pinned by
+digest and is refused over a running install. See
+[Expose a service over HTTPS](../../contract-reference/index.md#expose-a-service).
+
+| Value | What it does |
+|---|---|
+| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service) |
+| `platform.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
+| `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; grant the zone through `platform.externalDNS.serviceAccountAnnotations`, since static keys are refused |
+| `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders`, `platform.allowed.models` | The installation's allowed lists, which the provision gate checks. An empty list allows nothing |
+
+These installs run as the ServiceAccount `<fullname>-idp-installer`, which
+holds no RBAC verb; the chart README lists the privilege each product adds.
+
+### Namespace guard
+
+In the namespaces Pacto manages (labelled
+`delivery.pacto.trianalab.io/managed-by=pacto`), infrastructure comes only
+through offerings:
+
+- A create, or a `spec` change, of a claim or namespaced XR by anyone but the
+  adapter, Crossplane and break-glass is refused with
+  [`NamespaceNotOwned`](../../refusal-reference.md#provision).
+- Labels, finalizers, status and deletes pass, so Argo CD, Flux and the garbage
+  collector keep working.
+- The next step: `pacto block list --kind offering --consumable`, add one as a dependency
+  and run `pacto block plan service/<name>`.
+- Off: `platform.namespaceGuard.enabled=false` keeps every resource in place.
+
+### Inferred offerings
+
+Under every profile, a cluster-wide operator with `registry` set reads each
+XRD and pushes it as a signed [inferred offering](../../contract-reference/index.md#inferred-offerings).
+Turn it off with `crossplane.offerings.enabled=false`.
+
+</section>
+<section data-for="helm" data-kicker="Step 3 of 4" markdown>
 
 ## Install with Helm
-
-The chart lives in an OCI registry. Installing it also installs the CRDs and,
-by default, a dashboard the operator runs for you. The CRDs are part of the
-release: `helm upgrade` updates them and `helm uninstall` keeps them.
-
-!!! note "At chart defaults the operator writes the dashboard's own RBAC"
-
-    The operator writes the `pacto-dashboard` ClusterRole and binding by name,
-    and holds no `escalate` or `bind`, so it grants only rights it holds.
-    Its *observation* of your workloads is read-only. Use
-    `--set dashboard.enabled=false` and deploy the dashboard yourself from the
-    [container manifest](../../dashboard-docker.md#kubernetes-deployment).
-    [RBAC](rbac.md) lists every rule, generated from the chart.
 
 ```bash
 helm install pacto-operator \
@@ -51,22 +187,21 @@ helm install pacto-operator \
   --namespace pacto-operator-system --create-namespace
 ```
 
-Pin a chart version with `--version` for a reproducible install (see the
-[compatibility table](upgrade.md#version-compatibility)). The currently
+Pin a chart version with `--version` for a reproducible install. The currently
 published chart:
 
 --8<-- "integrations/kubernetes/docs/generated/_install-command.md"
 
-To manage the CRDs yourself, for example from a separate GitOps source, set
-`crds.install=false` and apply them before the install. The operator does not
-start without them:
+To manage the CRDs yourself, set `crds.install=false` and apply them first:
 
 --8<-- "integrations/kubernetes/docs/generated/_crd-apply.md"
 
-With `delivery.enabled=true`, also apply the
-[delivery CRDs](delivery-setup.md#install). `crds.install` covers them too.
+!!! warning "At chart defaults the operator can escalate its own privileges"
 
-For an evaluation cluster, use the [quickstart profile](quickstart.md).
+    Managing the dashboard means creating its RBAC, so the default install
+    grants the operator `create` on `clusterroles` and `clusterrolebindings`.
+    Use `--set dashboard.enabled=false` if that does not fit your threat model,
+    and run the [dashboard container](#kubernetes-deployment) yourself.
 
 ### Common overrides
 
@@ -79,93 +214,45 @@ helm install pacto-operator \
   --set dashboard.enabled=false
 ```
 
-- `profile` selects `observe`, `govern` or `platform`, and `scope` selects `cluster` or `namespace`
-  ([Choose an installation profile](profiles.md)).
-- `controller.watchNamespaces` watches only the listed namespaces (empty means
-  the whole cluster).
-- `metrics.serviceMonitor.enabled` creates a Prometheus `ServiceMonitor`.
-- `dashboard.enabled` turns the operator-managed dashboard on or off.
-- `registry` names the installation registry. The managed dashboard lists
-  every [golden path](../../golden-paths.md#find-one) and platform offering
-  published under it, so they show on the Golden paths and Offerings pages
-  with no list to keep. A private registry needs `dashboard.ociSecrets`.
-- `dashboard.repositories` is deprecated and still read: `oci://` references
-  the dashboard reads beside the contracts it finds through Pacto resources.
-- `hub.url` makes an approved member dial its hub and answer the hub's
-  per-person reviews with this cluster's RBAC, with no inbound port;
-  `hub.caConfigMap` trusts a private CA
-  ([Member clusters](../../member-clusters.md#review-people-through-a-live-channel)).
+- `controller.watchNamespaces` watches only the listed namespaces.
+- `registry` names the installation registry; the dashboard lists every
+  golden path and offering published under it.
+- `hub.url` makes an approved member dial its hub
+  ([Member clusters](../../multi-cluster.md#review-people-through-a-live-channel)).
+- `nodeAgent.enabled` runs the [runtime conformance](../../runtime-conformance.md#the-kubernetes-node-agent)
+  agent on every node.
+- `controller.probing` and `controller.metricsObservation` default to `auto`:
+  a namespace owner turns them on with
+  `kubectl label ns payments pacto.trianalab.io/observe=probing`
+  ([opt-in features](troubleshooting.md#opt-in-features)).
 
-The CRDs are cluster-wide and belong to one release. For a second release, for
-example one per watched namespace, set `crds.install=false`, or its install
-fails with `invalid ownership metadata`. The same happens on a reinstall under
-a new release name after an uninstall, because the kept CRDs still name the old
-release. Point them at the new one first:
+The CRDs belong to one release: a second release needs `crds.install=false`,
+or its install fails with `invalid ownership metadata`. Keep the dashboard
+private (`ClusterIP`, reached with `kubectl port-forward`) until
+[sign-in](access-and-security.md#sign-in) protects it.
 
-```bash
-for crd in $(kubectl get crd -o name | grep pacto.trianalab.io); do
-  kubectl annotate "$crd" --overwrite \
-    meta.helm.sh/release-name=NEW_RELEASE \
-    meta.helm.sh/release-namespace=NEW_NAMESPACE
-done
-```
+### Turn on the registry-backed features
 
-Probing and metrics observation default to `auto`; a namespace owner turns
-them on with a label:
+`--set registry=europe-docker.pkg.dev/acme/pacto` is the one trust decision.
+The operator then publishes the cluster's signed target snapshot to
+`<registry>/pacto-targets`, pushes inferred contracts to `pacto-inferred` and
+signs both with the installation key Secret
+`pacto-operator-installation-key`. Give `pacto-targets` its own read ACL: it
+reads every namespace's Pacto status. Delivery stays off until
+`delivery.enabled=true`, and its namespace (`pacto-delivery`) is for cluster
+admins only.
 
-```bash
-kubectl label ns payments pacto.trianalab.io/observe=probing
-```
-
-- The label value is `probing`, `metrics` or `probing.metrics`; unlabelled
-  namespaces stay passive. The label also works with
-  `controller.watchNamespaces`.
-- The operator reads the label at each Pacto's next check
-  (`spec.checkIntervalSeconds`, default 5 minutes); see
-  [Troubleshooting](troubleshooting.md#metrics-or-health-always-unknown) to apply it sooner.
-- `controller.probing` sends requests to your Services to check health and
-  protocol; `on` probes every namespace. An explicit `auto` overrides the
-  [deprecated keys](upgrade.md#deprecated-observation-keys).
-- `controller.metricsObservation` checks the metrics capability;
-  ServiceMonitor discovery needs `on`.
-- `nodeAgent.enabled` runs an agent on every node that sees which ports your
-  pods listen on and which services they call; see
-  [Runtime conformance](runtime-conformance.md).
-- `controller.interfaceNameMatchDiscovery` binds an interface to the Service
-  port of the same name.
-
-[Opt-in features](limitations.md#opt-in-features) explains each one.
-
-!!! warning "Keep the dashboard private unless sign-in protects it"
-
-    By default anyone who can reach the dashboard reads every contract,
-    dependency and compliance result. The chart therefore defaults
-    `dashboard.service.type` to `ClusterIP` with `dashboard.ingress.enabled`
-    and `dashboard.httpRoute.enabled` off. Reach it with `kubectl
-    port-forward`. Before you turn any of those on, put an authenticating proxy
-    in front of it or configure
-    [sign-in](dashboard-authentication.md). See
-    [Security](../../dashboard-docker.md#security).
-
-### Resources and probes
-
-The controller, the delivery promoter and the delivery recorder set CPU
-requests and memory limits, and no CPU limit, which would throttle a busy
-process until its liveness probe fails. The liveness probe allows
-5 seconds per answer and restarts a process after 2 minutes of failures. Set
-`resources`, `delivery.promoter.resources` or `delivery.recorder.resources` to
-change the defaults, listed in the [Helm reference](helm-reference.md).
-
-The promoter wakes a Stage when an object it reads changes and rechecks it
-once per `delivery.promoter.resync` (1m by default). An operation waiting on
-Flux is checked once per `delivery.promoter.poll` (3s by default), so the
-promoter's CPU grows with the number of waiting operations. On a large fleet
-raise the poll or the promoter's CPU request.
+| Registry | Credential |
+|---|---|
+| GAR or GCR | GKE workload identity on the operator ServiceAccount |
+| ECR | EKS IRSA or EKS Pod Identity |
+| ACR | Azure workload identity |
+| GHCR or other | `registryPullSecret: <namespace>/<name>`, with push on `<registry>/pacto-*` |
 
 ### Offline trace sources for the dashboard
 
-Observed dependencies reach the dashboard as **offline OTLP/JSON trace exports**.
-The operator mounts them for you:
+Observed dependencies can come from offline OTLP/JSON trace exports the
+operator mounts read-only:
 
 ```yaml
 dashboard:
@@ -177,88 +264,11 @@ dashboard:
         existingClaim: orders-trace-export
 ```
 
-Each source is mounted **read-only** at `/var/lib/pacto/observation/<name>/` and
-read as exactly `<mount>/<file>`. Give each
-source either `existingClaim` (real exports) or
-`configMap` (small static exports), never both. `name` is the Data Source
-identity and must be unique across *every* source the dashboard assembles, so
-`local`, `catalog`, `target-state`, `evidence-http`, `oci` and `cache` are
-already taken, as is the Kubernetes source's identity: your current kube
-context name, or `k8s` when no context is set. A collision is refused, naming
-both claimants. The storage owner produces and rotates the exports.
+The dashboard also receives OTLP/HTTP JSON on port 4318 of the
+`pacto-dashboard` Service, from pods in the cluster only.
 
-The dashboard also receives OTLP traces:
-
-- It is the fallback for a Collector with no Prometheus: OTLP/HTTP JSON on
-  port 4318 of the operator-applied `pacto-dashboard` Service. The Ingress and HTTPRoute Service keep port 3000 alone, and nothing
-  listens on 4317.
-- The chart renders the `<release>-dashboard` NetworkPolicy, which admits 4318
-  from pods in the cluster only.
-- Point a Collector at `http://pacto-dashboard.<release namespace>:4318` with
-  `encoding: json`. [Trace backends](../../operational-graph-providers.md#trace-backends)
-  has the snippet and the service graph Pacto prefers.
-
-[Sources](../../operational-graph-reference.md#sources) lists every source the graph reads,
-and [Knowledge](../../operational-graph.md#knowledge) tells an unreadable source
-from a stale one.
-
-### The Evidence Server is off by default
-
-`evidence.enabled` is `false`. See [The Evidence Server](evidence-server.md).
-
-### Turn on the registry-backed features
-
-`--set registry=europe-docker.pkg.dev/acme/pacto` is the one trust decision.
-Delivery stays off until `delivery.enabled=true`.
-
-- **Snapshot:** the operator publishes the cluster's signed target snapshot to
-  `<registry>/pacto-targets` for CI, with the Evidence Server's accepted
-  targets when `evidence.enabled` is set.
-- **Advertisement:** the `pacto-operator-detected` ConfigMap names the
-  registry, the snapshot, index and inferred refs and the snapshot key.
-- **Pushes:** the operator pushes only to `pacto-targets` and
-  `pacto-inferred`, CI writes `pacto-index` and, with delivery on, the
-  recorder writes `pacto-streams`. Every other tag, delete and manifest push
-  is refused. Outside these repositories only referrers are written, by
-  digest onto an existing manifest, by the Evidence Server and the recorder.
-  With `evidence.registry.subjectPrefixes`, the Evidence Server also tags
-  `<prefix>pacto-evidence` with its own credential; see
-  [the Evidence Server](evidence-server.md).
-- **Read ACL:** pull on `pacto-targets` reads every namespace's Pacto status
-  and workload shape, so give that repository its own read ACL.
-- **Installation key:** the operator creates the Secret
-  `pacto-operator-installation-key` once. It signs the target snapshot and
-  the [inferred contracts](../../inferred-contracts.md) of external systems,
-  and readers name the operator signer from the advertised `snapshotKey`.
-  An operator signature never makes a publisher. To rotate the key, delete the
-  Secret and run
-  `kubectl -n pacto-operator-system rollout restart deploy/pacto-operator`.
-  Until the restart the old key still signs. Every reader then updates its
-  trust entry from the new `snapshotKey`.
-- **Proposals:** Pacto proposes a registry and a pull Secret it saw running
-  pods use, in the upgrade notes and on Data sources, and sets neither.
-- **Member:** a hub that reads the same registry lists this cluster as a
-  pending member, and a person approves it there; see
-  [Member clusters](../../member-clusters.md).
-
-The operator reaches the registry with the pod's workload identity:
-
-| Registry | Credential |
-|---|---|
-| GAR or GCR | GKE workload identity on the operator ServiceAccount |
-| ECR | EKS IRSA or EKS Pod Identity |
-| ACR | Azure workload identity |
-| GHCR or other | `registryPullSecret: <namespace>/<name>`, with push on `<registry>/pacto-*` |
-
-### Keep the delivery namespace to cluster admins
-
-With `delivery.enabled`, the promoter and the recorder run in
-`delivery.namespace` (`pacto-delivery`). Anyone who can create a pod there can
-run it as the promoter's service account, which moves any labelled pointer and
-writes every Stage's and Operation's status, or as the recorder's, which signs
-records. Anyone who can edit a ConfigMap there can change the identity policy
-and the upstream trust config. Grant write access in that namespace to cluster
-admins only, and give nobody else a binding there.
+</section>
+<section data-for="verify" data-kicker="Step 4 of 4" markdown>
 
 ## Verify the install
 
@@ -272,72 +282,40 @@ pacto-dashboard   1/1     1            1           16s
 pacto-operator    1/1     1            1           21s
 ```
 
-Two Deployments: `pacto-operator` is the controller Helm created,
-`pacto-dashboard` is the one the controller created. With
-`nodeAgent.enabled=true` you also get a `pacto-node-agent` DaemonSet (one pod
-per node). **With `--set
-dashboard.enabled=false` you get `pacto-operator` alone**: the log below has no
-dashboard reconciler lines, you skip the port-forward and [Bind your first
-contract](#bind-your-first-contract) needs a contract of your own. The three
-CRDs are registered either way:
-
-```bash
-kubectl get crds | grep pacto.trianalab.io
-```
-
-```text
-noderuntimeobservations.pacto.trianalab.io   2026-08-22T21:24:59Z
-pactorevisions.pacto.trianalab.io   2026-08-22T21:24:59Z
-pactos.pacto.trianalab.io           2026-08-22T21:24:59Z
-```
-
-If a Deployment never becomes available, read the controller's log:
-
-```bash
-kubectl -n pacto-operator-system logs deploy/pacto-operator
-```
-
-A healthy start ends with the workers and the dashboard reconciler:
+`pacto-operator` is the controller Helm created and `pacto-dashboard` is the
+one the controller created. If a Deployment never becomes available, read
+`kubectl -n pacto-operator-system logs deploy/pacto-operator`. A healthy start
+ends with the dashboard reconciler:
 
 ```text
 INFO  dashboard  Starting dashboard reconciler  {"enabled": true, "image": "ghcr.io/trianalab/pacto/dashboard:4.6.1", ...}
 INFO  Starting Controller  {"controller": "pacto", "controllerKind": "Pacto"}
-INFO  Starting workers     {"controller": "pacto", "worker count": 1}
 INFO  dashboard  Dashboard resources reconciled successfully
 ```
 
-Forward its Service (no Ingress by default) and open the printed sign-in link:
+Forward the Service and open the printed sign-in link:
 
 ```bash
 kubectl port-forward -n pacto-operator-system svc/pacto-dashboard 3000:3000 &
 echo "http://127.0.0.1:3000/#token=$(kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 10m)"
 ```
 
-Then read [what Pacto detects](detection.md).
-
 ### Scraping the metrics
 
-`metrics.enabled` is `true`, so the install already publishes a
-`pacto-operator-metrics` Service on port 8443. Five gauges are exported, all
-labelled `name` and `namespace` after the `Pacto` resource:
+The `pacto-operator-metrics` Service exports five gauges on port 8443,
+labelled `name` and `namespace`:
 
 | Metric | What it is |
 |---|---|
-| `pacto_contract_status` | Info-style: `1` for the resource's current status, `0` for every other. The `status` label takes all seven CRD values, so `NotEvaluated` is always `0`: the operator [never writes it](limitations.md#notevaluated-is-reserved). |
+| `pacto_contract_status` | `1` for the resource's current status, `0` for every other. `NotEvaluated` is always `0`: the operator [never writes it](troubleshooting.md#notevaluated-is-reserved). |
 | `pacto_readiness_score` | The derived readiness score, 0-100. |
 | `pacto_readiness_gate` | `1` when the gate passes, `0` when it does not. |
-| `pacto_readiness_status` | Info-style over the gate state: `Satisfied`, `BelowMinScore` or `Expired`. |
-| `pacto_readiness_checks` | How many claims sit at each declared `status`: `done`, `partial`, `not-done`, `deferred`. |
+| `pacto_readiness_status` | `Satisfied`, `BelowMinScore` or `Expired`. |
+| `pacto_readiness_checks` | How many claims sit at each declared `status`. |
 
-The four readiness gauges are emitted only for contracts that declare a
-`readiness:` block. For a contract without one the series is **absent**, so
-write alerting rules that tolerate a missing series.
-
-Two things the chart does not do for you. `metrics.serviceMonitor.enabled` is
-`false`, so nothing is scraped until you turn it on. And `metrics.secure` is
-`true`, so the endpoint sits behind the controller-runtime authn/authz filter:
-**an unauthorised scrape gets `403`.** The chart packages no
-reader role, so grant one to the ServiceAccount that scrapes:
+The readiness gauges exist only for contracts with a `readiness:` block.
+`metrics.serviceMonitor.enabled` is `false`, and an unauthorised scrape gets
+`403`, so grant a reader role to the ServiceAccount that scrapes:
 
 ```bash
 kubectl create clusterrole pacto-metrics-reader \
@@ -347,14 +325,13 @@ kubectl create clusterrolebinding pacto-metrics-reader \
   --serviceaccount=monitoring:prometheus-k8s
 ```
 
-`metrics.secure=false` also works and is the wrong trade for a shared cluster:
-the gauges name every contract and namespace you have bound.
+</section>
+<section data-for="bind" data-kicker="Your first verdict" markdown>
 
 ## Bind your first contract
 
-A `Pacto` resource points at a contract and at the Service to observe. The
-dashboard the operator just deployed publishes its own contract, so you can bind
-a real one without pushing anything. Save this as `pacto-dashboard.yaml`:
+The dashboard publishes its own contract, so you can bind a real one without
+pushing anything. Save this as `pacto-dashboard.yaml`:
 
 ```yaml
 apiVersion: pacto.trianalab.io/v1
@@ -367,6 +344,9 @@ spec:
     oci: ghcr.io/trianalab/pacto/dashboard-contract
   target:
     serviceName: pacto-dashboard
+    interfaceBindings:
+      - interface: http-api
+        servicePort: 3000
 ```
 
 ```bash
@@ -379,87 +359,161 @@ NAME              STATUS    SERVICE           VERSION   ERRORS   WARNINGS   LAST
 pacto-dashboard   Unknown   pacto-dashboard   3.2.1     0        0          19s               30s
 ```
 
-The reference carries no tag, so the operator resolved the highest semver tag
-(`3.2.1`). It snapshotted every tag it saw as an immutable `PactoRevision`
-(`kubectl get pactorevisions -n pacto-operator-system`), observed the Deployment
-and Service behind `pacto-dashboard` and wrote `status.contractStatus`.
+`Unknown` with zero errors means nothing contradicted the contract and some
+claims could not be observed. `kubectl describe pacto pacto-dashboard -n
+pacto-operator-system` names each one; [Contract bindings](contract-bindings.md)
+shows how to bind the rest.
 
-**`Unknown` is the expected first result.** Zero errors
-and zero warnings means nothing contradicted the contract; the operator could
-not observe four of the things it declares. `kubectl describe pacto
-pacto-dashboard -n pacto-operator-system` names each one:
+</section>
+<section data-for="upgrade" data-kicker="Upgrade" markdown>
 
-```text
-message: interface "http-api" cannot be observed in this environment
-code:    OBSERVATION_UNSUPPORTED
-```
+## Upgrade with Helm
 
-An interface has no port until you say which Service port serves it. That is
-Kubernetes knowledge, and the platform-agnostic contract leaves it to the binding. Add the
-binding and the interface and its health capability resolve:
+--8<-- "integrations/kubernetes/docs/generated/_upgrade-command.md"
 
-```yaml
-  target:
-    serviceName: pacto-dashboard
-    interfaceBindings:
-      - interface: http-api
-        servicePort: 3000
-```
+`helm upgrade` rebuilds the controller arguments from the chart, so set opt-in
+features through chart values: a hand-patched flag disappears. Within a major,
+`helm rollback pacto-operator` reverts what the chart owns and leaves your
+`Pacto` resources untouched. The [changelog](../../changelog.md) and the
+[migration guide](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md)
+list what each release changes.
 
-Two findings remain: the `metrics` capability needs
-`controller.metricsObservation` or the namespace label (see
-[Opt-in features](limitations.md#opt-in-features)), and the `default` configuration needs a
-`configBindings` entry naming the ConfigMap or Secret behind it. See
-[Contract bindings](contract-bindings.md) for both, and [Runtime
-observations](runtime-observations.md) for how a finding maps to a status.
+### Upgrading from 6.x
 
-## Upgrading from 6.x
-
-- **What changes.** Chart 7.0.0 stores all six Pacto CRDs as `v1`.
-  `v1alpha1` stays served with a deprecation warning until chart 8.0. The
-  [migration guide](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md#operator-7-crds-at-v1)
-  covers the log lines, failed objects, Go importers and older CLIs.
-- **What the operator does.** On startup the operator rewrites every stored
-  `pacto.trianalab.io` object as `v1`, the delivery promoter does the same for
-  the delivery group, and each sets the CRD's `status.storedVersions` to
-  `["v1"]`. With `crds.install=false`, apply the new CRDs before or after the
-  upgrade: both retry with backoff until the new CRDs are served, so no
-  restart is needed.
-- **How to check.** The migration of a CRD is done when this prints `["v1"]`:
+Chart 7.0.0 stores all six Pacto CRDs as `v1` and the operator rewrites every
+stored object on startup. A CRD is migrated when this prints `["v1"]`:
 
 ```bash
 kubectl get crd pactos.pacto.trianalab.io -o jsonpath='{.status.storedVersions}'
 ```
 
-- **A later chart cannot strand objects.** `helm install` and `helm upgrade`
-  refuse to render a CRD that no longer lists a version the cluster still
-  stores. `helm template` and template-based GitOps renders skip that check,
-  and the apiserver refuses the CRD update instead. Either way, run the check
-  above before you move to a later chart:
+With `controller.watchNamespaces` the operator cannot migrate other
+namespaces: run `kubectl get <crd> -A -o json | kubectl replace -f -` for each
+CRD as a cluster admin, then patch its `status.storedVersions` to `["v1"]`.
 
-```text
-The CustomResourceDefinition "pactos.pacto.trianalab.io" is invalid: status.storedVersions[0]: Invalid value: "v1alpha1": missing from spec.versions; v1alpha1 was previously a storage version, and must remain in spec.versions until a storage migration ensures no data remains persisted in v1alpha1 and removes v1alpha1 from status.storedVersions
-```
+### Hand older CRDs to Helm
 
-- **Scoped installs migrate by hand.** With `controller.watchNamespaces` set,
-  the operator cannot list other namespaces and skips the migration. Run this
-  script as a cluster admin after the upgrade. If any object fails, do not
-  patch `storedVersions`: fix the object and run the script again. The last
-  command of each iteration must print `["v1"]`. It confirms the patch, not
-  how each object is stored: on a control plane with several apiservers, wait
-  until every apiserver serves the upgraded CRDs (a minute is usually enough)
-  before you run the script.
+CRDs from an older chart's `crds/` directory stop `helm upgrade` with
+`invalid ownership metadata`. Hand them to your release once:
 
 ```bash
-set -euo pipefail
-for crd in pactos.pacto.trianalab.io pactorevisions.pacto.trianalab.io noderuntimeobservations.pacto.trianalab.io \
-           stages.delivery.pacto.trianalab.io operations.delivery.pacto.trianalab.io approvals.delivery.pacto.trianalab.io; do
-  kubectl get crd "$crd" >/dev/null 2>&1 || continue
-  kubectl get "$crd" -A -o json | kubectl replace -f - \
-    && kubectl patch crd "$crd" --subresource=status --type=merge -p '{"status":{"storedVersions":["v1"]}}'
-  kubectl get crd "$crd" -o jsonpath='{.status.storedVersions}'; echo
+for crd in $(kubectl get crd -o name | grep -E '/[a-z]+\.pacto\.trianalab\.io$'); do
+  kubectl label "$crd" app.kubernetes.io/managed-by=Helm --overwrite
+  kubectl annotate "$crd" --overwrite \
+    meta.helm.sh/release-name=pacto-operator \
+    meta.helm.sh/release-namespace=pacto-operator-system
 done
 ```
+
+### Deprecated observation keys
+
+`controller.enableProbing` and `controller.enableMetricsObservation` still
+work. `controller.probing` and `controller.metricsObservation` replace them,
+and the new key wins, even `auto` over a deprecated `true`.
+
+### Pull secrets outside granted namespaces
+
+The operator reads a pull secret only in the release namespace, the watched
+namespaces and wherever `controller.secretGrants` names it as
+`namespace/name`. Any other one reads `ContractValid=Unknown` with reason
+`PullSecretNotGranted`. List the ones in use before you upgrade:
+
+```bash
+kubectl get pactos -A \
+  -o jsonpath='{range .items[*]}{.metadata.namespace}/{.spec.contractRef.pullSecretRef}{"\n"}{end}'
+```
+
+--8<-- "integrations/kubernetes/docs/generated/_compatibility.md"
+
+</section>
+<section data-for="docker" data-kicker="Standalone" markdown>
+
+## Run the dashboard as a container
+
+The same server as `pacto dashboard`, packaged as
+`ghcr.io/trianalab/pacto/dashboard:<version>`. The tag matches the Pacto
+release, with no `latest`. Without sign-in it refuses to serve beyond loopback
+unless `PACTO_DASHBOARD_ALLOW_ANONYMOUS=true` allows it:
+
+```bash
+docker run -p 127.0.0.1:3000:3000 -e PACTO_DASHBOARD_ALLOW_ANONYMOUS=true \
+  -e PACTO_DASHBOARD_REPO=ghcr.io/org/svc-a,ghcr.io/org/svc-b \
+  ghcr.io/trianalab/pacto/dashboard:4.6.1
+```
+
+Most `PACTO_DASHBOARD_*` variables map to the CLI flag of the same name; the
+CLI reference lists [every variable](../../cli-reference.md#environment-variables).
+Mount a kubeconfig at `/home/pacto/.kube/config` for the Kubernetes source.
+
+### Operational endpoints
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | Returns `{"status": "ok", "version": "..."}`. Use for liveness and readiness probes. |
+| `GET /metrics` | Returns `{"serviceCount": N, "sourceCount": N}`. |
+| `GET /api/stats` | Pacto outcomes over a window, from the run records in `PACTO_STATS_REGISTRY`. |
+| `GET /badge/<service>/<metric>.svg` | The `ci-plan`, `match` or `completeness` badge of a service opted in with `PACTO_DASHBOARD_BADGES` ([badges](../../ci.md#add-a-badge)). It answers from the caller's view, and a missing, hidden or not opted-in service gets the same `404`. |
+| `GET /openapi.json` | OpenAPI 3.1 specification, also at `/openapi.yaml` and `/openapi-3.0.json`. |
+| `GET /docs` | Interactive API documentation. |
+
+### Security
+
+Without sign-in, anyone who reaches the port reads every contract and result.
+Publish it to `127.0.0.1`, put an authenticating proxy in front of it or set
+`PACTO_DASHBOARD_OIDC_ISSUER_URL` ([sign-in](access-and-security.md#sign-in)).
+Cross-origin mutating requests get a `403` unless `--cors-origin` allows one
+trusted client.
+
+### Kubernetes deployment
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pacto-dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pacto-dashboard
+  template:
+    metadata:
+      labels:
+        app: pacto-dashboard
+    spec:
+      containers:
+        - name: dashboard
+          image: ghcr.io/trianalab/pacto/dashboard:4.6.1
+          ports:
+            - containerPort: 3000
+          env:
+            # No sign-in here: put an authenticating proxy in front of it.
+            - name: PACTO_DASHBOARD_ALLOW_ANONYMOUS
+              value: "true"
+            - name: PACTO_DASHBOARD_REPO
+              value: "ghcr.io/org/svc-a,ghcr.io/org/svc-b"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: cache
+              mountPath: /home/pacto/.cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+```
+
+</section>
+<section data-for="uninstall" data-kicker="Remove" markdown>
 
 ## Uninstall
 
@@ -467,39 +521,16 @@ done
 helm uninstall pacto-operator --namespace pacto-operator-system
 ```
 
-That removes the controller and everything owner-referenced to it, dashboard and
-Evidence Server included. Six things survive, in any order:
+That removes the controller and everything owner-referenced to it. These
+survive on purpose:
 
-- **The CRDs and your `Pacto` resources.** The chart marks every CRD
-  `helm.sh/resource-policy: keep`, because deleting one takes every `Pacto`,
-  `PactoRevision` and `NodeRuntimeObservation` with it. With delivery enabled
-  this includes the delivery CRDs, so every `Stage`, `Operation` and
-  `Approval` and their history stay too. A pre-delete hook releases the
-  delivery record finalizers first, so the delete returns within
-  `delivery.uninstall.wait`. To leave delivery and keep your services running,
-  see [Leave Pacto delivery](delivery-exit.md).
-- **The dashboard's cluster-scoped RBAC**, which a namespaced owner cannot own.
-- **Anything you created by hand**: the Evidence Server's trust Secret, your
-  registry-credentials Secret, a `metrics-observation-role` ClusterRole you
-  applied yourself.
-- **The leader-election Lease** `a4917283.pacto.io`, inert once the controller
-  is gone and reused on reinstall.
-- **The namespace**, if `--create-namespace` created it.
-- **The delivery namespace** (`delivery.namespace`, `pacto-delivery` by
-  default), if delivery was on, as with `profile: platform` and the quickstart. The
-  chart marks it `helm.sh/resource-policy: keep`, so it keeps what Helm did not
-  create in it: the trust config, the promoter's pins, the approvers policy and
-  the recorder's signing key Secret. It still names the old release, so a
-  release under another name cannot create it until you delete it.
-
-```bash
-# Look first: everything that answers is on the list above, plus Kubernetes'
-# own default ServiceAccount and kube-root-ca.crt ConfigMap.
-kubectl get all,sa,secret,lease,role,rolebinding -n pacto-operator-system
-kubectl get clusterrole,clusterrolebinding | grep pacto
-```
-
-Then remove what is left:
+- **The CRDs and your `Pacto` resources**, marked
+  `helm.sh/resource-policy: keep`, delivery CRDs and their history included.
+  To leave delivery and keep your services running, see
+  [Leave Pacto delivery](delivery-operations.md#leave-pacto-delivery).
+- **The dashboard's cluster-scoped RBAC** and anything you created by hand.
+- **The namespace** and **the delivery namespace** (`pacto-delivery`), which
+  keeps its trust config and the recorder's signing key.
 
 ```bash
 kubectl delete crd pactos.pacto.trianalab.io pactorevisions.pacto.trianalab.io \
@@ -507,8 +538,22 @@ kubectl delete crd pactos.pacto.trianalab.io pactorevisions.pacto.trianalab.io \
 kubectl delete crd stages.delivery.pacto.trianalab.io \
   operations.delivery.pacto.trianalab.io approvals.delivery.pacto.trianalab.io  # if delivery was enabled
 kubectl delete clusterrole,clusterrolebinding pacto-dashboard
-kubectl delete clusterrole metrics-observation-role               # if granted
-kubectl delete clusterrolebinding metrics-observation-rolebinding # if granted
-kubectl delete namespace pacto-operator-system   # takes the Lease and Secrets
-kubectl delete namespace pacto-delivery          # if delivery was on: takes its trust config and key
+kubectl delete namespace pacto-operator-system
+kubectl delete namespace pacto-delivery          # if delivery was on
 ```
+
+</section>
+</div>
+
+## Try it
+
+```bash
+helm install pacto-operator \
+  oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --create-namespace
+kubectl -n pacto-operator-system get deploy
+```
+
+## Next
+
+Find out why a status reads the way it does: [Troubleshooting and limits](troubleshooting.md).

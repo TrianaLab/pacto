@@ -55,7 +55,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"'provenance' (declared, observed, declared+observed or inferred: an external use read from a workload's configuration or pod spec, " +
 	"an external use the inferred record of the consumer's newest revision names (external source kind repository; its inferredSources carry " +
 	"the revision and a kind such as helmValues, compose, kustomize, sdk, terraform or crossplane; an sdk or terraform match is possible only, " +
-	"since a library or a provisioned resource proves no call, and a crossplane match is possible unless the workload reads its connection Secret), " +
+	"since a library or a provisioned resource shows no call, and a crossplane match is possible unless the workload reads its connection Secret), " +
 	"or a service dependency a revision's pacto.inferred.yaml names (inferredSources kind inferredRecord); none ever clears a gate) and a declared edge carries " +
 	"'reconciliation'; each graph node says how it was reached. Say which kind each fact is: " +
 	"declared in a contract, observed at runtime or inferred. Pacto uses 'inferred' in five " +

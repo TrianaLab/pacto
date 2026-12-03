@@ -19,13 +19,13 @@ reads as *on*.
 | `PACTO_REGISTRY_PASSWORD` | Registry password for authentication |
 | `PACTO_REGISTRY_TOKEN` | Registry token for authentication |
 | `PACTO_INSECURE_REGISTRIES` | Comma-separated registry **hosts** that Pacto reaches over plain HTTP. It applies to every registry access: `pacto push`, `pacto pull`, dependency and policy resolution and the Evidence Server. Scoped per host, so HTTPS registries are unaffected. Loopback hosts use plain HTTP without being listed. Use it only for a controlled in-cluster registry: it disables transport encryption, so credentials and payloads travel in the clear. |
-| `PACTO_EVIDENCE_SOURCE_URL` | Base URL of an Evidence Server whose read-only [operational-graph](operational-graph.md) contribution `pacto dashboard` should consume. The operator sets it when it wires a managed Evidence Server. Unset means *no evidence source configured*, which the dashboard reports separately from an unavailable source. |
+| `PACTO_EVIDENCE_SOURCE_URL` | Base URL of an Evidence Server whose read-only [operational-graph](how-pacto-works.md#three-identities) contribution `pacto dashboard` should consume. The operator sets it when it wires a managed Evidence Server. Unset means *no evidence source configured*, which the dashboard reports separately from an unavailable source. |
 | `XDG_CONFIG_HOME` | Override config directory (default: `~/.config`). Affects `pacto login` credentials and update check cache |
 | `XDG_CACHE_HOME` | Override cache directory (default: `~/.cache`). Affects OCI bundle cache location |
 
 ### Dashboard environment variables
 
-The following variables configure the dashboard when set (see also [Dashboard Container](dashboard-docker.md)). Each mirrors the flag named beside it: an explicitly passed flag wins, and otherwise the variable overrides that flag's default.
+The following variables configure the dashboard when set (see also [Dashboard Container](integrations/kubernetes/installation.md#run-the-dashboard-as-a-container)). Each mirrors the flag named beside it: an explicitly passed flag wins, and otherwise the variable overrides that flag's default.
 
 | Variable | Flag | Description |
 |----------|------|-------------|

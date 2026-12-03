@@ -17,7 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
-// recordingPlan and recordingPublish are the two commands docs/ci-badges.md
+// recordingPlan and recordingPublish are the two commands docs/ci.md
 // gives to turn recording on, as a plan job and a job with push rights run
 // them.
 const (
@@ -25,15 +25,15 @@ const (
 	recordingPublish = "pacto stats publish pacto-run.*.json"
 )
 
-// TestDocsRecordingPairRuns: the plan job of docs/ci-badges.md writes a run
+// TestDocsRecordingPairRuns: the plan job of docs/ci.md writes a run
 // record per impacted service with its repository and ref, a push job
 // publishes them, and pacto fleet repositories reads it back as the
 // repository's last CI plan.
 func TestDocsRecordingPairRuns(t *testing.T) {
-	doc := readFile(t, filepath.Join("..", "..", "docs", "ci-badges.md"))
+	doc := readFile(t, filepath.Join("..", "..", "docs", "ci.md"))
 	for _, cmd := range []string{recordingPlan, recordingPublish} {
 		if !strings.Contains(doc, cmd) {
-			t.Fatalf("docs/ci-badges.md does not give %q", cmd)
+			t.Fatalf("docs/ci.md does not give %q", cmd)
 		}
 	}
 	e := newCIEnv(t)

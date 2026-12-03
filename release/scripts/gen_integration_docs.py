@@ -540,7 +540,7 @@ def gen_rbac(k8s: str) -> str:
             "so the base grants are untouched. The Helm chart grants the same rules itself when "
             "`controller.metricsObservation` is `on`; apply the two objects yourself only for "
             "an operator installed without the chart. "
-            "[Opt-in features](limitations.md#opt-in-features) has the YAML and the caveats.\n"
+            "[Opt-in features](troubleshooting.md#opt-in-features) has the YAML and the caveats.\n"
         )
         out.extend(_rbac_rules_table(metrics_role["rules"]))
         out.append("")
@@ -674,7 +674,7 @@ def gen_operator_configuration(repo_root: str, k8s: str) -> str:
         "means some value in `values.yaml` renders this flag; `always on` means the chart "
         "hardcodes it and no value changes it; `no` means the chart never passes it, and "
         "reaching it requires patching the Deployment after install -- which `helm upgrade` "
-        "then reverts. See [Limitations](limitations.md#opt-in-features).\n"
+        "then reverts. See [Limitations](troubleshooting.md#opt-in-features).\n"
     )
     out.append("## Command-line flags\n")
     out.append("| Flag | Type | Default | Via chart | Description |")
@@ -876,7 +876,7 @@ def gen_runtime_observations(repo_root: str, k8s: str) -> str:
         "collector reads Kubernetes resources and always runs. The optional node agent watches "
         "TCP sockets in the Linux kernel with eBPF and publishes one `NodeRuntimeObservation` per "
         "node; the operator merges it into some dimensions when kernel evidence is on "
-        "(`--enable-kernel-evidence`). See [Runtime conformance](runtime-conformance.md). This "
+        "(`--enable-kernel-evidence`). See [Runtime conformance](../../runtime-conformance.md). This "
         "page is generated from the operator's observer and the shared engine packages.\n"
     )
 
@@ -1189,7 +1189,7 @@ def gen_artifact_hub(repo_root: str, k8s: str) -> str:
             "Anything other than a successful verification -- including `no signatures "
             "found` -- means do not deploy it. Not every Pacto artifact is signed; see "
             "[what is signed and what is not]"
-            "(../../installation.md#supply-chain-what-is-signed-and-what-is-not).\n"
+            "(../../support-policy.md#supply-chain-what-is-signed-and-what-is-not).\n"
         )
     out.append("## Artifact Hub repository\n")
     out.append(f"- **Repository ID**: `{ah['repositoryID']}`")
@@ -1213,7 +1213,7 @@ def gen_artifact_hub(repo_root: str, k8s: str) -> str:
 # Hand-written pages used to carry `--version <literal>` inline, which went stale
 # every chart release and shipped copy-pasteable commands that 404. These two
 # partials are generated from the release manifest and `--8<--`'d into
-# installation.md and upgrade.md, so the literal can only ever be the published
+# installation.md (upgrade drawer included), so the literal can only ever be the published
 # one and `make docs-check` catches any drift.
 
 def chart_command(chart_unit: dict, verb: str, release: str = "pacto-operator",

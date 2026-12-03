@@ -16,9 +16,9 @@
     <div class="pacto-hero__grid" aria-hidden="true"></div>
     <div class="pacto-wrap pacto-hero__inner">
       <div class="pacto-hero__copy">
-        {# The category. Not "standard": that word promises governance, a
-           conformance suite and a second implementation. The mark spins on click
-           (javascripts/logo-spin.js). #}
+        {# The mechanism; the headline below names the category. Not "standard":
+           that word promises governance, a conformance suite and a second
+           implementation. The mark spins on click (javascripts/logo-spin.js). #}
         <p class="pacto-hero__eyebrow">
           <svg class="pacto-hero__logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
                fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
@@ -32,39 +32,49 @@
         {# This is the page's only <h1>. Material injects one when the rendered markdown
            has no h1, and here that lands as a meaningless "Home" below the hero.
            docs/index.md therefore opens with a `hidden` h1 whose only job is to suppress
-           it. Change the headline here and there together. #}
-        <h1 class="pacto-hero__title">Know which services a change <em>breaks</em> before it ships.</h1>
-        {# The positioning sentence lives in the first paragraph of README.md, in mkdocs.yml
-           site_description, in `pacto --help` and in the MCP instructions. The hero
-           uses this tagline instead, so the H1 and the tagline do not repeat each
-           other. "Checks", never "proves": the runtime checks have documented limits.
-           Delivery is introduced below the hero, as opt-in alpha. #}
+           it. Change the headline here and there together (tests/architecture/positioning_test.go
+           pins both). The headline is the promise, governed change; operational context
+           is the means and breaking-change detection a consequence, so both follow.
+           Everything above the fold (eyebrow, headline and the two taglines) stays
+           under 60 words: readers decide here whether to read on. #}
+        <h1 class="pacto-hero__title">Let agents change your <em>platform</em> safely.</h1>
+        {# The lead sentence, identical in mkdocs.yml site_description, the first
+           paragraph of README.md, `pacto --help`, the MCP instructions and the
+           operator Chart.yaml; tests/architecture/positioning_test.go pins all six.
+           Change it everywhere at once. The operational context follows it. "Checks",
+           never "proves": the runtime checks have documented limits. #}
         <p class="pacto-hero__tagline">
-          One YAML contract per service. <code>pacto diff</code> flags breaking
-          changes in any pull request, <code>pacto impact</code> names the consumers
-          they break once Pacto can see your fleet, and eBPF checks what is actually
-          running.
+          Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.
         </p>
-        {# Each label names its true destination: "Live demo" opens the running dashboard
-           at /demo/ (built into the docs tree by `make docs`), not the page describing it.
-           It leads because it costs the reader nothing — no install, no registry, no
-           account; Quickstart is for someone who has already decided. #}
+        <p class="pacto-hero__tagline">
+          Operational context makes the checks possible: who owns what, who calls whom and what runs where.
+        </p>
+        {# The hero's one action (Decision 2 of the docs cut, #494). "Try the live demo"
+           opens the running dashboard at /demo/ (built into the docs tree by `make docs`),
+           not the page describing it. It costs the reader nothing: no install, no
+           registry, no account. The three rung cards below are the other three paths,
+           so the landing links exactly four targets (docs_lint.py leg (f) counts them).
+           The migration note further down is an absolute GitHub link, outside that count. #}
         <div class="pacto-hero__actions md-typeset">
           <a href="{{ 'demo/' | url }}#/fleet" class="md-button md-button--primary">Try the live demo</a>
-          <a href="{{ 'pactify/' | url }}" class="md-button">Pactify a service</a>
-          <a href="{{ 'quickstart/' | url }}" class="md-button">Quickstart</a>
         </div>
         {# The verified installer from docs/installation.md, which has the flags and
            the other ways to install. #}
-        <div class="pacto-install"><b aria-hidden="true">$</b><code>curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/<wbr><span>scripts/get-pacto.sh | bash</span></code></div>
+        {# The copy button reuses Material's own md-clipboard look and its clipboard.js
+           wiring: data-clipboard-target is what Material listens for, and it shows the
+           "Copied to clipboard" toast and announces it. #}
+        <div class="pacto-install"><b aria-hidden="true">$</b><code id="pacto-install-cmd">curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/<wbr><span>scripts/get-pacto.sh | bash</span></code><button class="md-clipboard md-icon pacto-install__copy" type="button" title="Copy the install command" aria-label="Copy the install command" data-clipboard-target="#pacto-install-cmd"></button></div>
         {# Name the cost next to the button that spends it: the primary CTA fires an
-           ~5 MB download (4.3 MB of gzipped Wasm plus the UI). The second sentence points at the definition, not at the
-           list of exclusions — non-goals cannot build a model the reader lacks. #}
+           ~5 MB download (4.3 MB of gzipped Wasm plus the UI). #}
         <p class="pacto-hero__note">
-          Other ways to install are in <a href="{{ 'installation/' | url }}">Installation</a>.
           The demo runs in your browser and downloads about 5&nbsp;MB.
-          Pacto is for the teams who operate many services; start with
-          <a href="#what-is-pacto">what Pacto&nbsp;is</a>.
+        </p>
+        {# Agents and scripts written against core 4 read the tool and refusal-code maps
+           here. TODO(494-rebase): 515-S12 P6a writes the "Core 5" section; check the
+           #core-5 anchor once it lands. #}
+        <p class="pacto-hero__note">
+          Upgrading an agent written against core 4? Read the
+          <a href="https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md#core-5">core 5 migration guide</a>.
         </p>
       </div>
 
@@ -109,6 +119,32 @@
     </div>
   </section>
 
+  {# The three rungs, See, Gate and Deliver, in the order README.md, `pacto --help`
+     and the MCP instructions give them (tests/architecture/positioning_test.go).
+     One sentence each: delivery carries the same weight as the other two, and
+     platform mode sits beside running on top of your platform. Each card leads to
+     its reader journey: See to the agent journey, Gate to the quickstart, Deliver
+     to "Deliver a change". #}
+  <section class="pacto-facts" aria-label="See, gate, deliver">
+    <div class="pacto-wrap pacto-facts__inner">
+      <div class="pacto-fact">
+        <p class="pacto-fact__k">01 · see</p>
+        <h2 class="pacto-fact__title"><a href="{{ 'mcp-integration/' | url }}">See what runs</a></h2>
+        <p>People and agents ask who owns a service, what it calls and what runs where. Every answer says what is declared, observed or inferred.</p>
+      </div>
+      <div class="pacto-fact">
+        <p class="pacto-fact__k">02 · gate</p>
+        <h2 class="pacto-fact__title"><a href="{{ 'quickstart/' | url }}">Gate every change</a></h2>
+        <p><code>pacto diff</code> says whether a change is breaking and <code>pacto impact</code> names the consumers it breaks before it ships.</p>
+      </div>
+      <div class="pacto-fact">
+        <p class="pacto-fact__k">03 · deliver</p>
+        <h2 class="pacto-fact__title"><a href="{{ 'integrations/kubernetes/delivery-operations/' | url }}">Deliver through Stages</a></h2>
+        <p>Opt-in promotion on top of the platform you run, or platform mode with Crossplane and Flux when you have none.</p>
+      </div>
+    </div>
+  </section>
+
   {# The `pacto impact` output of the "Who breaks" section in docs/index.md, with the
      column padding shortened and the long note and gate reason left out. The exit
      code 2 is stated there too. Keep the two in step. #}
@@ -140,25 +176,5 @@ Affected consumers (2):
     </div>
   </section>
 
-  {# Three facts, each one linking to the page that backs it. #}
-  <section class="pacto-facts" aria-label="Pacto at a glance">
-    <div class="pacto-wrap pacto-facts__inner">
-      <div class="pacto-fact">
-        <p class="pacto-fact__k">01 · contract</p>
-        <h2 class="pacto-fact__title"><a href="{{ 'contract-reference/' | url }}">One YAML file per service</a></h2>
-        <p>It names the owner, the interfaces, the dependencies and the versions of each one the service accepts.</p>
-      </div>
-      <div class="pacto-fact">
-        <p class="pacto-fact__k">02 · registry</p>
-        <h2 class="pacto-fact__title"><a href="{{ 'lockfile/' | url }}">Stored in your OCI registry</a></h2>
-        <p>Contracts live in the registry you already run, and <code>pacto.lock</code> pins every dependency by digest.</p>
-      </div>
-      <div class="pacto-fact">
-        <p class="pacto-fact__k">03 · runtime</p>
-        <h2 class="pacto-fact__title"><a href="{{ 'runtime-conformance/' | url }}">Checked while it runs</a></h2>
-        <p>On Linux, eBPF compares what a service does on the network with its contract.</p>
-      </div>
-    </div>
-  </section>
   </div>
 {% endblock %}

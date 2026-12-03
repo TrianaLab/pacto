@@ -20,7 +20,7 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
 .PHONY: build test test-browser-mockup test-browser-functional test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
-        e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context docker-build docker-run \
+        e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context gen-llms docker-build docker-run \
         e2e-operational-graph e2e-operational-graph-core e2e-operational-graph-up e2e-operational-graph-status \
         e2e-operational-graph-logs e2e-operational-graph-down e2e-otel e2e-dashboard-wasm e2e-dashboard-kind \
         e2e-evidence-kind e2e-reconcile-kind e2e-upgrade-kind \
@@ -38,10 +38,11 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
 # Local docs preview includes the in-browser WASM dashboard demo at /demo/.
 DOCS_DEMO := docs/demo
 
-# The docs site serves its own Mermaid rather than fetching one from a CDN, so
-# every mkdocs build needs the frontend's pinned copy staged into the site by
-# release/scripts/mkdocs_mermaid_hook.py. A real file target, not .PHONY: present
-# means installed, so this costs nothing once node_modules exists.
+# The docs site draws its diagrams at build time with the frontend's pinned
+# Mermaid and Playwright (release/scripts/mkdocs_mermaid_hook.py), so every mkdocs
+# build needs that package installed; the renderer installs its own Chromium.
+# A real file target, not .PHONY: present means installed, so this costs nothing
+# once node_modules exists.
 MERMAID_RUNTIME := pkg/dashboard/frontend/node_modules/mermaid/dist/mermaid.min.js
 $(MERMAID_RUNTIME): pkg/dashboard/frontend/package-lock.json
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts --no-audit --no-fund
@@ -325,7 +326,7 @@ e2e-runtime-conformance-kind-logs:
 e2e-runtime-conformance-kind-down:
 	bash tests/acceptance/kind/runtime-conformance.sh down
 
-# The Kubernetes delivery demo (docs/examples/kubernetes-demo.md): -up leaves it
+# The Kubernetes delivery demo (docs/examples/dashboard-demo.md): -up leaves it
 # running, -story plays the payments story, -browser runs B6 to B10, the agent
 # beat and the dashboard journeys, -reach adds prod-us (a second cluster, applied
 # by Argo CD, following prod through signed records
@@ -390,9 +391,14 @@ check-section:
 gen-cli-docs:
 	go run ./cmd/gendocs/
 
-# gen-agent-context writes docs/llms.txt, the agent context pacto skills prints.
+# gen-agent-context writes docs/agent-context.txt, the agent context pacto skills prints.
 gen-agent-context:
-	go run ./cmd/pacto skills > docs/llms.txt
+	go run ./cmd/pacto skills > docs/agent-context.txt
+
+# gen-llms writes docs/llms.txt (the docs index for agents) and docs/llms-full.txt
+# (the agent context plus the pages an agent needs); it reads agent-context.txt.
+gen-llms: gen-agent-context
+	python3 release/scripts/gen_llms.py
 
 # --- Generated dashboard TypeScript SDK (ADR-6) ---------------------------------
 # Huma/OpenAPI is the single source of truth for dashboard HTTP transport. The
@@ -426,8 +432,8 @@ check-dashboard-sdk-drift: generate-dashboard-sdk
 		exit 1; \
 	}
 
-# Documentation (MkDocs Material). Install via `brew install mkdocs-material`
-# or `pip install -r docs/requirements.txt`. Both targets first build the
+# Documentation (MkDocs Material). Install with `pip install -r docs/requirements.txt`
+# (it pins Material and mkdocs-redirects, which the build needs). Both targets first build the
 # in-browser WASM demo into docs/demo/ so the local preview exposes it, mirroring
 # the deployed site. mkdocs honors site_url, so it serves at root locally
 # and the demo lives at /demo/ both locally and in production.

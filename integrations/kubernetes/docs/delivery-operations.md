@@ -1,11 +1,73 @@
-# Delivery reference: plan, propose and approve
+# Deliver a change
 
-How a change is planned, proposed and approved, for
-[Pacto delivery](delivery.md). Setting up a Stage is in
-[Delivery reference: setup and gates](delivery-setup.md). To see first where
-each Stage stands and why a version cannot move yet, run
-`pacto delivery status --service <service> --why`; see
-[status, progress and lifecycle](delivery-status.md).
+Move a cleared version through your Stages, answer the one question Pacto asks
+when it holds a change, and roll back by digest when you need to.
+
+Every change to what a [Stage](../../glossary.md#stage) runs takes the same
+path: candidates, plan, propose and approve. Pacto ships what every consumer
+accepts on its own, asks a person about the rest, and Flux, Argo CD or Kargo
+keep applying what it chose. This page covers that path and the gates you can
+add to the GitOps tools you already run.
+
+Select a step for its command and what it checks:
+
+```mermaid
+flowchart LR
+    %% caption: A version moves when its plan passes; a person answers what Pacto holds.
+    accTitle: Deliver a change
+    accDescr: Read where each Stage stands, list candidates, plan and propose a version, let a person answer a held change, and Flux or Argo CD apply it. A change can be cancelled or rolled back, and a team can leave Pacto delivery.
+    status("Status and why"):::core --> cand("Candidates"):::service
+    cand --> plan("Plan"):::core
+    plan --> propose("Propose"):::core
+    propose --> ask{{"A person decides"}}:::gate
+    ask --> apply("Flux or Argo CD"):::external
+    apply --> undo("Roll back"):::bad
+    apply -.-> leave("Leave delivery"):::external
+```
+
+- `pacto delivery status --why` says where each Stage stands and the one thing that holds a version.
+- `plan` predicts every gate's verdict and who would be asked, before anything moves.
+- Agents propose and cancel their own changes; only people approve.
+- `cancel` works until the Stage moves; after that, roll back by digest.
+- Leaving delivery changes nothing that runs.
+
+<div class="pd-details" markdown>
+<section data-for="status" data-kicker="Read" markdown>
+
+## Status and why
+
+`pacto delivery status --service payments --why`, the MCP tool
+`pacto_delivery_status` and the dashboard's service page return one row per
+Stage you can see, in promotion order, read with your own identity. A
+namespace you cannot list makes the answer `partial`.
+
+| Progress | Meaning |
+|---|---|
+| `up-to-date` | The Stage runs its newest candidate and nothing is open on it |
+| `can-promote` | Nothing holds the candidate back |
+| `needs-person` | A held change or the plan waits for a person's decision |
+| `blocked` | Something must change first: Ready False, no candidate, frozen, observe level, RBAC or a rejected plan |
+| `unknown` | Pacto could not read what it needs to answer |
+
+Each reason carries its fix, and a fix prints a command only when you may run
+it. `paused` comes first: while the promoter is down (`PromoterNotSeen`) or
+cannot read the registry (`DeliveryPaused`), every other field may be stale.
+
+| Ready reason | Fix |
+|---|---|
+| `Unguarded` | Install the delivery admission policies (`delivery.enabled` on the pacto-operator chart) |
+| `CandidateNotFound` | Create the OCIRepository `spec.candidates.ociRepositoryRef` names |
+| `CandidateUnverified` | Set `spec.verify` on the candidate OCIRepository, then publish with `pacto publish` |
+| `NoCandidateSource` | Set `spec.candidates.ociRepositoryRef`, `upstreamStage` or `upstreamRecords` |
+| `ApplierUnreadable` | Create the object `spec.applyRef` names and let the promoter read it |
+| `ApplierUnlabelled` | Label the applier `delivery.pacto.trianalab.io/apply-ref=<stage>` |
+| `ApplierNotOCI` | Point the Application's `spec.source.repoURL` at an `oci://` repository |
+| `NoApplier` | Install Flux or Argo CD |
+
+</section>
+<section data-for="cand" data-kicker="Step 1 of 4" markdown>
+
+## Candidates
 
 ```bash
 pacto delivery candidates -n prod --stage payments
@@ -15,157 +77,351 @@ pacto delivery approve -n prod <operation> --decision approve
 ```
 
 `candidates` lists the versions a Stage may take, with their digests. `--to`
-takes a version, a tag or a digest; a version or a tag must name exactly one
-candidate, or Pacto refuses it and says why. The operation records the digest.
+takes a version, a tag or a digest that names exactly one candidate, and the
+operation records the digest.
 
-`approve` decides as your kubeconfig signs you in. Where the Stage asks for a
-recent sign-in, it makes you log in again in your browser through its own
-`pacto-approve` client instead, so it needs the issuer the cluster trusts
-(`--oidc-issuer-url` or `PACTO_DELIVERY_OIDC_ISSUER_URL`). Where the
-installation accepts signed approvals, it signs your decision keyless after a
-fresh login and pushes it to the registry, and `--intent <record reference>`
-approves with no kubeconfig. See
-[approve from the terminal](delivery-identity.md#approve-from-the-terminal).
+</section>
+<section data-for="plan" data-kicker="Step 2 of 4" markdown>
 
 ## What a plan says
 
 `plan` predicts each gate's verdict and the one question a person would be
-asked. Its `next` lines say which teams must sign, that an agent cannot answer
-and that an operation nobody decides before its approval deadline (24 hours
-unless the Stage's `deadlines.approval` says otherwise) concludes Expired. A
-Rejected plan asks nobody anything; its failing verdict says what to do first.
-A promote held for a person on a frozen Stage also lists the `StageFrozen`
-conflict, and `next` says that even once approved it waits until a person
-unfreezes the Stage. `propose` with the plan's intent digest refuses with
-`PlanStale` if anything moved since. The digest also binds the reason and the
-on-behalf-of person, so pass the same ones you planned with: when they explain
-the difference, `PlanStale` names them.
+asked. Its `next` lines say which teams must sign and that an operation nobody
+decides within 24 hours concludes Expired. When a promote breaks a consumer,
+the plan names a version of that consumer to ship first, shown in the
+dashboard as **Update these first**. Pacto never promotes the other service
+itself.
 
-## Confirm a new publisher
+### Gates on the way to production { #readiness-gate }
 
-Only the promoter raises an Operation of type
-`delivery.pacto.trianalab.io/trust`, named `<stage>-trust-<10 hex>` after the
-signer, when a Stage that watches the registry finds a CI signer no rule, pin
-or policy covers. Its `spec.params.publisher` holds the signer's issuer, subject
-and repository, and its plan holds for a person. Approve it like any held
-operation. It changes no pointer: a confirmed signer becomes a pin, and its
-versions still pass every gate. See
-[confirm a new signer](delivery-security.md#confirm-a-new-signer).
+`pacto.impact` checks the version against the range each consumer in the
+environment accepts. On a promote into a production Stage, `pacto.readiness`
+then reads the version's declared
+[readiness](../../contract-reference/index.md#readiness). A score below
+`minScore` or an expired assessment ends in `READINESS_BELOW_MINIMUM`, which
+names the missing claims and rejects the promote; nobody can accept it. No
+readable readiness ends in `READINESS_UNKNOWN`, which holds the promote for a
+person. A failed gate refuses the operation with
+[`GateFailed`](../../refusal-reference.md#delivery).
 
-## Provision an offering
+</section>
+<section data-for="propose" data-kicker="Step 3 of 4" markdown>
 
-Under profile platform, the promoter raises an Operation of type
-`delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
-when the revision running in the Stage's environment asks an accepted offering
-for a change. Its plan lists every create, update, replace and delete, and its
-`spec.params.planDigest` binds the approval to those changes. A destructive
-change or a production environment always waits for a person. It moves no
-pointer: `Succeeded` means the signed intent was handed to the provider's
-adapter, and Resources shows what the adapter reports. Plan one with
-`pacto delivery plan --type provision`. See
-[Provision with the first-party adapter](../../first-party-adapter.md).
+## Propose
 
-## Restore a backup
+`propose` with the plan's intent digest raises the operation, and refuses with
+`PlanStale` when anything moved since the plan.
 
-A `delivery.pacto.trianalab.io/restore`
-(`pacto delivery propose --type restore --configuration <name>`) restores
-one configuration's backup through an offering that lists the restore under
-`x-pacto-restore`. `pacto.restore` admits the namespace the backup came from
-or a new namespace a person names, and refuses any other
-(`RestoreNotAllowed`). `pacto.destructive` lists every object the restore
-would replace and waits for a person. The promoter reads the target with
-its own permissions; the chart grants it no list there, so its plan asks a
-person for every restore into an existing namespace. Like a provision, the
-restore moves no pointer, and `Succeeded` means the signed intent was handed
-to the adapter. See
-[Restore a backup](../../restore-a-backup.md).
+A restore (`pacto delivery propose --type restore --configuration <name>`)
+brings back the backup of one configuration through an offering that lists
+it under `x-pacto-restore`. It moves no version, admits only the namespace
+the backup came from or a new one a person names (`RestoreNotAllowed`), and
+waits for a person before it replaces anything. See
+[Restore a backup](../../provision-infrastructure.md#restore-a-backup).
 
-## Cancel and roll back
+### Operations Pacto raises { #confirm-a-new-publisher }
 
-`cancel` works until the pointer moves; after that,
-propose `--type rollback --undoes <operation>`. A rollback
-runs no gates, so only a person or break-glass may roll back a rollback or an
-override: an agent proposes a promote of that version instead, which the gates
-judge. One check applies to a rollback a person or agent raises: when a
-consumer's range does not accept the version it returns to (checkout moved to
-`^3` and the rollback goes back to 2.x), that consumer's team approves it
-first. Nothing Pacto cannot see holds a rollback, and the promoter's own
-rollbacks never wait. An agent may
-cancel only an operation it proposed; a rollback or freeze the promoter raised,
-or anyone else's operation, is cancelled by a person or break-glass. Once an
-operation has moved the pointer nobody deletes it, not even break-glass:
-re-checks, rollbacks and history cite it. Only the promoter (after
-`delivery.recorder.operationTTL`, and never the one the Stage runs) and the
-namespace controller remove it. With the recorder off, history names any seq
-whose Operation is gone. Names ending in `-rollback`, `-freeze` or `-stepdown`,
-and `<stage>-auto-` or `<stage>-witnessed-` names, are the promoter's own:
-admission refuses them to everyone else, so nobody can take the name of a
-rollback before the promoter raises it.
+The promoter raises its own operations and holds them for a person: a `trust`
+operation when a Stage finds a CI signer nothing covers (see
+[confirm a new signer](access-and-security.md#confirm-a-new-signer)), and a
+`provision` operation when a running revision asks an offering for a change
+(see [Create infrastructure](../../provision-infrastructure.md)). Neither moves
+a version.
 
-`pacto mcp --delivery` gives agents the tools
-[Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
-propose and cancel only when the apiserver says the caller is an agent.
-
-## Adopt and release
+### Adopt and release
 
 Two operation types move a declared application between Git and its signed
-bundle. Only the promoter raises them, from the declaration: `adopt`
-(`delivery.pacto.trianalab.io/adopt`) when `pacto.trianalab.io/delivery: oci`
-appears, and `release` when it is removed. Each needs one person's approval
-whatever the Stage's autonomy, and an agent's approval never counts. The
-intent digest binds the exact source switch, and the plan shows the objects
-diff. Preview one with `pacto block plan adoption/<name>`; see
+bundle. Only the promoter raises them, from the declaration: `adopt` when
+`pacto.trianalab.io/delivery: oci` appears, and `release` when it is removed.
+Each needs one person's approval whatever the Stage's autonomy. Preview one
+with `pacto block plan adoption/<name>`; see
 [From GitOps to OCIOps](../../gitops-to-ociops.md).
 
-## When another service must move first
+</section>
+<section data-for="ask" data-kicker="Step 4 of 4" markdown>
 
-When a promote breaks a consumer, the plan names a version of that consumer to
-ship first: one that accepts both the running and the new provider version,
-fits the other services there, is newer than what runs and was offered by its
-upstream Stage. It shows in `plan`, `explain`, `status.plan.order` and the
-dashboard's **Update these first**. While a change waits, the promoter plans
-again, so a consumer that moved stops being asked and one newly broken is
-asked. Pacto never promotes the other service itself.
+## Why you were asked
 
-Only consumers in the same environment count. A Pacto's
-`delivery.pacto.trianalab.io/environment` label places it; without one, it is
-where a Stage's Kustomization applies (`targetNamespace`), even if you deployed
-it there for another environment, so label it then. A Pacto that cannot be
-placed counts everywhere and, as a consumer, asks a person.
+Pacto holds a change and asks the [owner team](../../glossary.md#owner-team)
+of each affected service when:
 
-## Who may do what
+- it would break a consumer, or miss a guarantee a consumer requires;
+- its contract does not back the Stage's environment;
+- a check said Unknown;
+- the Stage asks for every promote (`approval.always`) or is on advise;
+- the change is breaking and the Stage ships only non-breaking changes on its own;
+- the version changes who owns the service, or its number is too small for the change;
+- someone asked to raise the Stage's level, or to roll back past a version a consumer moved to.
+
+## Look, then decide
+
+```bash
+kubectl get operations.delivery.pacto.trianalab.io -n prod   # PHASE shows Held
+pacto delivery explain -n prod <change>                       # what is asked and why
+pacto delivery approve -n prod <change> --decision approve    # or accept-unknown, or reject
+```
+
+| Answer | Use it when | What happens |
+|---|---|---|
+| `approve` | The question says "Approve" | Once every team asked has approved, the version goes ahead |
+| `accept-unknown` | A check said Unknown and you accept the risk | The version goes ahead and the record says "accepted" |
+| `reject` | You do not want this version here | The Stage keeps what it runs, or rolls back if it already shipped |
+
+In the dashboard, **Delivery** opens the **Inbox**: each change leads with the
+question and the cards **If you approve** and **If you reject**. A held change
+nobody answers ends after 24 hours as `Expired`, and the person who asked can
+withdraw it with `pacto delivery cancel`.
+
+## What you need to be allowed
+
+You decide when you may update the Stage's workload, such as with the
+built-in `edit` role in its namespace. A service account or an agent group
+never approves. When your admin sets `delivery.promoter.authFreshness`, you
+sign in again in your browser before you decide.
 
 | Identity | May | May not |
 |---|---|---|
-| Agent (its service account or `pacto:agents`) | propose, read and cancel its own operations | approve, freeze, unfreeze, write status, edit the pointer |
-| Person | propose, read and cancel any operation, approve a question when they may update the workload (and, with team narrowing, are in a team asked), freeze, unfreeze | write status (beyond clearing a Stage's `upstreamSeen`) |
+| Agent | propose, read and cancel its own operations | approve, freeze, unfreeze, edit the pointer |
+| Person | propose, cancel, approve when asked, freeze, unfreeze | write status |
 | Break-glass (`pacto:break-glass`) | override and edit `spec.ref.digest` | |
-| Promoter | write status, raise its own operations and open an `autonomy-ramp` | sign or push |
-| Recorder | write the record fields and finalizer, an Approval's `status.record`, `spec.record` and `spec.signedAt`; sign and push records | anything else |
 
-Admission requires an Approval's `spec.by` and `spec.groups` to match the
-requesting user, and a `spec.authTime` to match its login time. The promoter
-does not count a login older than `delivery.promoter.authFreshness` when you
-[set one](delivery-identity.md#a-recent-sign-in-to-decide), an approval from
-the operation's own actor or
-whoever it acts for, one from someone who may not update the Stage's
-workload, one from outside the teams asked when team narrowing is on, one given before the
-question was last asked, an accepted unknown where an approval is needed or an
-approval once the version shipped. The operation's `status.message` says why
-an Approval does not count. Once given, an Approval's spec cannot
-change; the promoter makes its operation its owner, so deleting the operation
-deletes its Approvals. A break-glass edit of the pointer is never undone: it
-is recorded as a witnessed override and the Stage freezes.
+</section>
+<section data-for="apply" data-kicker="Apply" markdown>
 
-Only the promoter may create an `autonomy-ramp` operation, the
-[service-wide raise](delivery-environments.md#the-service-wide-raise), and
-names ending in `-ramp-<10 hex>` are reserved to it. Its `params.stages` is
-part of the intent digest, so the approval binds exactly the Stages it lists.
-An approval of it counts only when the approver may update the workload of
-the first Stage and of every listed Stage.
+## Flux or Argo CD applies it
 
-With the [recorder](delivery-signed-approvals.md) on, an
-Approval counts only once its signed record exists and verifies. The recorder
-signs an Approval made in the cluster on behalf of its author; an approval a
-person signed keyless counts once the promoter verifies its record itself,
-dated by the signature's verified time.
+An approved change moves the digest your Flux or Argo CD source points at, and
+that tool applies it. Follow one version through every Stage, or read the
+signed record of one change:
+
+```bash
+pacto delivery lifecycle --service payments --version 3.0.0
+pacto delivery record get -n prod --stage payments sha256:...
+```
+
+</section>
+<section data-for="undo" data-kicker="Undo" markdown>
+
+## Cancel and roll back
+
+`cancel` works until the pointer moves; after that, propose
+`--type rollback --undoes <operation>`. A consumer whose range does not accept
+the version you return to approves the rollback first. `pacto mcp --delivery`
+gives agents the same steps, with propose and cancel only when the cluster
+says the caller is an agent.
+
+## Roll back by hand
+
+```bash
+pacto delivery blame -n prod --stage payments   # the "change:" line is the change to undo
+pacto delivery undo -n prod <change>            # prints the exact rollback command; changes nothing
+```
+
+After a manual rollback the Stage holds until a person unfreezes it or asks
+for a new version. The dashboard's **History** view has an **Undo** button.
+
+## When a Stage is frozen
+
+A failed version or a forced one freezes the Stage. Fix the cause, then:
+
+```bash
+pacto delivery propose -n prod --stage payments --type unfreeze --reason "fixed the config"
+```
+
+An unfreeze takes effect at once and also clears `HOLD`. Without update rights
+on the workload you are refused with `CannotUpdateWorkload`; with answers
+narrowed to owner teams, a person of another team is refused with
+`NotYourTeam`. The dashboard's **Stages** view has an **Unfreeze** button.
+
+## Force a version (break-glass)
+
+Someone in the [break-glass](../../glossary.md#break-glass) group can force a
+version past every check. It shows in the history and freezes the Stage:
+
+```bash
+to=$(kubectl -n prod get operations.delivery.pacto.trianalab.io <change> -o jsonpath='{.spec.params.to}')
+pacto delivery propose -n prod --stage payments --type override --to "$to" --reason "why"
+```
+
+</section>
+<section data-for="leave" data-kicker="Exit" markdown>
+
+## Leave Pacto delivery
+
+Set `delivery.enabled=false` and run `helm upgrade`, or `helm uninstall` the
+chart. The delivery CRDs, your Stages and history, the workloads and the
+signed records stay; created namespaces stay unless
+`delivery.uninstall.deleteNamespaces=true`. From then on, set the Flux
+`OCIRepository` `spec.ref` or the Argo CD `targetRevision` yourself, and keep
+Flux checking signatures with `spec.verify`:
+
+```yaml
+spec:
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: "^https://token\\.actions\\.githubusercontent\\.com$"
+        subject: "^https://github\\.com/acme/payments/\\.github/workflows/release\\.yml@refs/heads/main$"
+```
+
+With a private Sigstore root, point each `OCIRepository` at a Secret holding
+`trusted_root.json` with `spec.verify.trustedRootSecretRef`. Set
+`delivery.enabled=true` again to come back.
+
+</section>
+</div>
+
+Without Pacto delivery, the same verdict can gate the GitOps tools you run.
+Select a tool for its snippet:
+
+```mermaid
+flowchart LR
+    %% caption: The contract verdict stops the next rollout step in each tool.
+    accTitle: GitOps promotion gates
+    accDescr: The Pacto verdict feeds a Flux health check and an Argo CD health check. A sync gate on the Argo CD repo server checks every render, and Kargo verifies each promotion.
+    verdict("Pacto verdict"):::core --> flux("Flux"):::external
+    verdict --> argo("Argo CD"):::external
+    sync{{"Sync gate"}}:::gate --> argo
+    verdict --> kargo("Kargo"):::external
+```
+
+- A `NonCompliant` Pacto turns a Flux Kustomization unready or an Argo CD Application Degraded.
+- The health checks stop the next step; the sync gate stops the render before Argo CD applies anything.
+- Kargo verifies Freight after it promotes, so a failed check keeps it from the next Stage.
+- An unverified answer never passes by default.
+
+<div class="pd-details" markdown>
+<section data-for="verdict" data-kicker="Verdict" markdown>
+
+## Timing
+
+The gate is as fresh as the verdict behind it.
+
+| Change | When it becomes `NonCompliant` |
+| --- | --- |
+| A mismatch: workload, persistence or configuration | The first reconcile after the workload is observed |
+| An absence: a missing interface, dependency, Secret or ConfigMap | After the [stabilization window](troubleshooting.md#stabilization-delay) (default two minutes) plus one requeue |
+
+A `Compliant` verdict says the workload matches its contract, and nothing
+about request errors.
+
+</section>
+<section data-for="flux" data-kicker="Flux" markdown>
+
+## Flux
+
+Flux reads the verdict through `spec.healthCheckExprs` (kustomize-controller
+v1.5.0 and later). The snippet fails closed: a verdict it does not recognise
+holds the deploy until it times out. Keep `timeout` above the stabilization
+window, and move `Warning` to `failed` if warnings should block:
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/flux-kustomization.yaml"
+```
+
+</section>
+<section data-for="argo" data-kicker="Argo CD" markdown>
+
+## Argo CD
+
+A resource health customization in `argocd-cm` gives a Pacto its health.
+Apply it as a merge patch and restart the controller, which reads it only at
+startup:
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/argocd-cm-pacto-health.yaml"
+```
+
+```bash
+kubectl -n argocd patch configmap argocd-cm --type merge \
+  --patch-file argocd-cm-pacto-health.yaml
+kubectl -n argocd rollout restart statefulset/argocd-application-controller
+```
+
+`argocd admin settings resource-overrides health` evaluates the customization
+against a real Pacto with no sync. A `Compliant` Pacto prints
+`STATUS: Healthy`; a key that did not take prints
+`Health script is not configured` and still exits 0.
+
+</section>
+<section data-for="sync" data-kicker="Render" markdown>
+
+## Gate every Argo CD sync
+
+A Config Management Plugin sidecar on `argocd-repo-server` renders each
+Application folder that holds a `pacto.yaml`, runs `pacto impact --running`
+against what runs on your clusters and hands Argo CD the manifests only after
+a pass. List each cluster's target snapshot in `PACTO_TARGET_SNAPSHOT`.
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/argocd-cmp-pacto.yaml"
+```
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/argocd-repo-server-pacto-patch.yaml"
+```
+
+| `pacto impact` | The render |
+| --- | --- |
+| `0` clear | Passes |
+| `1` blocked or could not run | Fails |
+| `2` unverified | Fails unless `PACTO_ALLOW_UNVERIFIED` allows it |
+
+An Application with an explicit source type runs the same check as a PreSync
+Job instead:
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/argocd-presync-pacto-impact.yaml"
+```
+
+</section>
+<section data-for="kargo" data-kicker="Kargo" markdown>
+
+## Kargo
+
+One shared `ClusterAnalysisTemplate` runs `pacto impact --running` on each
+Freight's contract bundle (Kargo v1.12 or later, with Argo Rollouts). Each
+Stage names its bundle in `vars.pactoBundle` and lists `pacto-impact` under
+`verification.analysisTemplates`.
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/kargo-cluster-analysis-template.yaml"
+```
+
+With `targets: k8s`, Kargo reads its own cluster and needs this role:
+
+```yaml
+--8<-- "tests/acceptance/kind/fixtures/gitops/kargo-impact-rbac.yaml"
+```
+
+The reason a Freight failed is in the AnalysisRun's Job log.
+
+</section>
+</div>
+
+## Try it
+
+Check the first step in the tool you run:
+
+=== "Pacto delivery"
+
+    ```bash
+    pacto delivery candidates -n prod --stage payments
+    ```
+
+=== "Argo CD"
+
+    ```bash
+    kubectl -n argocd get cm argocd-cm \
+      -o jsonpath='{.data.resource\.customizations\.health\.pacto\.trianalab\.io_Pacto}'
+    ```
+
+=== "Kargo"
+
+    ```bash
+    kubectl get clusteranalysistemplates.argoproj.io pacto-impact
+    ```
+
+## Next
+
+Ask for infrastructure the same way: [Create infrastructure](../../provision-infrastructure.md).

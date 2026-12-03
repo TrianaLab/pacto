@@ -1,13 +1,75 @@
-# Ask what happens if (`pacto impact --unavailable`)
+# See who a change affects
 
-[Impact analysis](impact.md) answers who a contract change reaches. The same
-analysis answers what happens if a service becomes unavailable, is removed or
-regresses, over the same snapshot and with the same answer shape.
+Ask who owns a service, who calls it and who breaks if it changes, goes down or is removed, and get the same answer from the dashboard, the CLI or an agent.
 
-## Ask from the CLI
+Pacto joins your contracts, the clusters they run in and the traffic it
+observes into one [operational graph](how-pacto-works.md#three-identities). Every answer
+says when it was true and how much Pacto saw, so you can cite it and know
+when it is incomplete.
 
-Three flags ask about the service as it is, with no contract change. Each takes
-a fleet service key and no positional arguments:
+Each kind of question goes to the same graph; select one for its tool, command and view:
+
+```mermaid
+flowchart LR
+    %% caption: Every question goes to one graph and comes back as one answer that says how much it saw.
+    accTitle: Asking who a change affects
+    accDescr: Questions about owners, callers, what-if events, external systems and a service's history go to the operational graph. It answers as text or JSON and draws the fleet map in the dashboard.
+    own(["Who owns what"]):::actor --> opgraph("Operational graph"):::core
+    deps("Who calls whom"):::service --> opgraph
+    whatif{{"What if"}}:::gate --> opgraph
+    ext("External system"):::external --> opgraph
+    hist[["Changes and history"]]:::stage --> opgraph
+    opgraph --> answer("Answer"):::service
+    opgraph --> map("Fleet map"):::core
+```
+
+- Agents, the CLI and the dashboard read the same graph and get the same answer.
+- Every answer carries `asOf`, its `sources` and what Pacto could not see in `limitations`.
+- When `completeness` is `partial`, a missing result means unknown.
+- A what-if event never blocks: only a contract change has a version a consumer can refuse.
+
+<div class="pd-details" markdown>
+<section data-for="own" data-kicker="Questions" markdown>
+
+## Who owns what and what is wrong
+
+<!-- TODO(494-rebase): rename the dashboard views in this table to the #600 navigation (Overview, Needs attention and Operational graph merge into the fleet map). -->
+
+| Question | MCP tool | CLI command | Dashboard view |
+|---|---|---|---|
+| Which services does my team own? | `pacto_fleet_entities` with `kind=owner`, then `pacto_fleet_search` with `owner` | `pacto fleet entities --kind owner`, `pacto fleet search --owner` | Owners |
+| Which services have no owner claim? | `pacto_fleet_entities` with `ownership=unknown` | `pacto fleet entities --ownership unknown` | Services, filtered by Owner unknown |
+| Which infrastructure capabilities are available? | `pacto_fleet_entities` with `kind=offering` | `pacto fleet entities --kind offering` | Offerings |
+| What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Overview, Needs attention list |
+| How healthy is the organization and how much do we know? | `pacto_fleet_overview` | `pacto fleet overview` | Overview |
+| Where do our contracts leave knowledge out? | `pacto_fleet_attention` with `category=knowledge` | `pacto fleet attention --category knowledge` | The Overview's Contract completeness band |
+| What can this server do? | `pacto_capabilities` | Not needed: the CLI runs every command as you | `GET /api/capabilities` |
+
+</section>
+<section data-for="deps" data-kicker="Questions" markdown>
+
+## Who calls whom
+
+```console
+$ pacto fleet graph payments-service --direction dependents --local examples/demo/bundles
+dependents of payments-service (aggregated across revisions) (2 node(s)):
+    api-gateway (depth 1, declared)
+    orders-service (depth 1, declared)
+```
+
+Each node carries `provenance`: a contract declares the call, Pacto observed
+it or both. `pacto fleet attention --category undeclared` lists the calls
+Pacto saw that no contract declares.
+
+</section>
+<section data-for="whatif" data-kicker="Questions" markdown>
+
+## What if it changes, goes down or is removed
+
+A contract change takes the old and the new revision:
+`pacto impact <old> <new>` grades every consumer against the range it
+accepts ([Check a change in CI](ci.md)). Three flags ask about the service as
+it is, with no contract change:
 
 ```bash
 pacto impact --unavailable redis --local examples/demo/bundles
@@ -15,146 +77,162 @@ pacto impact --removed postgresql --local examples/demo/bundles
 pacto impact --regressed payments-service@sha256:<digest> --local examples/demo/bundles
 ```
 
-Event answers always read the snapshot's observed edges and its callers with
-no contract, because availability is a runtime question. Each consumer carries
-an `effect`, graded over every path from it to the service:
+Each consumer carries an `effect`: `breaks` when some path holds only
+required dependencies, `may-degrade` when every path holds an optional one
+and `unknown` when a hop is only observed or the caller has no contract. A
+removal also lists what each consumer asked the service for, and a regression
+of an artifact digest cites delivery's recorded failures of that digest.
 
-| `effect` | When |
-|----------|------|
-| `breaks` | Some path holds only required dependencies. |
-| `may-degrade` | Every path holds an optional dependency. These consumers have their own lane and never count as unaffected. |
-| `unknown` | The path holds a hop known only from a configuration reference or an observed call, or the caller has no contract. |
+The event gate is `unverified` (exit `2`) when anything depends on the
+service or the answer is partial, and `clear` (exit `0`) only when the
+complete snapshot holds no consumer. In the dashboard, switch Change analysis
+to **What if this service…**; the service page links to it with **What if it
+becomes unavailable?**.
 
-No version is judged, so every `compatibilityVerdict` is `unknown`.
+![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-light.png#only-light)
+![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-dark.png#only-dark)
 
-## Ask about an offering
+### Ask about an offering { #ask-about-an-offering }
 
 `--unavailable` and `--removed` also take `offering:<name>`, which asks the
 same question of every service that provides a
-[platform offering](platform-offerings.md):
+[platform offering](contract-reference/index.md#platform-offerings). Each consumer appears once, with
+the worst effect over the providers it reaches:
 
 ```bash
 pacto impact --unavailable offering:postgresql --local examples/demo/bundles
 ```
 
-Each consumer appears once, with the worst effect over the providers it
-reaches. A provider is never its own consumer. `providers` lists the providers
-the answer covers. In the dashboard answer the offering's own reference fills
-both `offering` and `service`, and each provider carries its owner. A
-regression belongs to one revision, so `--regressed` takes no offering. When
-no visible provider exists, the answer raises `OFFERING_NOT_IN_FLEET`.
-Providers the viewer cannot see are counted in a `HIDDEN_PROVIDERS`
-limitation that makes the answer partial. The
-`pacto_impact` MCP tool takes `offering` in place of `service`, the dashboard
-API takes `offeringKey` and the offering page links here with
-**What if it becomes unavailable?**.
+An agent asks with the `pacto_impact` MCP tool: `event` (`unavailable`,
+`removed` or `regressed`) with `service`, `offering` or `external` in place of
+`old_ref` and `new_ref`.
 
-## An external system changes or goes down
+</section>
+<section data-for="ext" data-kicker="Questions" markdown>
 
-`--changed` and `--unavailable` take `external:<identity>`, which asks about an
-[external system](external-catalog-reference.md) such as a vendor API nobody in
-your organization controls:
+## An external system changes or goes down { #an-external-system-changes-or-goes-down }
+
+`--changed` and `--unavailable` take `external:<identity>`, for an
+[external system](operational-graph-reference.md#external-catalog-reference) such as a vendor API nobody
+in your organization controls:
 
 ```text
 $ pacto impact --changed external:stripe
 Event: stripe changed (inferred external, vendor-api): 2 consumers, 2 declared, 0 observed only  asOf 2026-11-22T09:15:00Z  completeness complete
-changed: 0.0.4 -> 0.0.5  openapi sha256:3e9a… -> sha256:7c21…  clients +stripe-go/77
 gate: unverified (provider is inferred)
 Affected consumers (2):
 ATTENTION (2):
   CONSUMER  SOURCE              CLIENT MAJOR                RANGE                                    OUTCOME
   billing   declared            stripe-go v76 (possible)    unknown                                  attention
   payments  declared, observed  stripe-go v76 (possible)    ^2023.10 (unknown: INFERRED_PROVIDER)    attention
-pin a range:
-  dependencies:
-    - name: stripe
-      ref: oci://registry.example.com/acme/pacto-inferred/stripe
-      required: true
-      compatibility: "^2023.10"
 ```
 
-Consumers are every service that declares, calls or uses the system. Each row
-says where the use was seen, the client major its repository manifest names
-(always `possible`, since a library proves no call) and the range it pins. A
-change puts every consumer in `attention`. An outage breaks a declared required
-use, may degrade a declared optional one and is `unknown` for the rest.
+Consumers are every service that declares, calls or uses the system. A
+change puts every consumer in `attention`; an outage breaks a declared
+required use. The gate is always `unverified`, since an
+[inferred contract](operational-graph-reference.md#inferred-contracts) never clears a gate. When a
+consumer pins no range, the answer ends with the `dependencies` block that
+pins one.
 
-The gate is always `unverified` (exit `2`): Pacto observes no contract of an
-external system, and an [inferred contract](inferred-contracts.md) never clears
-a gate. When a consumer pins no range, the answer ends with a `dependencies`
-block that pins the range the organization pins most, or `unknown`. With no
-inferred contract it is the block that declares the system.
+</section>
+<section data-for="hist" data-kicker="Questions" markdown>
 
-When an inferred contract this installation signed changes its linked OpenAPI
-digest or its clients, the fleet raises
-[`EXTERNAL_CHANGED`](operational-graph-reference.md#external-systems) for 7
-days. When no visible service declares, calls or uses the identity, the answer
-raises `EXTERNAL_NOT_IN_FLEET` and is partial; `pacto fleet search` lists the
-fleet identities. With no observation source the answer raises
-`EXTERNAL_EGRESS_UNREAD`: undeclared callers are not listed. A `changed` event asked of a service or an offering
-raises `EVENT_NEEDS_EXTERNAL`. A note names the contract that
-[claims the system](inferred-contracts.md#claim-an-external-system), or
-`pacto block publish service --start external:<identity>`. MCP takes `external` in place of `service`, and
-the External page links here with **What if it changes?**.
+## A service's changes and history
 
-## The event gate
+The **What changed in this service?** section of the service page,
+`pacto fleet entity` and `pacto_fleet_entity` list each declared change
+between the revisions Pacto holds, in version order: the owner, the domain, a
+dependency, the lifecycle, an environment or a validation finding. The
+**Reached** column says when the revision first reached each Stage you may
+read, from its signed delivery records; with no record it reads **time not
+recorded**.
 
-An event never blocks: only a contract change has a version a consumer can
-refuse. The gate is `unverified` (exit `2`) when anything depends on the
-service or the answer is partial. It is `clear` (exit `0`) only when the
-complete snapshot holds no consumer, and its reason names the observation
-sources consulted, since a service with no contract can still call it. The
-reason names the consumers that break on fresh targets first. A consumer whose
-target evidence is stale was last seen there more than 24 hours before `asOf`.
+![The Changes section of a service page: domain, environment and owner changes by version, each with the revision it was compared with and when it reached a Stage or time not recorded](assets/screenshots/dashboard-service-changes-light.png#only-light)
+![The Changes section of a service page: domain, environment and owner changes by version, each with the revision it was compared with and when it reached a Stage or time not recorded](assets/screenshots/dashboard-service-changes-dark.png#only-dark)
 
-## Removal and regression evidence
+### Recorded impact and today's graph { #recorded-impact-and-todays-graph }
 
-`--unavailable` and `--removed` list each consumer's `resources`: what it
-asked the service for, with the provisioning status per environment. When the
-service declares its lifecycle, such as deprecated or sunset, each consumer
-cites it as `lifecycle` evidence. Policy referrers join a removal as
-`unknown`, since their next revision fails validation. Golden paths that
-reference it are listed under `templates`, never as consumers.
+A delivery history line carries the `pacto.impact` verdict its record signed
+when the change shipped, labelled **Impact recorded**. **Analyse against
+today's graph** opens Change analysis for the same two revisions: who the
+change reaches today, which may differ from the record. Pacto never rebuilds
+a past graph. The **As of (UTC)** field of Delivery history shows what each
+Stage ran at a past time.
 
-`--regressed` grades consumers like `--unavailable`. When the revision is an
-artifact digest (`sha256:...`), Pacto reads delivery's recorded failures of
-that digest with your own cluster credentials: Fail verdicts, failed digests
-and rollbacks, at most 50, under `regression`. A
-`DELIVERY_EVIDENCE_TRUNCATED` limitation counts the facts beyond 50. A rollback line read from a
-Stage's status is marked "from status, not signed". A version names no single
-artifact, so it reads nothing. Whenever delivery cannot be read in full, the
-answer carries a `DELIVERY_EVIDENCE_UNAVAILABLE` limitation with the reason. An
-unread Stage never reads as "no failure recorded".
+### From the CLI and MCP { #from-the-cli-and-mcp }
 
-Two answers about one change differ in time. A delivery record carries the
-`pacto.impact` verdict signed when the change shipped: the impact recorded at
-the time, shown in `pacto delivery history` and on Delivery history. An
-impact answer projects the change onto today's graph, so its consumers may
-differ from the recorded ones. Pacto never rebuilds a past graph; see
-[a service's changes](service-changes.md#recorded-impact-and-todays-graph).
+```bash
+pacto fleet entity service payments-service --reached
+pacto delivery history --all --service payments --at 24h --trust recorder.pub
+```
 
-## From an agent
+`--reached` reads the times with your cluster credentials, as `reached: true`
+does on a stdio `pacto_fleet_entity`. `at` in `pacto_delivery_history` follows
+the rules of `--at` ([history](integrations/kubernetes/delivery-setup.md#history-blame-and-undo)).
 
-The `pacto_impact` MCP tool takes `event` (`unavailable`, `removed` or
-`regressed`) with `service`, `revision` for a regression, or `changed` or
-`unavailable` with `external`, in place of `old_ref` and `new_ref`. Only a stdio server reads delivery evidence, a
-`traces` path or a local ref, so run `pacto mcp --fleet` over stdio beside the
-agent to cite delivery's recorded failures; see
-[Fleet query safety](mcp-reference.md#fleet-query-safety).
+</section>
+<section data-for="opgraph" data-kicker="One graph" markdown>
 
-## In the dashboard
+## Operational graph
 
-Switch the workspace to **What if this service…** to ask the same events. The
-service page and the graph's selected-service panel link to it with **What if
-it becomes unavailable?**. The answer draws one lane per effect, plus the
-sources it could not read, and the gate sits under the lanes that decide it.
+An agent asks through the read-only tools of `pacto mcp --fleet`, a person
+through `pacto fleet` or the dashboard. Start the MCP server with
+`--dashboard-url https://pacto.example.com` and every answer carries an `href`
+to the entity's page, so an agent can hand you a link.
 
-![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-light.png#only-light)
-![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-dark.png#only-dark)
+</section>
+<section data-for="answer" data-kicker="Every answer" markdown>
 
-## What's next
+## Read the answer
 
-- [Impact analysis](impact.md): the fields every consumer carries and the
-  release gate of a contract change
-- [Impact consumers and evidence](impact-consumers.md): policy referrers,
-  observed callers and the 24-hour freshness rule
+Every fleet answer carries `meta`: `asOf` is the time it describes, `sources`
+what each source contributed and `limitations` what Pacto could not see.
+`pacto_impact` carries the same fields at the top level. Cite them when you
+repeat an answer.
+
+Each fact says how Pacto knows it:
+
+- **Declared**: a contract says so.
+- **Observed**: Pacto saw it at runtime, in a trace or through the Kubernetes
+  operator.
+- **Inferred**: Pacto derived it, such as a transitive consumer or an
+  inferred contract; an inferred contract never clears a gate.
+
+</section>
+<section data-for="map" data-kicker="Dashboard" markdown>
+
+## The fleet map { #the-headline-figures }
+
+The dashboard draws every service on one map, with what needs attention
+beside it, whether the fleet has 40 services or 10000.
+
+![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-light.png#only-light)
+![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
+
+- **Declared ↔ observed match** is how much of what Pacto can observe matches
+  the contracts; with no observation source it reads "Pacto observes nothing
+  yet", never 100%.
+- **Group by** places services by domain, owner team or environment, and
+  **Show** draws what is declared, observed or both.
+- Zoom from groups to services to cards; **Find a service** (`/`) focuses one,
+  with its callers on the left and what it calls on the right.
+- An attention item about a service focuses it on the map, and the address
+  keeps the view, so a link opens the same map.
+
+`pacto fleet map` and the MCP tool `pacto_fleet_map` give the same answer as
+text and JSON, with `--group <key>` and `--focus <service>`.
+
+</section>
+</div>
+
+## Try it
+
+Ask what breaks if `redis` goes down in the demo fleet, from a clone of the repository:
+
+```bash
+pacto impact --unavailable redis --local examples/demo/bundles
+```
+
+## Next
+
+When a service misbehaves, [investigate a problem](investigate-a-problem.md).

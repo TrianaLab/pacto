@@ -180,7 +180,7 @@ Created in the release namespace and bound to the same ServiceAccount. Used only
 
 ## Optional: metrics-observation ClusterRole
 
-Needed alongside the base role when `--enable-metrics-observation` is set. It is a separate `ClusterRole` (`metrics-observation-role`), never a patch of the base role, so the base grants are untouched. The Helm chart grants the same rules itself when `controller.metricsObservation` is `on`; apply the two objects yourself only for an operator installed without the chart. [Opt-in features](limitations.md#opt-in-features) has the YAML and the caveats.
+Needed alongside the base role when `--enable-metrics-observation` is set. It is a separate `ClusterRole` (`metrics-observation-role`), never a patch of the base role, so the base grants are untouched. The Helm chart grants the same rules itself when `controller.metricsObservation` is `on`; apply the two objects yourself only for an operator installed without the chart. [Opt-in features](troubleshooting.md#opt-in-features) has the YAML and the caveats.
 
 | API groups | Resources | Verbs | Limited to |
 | --- | --- | --- | --- |

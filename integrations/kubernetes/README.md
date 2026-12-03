@@ -9,7 +9,7 @@
 
 Teams declare operational intent in a contract, covering workload type, state and persistence, interfaces, capabilities, dependencies and configurations. They then deploy separately through Helm or Kustomize, and nothing connects the two sides at runtime, so contracts drift from reality silently. The operator closes that gap: it watches `Pacto` custom resources, reads the referenced contract, observes the live workload and reports whether they align, continuously. The operator controller never modifies your workloads.
 
-The same chart ships an opt-in delivery component, its own Deployment, that decides which version runs where and moves Flux or Argo CD source pointers. Its own admission policies guard each promotion. See [Delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
+The same chart ships an opt-in delivery component, its own Deployment, that decides which version runs where and moves Flux or Argo CD source pointers. Its own admission policies guard each promotion. See [Delivery](https://pacto.run/latest/how-pacto-works/#stages-and-records).
 
 **[Pacto](https://github.com/TrianaLab/pacto)** · **[Documentation](https://pacto.run)** · **[Contract reference](https://pacto.run/latest/contract-reference)** · **[Helm chart](charts/pacto-operator/)**
 
@@ -23,7 +23,7 @@ The same chart ships an opt-in delivery component, its own Deployment, that deci
 |-----------|------|
 | [**CLI**](https://github.com/TrianaLab/pacto) | Author, validate, diff, and publish contracts to OCI registries |
 | **Operator** (this repo) | Continuously check runtime alignment between contracts and live workloads |
-| [**Dashboard**](https://pacto.run/latest/dashboard-docker/) | Visualize the service graph, dependency tree, and compliance status |
+| [**Dashboard**](https://pacto.run/latest/integrations/kubernetes/installation/#run-the-dashboard-as-a-container) | Visualize the service graph, dependency tree, and compliance status |
 
 The CLI is the authoring tool. The operator is the runtime feedback loop. The dashboard makes the results visible.
 
@@ -174,7 +174,7 @@ The reason precedence when the gate is unmet is: `Expired` when the assessment h
 
 On gate transitions it emits events sparingly: a `Warning`/`ReadinessGateUnmet` when the gate first drops and a `Normal`/`ReadinessRecovered` when it is met again. Contracts without readiness get neither `status.readiness` nor the condition.
 
-For the canonical score and gate semantics, see the [readiness reference](https://pacto.run/latest/contract-reference/readiness/#readiness-score-and-gate) in the CLI docs.
+For the canonical score and gate semantics, see the [readiness reference](https://pacto.run/latest/contract-reference/#readiness-score-and-gate) in the CLI docs.
 
 ---
 
@@ -277,7 +277,7 @@ If the Secret is missing or cannot be read, the Pacto CR status is set to `Unkno
 
 ## Dashboard
 
-The operator optionally manages a [Pacto Dashboard](https://pacto.run/latest/dashboard-docker/) instance. The dashboard provides a visual service graph showing dependencies, contract versions, readiness and compliance status across all Pacto resources in the cluster. A fleet overview surfaces compliance, readiness and the services that need attention at a glance, and a dedicated Service Readiness view shows per-service scores and check gaps (expired or invalid evidence).
+The operator optionally manages a [Pacto Dashboard](https://pacto.run/latest/integrations/kubernetes/installation/#run-the-dashboard-as-a-container) instance. The dashboard provides a visual service graph showing dependencies, contract versions, readiness and compliance status across all Pacto resources in the cluster. A fleet overview surfaces compliance, readiness and the services that need attention at a glance, and a dedicated Service Readiness view shows per-service scores and check gaps (expired or invalid evidence).
 
 The operator handles the full dashboard lifecycle: Deployment, ClusterIP Service, ServiceAccount, and RBAC. The dashboard image is version-locked to the Pacto library bundled into the controller.
 
@@ -346,7 +346,7 @@ gh attestation verify oci://ghcr.io/trianalab/pacto/operator:<version> --repo Tr
   --deny-self-hosted-runners
 ```
 
-See [Supply chain](https://pacto.run/latest/installation/#supply-chain-what-is-signed-and-what-is-not) for what each artifact carries and how to pin the commit.
+See [Supply chain](https://pacto.run/latest/support-policy/#supply-chain-what-is-signed-and-what-is-not) for what each artifact carries and how to pin the commit.
 
 Verify the Helm chart:
 

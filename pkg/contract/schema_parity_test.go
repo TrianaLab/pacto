@@ -71,31 +71,56 @@ func modelTopLevelFields() map[string]bool {
 	return out
 }
 
-// sectionCatalogue is every contract-reference page that documents top-level
-// contract sections as H2s. It outgrew one page under the documentation word
-// budget, so all of them are read together: a field documented on the wrong one
-// of them would otherwise read as undocumented. publish.md, checks.md and
-// environments.md each carry a single H2 (`## publish`, `## checks`,
-// `## environments`), and nothing else, because the second half of the parity
-// check rejects any H2 on these pages that is not a field.
-// The other pages in that directory (index, validation, overrides, diff) are
-// excluded deliberately — their H2s are concepts.
-var sectionCatalogue = []string{"sections.md", "configuration-and-policy.md", "dependencies-and-state.md", "readiness.md", "publish.md", "checks.md", "environments.md"}
+// sectionCatalogue names the parts of docs/contract-reference/index.md that
+// document top-level contract sections, one `###` heading per field. The
+// contract reference is one page with one `##` part per former page; these parts
+// are read together, so a field documented in the wrong one of them still counts.
+// Publish, Checks and Environments each carry a single field heading
+// (`### publish`, `### checks`, `### environments`), and nothing else, because the
+// second half of the parity check rejects any field-level heading in these parts
+// that is not a field. The other parts (validation, overrides, diff and the rest)
+// are excluded deliberately: their headings are concepts.
+var sectionCatalogue = []string{"Contract sections", "Configuration and policy", "Dependencies and state", "Readiness", "Publish", "Checks", "Environments"}
 
-var h2Pattern = regexp.MustCompile(`(?m)^## (.+)$`)
+var (
+	partPattern  = regexp.MustCompile(`^## (.+?)(?:\s*\{[^}]*\})?\s*$`)
+	fieldPattern = regexp.MustCompile(`^### (.+?)(?:\s*\{[^}]*\})?\s*$`)
+)
 
-// docH2Headings returns every `## <name>` heading (backticks stripped) across the
-// contract-reference pages that catalogue the top-level sections.
+// docH2Headings returns every field heading (backticks stripped) across the
+// parts of the contract reference that catalogue the top-level sections.
 func docH2Headings(t *testing.T, root string) []string {
 	t.Helper()
-	var out []string
+	doc, err := os.ReadFile(filepath.Join(root, "docs", "contract-reference", "index.md"))
+	if err != nil {
+		t.Fatalf("read contract reference: %v", err)
+	}
+	catalogue := map[string]bool{}
 	for _, name := range sectionCatalogue {
-		doc, err := os.ReadFile(filepath.Join(root, "docs", "contract-reference", name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
+		catalogue[name] = true
+	}
+	var out []string
+	seen := map[string]bool{}
+	in, fence := false, false
+	for _, line := range strings.Split(string(doc), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fence = !fence
 		}
-		for _, m := range h2Pattern.FindAllStringSubmatch(string(doc), -1) {
+		if fence {
+			continue
+		}
+		if m := partPattern.FindStringSubmatch(line); m != nil {
+			in = catalogue[m[1]]
+			seen[m[1]] = seen[m[1]] || in
+			continue
+		}
+		if m := fieldPattern.FindStringSubmatch(line); in && m != nil {
 			out = append(out, strings.Trim(strings.TrimSpace(m[1]), "`"))
+		}
+	}
+	for _, name := range sectionCatalogue {
+		if !seen[name] {
+			t.Fatalf("the contract reference has no `## %s` part", name)
 		}
 	}
 	return out
@@ -123,14 +148,14 @@ func TestContractTopLevelFieldParity(t *testing.T) {
 	}
 	for f := range schemaFields {
 		if !docFields[f] {
-			t.Errorf("top-level field %q is in the schema/model but has no `## %s` section in the contract reference", f, f)
+			t.Errorf("top-level field %q is in the schema/model but has no `### %s` heading in the contract reference", f, f)
 		}
 	}
 	// Every reference H2 must be a real top-level field — no concept/ownership/pattern
 	// heading masquerading as a YAML field.
 	for _, h := range h2 {
 		if !schemaFields[h] {
-			t.Errorf("contract-reference H2 %q is not a top-level contract field — demote to H3 or move to Patterns (item 5)", h)
+			t.Errorf("contract-reference field heading %q is not a top-level contract field — demote to H4 or move to Patterns (item 5)", h)
 		}
 	}
 	// Explicit: `verification` is gone from every surface (contract-model item 1).

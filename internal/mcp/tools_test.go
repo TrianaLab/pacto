@@ -253,10 +253,10 @@ func TestSchemaTool(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
 		t.Fatalf("expected valid JSON: %v", err)
 	}
-	if !strings.Contains(parsed.Description, "tells you which services a change breaks before it ships") || !strings.Contains(parsed.Description, "a bare team name") {
+	if !strings.Contains(parsed.Description, "the control plane for what agents and people change in your platform") || !strings.Contains(parsed.Description, "a bare team name") {
 		t.Errorf("expected description to mention Pacto, got: %s", parsed.Description)
 	}
-	if !strings.Contains(parsed.Agents, "An AI agent is a service") || !strings.HasSuffix(parsed.Agents, "contract-reference/checks/#an-agent-is-a-service") {
+	if !strings.Contains(parsed.Agents, "An AI agent is a service") || !strings.HasSuffix(parsed.Agents, "contract-reference/#an-agent-is-a-service") {
 		t.Errorf("expected agent guidance and its link, got: %s", parsed.Agents)
 	}
 	if parsed.Docs == "" {
@@ -336,7 +336,7 @@ func TestInputSchemaNoRequired(t *testing.T) {
 // TestServerInstructionsPosition: the instructions every server starts
 // from say what Pacto is and steer a documentation request to describe_only.
 func TestServerInstructionsPosition(t *testing.T) {
-	for _, want := range []string{"Pacto tells you which services a change breaks before it ships, and checks what is actually running.", "pacto_edit", "AI agent"} {
+	for _, want := range []string{"Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.", "pacto_edit", "AI agent"} {
 		if !strings.Contains(stdioInstructions, want) {
 			t.Errorf("stdioInstructions lacks %q", want)
 		}

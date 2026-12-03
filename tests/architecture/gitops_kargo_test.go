@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ import (
 // policy, its least-privilege role and the released image.
 
 const (
-	kargoPage            = "gitops-kargo.md"
+	kargoPage            = "delivery-operations.md"
 	kargoTemplateFixture = "kargo-cluster-analysis-template.yaml"
 	kargoRBACFixture     = "kargo-impact-rbac.yaml"
 )
@@ -113,8 +114,9 @@ func TestKargoPageIncludesTheTestedFixtures(t *testing.T) {
 			t.Errorf("%s does not include %s verbatim; expected the line %s", kargoPage, fixture, include)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "integrations", "kubernetes", "docs", gitopsPage), "("+kargoPage) {
-		t.Errorf("%s does not link to %s", gitopsPage, kargoPage)
+	// The Kargo gate shares the GitOps page; its #kargo anchor is linked from the chart.
+	if !regexp.MustCompile(`(?m)^#{1,6} +Kargo *$`).MatchString(page) {
+		t.Errorf("%s has no Kargo heading for the #kargo anchor", kargoPage)
 	}
 }
 

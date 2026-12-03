@@ -842,7 +842,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(next).toHaveText('Done');
     await expect(auto).toBeHidden();
     await expect(page.getByTestId('demo-tour-skip')).toBeHidden();
-    await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/demo-tour/');
+    await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/dashboard-demo/#step-3-of-3-ask-the-same-questions-from-a-terminal');
 
     // Back re-opens the previous step, and re-closes its gate: a tour you cannot re-read
     // a step of is a tour you have to restart. It must also not bounce straight forward
@@ -1283,7 +1283,7 @@ test.describe('WASM dashboard demo — workflows', () => {
     }
     // The last step's hand-off to the CLI tour is a different destination and stays its
     // own link, so the disclosure was never repurposed into it.
-    await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/demo-tour/');
+    await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/dashboard-demo/#step-3-of-3-ask-the-same-questions-from-a-terminal');
   });
 
   // "Empty once ready" above would also pass for a counter that never ran at all, so

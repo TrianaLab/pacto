@@ -796,7 +796,7 @@
   status: refuted
   tests:
     - chart:tests/delivery_chart_test.yaml#grants agents no write but proposing and cancelling operations
-    - chart:tests/delivery_chart_test.yaml#grants agents only reads on the Flux pointers under profile idp
+    - chart:tests/delivery_chart_test.yaml#grants agents only reads on the Flux pointers under profile platform
   mutation: patch added to the agent rules' operations verbs; both chart cases went red.
   refuter: The -agent ClusterRole writes only Operations (create, delete); every other rule is get, list or watch, in the default and the idp profile.
 - id: SEC-C-016

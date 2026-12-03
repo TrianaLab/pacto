@@ -1,24 +1,46 @@
-# Drive Pacto from an agent
+# Connect an agent
 
-This page is for an engineer who wants an AI agent, such as Claude, Cursor
-or Copilot, to use Pacto. It covers how to connect the agent, what it can do
-and the limits that keep it safe. Every tool and input is listed
-in the [MCP reference](mcp-reference.md). Once it is connected,
-[Related context, change notices and flows](mcp-agent-flows.md) shows how
-the agent works with few calls and small answers.
+Connect your AI agent, such as Claude, Cursor or Copilot, and it writes and
+checks contracts, answers who owns a service and what runs where and names
+the consumers a change breaks.
 
-Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp),
-[contract](glossary.md#contract), [bundle](glossary.md#bundle),
-[fleet](glossary.md#fleet), [delivery](glossary.md#delivery) and
-[change](glossary.md#change).
+This page connects your agent, then shows what it receives and how it changes
+your platform. Your agent gets the same answers and the same limits as a
+person, so it can See what runs, Gate a change on the consumers it affects and
+propose a delivery that a person approves.
+
+Your agent reaches Pacto in one of two ways:
+
+```mermaid
+flowchart LR
+  %% caption: Run Pacto next to your agent over stdio, or reach an installed Pacto over HTTP with a token.
+  accTitle: Connect an agent
+  accDescr: Your agent runs a local Pacto over stdio, or reaches an installed Pacto over HTTP with a token. The flags you start it with decide what it may do.
+  agent(["Your agent"]):::agent -->|"stdio"| local("Local Pacto"):::core
+  agent -->|"HTTP + token"| installed("Installed Pacto"):::cluster
+  local --> tools{"What it may do"}:::gate
+  installed --> tools
+```
+
+<div class="pd-details" markdown>
+<section data-for="agent" data-kicker="Your agent" markdown>
+
+## Your agent
+
+<!-- TODO(494-rebase): 515-S12 P6a writes the MIGRATION.md "Core 5" section; check the #core-5 anchor once it lands. -->
+
+Install the `pacto` command first ([Quickstart](quickstart.md#step-1-of-5-install-pacto))
+and check that `pacto version` works. An agent written against core 4 finds
+its tool and refusal-code maps in the
+[core 5 migration guide](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md#core-5).
+
+</section>
+<section data-for="local" data-kicker="On your machine" markdown>
 
 ## Connect your agent
 
-With the [Kubernetes operator](integrations/kubernetes/installation.md)
-installed, [connect to it](#connect-to-an-installed-pacto) instead. For a
-local server, install the `pacto` command first ([Installation](installation.md)) and
-check that `pacto version` works. Every agent then starts `pacto mcp` and
-talks to it over its standard input and output. Pick yours:
+Every agent starts `pacto mcp` and talks to it over its standard input and
+output. Pick yours:
 
 === "Claude Code"
 
@@ -68,17 +90,17 @@ talks to it over its standard input and output. Pick yours:
     }
     ```
 
-That starts the default server. To pick another, add its flag to `args`, for
-example `["mcp", "--delivery"]`.
+To start another server, add its flag to `args`, for example
+`["mcp", "--fleet"]`.
 
-## Connect to an installed Pacto
+</section>
+<section data-for="installed" data-kicker="In the cluster" markdown>
 
-The operator's managed dashboard also serves MCP at `/mcp`, in the same
-process and with the same sign-in. One entry gives the agent your
-organization's context (services, owners and what runs), the impact of a
-change on its consumers and, where delivery is on, the Stages and the changes
-through them. The install notes print the URL and a token for the read-only
-`pacto-viewer` ServiceAccount:
+## Connect to an installed Pacto { #connect-to-an-installed-pacto }
+
+The operator's managed dashboard serves MCP at `/mcp`, with the same sign-in.
+The install notes print the URL and a token for the read-only `pacto-viewer`
+ServiceAccount:
 
 ```bash
 export PACTO_TOKEN=$(kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 1h)
@@ -126,8 +148,7 @@ kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 3000:3000
     }
     ```
 
-Behind an Ingress or HTTPRoute, use its host instead. What the agent may do
-follows its token:
+What the agent may do follows its token:
 
 | Token | The agent can |
 |---|---|
@@ -136,13 +157,8 @@ follows its token:
 | A person's own token the cluster accepts, such as an OIDC ID token or an EKS token | Read the fleet and delivery as that person |
 | A token from your issuer, with `dashboard.mcp.exchangeAudience` set | Act as the identity the exchanged token names |
 
-With `dashboard.mcp.exchangeAudience` set, tokens from the dashboard's own
-issuer are exchanged and must name the MCP URL as their audience.
-
-Nobody gets an approve tool.
-
-**Agents that propose.** Give the agent its own ServiceAccount, bind it to
-`pacto-operator-delivery-agent` and mint its token for both audiences:
+An agent that proposes changes gets its own ServiceAccount bound to
+`pacto-operator-delivery-agent`, with a token minted for both audiences:
 
 ```bash
 kubectl create clusterrolebinding my-agent-delivery \
@@ -153,26 +169,16 @@ export PACTO_TOKEN=$(kubectl -n agents create token my-agent \
   --audience pacto-dashboard --audience "$AUD" --duration 1h)
 ```
 
-**Your issuer.** With `dashboard.auth.oidc` set, `dashboard.mcp.exchangeAudience`
-makes the dashboard accept tokens your issuer minted for the MCP URL and
-exchange them with its own OIDC client (RFC 8693) for one the API server
-accepts. The URL must be fixed: `dashboard.mcp.url`, an Ingress host or an
-HTTPRoute hostname. Its path is exactly `/mcp`; a path prefix is not supported. The metadata at `/.well-known/oauth-protected-resource/mcp`
-names the issuer, so a client that supports MCP authorization signs in by
-itself.
+[MCP at /mcp](integrations/kubernetes/access-and-security.md#mcp-at-mcp)
+covers your own issuer and turning the endpoint off.
 
-To turn the endpoint off, set `dashboard.mcp.enabled=false`. `scope:
-namespace` runs no managed dashboard, so it serves no `/mcp`. A dashboard you
-run yourself serves it with `pacto dashboard --mcp`. See
-[MCP at /mcp](integrations/kubernetes/dashboard-authentication.md#mcp-at-mcp).
+</section>
+<section data-for="tools" data-kicker="Choose" markdown>
 
-## Pick what the agent may do
+## Which tools exist { #which-tools-exist }
 
-How you start the server decides what the agent can reach. A bundle,
-`--fleet` and `--delivery` combine in one server; `--root` and `--publish`
-each start a server of their own. The agent's first call can be
-`pacto_capabilities`, which lists what the server serves and who the caller
-is to it.
+How you start the server decides what the agent can reach. If it must change
+nothing at all, use `--root`.
 
 | Start it with | The agent can | It can change |
 |---|---|---|
@@ -184,110 +190,10 @@ is to it.
 | `pacto mcp --delivery` | Everything the default does, plus read delivery state and, if the cluster counts it as an agent, ask for or cancel a change | Contract files and its own requests; it can never approve |
 | `pacto mcp --fleet --delivery` | Both in one session: answer questions about your fleet, read what the dashboard's delivery views show and ask for a change | Contract files and its own requests; it can never approve |
 
-If the agent must change nothing at all, use `--root`.
-
-**Files.** The contract tools run over stdio only. They write to the folder
-the agent names in each call, relative to the folder the server was started in. Pacto does not limit
-which folder, so start the server in the project the agent should work on,
-as a user that can write only there. Claude Code and Cursor start
-it in your project; for Claude Desktop, have the agent pass full paths.
-
-**Fleet.** `--fleet` reads the sources you name with more flags, such as
-`--local ./contracts` for folders, `--oci <ref>` for published contracts and
-`--k8s` for your kubeconfig's cluster. Over stdio it also reads the
-bundles under the folder it was started in (`--local .`); over HTTP it reads
-local bundles only from the `--local` roots you name. See
-[`pacto mcp`](cli-reference.md#pacto-mcp).
-[Ask questions about your organization](ask-your-organization.md) lists the
-questions an agent can answer with it, and [Investigate a problem with
-Mira](investigate-a-problem.md) pairs it with Mira's traces during an incident.
-
-**Credentials.** `--publish`, `--root` and `--fleet` use the registry logins
-of `pacto login`. A bundle's API calls use `--auth name=value` for the
-service's own sign-in, as its OpenAPI document declares it.
-
-## Delivery: who counts as an agent
-
-`--delivery` acts on the cluster your kubeconfig points at, as
-the identity in it. Every service account counts as an agent, and so does
-anyone the platform team's groups name as one; see
-[Who counts as a person, an agent or a team](integrations/kubernetes/delivery-identity.md#who-counts-as-a-person-an-agent-or-a-team).
-Only an agent gets the tools to
-ask for and cancel a change; a person gets only the read tools. So give the
-agent a kubeconfig for its own service account, never yours: an agent holding
-your credentials is you to the cluster. Have the agent fill `on_behalf_of` on
-`pacto_delivery_operation_propose` with the person it works for: then that
-person cannot also approve the change, which keeps two people on every
-change.
-
-Over HTTP, add `?scope=read-only` to the `/mcp` URL to drop the tools that ask
-for or cancel a change, even when the cluster counts the caller as an agent.
-`?scope=authoring` keeps what the cluster allows. Neither adds a tool the
-cluster does not allow.
-
-## Environments built from an offering
-
-An agent drafts a preview environment by editing the contract:
-`pacto_edit` with `add_environments` and an `offering` of
-`{ref, compatibility, values}` names the accepted offering that produces the
-environment's cluster. `pacto_block_plan` with kind `environment-offering`
-and the environment's name shows the provision Operation, its gates and
-whether a person must approve it, and `pacto_block_publish` raises it. The
-fleet tools read the environment as an entity of kind `environment`:
-`pacto_fleet_entities` lists it when asked, and `pacto_fleet_explain` answers
-its declarations, its offering, its targets and the cluster it produced. A
-person approves production, a target outside the unattended list and every
-delete that is not a declared expiry. See
-[Environment compositions](environment-compositions.md).
-
-## What keeps it safe
-
-- **An agent never approves.** In delivery mode it can ask for a change, and
-  Pacto's checks and the owning team decide
-  ([Who may approve](integrations/kubernetes/delivery.md#who-may-approve)).
-  There is no approve tool.
-- **An agent's write is a draft.** `pacto_block_publish` leaves a
-  `draft-<n>` a person reviews and signs; it writes only the plan
-  `pacto_block_plan` answered, by its `intent_digest`; see
-  [plan and publish a block](mcp-reference.md#plan-and-publish-a-block).
-- **Calls to your service are read-only by default.** Only `GET` and `HEAD`
-  operations become tools unless you pass `--allow-writes`. Each call stops
-  after 30 seconds and follows no redirect.
-- **Tools carry safety hints.** Every tool says in MCP whether it is
-  read-only or destructive. Hints guide your client; `--allow-writes` and
-  the stdio-only rules decide what runs.
-- **Partial answers say so.** Fleet answers carry `asOf`, the time
-  they describe, and `completeness`, `complete` or `partial`. When a source was unreachable the answer says `partial`,
-  and "not found" then means "not known".
-- **Most answers are frozen at start.** `--root` and a bundle (the
-  `./my-service` argument) are read
-  once when the server starts. Restart it to see newer services or versions.
-  `--fleet` rebuilds its snapshot when a call arrives 30 seconds or more
-  after the last rebuild attempt.
-- **Over the network, callers must sign in.** By default the server talks
-  over standard input and output. With `-t http` it serves HTTP on this
-  machine only, and every request carries the bearer it prints at launch.
-  Serving other machines needs `--auth-issuer` and `--resource`, so every
-  request carries a token from your company sign-in, and the server then
-  refuses `--auth` and `--allow-writes`, which would lend one credential to
-  every caller. With `--fleet` or `--delivery` it exchanges each caller's
-  token (`--exchange-client-id`) and the API server names the caller, as the
-  dashboard does. See
-  [agents over the network](integrations/kubernetes/delivery-agents.md#agents-over-the-network).
-- **Over HTTP the only contract-file tool is `pacto_schema`.** `pacto_edit`
-  and `pacto_check` read and write the server's folders and follow refs with
-  its registry credentials, and every block plan but a new contract reads its
-  cluster, folders and registries, so they run beside the agent with
-  `pacto mcp` over stdio.
-- **A required check drives an agent through `/mcp` alone.** See
-  [how Pacto checks the offering-only path](offering-only-check.md).
-
-## Which tools exist
-
 | Tools | Mode | Read or write |
 |---|---|---|
 | `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
-| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [What pacto init reads](contract-reference/index.md#pactify)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |
@@ -301,36 +207,196 @@ delete that is not a declared expiry. See
 | `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_environments`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_trust` | `--delivery` | Read: what the dashboard's delivery views show, with the caller's identity |
 | `pacto_delivery_operation_propose`, `pacto_delivery_cancel` | `--delivery`, agents only | Ask for or cancel a change |
 
-Over HTTP, from `pacto mcp -t http` or the dashboard's `/mcp`, the contract
-file tools are left out, and the dashboard's `/mcp` serves no `pacto_stats`.
-No server has an approve tool. Pacto skips any API operation named `pacto_*`, so the prefix always means a
-Pacto tool. Inputs and outputs are in the [MCP reference](mcp-reference.md).
+The contract tools write to the folder the agent names, relative to where the
+server started, so start it in the project the agent should work on. Calls to
+your own service are read-only unless you pass `--allow-writes`.
+Fleet answers carry `asOf` and `completeness`: when a source was unreachable
+the answer says `partial`, and "not found" then means "not known". In delivery
+mode, give the agent a kubeconfig for its own service account, never yours.
+
+</section>
+<section data-for="agent-to-local" data-kicker="Arrow" markdown>
+
+## stdio
+
+The agent starts `pacto mcp` itself and talks to it over the command's
+standard input and output. The contract file tools run only this way.
+
+</section>
+<section data-for="agent-to-installed" data-kicker="Arrow" markdown>
+
+## HTTP and a token
+
+The agent sends a bearer token with every request, such as one for the
+read-only `pacto-viewer` ServiceAccount.
+Add `?scope=read-only` to the `/mcp` URL to drop the tools that ask for or
+cancel a change; `?scope=authoring` keeps what the cluster allows. Neither adds
+a tool the cluster does not allow.
+
+</section>
+</div>
+
+- Over stdio, your agent starts `pacto mcp` itself on your machine.
+- An installed Pacto serves MCP at `/mcp`, and every request carries a token.
+- The agent's first call can be `pacto_capabilities`, which lists what the server serves and who the caller is.
+- An agent never approves a change: no server has an approve tool.
+
+Once connected, every change your agent makes takes the same path:
+
+```mermaid
+flowchart LR
+  %% caption: Your agent reads context, plans and checks the impact; a person decides and the outcome comes back as a notice.
+  accTitle: How an agent changes your platform
+  accDescr: A prompt starts the agent, it reads context, plans the change and names who it affects, a person decides, the change applies and a notice tells the agent the outcome.
+  prompt(["Prompt"]):::actor --> context("Read context"):::core
+  context --> plan("Plan"):::core
+  plan --> impact{{"Who it affects"}}:::gate
+  impact --> decide(["A person decides"]):::actor
+  decide --> applies[["Change applies"]]:::stage
+  applies -->|"notice"| context
+```
+
+<div class="pd-details" markdown>
+<section data-for="prompt" data-kicker="Start" markdown>
+
+## Start from a prompt
+
+Three MCP prompts lead your agent through a common flow over Pacto's own
+tools. A prompt calls nothing itself; a step this server cannot serve says
+where it runs.
+
+- `pacto_investigate` starts at the attention list, drills in to the change
+  or evidence that raised an item and out to the consumers it affects.
+- `pacto_promote` reads a service's readiness, plans the promote, names the
+  consumers it affects, proposes it and follows the outcome.
+- `pacto_create_infrastructure` finds an offering, adds it to the contract
+  with tunable parameters only, plans the provision and goes on only when its
+  gates pass.
+
+Three more hand your agent one problem (`fix_problem`), every problem in an
+owner, domain or service (`fix_all_in_scope`) or a decision only a person
+takes (`prepare_decision`). They carry the task alone, never a server or a
+token. `--agent-prompt` on `pacto fleet status` and `pacto fleet explain` and
+the dashboard's `/api/agent-prompt` give the same text, so you can paste an
+ask into any agent.
+
+</section>
+<section data-for="context" data-kicker="See" markdown>
+
+## Read context { #what-your-agent-receives }
+
+Your agent reads what a person sees: who owns each service, which services it
+calls and the version range it accepts from each, the offerings and golden
+paths it may build from (`pacto_block_list`), its environments and what runs
+where. Every fact says whether it was declared in a contract, observed
+running or inferred, and an inferred fact never clears a gate. Every answer
+carries `asOf` and `completeness`: when completeness is `partial`, a missing
+result means unknown.
+
+One `pacto_fleet_explain` call answers an entity with its owner, its domain
+and one list per relation. Each attention item names what raised it and the
+`pacto_impact` call that lists the consumers it reaches.
+
+Answers come summary first within 8192 bytes; `detail: full` raises the cap
+to 65536 bytes. Every list pages with `cursor` and `page_size`.
+
+The resource `pacto://agent-context` and `pacto skills` give your agent the
+model, the rules every answer follows, its tools and the refusal codes. The
+docs site hosts the same text as [agent-context.txt](agent-context.txt), an
+index of these docs as [llms.txt](llms.txt) and the pages an agent needs in
+one file as [llms-full.txt](llms-full.txt).
+
+</section>
+<section data-for="plan" data-kicker="Plan" markdown>
+
+## Plan the change
+
+Your agent plans before it writes: `pacto_block_plan` for a contract, an
+offering or any other block and `pacto_delivery_operation_plan` for a promote,
+a rollback or a scale override. A plan says what happens, which gates pass
+and whether a person decides. For a local `pacto.yaml`, `pacto_edit`,
+`pacto_check` and `pacto_schema` change and check it in place.
+
+Infrastructure comes only through offerings: your agent asks for a database
+by adding an offering to the contract, with the parameters the offering lets
+it tune, and never writes cloud resources itself. A preview environment comes
+the same way: `pacto_edit` with `add_environments` names the offering that
+produces its cluster, and `pacto_block_plan` with kind `environment-offering`
+plans it. See [Create infrastructure](provision-infrastructure.md).
+
+When Pacto refuses, the answer carries a code, the input it is about, the
+next step and the tool to call next. Your agent acts on that step and never
+retries the same call unchanged. Every code is in the
+[refusal reference](refusal-reference.md).
+
+</section>
+<section data-for="impact" data-kicker="Gate" markdown>
+
+## Who it affects
+
+`pacto_impact` names every consumer a change reaches, with a verdict for
+each from the version range it accepts. A consumer Pacto cannot judge is
+Unknown, never counted as fine. Your agent shows this list to the person who
+decides.
+
+</section>
+<section data-for="decide" data-kicker="Decide" markdown>
+
+## Agents propose, people decide
+
+Your agent proposes and a person decides. It proposes an operation with
+`pacto_delivery_operation_propose` and a `correlation_id` it keeps, or
+publishes a draft with `pacto_block_publish` and the plan's intent digest.
+A person signs every draft an agent publishes and approves production and
+destructive provisioning. No server has an approve tool.
+
+</section>
+<section data-for="applies" data-kicker="Deliver" markdown>
+
+## The change applies
+
+A cleared change moves through your Stages and is recorded with who asked for
+it. Pacto labels each tool call with an actor kind: `agent` when the MCP
+client names itself or the request carries `User-Agent: agent-<name>`, and
+`unknown` otherwise. On the command line, set `PACTO_AGENT` to your agent's
+name, such as `claude-code`, and its run records carry `actorClass: agent`.
+The label grants and narrows nothing; an unlabelled run counts as `unknown`,
+never as a person.
+
+</section>
+<section data-for="applies-to-context" data-kicker="Arrow" markdown>
+
+## A notice instead of polling
+
+A server with a live source, such as the dashboard's `/mcp`, lets your agent
+subscribe to four topics instead of polling: `pacto://changes/fleet`,
+`pacto://changes/attention`, `pacto://changes/delivery` and
+`pacto://changes/clusters`. A notice carries identities and `asOf`, and only
+for what your agent may read. The delivery notice of an operation carries its
+`correlation_id`. After a reconnect, your agent reads
+`pacto://changes/<topic>?since=<asOf>`.
+
+</section>
+</div>
+
+- Your agent reads owners, dependencies and what runs where, each marked declared, observed or inferred.
+- Every write is planned and checked against the consumers it affects first.
+- A refusal names the next step, so your agent recovers without guessing.
+- A person approves; your agent proposes and follows the outcome.
 
 ## Try it
 
-```text
-You:    Create a contract for a stateful Go HTTP API called user-service
-        that stores data in PostgreSQL
-Claude: [writes pacto.yaml with an HTTP interface and marks the service as
-         keeping data that survives a restart]
+Add Pacto to your project's `.mcp.json` for Claude Code, then ask your agent
+to check the contract in your project:
 
-You:    Add a dependency on payments-api
-Claude: [calls pacto_edit with add_dependencies]
-
-You:    Check the contract in ./user-service
-Claude: user-service is valid.
+```json
+{
+  "mcpServers": {
+    "pacto": { "command": "pacto", "args": ["mcp"] }
+  }
+}
 ```
 
-Pacto adds a dependency only from calls it observed, which pactify does when
-the [node agent](glossary.md#node-agent) runs in the cluster. The node agent
-is a Pacto program on each Kubernetes node, separate from the AI agent that
-calls these tools. Add any other dependency yourself, as in the second
-prompt.
+## Next
 
-## If the tools do not show up
-
-1. Run `pacto version` to check Pacto is installed and on your `PATH`.
-2. Check your MCP configuration file for JSON syntax errors.
-3. Ask your agent to list its tools (in Claude Code, `/mcp`).
-4. Add `-v` to `args` to see what the server does while it starts, such as
-   reading a bundle from a registry. It logs nothing per tool call.
+Look up every tool, input and answer: [MCP reference](mcp-reference.md).

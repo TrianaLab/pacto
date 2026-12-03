@@ -360,10 +360,10 @@ tests:
             - {apiGroups: [delivery.pacto.trianalab.io], resources: [stages, approvals], verbs: [get, list, watch]}
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list]}
 
-  - it: grants agents only reads on the Flux pointers under profile idp
+  - it: grants agents only reads on the Flux pointers under profile platform
     template: templates/delivery/rbac.yaml
     set:
-      profile: idp
+      profile: platform
       delivery.enabled: true
     capabilities:
       apiVersions:

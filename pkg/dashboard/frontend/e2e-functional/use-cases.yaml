@@ -332,7 +332,7 @@ usecases:
     stories: [516-S5, 516-S6, 511-S8]
     docs: [Deliver a change]
   - id: UC-BACKSTAGE
-    title: Export the fleet to Backstage and sit on top of any IDP
+    title: Export the fleet to Backstage and sit on top of any platform
     kind: parity
     routes: [golden-paths]
     cli: [pacto export, pacto export backstage]

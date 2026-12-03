@@ -1,24 +1,40 @@
 # Why Pacto
 
-A team ships a change to its service, and a service another team owns breaks.
-The pull request looked safe: a minor version bump and a few lines of YAML.
-Review answers whether the change is correct. It rarely answers who the change
-breaks, because that knowledge sits in other teams' code.
+Pacto lets agents and people change your platform safely: every change goes
+through a contract and is checked against who it affects before it applies.
 
-Pacto tells you which services a change breaks before it ships, and checks
-what is actually running. This page follows one change through review twice,
-first without Pacto and then with it.
+The checks work because Pacto knows who owns each service, what it calls,
+which versions it accepts and what actually runs. This page follows one
+harmless-looking change through review with and without Pacto, then shows where
+Pacto fits next to the tools you already run.
+
+`orders` 2.4.0 adds one enum value and moves a deprecation date:
+
+```mermaid
+flowchart LR
+    %% caption: The same change reviewed twice: without Pacto it breaks billing, with Pacto billing's team knows first.
+    accTitle: One change, two ways
+    accDescr: orders 2.4.0 adds an enum value and moves a deprecation date. Without Pacto it breaks billing in production. With Pacto it is validated, diffed, its consumers are listed and billing's next build sees the change.
+    change("orders 2.4.0"):::service --> without("Without Pacto"):::bad
+    change --> validate("pacto validate"):::core
+    validate --> diff("pacto diff"):::core
+    diff --> consumers{{"Who breaks"}}:::gate
+    consumers --> build("billing's next build"):::service
+```
+
+- Without Pacto, the reviewer approves and `billing` breaks in production.
+- `pacto diff` classifies the added enum value as breaking.
+- `pacto impact` names `billing` and its owner, `finance`, before the merge.
+- `billing`'s next build warns `finance` about the earlier sunset date.
+
+<div class="pd-details" markdown>
+<section data-for="change" data-kicker="The change" markdown>
 
 ## One change, two ways
 
-The `commerce` team owns `orders`. It publishes version 2.4.0 with two
-changes:
-
-- The order `status` in the `orders-api` response gains a new value,
-  `refunded`. The value lives in a shared component that the response
-  references with `$ref`.
-- The deprecated `orders-v1` interface now goes away on 2026-12-01 instead of
-  2027-06-01.
+The `commerce` team owns `orders`. Version 2.4.0 adds the value `refunded` to
+the order `status` in the `orders-api` response, and moves the sunset of the
+deprecated `orders-v1` interface from 2027-06-01 to 2026-12-01.
 
 ```yaml title="orders-2.4.0/interfaces/orders-api.yaml (excerpt)"
 components:
@@ -42,19 +58,21 @@ dependencies:
         ordering: per-key
 ```
 
-### Without Pacto
+</section>
+<section data-for="without" data-kicker="Without Pacto" markdown>
 
-The reviewer sees one added enum value in a components file, a date moved in
-a deprecation notice and a minor version bump. Adding a value looks additive,
-so the reviewer approves. Nothing in the diff names `billing`, and nobody on
-the `commerce` team knows that `billing` decodes `status` into a closed type.
+## Without Pacto
 
-The release goes out. The first refunded order reaches `billing`, which
-rejects the response, and invoices for that order stop. On 2026-12-01 the
-`orders-v1` endpoint disappears, and `billing` learns about the new date from
-its error rate.
+The reviewer sees one added enum value and a minor version bump. Adding a
+value looks additive, so the reviewer approves. Nothing in the diff names
+`billing`. The first refunded order reaches `billing`, which rejects the
+response, and invoices stop. On 2026-12-01 `orders-v1` disappears and
+`billing` learns the new date from its error rate.
 
-### With Pacto: validate the new revision
+</section>
+<section data-for="validate" data-kicker="With Pacto" markdown>
+
+## With Pacto: validate the new revision
 
 `pacto validate` checks the contract in stages and names the next command to
 run:
@@ -75,7 +93,10 @@ SKIP closure            not requested (--closure)
 Next: pacto impact PUBLISHED_REF orders-2.4.0
 ```
 
-### With Pacto: diff the two revisions
+</section>
+<section data-for="diff" data-kicker="With Pacto" markdown>
+
+## With Pacto: diff the two revisions
 
 `pacto diff` compares 2.3.0 with 2.4.0. It resolves the `$ref` and judges the
 enum where the response uses it. A new value in a response is `BREAKING`,
@@ -97,7 +118,10 @@ version, so 2.4.0 claims less than the change does. The reason names the
 component, `#/components/schemas/OrderStatus`, so the reviewer knows which file
 to read.
 
-### With Pacto: list the consumers
+</section>
+<section data-for="consumers" data-kicker="With Pacto" markdown>
+
+## With Pacto: list the consumers
 
 `pacto impact` joins the diff with the contracts in the `fleet` folder and
 names the services that depend on `orders`:
@@ -124,9 +148,12 @@ whether `billing` handles `refunded`. The range `^2.0.0` accepts 2.4.0, and
 the note says that a range match leaves the breaking change to check. A local
 folder knows no deployments, so the gate is `unverified`. With a source that
 knows where services run, such as `--target-state` or `--k8s`, the gate can
-tell deployed consumers apart. See [impact analysis](impact.md).
+tell deployed consumers apart. See [impact analysis](how-pacto-works.md#check-a-change-before-it-ships).
 
-### With Pacto: the consumer's next build
+</section>
+<section data-for="build" data-kicker="With Pacto" markdown>
+
+## With Pacto: the consumer's next build
 
 Once 2.4.0 is published, the `billing` pipeline checks the contracts it
 depends on. The new sunset reaches `finance` as a warning with the date and
@@ -158,56 +185,166 @@ Next: fix dependencies[0].requires at billing/pacto.yaml:16:5 [GUARANTEE_UNMET],
 validation failed with 1 error(s)
 ```
 
-## What changes for each role
+</section>
+</div>
 
-- **Provider team.** Run `pacto diff` before you tag a release. The
-  `Required bump` line tells you which version the change needs, and
-  `interfaces[].lifecycle` tells consumers when an interface goes away.
-- **Consumer team.** Declare a `compatibility` range and the guarantees you
-  rely on in `dependencies[].requires`. `pacto validate --closure` warns you
-  about each deprecated interface and fails when a provider stops meeting a
-  requirement.
-- **Reviewer.** Read the `pacto impact` output on the pull request. It names
-  the classification, each affected consumer and its owner.
-- **Platform team.** Run `pacto impact` in CI. It reads the signed target
-  snapshot your clusters publish to the registry, and takes more sources such
-  as `--oci` or `--k8s`. See
-  [who breaks in CI](ci.md#on-every-pull-request-who-breaks).
-- **On-call.** The operator and `pacto run` compare a running service with its
-  contract and report findings such as `INTERFACE_ABSENT` and
-  `DEPENDENCY_UNREACHABLE`. See [runtime conformance](runtime-conformance.md).
-- **Agents.** The MCP tools `pacto_check` and `pacto_impact` return the same
-  stages, `Next` line and consumer list a person sees. See
-  [AI assistants (MCP)](mcp-integration.md).
+The same contracts that caught this change connect Pacto to the tools around it:
 
-## Start with a pilot
+```mermaid
+flowchart LR
+    %% caption: Pacto sits between the tools that describe a service and the tools that run it, with the registry as its source of truth.
+    accTitle: Where Pacto fits
+    accDescr: Interface tools feed Pacto. People and agents take the same path through it. Pacto keeps signed versions in an OCI registry, leaves deploying to tools such as Flux and Argo CD and sits on top of your platform.
+    iface("Interface tools"):::service --> pacto("Pacto"):::core
+    agent(["People and agents"]):::agent --> pacto
+    pacto -- "signed versions" --> registry[("OCI registry")]:::registry
+    pacto --> deploy("Deploy tools"):::external
+    pacto --> platform("Your platform"):::external
+```
 
-Pick two or three services you already run where one calls another. A pilot
-needs no change to service code.
+- Pacto reads the OpenAPI and schemas you already have inside the contract.
+- People, CI and agents get the same checks, the same answer and the same next step.
+- With OCIOps your registry decides what runs where, and Git stays optional.
+- Flux, Argo CD, Helm and Terraform keep deploying, and your platform keeps its catalog.
 
-1. [Pactify each service](pactify.md): give it a contract that describes what
-   it offers and which versions of its providers it accepts.
-2. Add `pacto diff` and `pacto impact` to each pull request. See
-   [CI](ci.md) and [GitHub Actions](github-actions.md).
-3. Add `pacto validate --closure` to each consumer's build, so deprecations and
-   unmet guarantees reach the consumer team.
+<div class="pd-details" markdown>
+<section data-for="iface" data-kicker="Composes" markdown>
 
-Measure the pilot for a few release cycles:
+## Interface tools
 
-- Breaking changes `pacto diff` reports before merge, and how many of them the
-  author did not expect.
-- Review time on pull requests that bump a provider version.
-- Consumers that hear about a sunset from `pacto validate --closure` before the
-  sunset date.
+Pacto composes the interface tools it sits between. A contract references the
+OpenAPI, AsyncAPI and configuration schemas a service already has, so it stays
+correct when they change.
 
-Expand when the pilot teams act on the impact output during review. Add the
-services that call the pilot services next, because each new consumer makes
-the impact answer more complete. The [tenets](manifesto.md#tenets) explain the
-design choices behind each check.
+</section>
+<section data-for="agent" data-kicker="Same path" markdown>
 
-## Limits and other tools
+## Agents take the same path {#agents-take-the-same-path}
 
-Pacto lists what it cannot do yet in the
-[known limitations](https://github.com/TrianaLab/pacto#known-limitations).
-[How Pacto relates to other tools](comparison.md) compares it with the tools
-you may already use.
+A person, a CI job and an agent over MCP get the same checks for each kind of
+change. An agent creates a service through the same checked building blocks as
+a person, and those blocks are the only way Pacto makes a change. Agents get no
+approve tool, and the admission policies refuse an approval from an agent.
+
+- [Connect an agent](mcp-integration.md)
+
+</section>
+<section data-for="pacto" data-kicker="Pacto" markdown>
+
+## Tenets {#tenets}
+
+These tenets decide Pacto's design, in priority order:
+
+1. Every feature answers who a change breaks.
+2. A confirmed contradiction is an error. A missing observation is Unknown.
+3. The contract describes the service you already run, with no change to service code.
+4. Declaration stays separate from observation.
+5. Every dependency states what it relies on.
+6. Compatibility is computed from the contract.
+7. Contracts travel through existing infrastructure.
+8. The core observes. When acting is opted in, Pacto acts only through declared, planned, gated and refusable operations.
+9. People, CI and agents take the same path.
+
+The [manifesto](https://github.com/TrianaLab/pacto/blob/main/MANIFEST.md)
+explains each one.
+
+### How Pacto compares {#how-pacto-compares}
+
+Reviewed on 2026-11-16. Maintainers review this table at every minor release;
+check the source page before you rely on a cell. ✅ is first-class, Partial is
+adjacent or limited and "not verified" means the source page alone does not
+settle it.
+
+| Tool | Versioned artifact | Semantic diff | Dependency graph | Transitive policy | Runtime verify | Deploys? | Source |
+|---|---|---|---|---|---|---|---|
+| **Score** | not verified | not verified | Partial | not verified | not verified | No | [Score specification](https://docs.score.dev/docs/score-specification/score-spec-reference/) |
+| **Crossplane Configuration** | ✅ | not verified | Partial | not verified | Partial | Yes | [Configurations](https://docs.crossplane.io/latest/packages/configurations/) |
+| **KubeVela** | Partial | Partial | not verified | not verified | not verified | Yes | [Version control](https://kubevela.io/docs/end-user/version-control/) |
+| **Kratix** | Partial | not verified | Partial | not verified | not verified | Yes | [Promise reference](https://docs.kratix.io/main/reference/promises/intro) |
+| **Kargo** | Partial | not verified | not verified | not verified | not verified | No | [Core concepts](https://docs.kargo.io/user-guide/core-concepts/) |
+| **Argo CD** | not verified | Partial | not verified | not verified | Partial | Yes | [Argo CD overview](https://argo-cd.readthedocs.io/en/stable/) |
+| **Flux** | not verified | not verified | Partial | not verified | Partial | Yes | [Kustomization](https://fluxcd.io/flux/components/kustomize/kustomizations/) |
+| **Backstage** | not verified | not verified | ✅ | not verified | not verified | not verified | [Descriptor format](https://backstage.io/docs/features/software-catalog/descriptor-format) |
+| **Port** | not verified | not verified | not verified | not verified | not verified | not verified | [Relate blueprints](https://docs.port.io/context-lake/data-model/setup-blueprint/relate-blueprints/) |
+| **Pact** | not verified | Partial | ✅ | not verified | Partial | No | [Pact Broker introduction](https://docs.pact.io/pact_broker) |
+| **oasdiff** | not verified | ✅ | not verified | not verified | not verified | No | [oasdiff README](https://github.com/oasdiff/oasdiff) |
+| **buf** | not verified | ✅ | Partial | not verified | not verified | No | [buf README](https://github.com/bufbuild/buf) |
+| **Pacto** | ✅ | ✅ | ✅ | ✅ (opt-in) | ✅ | No (delivery promotes, opt-in) | This site |
+
+Transitive policy is opt-in: `pacto validate --closure` checks every contract
+in the dependency closure against the policies and fails closed when one
+cannot be resolved ([dependency closure](contract-reference/index.md#dependency-closure)).
+
+Pacto runs in two modes. On top of a platform you already run, public or
+private, it connects through the same [seams](any-platform.md#extend-pacto)
+for both. With no platform, [platform mode](glossary.md#platform-mode) makes
+Pacto your platform, with Crossplane provisioning and Flux applying every
+version.
+
+</section>
+<section data-for="registry" data-kicker="OCIOps" markdown>
+
+## OCIOps: the registry is the source of truth
+
+Signed artifacts and evidence decide which version runs where. CI publishes
+each version with `pacto publish`, signed as an OCI [digest](glossary.md#digest).
+The hub operator reads it by digest, never by a tag that can move, and with the
+[recorder](glossary.md#recorder) on records every decision back as a signed
+[referrer](glossary.md#referrer) you check with `oras` and `cosign`. A member
+cluster joins through the registry alone. Teams that keep manifests in Git
+still can.
+
+Every published object reads back as code:
+`pacto block get oci://<repo>:<version>@<digest> -o json` prints a block and
+`pacto pull <ref>` writes a bundle's files to disk.
+
+<!-- TODO(494-rebase): once #600 ships the Code button and 511-S9 ships pacto export helm, add: the Code button shows each object's code in the dashboard, `pacto block get -o yaml` prints it, and `pacto export helm` exports the whole installation as a Helm chart in OCI, so nothing is locked in. -->
+
+In the CLI
+:   `pacto publish --plan` shows what a signed publish would push, and writes nothing
+
+</section>
+<section data-for="pacto-to-registry" data-kicker="Arrow" markdown>
+
+## Signed versions
+
+Each version arrives in the registry signed, so a Stage can check who
+published it. The hub reads it by digest and writes it onto a Flux
+[OCIRepository](glossary.md#ocirepository) or an OCI-sourced Argo CD
+Application, which applies it.
+
+</section>
+<section data-for="deploy" data-kicker="Complements" markdown>
+
+## Deploy tools
+
+Pacto's core deploys nothing. Opt-in delivery moves the version digest on a
+Flux or Argo CD source, and Flux or Argo CD applies it. With the
+[GitOps promotion gates](integrations/kubernetes/delivery-operations.md#gate-every-argo-cd-sync),
+an Argo CD Application goes Degraded and a Flux Kustomization turns unready
+while its Pacto is `NonCompliant` or `Invalid`. Kargo keeps promoting Freight;
+Pacto adds which consumers would reject the new version.
+
+</section>
+<section data-for="platform" data-kicker="On top" markdown>
+
+## Your platform
+
+Pacto sits on top of the platform you run, public such as Backstage or Port or
+your own private portal. Your catalog keeps what each service depends on;
+Pacto adds the versions each dependency accepts, so `pacto impact` names the
+consumers a new version breaks, and keeps declared relationships apart from
+observed ones.
+
+- [Connect your tools](any-platform.md)
+
+</section>
+</div>
+
+## Try it
+
+See the same review on your machine in five short steps: the [Quickstart](quickstart.md) breaks a consumer and lets Pacto name it.
+
+## Next
+
+Describe a service you own: [Describe a service](developers.md).

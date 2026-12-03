@@ -394,7 +394,7 @@ test-acceptance-kind-evidence:
 	bash tests/acceptance/kind/evidence.sh
 
 # The contract verdict as a DEPLOYMENT GATE: real Flux, real OCIRepository, the
-# two Kustomizations exactly as integrations/kubernetes/docs/gitops.md publishes
+# two Kustomizations exactly as integrations/kubernetes/docs/delivery-operations.md publishes
 # them. Proves the promotion does not run while the contract is violated and does
 # run once it is satisfied — the claim the docs make, on the surface that makes it.
 test-acceptance-kind-gitops-flux:
@@ -559,7 +559,7 @@ ci-oci:
 ci-release-version:
 	bash release/orchestrator/test-release-version.sh
 
-# The guided tour's terminal transcripts (docs/examples/demo-tour.md). Generated
+# The guided tour's terminal transcripts (docs/examples/dashboard-demo.md). Generated
 # rather than transcribed, so docs-check's drift gate holds them to what the CLI
 # actually prints. Offline: it reads the committed demo fixture and nothing else.
 gen-demo-transcripts:
@@ -568,17 +568,19 @@ gen-demo-transcripts:
 # Regenerate every generated doc across the workspace. Core CLI reference first,
 # then the demo transcripts, then every discovered integration's own generator
 # (via its integration.yaml documentation.generateCommand) so a future
-# integration is picked up with no change here.
+# integration is picked up with no change here, then llms.txt and llms-full.txt.
 docs-generate: gen-cli-docs gen-agent-context gen-demo-transcripts
 	@for m in integrations/*/integration.yaml; do \
 		[ -f "$$m" ] || continue; \
 		cmd=$$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$$m')) or {}; print((d.get('documentation') or {}).get('generateCommand',''))"); \
 		[ -n "$$cmd" ] && { echo "==> $$cmd"; eval "$$cmd"; }; \
 	done
+	@# Last: llms.txt and llms-full.txt read the agent context and the generated pages.
+	python3 release/scripts/gen_llms.py
 
 # Preview the assembled site locally (the hook assembles integration docs at build time).
 # Every mkdocs/mike entry point in this repository carries $(MERMAID_RUNTIME): the
-# site serves its own diagram runtime and the hook fails closed without it, so a
+# site draws its diagrams at build time and the hook fails closed without it, so a
 # target that reaches mkdocs without the prerequisite is a clean-checkout failure.
 docs-serve: $(MERMAID_RUNTIME)
 	mkdocs serve
@@ -670,7 +672,7 @@ artifact-drift:
 		integrations/kubernetes/charts/pacto-operator/Chart.yaml \
 		integrations/kubernetes/charts/pacto-operator/values.yaml \
 		integrations/kubernetes/charts/pacto-operator/README.md \
-		docs/examples/compose-demo.md docs/dashboard-docker.md \
+		docs/examples/dashboard-demo.md \
 		integrations/kubernetes/docs/installation.md \
 		tests/acceptance/kind/fixtures/gitops/argocd-repo-server-pacto-patch.yaml \
 		tests/acceptance/kind/fixtures/gitops/argocd-presync-pacto-impact.yaml \
@@ -776,7 +778,8 @@ ci-docs:
 	@$(MAKE) gen-cli-docs
 	@git diff --exit-code docs/cli-reference.md docs/refusal-reference.md integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
 	@$(MAKE) gen-agent-context
-	@git diff --exit-code docs/llms.txt || (echo "docs/llms.txt is out of date. Run 'make gen-agent-context' and commit." && exit 1)
+	@$(MAKE) gen-llms
+	@git diff --exit-code docs/agent-context.txt docs/llms.txt docs/llms-full.txt || (echo "The agent context or llms.txt is out of date. Run 'make gen-llms' and commit." && exit 1)
 
 # Rebuild the committed dashboard UI from frontend source. Single source of truth
 # for the build incantation — reused by ci-ui-drift and the ui-rebuild workflow.

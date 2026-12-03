@@ -52,7 +52,7 @@ no separate "publish" command — production is `release.yml`, staging is
 Versioning is **changeset-driven**, never inferred from a file diff or a PR
 title. `release:version` is `changeset version` +
 `build-release-plan.mjs --transaction` + `apply-release-plan.mjs`: it consumes
-the changesets, bumps versions, and regenerates the manifest, the plan and the
+the changesets, bumps versions and regenerates the manifest, the plan and the
 release transaction. A plain feature merge publishes nothing.
 
 ## Release units and fixed groups
@@ -123,7 +123,7 @@ path (both production `release.yml` and the staging dry-run call them). For each
 - **identical** — the remote already equals the recorded/precomputed digest; record
   (idempotent) and skip.
 - **adopt** — the remote exists with no recorded digest (a push-before-record crash)
-  but its identity proves it is *this* transaction's artifact: a content-addressed
+  but its identity shows it is *this* transaction's artifact: a content-addressed
   digest match (bundles, chart), matching OCI `revision`+`version` provenance
   labels (images), or the complete native Compose identity (`demo-compose`, whose
   publisher is `docker compose publish` — it stamps a moving `created` timestamp
@@ -151,7 +151,7 @@ by proving the remote artifact is this transaction's.
 The staging dry-run (`make release-dry-run`, `orchestrator/dry-run.sh`) runs the
 real artifacts against a disposable local registry through the **same** adapters
 production uses — only coordinates, credentials, signing mode and transport differ.
-It proves transaction selection (core-only / Kubernetes-only / coordinated / recovery),
+It covers transaction selection (core-only / Kubernetes-only / coordinated / recovery),
 per-line partial-failure + resume, concurrency, crash-window recovery, digest
 idempotency and fail-closed conflict.
 

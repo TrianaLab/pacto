@@ -1,14 +1,40 @@
-# Multi-cluster
+# Several clusters
 
-This page describes how one Pacto reads the Pacto resources of several
-clusters and how each signed-in person sees only what each cluster's own RBAC
-lets them read. Keys and cluster names are covered in
-[Clusters and target keys](operational-graph-clusters.md).
+One Pacto reads every cluster you run, and each signed-in person sees only what each cluster's own RBAC lets them read.
 
-## Read several clusters (ad hoc, read-only)
+Read clusters through your kubeconfig contexts, or let them join a hub through
+the registry alone, with no network path between them. A consumer in any
+cluster still counts when you check a change, and delivery reaches members
+without the hub writing into them. Keys and cluster names are in
+[Clusters and target keys](operational-graph-reference.md#operational-graph-clusters).
 
-Name each cluster by its kubeconfig context with `--context`, once per
-cluster:
+The first diagram shows how a hub reads its clusters:
+
+```mermaid
+flowchart LR
+    %% caption: Members publish to the registry, a person approves them and each cluster reviews its own readers.
+    accTitle: How a hub reads its clusters
+    accDescr: Kubeconfig contexts and member clusters reach the hub. A member publishes a snapshot to the registry, a person approves it and the member reviews people over a live channel. Each person sees what each cluster allows, and clusters they cannot see are named as hidden.
+    ctx("Kubeconfig contexts"):::external --> hub("Hub"):::core
+    member("Member cluster"):::cluster -- "publishes" --> reg[("Registry")]:::registry
+    reg --> hub
+    approver(["Approver"]):::actor -- "approves" --> hub
+    member -- "live channel" --> hub
+    hub --> sees(["What you see"]):::actor
+    sees -.-> hidden("Hidden clusters"):::unknown
+```
+
+- `--context`, once per cluster, reads several clusters with each context's own credentials; Pacto writes nothing.
+- A member joins through the registry and counts only after a person approves its key.
+- Each cluster's API server decides what a signed-in person may see there.
+- A cluster you cannot see is named in the answer and marks it partial.
+
+<div class="pd-details" markdown>
+<section data-for="ctx" data-kicker="Read" markdown>
+
+## Read several clusters
+
+Name each cluster by its kubeconfig context:
 
 ```sh
 pacto dashboard --context eu-prod --context us-prod
@@ -16,169 +42,307 @@ pacto fleet status --context eu-prod --context us-prod
 pacto mcp --fleet --context eu-prod --context us-prod
 ```
 
-`pacto fleet`, `pacto impact`, `pacto stats` and `pacto mcp`
-take `--context` beside `--k8s`. `--k8s` keeps reading the current context,
-and `--k8s --context us-prod` reads both. On `pacto dashboard`, outside a pod,
-the named contexts replace the current context: the dashboard neither reads
-it nor signs people in against it. Each context is read with its own
-credentials, even when Pacto runs in a pod with a kubeconfig it mounts itself.
+`pacto fleet`, `pacto impact`, `pacto stats` and `pacto mcp` take `--context`
+beside `--k8s`. These reads are read-only. Two contexts that reach the same
+cluster are read once; one cluster identity on two servers is a
+`CLUSTER_CONFLICT`, and a context with no readable identity beside others is
+refused with `CLUSTER_UNKNOWN`.
 
-These reads are ad hoc and read-only. Pacto reads Pacto resources only, never
-delivery objects or an internal developer platform, and writes nothing in any
-cluster.
+</section>
+<section data-for="member" data-kicker="Member" markdown>
 
-### Each cluster is read once
+## Join a cluster as a member {#member-clusters}
 
-Pacto identifies a cluster by the UID of its `kube-system` namespace. Two
-contexts that reach the same UID on the same server and certificate authority
-are one cluster, read once through the first context. One UID on two servers,
-which happens when a cluster is restored from another cluster's etcd snapshot,
-is a `CLUSTER_CONFLICT`: Pacto reads only the first context and marks the
-answer partial.
+A [member](glossary.md#member) joins a [hub](glossary.md#hub) through the
+registry alone. Install the operator there with `--set registry=ghcr.io/acme`
+and nothing else; it publishes its signed snapshot to
+`ghcr.io/acme/pacto-targets:cluster-<uid>`. A profile `hardened` cluster can be
+a member but never a hub.
 
-A context whose cluster identity Pacto cannot read is refused when other
-clusters are read beside it, with a `CLUSTER_UNKNOWN` limitation that names
-the context, so same-named targets of two clusters never merge. A single
-context keeps working without an identity.
+### Install members {#install-members}
 
-## The sign-in cluster
+Install the chart on every cluster your Argo CD or Flux already knows. First
+grant the reads on the hub with `clusterInventory.enabled=true` and
+`clusterInventory.secretNamespaces`, then generate the files:
 
-The dashboard signs people in against one cluster, the sign-in cluster: the
-in-cluster configuration when the dashboard runs in a pod, else the first
-`--context`, else the current context. The dashboard prints it at start-up as
-`Sign-in cluster:`.
+```sh
+pacto cluster install --from argocd --detected k8s:pacto-operator-system/pacto-operator-detected > pacto-members.yaml
+```
+
+`--from flux` writes an OCIRepository and HelmReleases instead, and `--push`
+publishes the files as one OCI artifact pinned by digest. Label the hub's own
+cluster Secret `pacto.trianalab.io/install=false` so no cluster gets a second
+release. Give each member a push credential without delete as
+`registryPullSecret`. Removal orphans: Pacto keeps running until you
+`helm uninstall` it.
+
+</section>
+<section data-for="member-to-reg" data-kicker="Snapshot" markdown>
+
+## A member publishes its snapshot
+
+### The registry boundary {#the-registry-boundary}
+
+Every member pushes to `pacto-targets`. Give members credentials without
+delete and turn on tag immutability where the registry offers it. A record
+names the key it approves, so a swapped tag never makes a member.
+
+</section>
+<section data-for="reg" data-kicker="Registry" markdown>
+
+## The registry
+
+For a private registry, add a pull-only Secret to the hub's
+`dashboard.ociSecrets`. Never reuse `registryPullSecret`: it can push.
+
+</section>
+<section data-for="approver" data-kicker="Approve" markdown>
+
+## A person approves each member
+
+The new cluster shows as pending on Data sources, in
+`pacto cluster list --registry ghcr.io/acme` and in `pacto_fleet_clusters`.
+Compare the key id with the member's admin, then:
+
+```sh
+pacto cluster approve 9f1c4e2a --key sha256:<snapshotKeyID> --name eu-prod --registry ghcr.io/acme
+```
+
+Approvers need the `approve` verb on `clusterjoins.pacto.trianalab.io`, bound
+to users. `pacto cluster remove 9f1c4e2a --registry ghcr.io/acme` records a
+signed revocation.
+
+</section>
+<section data-for="approver-to-hub" data-kicker="Approval" markdown>
+
+## The approval
+
+The hub checks every approval each time it reads it, so a person who loses
+the grant turns their approvals pending. A rebuilt cluster or a new key shows
+pending again.
+
+A cluster an [environment offering](provision-infrastructure.md#build-an-environment)
+produced joins with no manual step. Its composition installs the Pacto
+operator as a member, the provisioning adapter reports the cluster's UID and
+key id in its signed evidence, and the promoter records a join signed by the
+recorder key when the member's snapshot names the same UID and key. Its
+approver reads `provision:<namespace>/<operation>`. A snapshot with the right
+UID and another key never joins. When the environment retires, the promoter
+records a removal; a person's own approval or removal wins.
+
+</section>
+<section data-for="hub" data-kicker="Hub" markdown>
+
+## The hub
+
+A hub sets `delivery.enabled=true` and `delivery.identities.signers` on its
+operator. Every fleet answer lists each cluster in `meta.clusters`, and
+`pacto fleet status` prints a `Clusters:` line. Filter one cluster with
+`pacto fleet entities --kind target --cluster <uid>` or the dashboard's Cluster
+filter. Delivery rows of another cluster are read-only: acting on one is
+refused with [`RemoteClusterReadOnly`](refusal-reference.md#delivery); run
+the action against that cluster instead.
+
+</section>
+<section data-for="member-to-hub" data-kicker="Live channel" markdown>
+
+## Review people through a live channel {#review-people-through-a-live-channel}
+
+Set `hub.url: https://pacto.acme.com` on an approved member. Its operator dials
+the hub, signs in with its approved installation key and answers one question
+with its own SubjectAccessReview: may this person list this resource here? It
+opens no port. Until then signed-in people see the member hidden and counted.
+
+### Identity models {#identity-models}
+
+With a shared issuer, the hub exchanges the person's token for one whose
+audience is that member only. With different issuers, a person with `approve`
+on clusterjoins approves a group mapping:
+
+```sh
+pacto cluster map-groups 9f1c4e2a --issuer https://login.other.example --map ops=ops-readers --registry ghcr.io/acme
+```
+
+</section>
+<section data-for="sees" data-kicker="RBAC" markdown>
 
 ## What each person sees
 
-Pacto asks each cluster's API server, with that context's credentials, a
-SubjectAccessReview about the signed-in person. A grant on `prod` in
-`eu-prod` shows `prod` in `eu-prod` only, never `prod` in `us-prod`. Each
-context's credentials need `create subjectaccessreviews` in their cluster.
-Answers are kept for a minute per cluster, person, resource and namespace, so a
-removed RoleBinding hides its namespace within that time. A failed review is
-never kept.
+Each cluster's API server reviews the signed-in person. A grant on `prod` in
+`eu-prod` shows `prod` in `eu-prod` only. A ServiceAccount or node identity is
+reviewed in the sign-in cluster only.
 
-Every cluster reviews the same person the sign-in cluster signed in. This is
-right when every cluster maps people the same way: one OIDC issuer with the
-same claim mapping. A [member](member-clusters.md#identity-models) with
-another issuer reviews people under an approved group mapping.
-
-ServiceAccount and node identities exist in one cluster only, so Pacto reviews
-a person whose user starts with `system:serviceaccount:` or `system:node:`, or
-who is in the `system:serviceaccounts` or `system:nodes` group, in the sign-in
-cluster only. Every other cluster is hidden from them as not reviewable.
-
-The HTTP MCP fleet tools and the MCP delivery reads review callers in each
-cluster the same way. Their sign-in cluster is always the current context, or
-the in-cluster configuration in a pod, since `--context` adds clusters there.
-`pacto mcp` prints it at start-up and warns when the fleet does not read it;
-add `--k8s` so that ServiceAccount callers see their own cluster.
+</section>
+<section data-for="hidden" data-kicker="Unknown" markdown>
 
 ## Hidden clusters
 
-A cluster a person sees nothing of is named, never silently left out. Each
-one adds a `CLUSTER_HIDDEN` limitation and marks the answer partial; the
-other clusters' answers stay whole and the request never fails.
+Each hidden cluster adds a `CLUSTER_HIDDEN` limitation; the others stay whole.
 
 | Word | Meaning |
 |---|---|
 | `no access` | You may read no namespace in that cluster. |
-| `review failed` | The review failed or took longer than 5 seconds; the cluster shows again when a review answers. |
-| `not reviewable` | Pacto has no way to review you there: no context reaches it, its identity conflicts or you signed in with a ServiceAccount or node identity of another cluster. |
+| `review failed` | The review failed or took longer than 5 seconds. |
+| `not reviewable` | Pacto has no way to review you there. |
 
-A cluster that stops answering is never read as empty. The dashboard and an
-MCP server keep the last good read and show it as `stale`, with its targets.
-A one-shot command has no earlier read, so the cluster is `unreachable` and
-the answer partial.
+A cluster that stops answering shows its last good read as `stale`.
 
-## Cluster status and filter
+</section>
+</div>
 
-Every fleet answer lists each cluster in `meta.clusters`, with its status,
-its access word and how many targets it shows. `pacto fleet status` prints a
-`Clusters:` line with each cluster's UID, such as
-`Clusters: eu-prod (5b0c...) complete, us-prod (9f1c...) no access`. A context
-Pacto refused to read shows why: `conflicting id` or `unidentified`.
+The second diagram follows a change across clusters:
 
-List one cluster's targets, and the services and revisions that run there,
-with its UID. Inferred services of that cluster are listed too. An id that no
-cluster has, such as a cluster's name, answers an empty list with a
-`CLUSTER_FILTER_UNKNOWN` limitation:
-
-```sh
-pacto fleet entities --kind target --cluster 9f1c4e2a-... --context eu-prod --context us-prod
+```mermaid
+flowchart LR
+    %% caption: The hub asks, each member decides with its own gates, and consumers anywhere count.
+    accTitle: Delivery across clusters
+    accDescr: A person on the hub signs a request into the member's request stream. The member checks it and raises a promote on its own Stage. A follower Stage reads an upstream Stage's signed records. Consumers in other clusters feed the impact gate.
+    person(["Person on the hub"]):::actor -- "signs a request" --> reqs[("Request stream")]:::registry
+    reqs --> checks{{"Member checks"}}:::gate
+    checks --> mstage[["Member Stage"]]:::stage
+    upstream[["Upstream Stage"]]:::stage -- "signed records" --> follower[["Follower Stage"]]:::stage
+    consumers("Consumers elsewhere"):::service --> impact{{"Impact gate"}}:::gate
 ```
 
-The MCP tool `pacto_fleet_entities` takes the same `cluster` argument and the
-dashboard API takes `?cluster=`. On the dashboard, the Services and Targets
-lists show a Cluster filter with a line such as
-`Showing 1 of 2 clusters (us-prod: no access)`, and Data sources shows each
-cluster's status, both only when two or more clusters are known.
+- The hub writes nothing into a member and needs no route to one.
+- A member raises a promote only for a person its own RBAC allows.
+- A follower Stage takes only what its upstream verified.
 
-## Join a cluster through the registry
+<div class="pd-details" markdown>
+<section data-for="person" data-kicker="Deliver" markdown>
 
-A cluster can also join a hub as a [member](glossary.md#member) through the
-registry alone, with no kubeconfig of it, and link out to the hub so that
-each member reviews signed-in people with its own RBAC. See
-[Member clusters](member-clusters.md).
-[Install members](install-members.md) installs the chart on every cluster
-your Argo CD or Flux already knows.
+## Deliver through a member {#deliver-through-a-member}
 
-## Consumers and delivery across clusters
+Plan a promote by service and environment with the digest `pacto publish`
+printed, then confirm with the command the plan prints:
+
+```sh
+pacto delivery plan --service billing --environment production \
+  --to sha256:5e1f... --registry ghcr.io/acme
+pacto delivery propose --service billing --environment production \
+  --to sha256:5e1f... --registry ghcr.io/acme --confirm
+```
+
+An agent hands that command to a person: `pacto_delivery_operation_propose`
+answers `MemberRequestNeedsPerson`.
+
+</section>
+<section data-for="person-to-reqs" data-kicker="Request" markdown>
+
+## A signed request
+
+The confirm step signs one request per placed member, keyless as you. When the
+placement reads only in part, it answers `PlacementUnknown` and signs nothing.
+
+</section>
+<section data-for="reqs" data-kicker="Stream" markdown>
+
+## The request stream
+
+Each member reads its own stream in `<registry>/pacto-targets` every 30
+seconds.
+
+</section>
+<section data-for="checks" data-kicker="Checks" markdown>
+
+## What the member checks
+
+A person signed it (`NotAPerson`), it names this cluster
+(`NotForThisCluster`) and has not expired (`RequestExpired`), one Stage
+matches (`NoStage`, `OutsideAllowlist`, `AmbiguousStage`), the Stage has not
+moved (`PointerMoved`) and the person may create Operations there
+(`NotAllowedHere`). `delivery.remote.allow` narrows what a member takes.
+
+</section>
+<section data-for="mstage" data-kicker="Outcome" markdown>
+
+## The member's Stage
+
+The member's own gates and approvals decide. Each outcome is a record the
+hub reads: `waiting`, `refused`, `raised`, `held`, `applied`, `failed` or
+`concluded`. Approve a `held` member from the hub with
+`pacto delivery approve --intent <record> --registry ghcr.io/acme`.
+
+A member's recorder hands each change of a `control-plane` offering to the
+hub on its own stream, `provisions/<hub uid>/<member uid>`. The hub's
+provider adapter applies a handed change only when the recorder key of a
+member the hub approved signed it, and only a change that renders on the hub.
+
+</section>
+<section data-for="upstream" data-kicker="Upstream" markdown>
+
+## Follow a Stage in another cluster {#follow-a-stage-in-another-cluster}
+
+A Stage can follow a Stage in another cluster through its signed records. Run
+the recorder upstream, trust its key downstream and name the stream:
+
+```yaml
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: payments, namespace: prod}
+spec:
+  service: {name: payments}
+  environment: prod
+  applyRef: {name: payments}
+  candidates:
+    upstreamRecords:
+      repository: registry/delivery/streams
+      stream: 8d1e…/staging/payments
+```
+
+</section>
+<section data-for="upstream-to-follower" data-kicker="Records" markdown>
+
+## Signed records
+
+The follower takes a promote that `Succeeded`, `Verified` and passed the
+published gate upstream, and never a version that failed there. Its own gates
+still run.
+
+</section>
+<section data-for="follower" data-kicker="Follower" markdown>
+
+## When the records cannot be trusted {#when-the-records-cannot-be-trusted}
+
+Without `delivery.promoter.upstreamTrust` the Stage is not `Ready`
+(`UpstreamUntrusted`). A gap, a fork or an unreadable registry reads
+`UpstreamUnreadable`. Removed or rewritten records keep it not `Ready` until a
+person clears the mark:
+
+```bash
+kubectl patch stage <stage> -n <namespace> --subresource=status --type=merge \
+  -p '{"status":{"upstreamSeen":null}}'
+```
+
+</section>
+<section data-for="consumers" data-kicker="Consumers" markdown>
+
+## Consumers and delivery across clusters {#consumers-and-delivery-across-clusters}
 
 A hub's impact gate reads its own cluster and every approved member's signed
-snapshot. `pacto impact --k8s`, the MCP tool `pacto_impact`, Change analysis
-and a promote planned on the hub all read the same clusters. A consumer in
-another member that does not accept the change blocks it and names its
-owners. Data a member publishes can add attention and never clears a gate
-the hub alone would hold.
+snapshot. A consumer in another member that does not accept the change blocks
+it and names its owners.
 
-A breaking change waits for a person while consumers in a cluster are
-unknown:
+</section>
+<section data-for="impact" data-kicker="Unknown" markdown>
 
-- **A cluster that is not a member yet.** Once a person approved or removed a
-  member of this hub, each pending cluster that publishes to its targets
-  repository is counted in `unreadClusters`, with a `CLUSTERS_UNREAD`
-  limitation. The count never names a cluster. Before any approval, and for
-  clusters a person removed, nothing is counted.
-- **A stale or unreachable member.** A consumer with a target there turns a
-  `compatible` verdict into `unknown`, with a note that names the cluster and
-  how long ago it last published. An `incompatible` verdict stays.
-- **A join list Pacto could not read.** The answer stays partial.
+## The impact gate
 
-An event answer, such as `pacto impact --removed payments`, names where each
-consumer runs the same way. While clusters are not members yet, an event
-answer that finds no consumer waits for a person too.
+A breaking change waits for a person while consumers are unknown: a pending
+cluster (`CLUSTERS_UNREAD`), a stale or unreachable member or a join list
+Pacto could not read.
 
-`pacto delivery plan` reads the hub's members too with `--detected`, which
-finds the registry as `pacto cluster list` does.
+</section>
+</div>
 
-### Cluster labels
+## Try it
 
-When an answer reads more than one cluster, `pacto impact` prints a
-`Clusters read:` line and a `clusters:` line under each consumer, and Change
-analysis names each target in the Runs on cell with its cluster, such as
-`eu-prod / checkout`. Labels use the cluster's display name. The UID appears
-only in JSON and tooltips.
+Read two clusters at once and see each one's status on the `Clusters:` line:
 
-### Delivery views
+```sh
+pacto fleet status --context eu-prod --context us-prod
+```
 
-The inbox, Environments and History read delivery from every kubeconfig
-context the dashboard reads that you may see. On a hub, each approved member
-that no context reaches is read from the Stage records it signs, verified with
-its recorder key. A namespace there shows when the member's review lets you
-read its Pactos, and a record that does not verify is counted, never shown. A
-held change of a member is decided on the hub with
-`pacto delivery approve --intent`. Each row carries its cluster, and `listing.clusters` says how completely
-each cluster was read. A namespace you may not list is counted there, and a
-cluster you may not see is counted in `listing.hiddenClusters`, neither
-named. Rows from another cluster are read-only: acting on one is refused with
-`RemoteClusterReadOnly` and the command that acts in that cluster.
+## Next
 
-## Operation records
-
-Delivery runs in one cluster. The Metrics page leaves out the operation
-records of a service you may read whose Stage is in another cluster, and
-counts them: `12 operation records from other clusters are not shown`. The
-statistics answer carries the count as `hidden.otherClusters`. When the
-dashboard cannot read the sign-in cluster's identity, every record that names
-a cluster is hidden, with a `HOME_CLUSTER_UNKNOWN` limitation that counts them.
+[Control who sees and changes what](integrations/kubernetes/access-and-security.md).

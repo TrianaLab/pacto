@@ -95,7 +95,7 @@ To build and test the Go engine:
    `make e2e-runtime-conformance-kind-up` leaves the eBPF node agent scenario
    running the same way, with `-status`, `-logs` and `-down` beside it.
    `make e2e-delivery-demo` plays the
-   [Kubernetes delivery demo](docs/examples/kubernetes-demo.md) (about 45
+   [Kubernetes delivery demo](docs/examples/dashboard-demo.md#kubernetes) (about 45
    minutes); `DELIVERY_DEMO_SHARD=browser` runs one of its CI shards.
 
    **Test the whole product locally.** One command installs the operator,
@@ -235,10 +235,10 @@ Core domain logic lives in `pkg/` and can be imported by external projects. Infr
 ### Testing
 
 Pacto has eight test levels. **A test belongs to exactly one**, chosen by what
-it proves — never by its filename, its language or the feature that happened to
+it checks — never by its filename, its language or the feature that happened to
 introduce it.
 
-| # | Level | What it proves | Lives in | Language | Run with |
+| # | Level | What it checks | Lives in | Language | Run with |
 |---|-------|----------------|----------|----------|----------|
 | 1 | Unit | One package, in isolation | beside the code (`*_test.go`, `*.test.ts`) | Go, TypeScript | `make test`, `make ci-ui` |
 | 2 | Integration | Several real components wired together, nothing over a network a user could reach | `tests/integration/`, `integrations/kubernetes/test/` | Go | `make test-integration`, `make ci-e2e-envtest` |
@@ -312,6 +312,46 @@ Docker-dependent legs — `ci-e2e-compose` and the `test-acceptance-kind-*` scen
 - CLI reference docs are auto-generated. Run `make gen-cli-docs` if you add or change CLI commands.
 - The README's terminal GIFs are recorded with [vhs](https://github.com/charmbracelet/vhs). If the output changes, run `vhs docs/assets/tapes/<name>.tape` from the repository root to regenerate `docs/assets/gifs/<name>.gif`.
 - A docs-only change reaches [pacto.run](https://pacto.run/latest/) on merge when `main` has no pending changesets: the `docs.yml` workflow redeploys the site over the current released version. When `main` carries pending changesets, the docs describe unreleased behavior, so add a `"@pacto/core": patch` changeset and the next release publishes the change.
+- Diagrams are ```` ```mermaid ```` fences drawn by one shared component (`docs/javascripts/pacto-diagram.js` and `docs/stylesheets/pacto-diagram.css`), never styled per page. Every diagram names a one-line caption that says what to notice (`%% caption: ...` on the line after `flowchart LR`; the build fails without it), uses node ids of letters and digits only, and gives every node one semantic class with its shape:
+
+    | Class | Shape | Use it for |
+    |---|---|---|
+    | `actor` | `(["..."])` | a person, or anyone who asks |
+    | `agent` | `(["..."])` | an AI agent |
+    | `core` | `("...")` | a part of Pacto |
+    | `service` | `("...")` | a service, a document or a result |
+    | `registry` | `[("...")]` | an OCI registry or a store of records |
+    | `cluster` | `("...")` | a cluster or the Kubernetes API |
+    | `gate` | `{{"..."}}` | a check, a decision or a hold |
+    | `stage` | `[["..."]]` | a Stage or a step of a promotion |
+    | `external` | `("...")` | a tool Pacto connects to, such as Flux |
+    | `bad` | `("...")` | something broken or failed |
+    | `unknown` | `("...")` | something Pacto cannot observe |
+
+    The build draws every diagram to inline SVG (`release/scripts/mkdocs_mermaid_hook.py` runs the pinned Mermaid in Playwright's Chromium and caches the drawing under `.cache/diagrams/`), so no reader downloads a diagram runtime. A `flowchart LR` also gets a top-to-bottom drawing for phones, and one wider than the desktop column ships top to bottom only. Keep labels to a few words and diagrams to about eight nodes.
+- Narrative pages are diagram-first and read as a short guided page: the value sentence; a two-to-three sentence orientation on what the page covers and why it matters; each diagram introduced by one sentence right above it and followed by three to five short takeaways in a list (what you can do, what you get); one line between two diagrams on how they relate; a `## Try it` section with the one command or click that shows it working; and one `## Next` with one link. `make docs-lint` (leg k) checks that shape outside the drawers. Every other fact goes in the details of the box or arrow it explains, in plain words about what the reader does and gets, never how Pacto is built. Write the details right after the fence, one section per box (keyed by its node id) and per labelled arrow (keyed `<from>-to-<to>`), in the order the diagram reads:
+
+    ```markdown
+    <div class="pd-details" markdown>
+    <section data-for="registry" data-kicker="Source" markdown>
+
+    ## Registry
+
+    What it is, what you do with it and what happens.
+
+    In the CLI
+    :   `pacto fleet search`
+
+    For agents
+    :   `pacto_fleet_search`
+
+    - [Where to go next](operational-graph.md)
+
+    </section>
+    </div>
+    ```
+
+    The heading is the drawer's title and keeps its anchor, so a link to it opens the drawer; `data-tone` (`bad`, `ok`, `gate`, `unknown`) colours an arrow. The definition list shows the command and the tool side by side, and a last list whose items are only links is where to go next (a list of facts keeps its bullets). Without JavaScript, in print and in search the sections read as text under the diagram. Every start, guide and concept page that stays in the narrative is diagram-first, so its inventory row says `interactive: true`: `make docs-lint` fails a row without it, and checks that every box and labelled arrow has details and that every section names one. `make test-browser-docs-site` checks every diagram for fit, contrast, centering, a caption and a class on every node, and every box and arrow for its drawer by pointer and keyboard.
 - Run `make docs-lint` before pushing. It is the gate CI runs over Markdown syntax, prose and page structure, and it is deterministic — no model judges your writing. Rules live in `.markdownlint-cli2.jsonc`, `.vale/styles/Pacto/` and `release/scripts/docs_lint.py`.
 
 ### Operator (Kubernetes integration)

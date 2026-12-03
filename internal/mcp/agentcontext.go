@@ -70,7 +70,7 @@ func ServedOver(transport string) (func(string) bool, error) {
 // AgentContext is the one text that tells an agent how to work with Pacto:
 // the model, the rules every answer follows, the tools, prompts and
 // resources s serves, small answers, the write pattern and the refusal
-// codes. pacto skills prints it, docs/llms.txt is its committed output and
+// codes. pacto skills prints it, docs/agent-context.txt is its committed output and
 // pacto://agent-context serves it for the server's own tools.
 func AgentContext(s func(string) bool) string {
 	var b strings.Builder
@@ -88,15 +88,14 @@ const agentContextIntro = `# Pacto for agents
 
 Pacto is the control plane for what agents and people change in your
 platform: every change goes through a contract and is planned and checked
-against who it affects before it applies. It is a contractual layer over the
-tools a platform already runs, in three steps:
+against who it affects before it applies. It works over the tools a platform
+already runs, in three rungs:
 
-- See: the operational context of each service (owners, domains, consumers,
-  dependencies, offerings and environments), read from contracts,
-  registries, clusters and evidence.
-- Gate: which consumers a change affects, checked before it ships.
-- Deliver: promotions and infrastructure only through offerings; every
-  change planned and checked before it applies.
+- See: owners, domains, consumers, dependencies, offerings and environments,
+  read from contracts, registries, clusters and evidence.
+- Gate: which consumers a change affects before it ships.
+- Deliver: promotions and infrastructure only through offerings; every change
+  planned and checked before it applies.
 
 ## The model
 

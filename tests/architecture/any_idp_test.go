@@ -111,8 +111,8 @@ func TestNulFieldsListsNothingForEmptyOutput(t *testing.T) {
 
 // TestAnyIDPGuideClaimsOnlyWhatShips holds the any-platform guide and the route's
 // annotation table to the code: a range is checked against registry
-// revisions, never against what runs; no contributed-offering seam ships yet;
-// a workload target carries no environment.
+// revisions, never against what runs; a workload target carries no
+// environment.
 func TestAnyIDPGuideClaimsOnlyWhatShips(t *testing.T) {
 	root := repoRoot(t)
 	read := func(name string) string {
@@ -134,8 +134,8 @@ func TestAnyIDPGuideClaimsOnlyWhatShips(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"`rangeReason` reads `INFERRED_PROVIDER`", "`unresolved-dependencies` counts it"} {
-		if !strings.Contains(read("backstage.md"), want) {
-			t.Errorf("docs/backstage.md's dependency-ranges row does not say %q", want)
+		if !strings.Contains(guide, want) {
+			t.Errorf("docs/any-platform.md's dependency-ranges row does not say %q", want)
 		}
 	}
 }

@@ -21,6 +21,7 @@ ledger for every claim family:
   (o) versions with release notes but no GitHub Release are disclosed as such
   (p) no wrapped prose line begins with a number (Markdown eats it as a list)
   (q) the comparison page carries its review date (warns, never fails, when stale)
+  (r) every docs URL hard-coded in code lands on a real page and anchor
 
 Exit code is non-zero if any check fails.
 """
@@ -91,11 +92,14 @@ def integration_docs_dirs() -> list[str]:
 
 def generated_paths() -> list[str]:
     # examples/demo/generated holds the guided tour's terminal transcripts. They
-    # are snippet-included into docs/examples/demo-tour.md, so the drift gate is
+    # are snippet-included into docs/examples/dashboard-demo.md, so the drift gate is
     # the only thing standing between "what pacto prints" and what the page
     # claims it prints -- FENCE_RE executes yaml and nothing else.
     paths = [os.path.join("docs", "cli-reference.md"),
              os.path.join("docs", "refusal-reference.md"),
+             os.path.join("docs", "agent-context.txt"),
+             os.path.join("docs", "llms.txt"),
+             os.path.join("docs", "llms-full.txt"),
              os.path.join("examples", "demo", "generated")]
     for d in integration_docs_dirs():
         rel = os.path.relpath(os.path.join(d, "generated"), REPO_ROOT)
@@ -195,7 +199,12 @@ def check_contracts(pacto_bin: str, md_files: list[str]) -> None:
                     refs: set[str] = set()
                     collect_local_refs(doc, refs)
                     for ref in refs:
-                        dest = os.path.join(tmp, ref)
+                        dest = os.path.normpath(os.path.join(tmp, ref))
+                        # A dependency ref such as ../orders points at a sibling
+                        # contract, which validate does not open; stubbing it
+                        # would write outside the temp dir.
+                        if not dest.startswith(tmp + os.sep):
+                            continue
                         os.makedirs(os.path.dirname(dest), exist_ok=True)
                         with open(dest, "w", encoding="utf-8") as fh:
                             # A stub has to be exactly as parseable as the real
@@ -512,8 +521,7 @@ def check_chart() -> None:
         values = yaml.safe_load(fh)
     known = flatten_keys(values)
     bad_sets = []
-    for path in [os.path.join(K8S, "docs", "installation.md"),
-                 os.path.join(K8S, "docs", "upgrade.md")]:
+    for path in [os.path.join(K8S, "docs", "installation.md")]:
         if not os.path.exists(path):
             continue
         text = read(path)
@@ -571,9 +579,8 @@ def check_coordinates() -> None:
             problems.append(f"{uid} version {u['version']} absent from artifact-hub.md")
     # Authored install snippets must use the manifest chart coordinate, not a stale one.
     for path, unit in ((os.path.join(K8S, "docs", "installation.md"), "operator-chart"),
-                       (os.path.join(K8S, "docs", "upgrade.md"), "operator-chart"),
                        (os.path.join(K8S, "docs", "delivery-setup.md"), "operator-chart"),
-                       (os.path.join(REPO_ROOT, "docs", "pactify.md"), "operator-chart")):
+                       (os.path.join(REPO_ROOT, "docs", "contract-reference", "index.md"), "operator-chart")):
         name = os.path.basename(path)
         chart_coord = units[unit]["coordinate"]
         text = read(path)
@@ -584,7 +591,11 @@ def check_coordinates() -> None:
         # ships a copy-pasteable command that 404s (this happened: 4.7.0 and 5.0.0).
         # The pinned commands live in generated/_{install,upgrade}-command.md, built
         # from the manifest; authored prose must --8<-- them, never inline a literal.
-        for ver in re.findall(r"--version\s+(\d\S*)", text):
+        # Only a chart command counts, judged by the block it sits in (a command
+        # wraps over lines): the contract reference also shows
+        # `pacto block plan ... --version 1.0.0`, which versions an offering.
+        chart_blocks = "\n\n".join(b for b in re.split(r"\n\s*\n", text) if re.search(r"\bhelm\b|/charts/", b))
+        for ver in re.findall(r"--version\s+(\d\S*)", chart_blocks):
             problems.append(
                 f"{name}: hand-written --version {ver}; include "
                 f"generated/_install-command.md, _upgrade-command.md or "
@@ -756,7 +767,7 @@ def check_placeholders() -> None:
 # ---------------------------------------------------------------------------
 
 RELEASE_YML = os.path.join(REPO_ROOT, ".github", "workflows", "release.yml")
-SUPPLY_CHAIN_DOC = os.path.join(REPO_ROOT, "docs", "installation.md")
+SUPPLY_CHAIN_DOC = os.path.join(REPO_ROOT, "docs", "support-policy.md")
 OPERATOR_README = os.path.join(REPO_ROOT, "integrations", "kubernetes", "README.md")
 COORD = re.compile(r"ghcr\.io/[a-z0-9._/-]+")
 
@@ -873,7 +884,7 @@ def check_supply_chain() -> None:
     rows = re.findall(r"^\|\s*[`(]?(ghcr\.io/[^`\s|]+)[`)]?\s*\|([^|]*)\|\s*$", text, re.M)
     if not rows:
         record(False, SUPPLY_CHAIN_CHECK,
-               "no ghcr.io rows found in docs/installation.md -- table moved or renamed")
+               "no ghcr.io rows found in docs/support-policy.md -- table moved or renamed")
         return
 
     real, real_attested, cli_real = signed_coordinates(), attested_coordinates(), cli_attested()
@@ -899,7 +910,7 @@ def check_supply_chain() -> None:
 
     cli = re.search(r"^\|\s*CLI binaries on the GitHub release\s*\|([^|]*)\|\s*$", text, re.M)
     if not cli:
-        problems.append("no 'CLI binaries on the GitHub release' row in docs/installation.md")
+        problems.append("no 'CLI binaries on the GitHub release' row in docs/support-policy.md")
     elif claims_provenance(cli.group(1)) != cli_real:
         problems.append("CLI binaries row " + ("omits the provenance release.yml attests" if cli_real
                                                 else "claims provenance release.yml never attests"))
@@ -911,7 +922,7 @@ def check_supply_chain() -> None:
                 if l.lstrip().startswith("gh attestation verify")]
     commands = verify_commands(text)
     if (real_attested or cli_real) and not commands:
-        problems.append("release.yml attests but docs/installation.md shows no gh attestation verify command")
+        problems.append("release.yml attests but docs/support-policy.md shows no gh attestation verify command")
     for c in commands + verify_commands(read(OPERATOR_README)):
         if VERIFY_IDENTITY not in c:
             problems.append(f"'{c[:60]}...' does not pin the release.yml@refs/heads/main identity")
@@ -922,7 +933,7 @@ def check_supply_chain() -> None:
 
     # gh prints predicateType only under --format json; the human output has no such token.
     if "predicateType" in text and "--format json" not in text:
-        problems.append("docs/installation.md names predicateType without --format json, the only output that prints it")
+        problems.append("docs/support-policy.md names predicateType without --format json, the only output that prints it")
 
     ok = not problems
     record(ok, SUPPLY_CHAIN_CHECK,
@@ -1037,7 +1048,7 @@ def check_accidental_lists() -> None:
 # (q) the comparison page states when it was last reviewed
 # ---------------------------------------------------------------------------
 
-COMPARISON = os.path.join("docs", "comparison.md")
+COMPARISON = os.path.join("docs", "why-pacto.md")
 REVIEWED = re.compile(r"^Reviewed on (\S+?)\.", re.MULTILINE)
 REVIEW_MAX_AGE_DAYS = 183
 
@@ -1074,6 +1085,73 @@ def check_comparison_review() -> None:
             print(f"::warning file={COMPARISON},line={line}::{warning}")
     record(not error, "(q) the comparison page states its review date",
            error or ("stale, see warning" if warning else f"reviewed within {REVIEW_MAX_AGE_DAYS} days"))
+
+
+# ---------------------------------------------------------------------------
+# (r) docs links hard-coded in code  <-  the strict build's site
+# ---------------------------------------------------------------------------
+
+# The dashboard, the chart, the CLI and the MCP server link pages of the
+# published site. `mkdocs build --strict` sees none of those links, so a page
+# merged or an anchor renamed would break them silently. Each one must land on a
+# real page (never a redirect stub) and, with a fragment, on a real `id`.
+DEEP_LINK = r"pacto\.run/latest/[A-Za-z0-9_./#-]*"
+# Placeholders tests use to exercise link handling, not links to a page.
+DEEP_LINK_PLACEHOLDERS = {"x", "x/#y"}
+
+
+def code_deep_links() -> list[tuple[str, str]]:
+    """(file:line, path[#anchor]) for every docs URL in tracked files outside the docs."""
+    proc = run(["git", "grep", "-n", "-o", "-E", DEEP_LINK, "--",
+                ":!docs", ":!*.md", ":!pkg/dashboard/ui", ":!*CHANGELOG*"])
+    out = []
+    for line in proc.stdout.splitlines():
+        where, _, url = line.rpartition(":")
+        target = url[len("pacto.run/latest/"):].rstrip(".")
+        if target not in DEEP_LINK_PLACEHOLDERS:
+            out.append((where, target))
+    return out
+
+
+def deep_link_problems(links: list[tuple[str, str]], site: str) -> list[str]:
+    problems, pages = [], {}
+    for where, target in links:
+        path, _, anchor = target.partition("#")
+        page = os.path.join(site, path, "index.html")
+        if page not in pages:
+            pages[page] = read(page) if os.path.isfile(page) else None
+        html = pages[page]
+        if html is None:
+            problems.append(f"{where}: /{path} is not a page")
+        elif re.search(r'http-equiv="refresh"', html, re.I):
+            problems.append(f"{where}: /{path} is a redirect stub, link the canonical page")
+        elif anchor and not re.search(r'\bid="' + re.escape(anchor) + '"', html):
+            problems.append(f"{where}: /{path} has no #{anchor}")
+    return problems
+
+
+def selftest_deep_links() -> None:
+    """The resolver fails closed: a missing page, a redirect stub and a missing anchor all bite."""
+    with tempfile.TemporaryDirectory() as site:
+        for rel, html in {"a": '<h2 id="b">B</h2>', "old": '<meta http-equiv="refresh" content="0; url=../a/">'}.items():
+            os.makedirs(os.path.join(site, rel))
+            with open(os.path.join(site, rel, "index.html"), "w", encoding="utf-8") as fh:
+                fh.write(html)
+        assert deep_link_problems([("f:1", "a/#b"), ("f:2", "a/")], site) == [], "deep-link leg rejects good links"
+        bad = deep_link_problems([("f:1", "gone/"), ("f:2", "old/"), ("f:3", "a/#c")], site)
+        want = ["not a page", "redirect stub", "no #c"]
+        assert len(bad) == 3 and all(w in b for w, b in zip(want, bad)), f"deep-link leg missed a broken link: {bad}"
+
+
+def check_deep_links(site: str) -> None:
+    selftest_deep_links()
+    links = code_deep_links()
+    problems = deep_link_problems(links, site)
+    targets = sorted({t for _, t in links})
+    detail = (f"{len(problems)} broken: " + " ; ".join(problems) if problems
+              else f"{len(links)} links to {len(targets)} targets resolve:\n" +
+              "\n".join("        /" + t for t in targets))
+    record(bool(links) and not problems, "(r) docs links in code resolve to real pages and anchors", detail)
 
 
 # ---------------------------------------------------------------------------
@@ -1124,8 +1202,9 @@ def main() -> int:
     # (c) strict build
     with tempfile.TemporaryDirectory() as site:
         proc = run(["mkdocs", "build", "--strict", "--site-dir", site])
-    record(proc.returncode == 0, "(c) mkdocs build --strict",
-           "" if proc.returncode == 0 else (proc.stderr.strip() or proc.stdout.strip())[-400:])
+        record(proc.returncode == 0, "(c) mkdocs build --strict",
+               "" if proc.returncode == 0 else (proc.stderr.strip() or proc.stdout.strip())[-400:])
+        check_deep_links(site)                   # (r)
 
     # build the pacto CLI once for (d)
     pacto_bin = os.path.join(tempfile.mkdtemp(prefix="pacto-cli-"), "pacto")

@@ -74,7 +74,7 @@ func (c *dashboardCreator) caller(r *http.Request) string {
 // person's own kubeconfig, which the API server authorizes. The namespace is
 // the caller's to name and nothing downstream reads it: a grant in any
 // namespace passes, so only resourceNames narrows who creates which name
-// (docs/golden-paths.md says so); placement is a delivery story's.
+// (docs/developers.md says so); placement is a delivery story's.
 func (c *dashboardCreator) mayCreate(ctx context.Context, in dashboard.CreateServiceInput) error {
 	if c.id.auth.Local() {
 		return nil

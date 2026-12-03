@@ -1,12 +1,35 @@
-# Investigate a problem with Mira
+# Investigate a problem
 
-When a service misbehaves, an engineer or an agent starts from that service and
-asks what changed, what it depends on, who depends on it and who owns them.
-Pacto answers from contracts, delivery records and the operational graph.
-[Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store,
-answers from the traces your services send: when the problem started and which
-signals show it. This guide maps each question to the tool that answers it and
-says what to cite.
+Go from a misbehaving service to the change behind it and the teams to call, with records you can check yourself.
+
+[Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store, says
+when a problem started. Pacto says what changed then, who depends on the
+service and who owns them. Every answer carries its time, sources and limits,
+so you can cite it in the incident.
+
+Follow the investigation from the misbehaving service:
+
+```mermaid
+flowchart LR
+    %% caption: Start from the service that misbehaves and end at a planned change and the owners to call.
+    accTitle: Investigate a problem
+    accDescr: An engineer or an agent opens the payments service page. Mira says when the problem started, delivery records say what changed and the graph says who depends on it and who owns them. From there you plan a change.
+    ask(["Engineer or agent"]):::actor --> page("Service page"):::service
+    mira("Mira: when"):::external --> page
+    page --> records("What changed"):::service
+    page --> opgraph("Who depends"):::core
+    opgraph --> owners(["Owners to call"]):::actor
+    records --> act{{"Plan a change"}}:::gate
+    owners --> act
+```
+
+- The service page shows the owner, the contract it runs, where it runs and what it depends on.
+- Delivery records list the changes made around the time Mira names.
+- The graph names the services a problem reaches and the teams that own them.
+- From the page where you found the problem, you plan a promote or an undo with your identity.
+
+<div class="pd-details" markdown>
+<section data-for="ask" data-kicker="Start" markdown>
 
 ## Set up
 
@@ -14,126 +37,312 @@ Run one Pacto server for fleet and delivery questions beside Mira's own, and
 give your agent both:
 
 ```bash
-# Fleet questions, with Mira's service map as observed calls, and delivery
-# questions over the cluster your kubeconfig points at
 pacto mcp --fleet --k8s --mira-source http://mira:4318 \
   --dashboard-url https://pacto.example.com --delivery
-
-# Mira's own tools, served by Mira at POST /mcp
-#   http://mira:4318/mcp
+# Mira serves its own tools at http://mira:4318/mcp
 ```
 
-Each family keeps its own authorization in the one Pacto server. Fleet
-answers can be restricted to what a caller may read. Delivery reads run as the
-caller against the cluster. Mira has no authentication. Pacto reads only
-Mira's service map, and only from the URL the operator passes with
-`--mira-source`; no tool argument can point it anywhere else.
+Fleet answers show only what the caller may read, and delivery reads run as
+the caller. Mira has no authentication, so Pacto reads only Mira's service
+map, and only from the URL you pass with `--mira-source`. For the dashboard,
+set `PACTO_DASHBOARD_MIRA_SOURCES` to add Mira's service map and `--mira-url`
+to link a service page to Mira.
 
-For the dashboard, set `PACTO_DASHBOARD_MIRA_SOURCES` (space-separated URLs) to
-add Mira's service map to the fleet, and `--mira-url` to link a service page to
-Mira.
+</section>
+<section data-for="page" data-kicker="The service" markdown>
 
-## Questions and tools
+## The service page
 
-| Question | Tool | What to cite |
-|----------|------|--------------|
-| When did the problem start? | Mira `list_alerts`, `query_metric`, `correlate`. The `frame.from` of a `correlate` answer is the start of the window you asked for; read the onset from alert times and metric points. | Alert times and metric points |
-| Which signals indicate degradation? | Mira `query_metric`, `list_alerts`, `get_trace` | Series and exemplar trace ids |
-| Which deployments or changes happened around then? | `pacto_delivery_history` with `service`, `since` and `until`, or `correlation_id` for the changes of one incident; `pacto_delivery_explain` for verdict citations; `pacto_impact` with `include_observed=true` on a suspected change | Record ids, `applied`, `cause`, `completeness` and affected consumers |
-| Which dependencies are involved? | `pacto_fleet_graph`, `pacto_fleet_neighborhood` with `views=differences`; Mira `service_map` | Edge `provenance`, `reconciliation` and `observedSources` |
-| Which other services are affected? | `pacto_fleet_neighborhood` with `direction=dependents` and `depth=2` (views default to `expected,observed`); `pacto_fleet_graph` with `direction=dependents` and `transitive=true`; `pacto_fleet_attention` with `category=undeclared` and `service`, for the callers with no contract that the neighborhood does not list | Nodes, attention items and `hiddenDependents`. A restricted viewer sees only a count of hidden services and callers. |
-| Which teams own the affected components? | `pacto_fleet_neighborhood` owners, `pacto_fleet_entity` with `kind=owner` | Owner keys |
-| What is the likely cause? | The agent or person concludes; Mira `render_rca` writes it up with citations | Every citation above |
-| What evidence supports the conclusion? | Every answer above | `meta.asOf`, `snapshotId`, `sources`, `limitations`, delivery record ids and Mira queries with absolute times |
+The service page answers what Pacto knows about one service. An empty area
+always says why it is empty.
 
-From the CLI, `pacto fleet neighborhood <service>` and
-`pacto delivery history --all --service <service> --since 2h` answer the same
-questions. When the changes of an incident share a correlation id,
-`pacto delivery history --all --correlation-id <id>` (`correlation_id` in
-`pacto_delivery_history`) lists exactly those, and `--cause` finds the
-changes a verdict or reason caused.
+![The payments service page in the dashboard](assets/screenshots/dashboard-service-light.png#only-light)
+![The payments service page in the dashboard](assets/screenshots/dashboard-service-dark.png#only-dark)
 
-To ask what a service looked like before, run
-`pacto delivery history --all --service <service> --at <time>` (`at` in
-`pacto_delivery_history`): it names the revision each Stage ran then, from
-signed records, and a Stage with no record before that time reads `unknown`. Each history line carries the `pacto.impact`
-verdict its record signed at the time. Rerun `pacto_impact` on the same two
-revisions to see who the change reaches against today's graph.
+### Owner and contract { #owner-and-contract }
+
+**No declared owner** means a readable contract names no owner. **Owner
+unknown** means Pacto could read none of the service's contracts. Both count
+as unowned. A declared owner links to the revision that declares it.
+**Where the values come from** marks each field as declared, accepted,
+attested or inferred.
+
+### Environments { #environments }
+
+Each environment shows what the contract declares, the targets you can see
+running there, the provisioning of its resources and the Stage that delivers
+it. **Differences between environments** lists the values they disagree on.
+
+### Bundle signatures and referrers { #bundle-signatures-and-referrers }
+
+For a revision read from a registry, the page checks who signed it against the
+installation's publisher rule, a pin or a signed delivery policy, and reads
+`verified`, `unverified`, `unsigned` or `unknown` with the reason. A revision
+read from a local directory reads **Not checked**.
+
+### Declare an inferred service { #declare-an-inferred-service }
+
+A service Pacto only inferred offers **Declare this service**. It plans what
+[`pacto block publish service --start workload:<name>`](integrations/kubernetes/delivery-setup.md#declare-a-running-service) would publish, with
+your own credentials, and signs it with **Sign as** or saves an unsigned draft.
+The panel always shows the CLI command that does the same.
+
+</section>
+<section data-for="mira" data-kicker="Traces" markdown>
+
+## When it started
+
+Mira answers when the problem started and which signals show it: `list_alerts`,
+`query_metric` and `correlate`, with `get_trace` for exemplars.
+
+Mira's map is sampled, covers only instrumented services and the last 15
+minutes, so a call it did not see may still exist. A failed read marks the
+source unavailable, and a truncated map marks it `partial`.
+
+</section>
+<section data-for="records" data-kicker="What changed" markdown>
+
+## What changed
+
+Ask for the changes made to a service in a window, or for every change of one
+incident:
+
+```bash
+pacto delivery history --all --service payments --since 2h
+pacto delivery history --all --correlation-id CHG-2041
+pacto delivery history --all --service payments --at 2026-11-05T09:00:00Z
+```
+
+`--at` names the revision each Stage ran then, from signed records. Agents use
+`pacto_delivery_history` with the same filters, and `pacto_impact` with
+`include_observed=true` on a suspected change.
+
+</section>
+<section data-for="opgraph" data-kicker="Who depends" markdown>
+
+## Who depends on it
+
+`pacto fleet neighborhood payments` and `pacto_fleet_neighborhood` with
+`direction=dependents` list the services the problem can reach. Callers with
+no contract show in `pacto_fleet_attention` with `category=undeclared`.
+
+A restricted view never names a service you may not read: it counts it in
+`hiddenDependents`. Unknown is never healthy.
+
+</section>
+<section data-for="owners" data-kicker="Who to call" markdown>
+
+## Owners to call
+
+Owner keys in each answer name the teams to call. With `--dashboard-url`,
+answers link to each entity's page, and a delivery history URL keeps its
+window. `pacto fleet snapshot --output-format json > snapshot.json` keeps the
+graph as you saw it, and Mira `render_rca` writes the report with its
+citations.
+
+</section>
+<section data-for="act" data-kicker="Act" markdown>
 
 ## Act on what you found
 
-The dashboard plans a change from the page where you found the problem:
+A target, revision or Change analysis page offers the actions you may take
+now, such as a promote or an undo. **Plan…** shows the plan and **Propose**
+sends it with your identity. A `?correlationID=CHG-2041` in the URL fills the
+"Ticket or incident id" field, and every later rollback or freeze inherits it.
 
-- A target page offers what you may do on the Stage that delivers its
-  environment, such as a promote or an undo of the change that Stage runs.
-- A revision page offers the promote of that revision's artifact, matched by
-  its contract digest, so another artifact with the same version is never
-  offered.
-- A Change analysis answer offers the promote of the new revision, or the undo
-  on a Stage that runs the regressed artifact.
+![The Plan promote button on the payments target page and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-light.png#only-light)
+![The Plan promote button on the payments target page and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-dark.png#only-dark)
 
-Each **Plan…** button shows only an action you may take now. It plans and
-proposes nothing: the panel shows the plan, and **Propose** sends it with your
-identity. A `?correlationID=CHG-2041` in the page's URL fills the panel's
-"Ticket or incident id" field, for example
-`#/fleet/targets/<target>?correlationID=CHG-2041`.
-
-![The delivery section of the payments target page in prod: the Plan promote of 3.0.0 button and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-light.png#only-light)
-![The delivery section of the payments target page in prod: the Plan promote of 3.0.0 button and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-dark.png#only-dark)
-
-Fleet attention items carry `nextAction` (`{verb, tool, cli}`). `cli` is
-always set; `tool` only when the server answering registers it. It grants
-nothing. `UNOWNED_EXTERNAL` carries
-[`claim`](inferred-contracts.md#claim-an-external-system).
-
-An agent plans with `pacto_delivery_operation_plan`, then proposes with
-`pacto_delivery_operation_propose`, the plan's intent digest, the person who
-asked in `on_behalf_of` and the incident in `correlation_id`. The CLI runs
-`pacto delivery plan`, then `pacto delivery propose` with the same flags and
-`--intent-digest`.
-
-To tie a change to an incident, write its id when you plan or propose it:
-`--correlation-id` in the CLI, `correlation_id` in
-`pacto_delivery_operation_plan` and `pacto_delivery_operation_propose`, or the
-"Ticket or incident id" field of the dashboard's propose panel. The automatic rollback,
-freeze or step-down the promoter raises after that change inherits the id, so
-the history of the incident lists them too. A rollback you ask for carries it
-the same way:
+An agent plans with `pacto_delivery_operation_plan` and proposes with
+`pacto_delivery_operation_propose`, the person who asked in `on_behalf_of` and
+the incident in `correlation_id`:
 
 ```bash
 pacto delivery propose -n prod --stage payments --type rollback \
   --undoes <operation> --correlation-id CHG-2041 --reason "error rate after 2.4.1"
 ```
 
-## Read the evidence
+</section>
+</div>
 
-Unknown is never healthy. Treat these as limits on what an answer proves:
+When you need to show what happened, check the signed records with standard
+tools, and read the run totals for the trend.
+{: #verify-a-record }
 
-- A `partial` answer may be missing a change or an edge. A failed Mira read
-  marks its source unavailable, and a truncated, empty or unattributable map
-  marks it partial.
-- Mira's map is sampled, covers only instrumented services and only the last
-  15 minutes, so an edge it did not see may still exist. A declared dependency
-  that Mira or any other source saw is `matched`; one Mira did not see stays
-  `insufficient` unless a `--traces` export also observes calls.
-- A Mira node behind `mira proxy` cannot serve the map. Mira keeps traces for
-  7 days by default.
-- Mira names carry no namespace. An observed edge between two services you can
-  see counts every namespace's traffic under those service names, including
-  namespaces you may not read.
-- A restricted Pacto view hides every caller that has no namespace, whichever
-  source saw it, and every caller in a namespace the viewer may not read. It
-  counts each one in `hiddenDependents`.
-- The dashboard shows "Open in Mira" only to viewers with nothing hidden,
-  because Mira has no authentication. In Open mode the dashboard serves the
-  whole fleet to everyone.
+```mermaid
+flowchart LR
+    %% caption: Records check with standard tools; run totals show the trend.
+    accTitle: Check and measure what Pacto did
+    accDescr: With the public key, check one record, then the whole history, who ran an exam and who signed a version. Known limits apply. Separately, run records total what Pacto caught.
+    key("Public key"):::core --> one{{"Check one record"}}:::gate
+    one --> history{{"Whole history"}}:::gate
+    history --> exam("Who ran an exam"):::service
+    history --> signed("Who signed it"):::service
+    history -.-> limits("Known limits"):::unknown
+    runs[("Run records")]:::registry --> stats("Run totals"):::service
+```
 
-## Revisit and share
+- Each record is a signed statement in your registry, attached to the Stage it describes.
+- `cosign` prints `Verified OK` when a record's signature holds, so an audit needs no Pacto software.
+- Records are numbered per Stage, so a missing or reordered record shows.
+- Run totals are unsigned statistics: read them as a trend, never as evidence.
 
-- With `--dashboard-url`, fleet answers carry an `href` to each entity's page,
-  and `pacto_impact` consumers link to their service pages.
-- A dashboard delivery history URL keeps its window, for example
-  `#/delivery/history?service=payments&since=2026-11-05T09:00:00Z&until=2026-11-05T11:00:00Z`.
-- `pacto fleet snapshot --output-format json > snapshot.json` keeps the whole
-  graph as you saw it.
-- Mira `render_rca` writes the incident report with its citations.
+<div class="pd-details" markdown>
+<section data-for="key" data-kicker="What you need" markdown>
+
+## What a record says { #what-a-record-says }
+
+A [record](glossary.md#record) is about one change to one
+[Stage](glossary.md#stage): what was asked, by whom, what each check said, who
+approved and how it ended. Refusals are recorded too, and a record holds no
+secret. Read `.predicate.guarded` first: `true` means the cluster confirmed
+who asked and who approved. The
+[records reference](integrations/kubernetes/delivery-setup.md#delivery-records) lists every
+field.
+
+### Where records live { #where-records-live }
+
+Each Stage's history hangs on a fixed digest, its anchor, in your registry:
+
+```bash
+kubectl get stages.delivery.pacto.trianalab.io -n prod payments -o jsonpath='{.status.stream.anchor}'
+```
+
+Without cluster access, ask the platform team for the anchor, the recorder's
+public key and the id of the newest record, in writing.
+
+</section>
+<section data-for="one" data-kicker="Check" markdown>
+
+## Check one record without Pacto
+
+You need [oras](glossary.md#oras), [cosign](glossary.md#cosign), `jq` and
+read access to the registry:
+
+```bash
+ANCHOR=registry.example/pacto/streams@sha256:3a7f...
+oras discover --artifact-type application/vnd.dev.sigstore.bundle.v0.3+json "$ANCHOR"
+REC=sha256:...    # one entry of the list
+REPO=${ANCHOR%@*}
+oras blob fetch --output record.json \
+  "$REPO@$(oras manifest fetch "$REPO@$REC" | jq -r '.layers[0].digest')"
+cosign verify-blob-attestation --bundle record.json --key recorder.pub \
+  --type delivery.pacto.trianalab.io/operation/v1 --insecure-ignore-tlog \
+  --digest "${ANCHOR##*sha256:}" --digestAlg sha256
+```
+
+The check passes only if the record names this Stage's anchor, so a record
+moved from another Stage fails.
+
+</section>
+<section data-for="history" data-kicker="Check" markdown>
+
+## Check the whole history
+
+Records run 1, 2, 3 in `.predicate.chain.seq`, each `.predicate.chain.parent`
+names the record before it, and the newest record's id must equal the Stage's
+`.status.stream.head`. With cluster access, Pacto runs the same check:
+
+```bash
+pacto delivery record verify -n prod --stage payments --trust recorder.pub
+```
+
+An answer that says `partial` means a change may still have happened.
+
+</section>
+<section data-for="exam" data-kicker="Check" markdown>
+
+## Check who ran an exam
+
+An eval runner signs its own answer, and the record keeps it in the verdict's
+`citation.runnerBundle`. Check it with the runner's public key, from the team
+that runs the evals, and `--type delivery.pacto.trianalab.io/eval/v1`. An eval
+verdict with no `runnerBundle` has no runner signature.
+
+</section>
+<section data-for="signed" data-kicker="Check" markdown>
+
+## Who signed it { #check-a-version-was-signed }
+
+`pacto publish` signs every version Pacto promotes. Check one with the
+publisher's public key:
+
+```bash
+cosign verify --key cosign.pub registry.example/acme/payments@sha256:...
+```
+
+### Check who signed a golden path
+
+A golden path's signer has its own trust role, `role: template`, so a recorder
+key never verifies a golden path. See [Trust](developers.md#trust).
+
+</section>
+<section data-for="limits" data-kicker="Limits" markdown>
+
+## Known limits
+
+Someone who controls both the registry and the cluster can hide the newest
+records, so keep the newest id from each audit. With no public log, nothing
+outside a record shows when it was signed. A runner's signature names the
+runner key, never which model answered. A `mira` or `http` verdict is
+unsigned.
+
+</section>
+<section data-for="runs" data-kicker="Turn it on" markdown>
+
+## Measure what Pacto does { #measure-what-pacto-does }
+
+Pacto can record what it catches as unsigned statistics in a registry you name; `pacto stats` and the dashboard Metrics page total them, and nothing leaves your registry.
+
+Recording is off until you name a repository: `PACTO_STATS_REGISTRY` or
+`--stats-registry` in CI, and `delivery.stats.repository` in the chart. A
+coverage snapshot is written only from the command's own flag:
+
+```shell
+pacto fleet status --stats-registry ghcr.io/acme/pacto-stats
+```
+
+The [run record reference](integrations/kubernetes/delivery-setup.md#run-record-reference) lists every field and
+the two-job CI workflow.
+
+</section>
+<section data-for="stats" data-kicker="Read" markdown>
+
+## Read the totals
+
+```shell
+pacto stats --registry ghcr.io/acme/pacto-stats --since 30d --by owner
+```
+
+An MCP server answers `pacto_stats` when started with `--stats-read-registry`.
+The Metrics page draws the same totals with lead time and gate outcomes, and
+an unknown is never drawn as 0.
+
+![The dashboard Metrics page, labelled unsigned statistics](assets/screenshots/dashboard-metrics-light.png#only-light)
+![The dashboard Metrics page, labelled unsigned statistics](assets/screenshots/dashboard-metrics-dark.png#only-dark)
+
+A [signed-in dashboard](integrations/kubernetes/access-and-security.md#sign-in)
+counts only the records of services the viewer may list, and marks the answer
+`partial`. A dashboard shared with `--allow-anonymous` counts only its own
+fleet. These restricted readers see no coverage history.
+
+### Match and completeness trends
+
+The 12-week match and completeness trends come from the
+[coverage records](integrations/kubernetes/delivery-setup.md#coverage-records) that
+`pacto fleet status` writes.
+
+</section>
+</div>
+
+## Try it
+
+List the changes made to a service in the last two hours:
+
+```bash
+pacto delivery history --all --service payments --since 2h
+```
+
+## Next
+
+See who a change affects before you ship it: [See who a change affects](impact-what-if.md).

@@ -1458,21 +1458,21 @@ func TestEveryDashboardCapabilityHasAnAgentPath(t *testing.T) {
 }
 
 // TestFleetToolsDocListsSurfaceRows: the "One question, three surfaces" table
-// in docs/fleet-tools.md names every MCP tool and dashboard route a row of
+// in docs/mcp-reference.md names every MCP tool and dashboard route a row of
 // surfaceRows names, so the hand-written table follows the harness.
 func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "fleet-tools.md"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "mcp-reference.md"))
 	expect(t, err == nil, "read: %v", err)
-	_, table, ok := strings.Cut(string(raw), "## One question, three surfaces")
-	expect(t, ok, "docs/fleet-tools.md has no One question, three surfaces section")
-	table, _, _ = strings.Cut(table, "\n## ")
+	_, table, ok := strings.Cut(string(raw), "### One question, three surfaces")
+	expect(t, ok, "docs/mcp-reference.md has no One question, three surfaces section")
+	table, _, _ = strings.Cut(table, "\n#")
 	for _, r := range surfaceRows {
 		tool, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.MCP, "resource "), "prompt "), ".")
 		route, _, _ := strings.Cut(r.HTTP, "?")
 		route, _, _ = strings.Cut(route, " body.")
 		for _, name := range []string{tool, route} {
 			if name != "" && !strings.Contains(table, "`"+name+"`") {
-				t.Errorf("the surfaces table in docs/fleet-tools.md does not name `%s`", name)
+				t.Errorf("the surfaces table in docs/mcp-reference.md does not name `%s`", name)
 			}
 		}
 	}

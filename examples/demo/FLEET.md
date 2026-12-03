@@ -1,8 +1,8 @@
 # Operational graph demo (fleet)
 
 This walkthrough moved to the published guided tour:
-<https://pacto.run/latest/examples/demo-tour/>, whose source is
-[`docs/examples/demo-tour.md`](../../docs/examples/demo-tour.md).
+<https://pacto.run/latest/examples/dashboard-demo/>, whose source is
+[`docs/examples/dashboard-demo.md`](../../docs/examples/dashboard-demo.md).
 
 The tour runs the same commands against the same fixtures — the bundles in
 `examples/demo/bundles`, the ingested evidence in

@@ -4,7 +4,7 @@
 # sidecar on argocd-repo-server judges every render with
 # `pacto impact --running` before Argo CD applies anything.
 #
-# The plugin files published in integrations/kubernetes/docs/gitops.md are the
+# The plugin files published in integrations/kubernetes/docs/delivery-operations.md are the
 # thing under test, so this scenario applies them verbatim from
 # tests/acceptance/kind/fixtures/gitops/ and overrides exactly three things on
 # the repo-server: the init container image (the locally built Pacto image),

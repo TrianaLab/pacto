@@ -69,7 +69,7 @@ platform:
     # -- Install upstream Crossplane with this release. Needs profile platform;
     # refused when Crossplane is already installed. Turning it off removes the
     # Crossplane core and keeps its CRDs, XRDs, Compositions and claims. See
-    # https://pacto.run/latest/integrations/kubernetes/profiles/#crossplane
+    # https://pacto.run/latest/integrations/kubernetes/installation/#crossplane
     install: false
   namespaceGuard:
     # -- Under profile platform, refuse Crossplane objects written by hand into the
@@ -549,7 +549,7 @@ dashboard:
   # cluster must trust it (structured authentication) with the same claim
   # mapping, and TLS must terminate in front of the dashboard because its
   # session cookie is Secure. See
-  # https://pacto.run/latest/integrations/kubernetes/dashboard-authentication/
+  # https://pacto.run/latest/integrations/kubernetes/access-and-security/#sign-in
   auth:
     oidc:
       # -- OpenID Connect issuer URL people sign in with (empty: no sign-in)
@@ -864,13 +864,13 @@ fingerprints:
       offer:
         id: kargo-analysis-template
         text: Gate every Kargo promotion with one shared AnalysisTemplate
-        doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+        doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
     - product: Kargo
       crd: warehouses.kargo.akuity.io
       offer:
         id: kargo-analysis-template
         text: Gate every Kargo promotion with one shared AnalysisTemplate
-        doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+        doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
     - product: Argo CD Image Updater
       annotation: argocd-image-updater.argoproj.io/image-list
     - product: Flux ImageUpdateAutomation
