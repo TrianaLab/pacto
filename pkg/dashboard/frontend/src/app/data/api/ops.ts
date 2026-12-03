@@ -93,7 +93,8 @@ export type SourceState = S['Fleet.SourceState'];
 export type ClusterList = S['Delivery.ClusterJoinList'];
 export const readSources = () =>
   cached('sources', async () => {
-    const [providers, sources, clusters, caps] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities()]);
-    return { providers, sources: sources.sources ?? [], clusters, caps };
+    // ponytail: an advisory id no scan carries reads every revision's evidence state (scanned or why unknown) in one summary
+    const [providers, sources, clusters, caps, evidence] = await Promise.all([api.fleetProviders(), api.sources(), api.fleetClusters(), api.capabilities(), api.fleetAffected('CVE-0000-0000', 1).then((a) => a.summary, () => null)]);
+    return { providers, sources: sources.sources ?? [], clusters, caps, evidence };
   });
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));

@@ -5,7 +5,7 @@
   import Sw from './Sw.svelte';
   import { toast } from '../../ui.svelte.ts';
   import { withQ } from '../../kit/kit.ts';
-  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, type AuditEvent } from './ops.ts';
+  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, type AuditEvent, actWord } from './ops.ts';
   let { e, c = false, mini = false }: { e: AuditEvent; c?: boolean; mini?: boolean } = $props();
   const sig = $derived(audSigOf(e));
   const ver = $derived(e.tags?.[0] ?? '');
@@ -14,5 +14,5 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="tag">{e.action || 'stored'}</span> <a href={audObjHref(e)}>{e.object || e.repository}{ver ? '@' + ver : ''}</a></span><span class="more">{kindWord(e.kind)} · {e.registry}/{e.repository}</span></span>
+<li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="tag">{actWord(e.action)}</span> <a href={audObjHref(e)}>{e.object || e.repository}{ver ? '@' + ver : ''}</a></span><span class="more">{kindWord(e.kind)} · {e.registry}/{e.repository}</span></span>
   {#if !c}<span class="aud-g"><span class="mono aud-dig">{e.digest}</span> <button type="button" class="btn sm" data-copy={e.digest} aria-label="Copy digest {e.digest.slice(0, 15)}" onclick={copy}>Copy</button></span>{/if}<span class="aud-s"><Sw status={sig[0]} word={sig[1]} /></span>{#if !c}<a class="btn sm aud-z" href={withQ('#/audit', { focus: e.digest })} aria-label="Referrers of {e.object || e.repository}{ver ? '@' + ver : ''}">Referrers</a>{/if}</li>

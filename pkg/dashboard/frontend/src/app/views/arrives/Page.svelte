@@ -24,7 +24,7 @@
 {:else if a === 'build' && b === 'environments'}<BuildEnvironments {route} map={data.map} />
 {:else if a === 'build'}<ViewBuild {route} map={data.map} cat={data.cat} />
 {:else if a === 'welcome'}<ViewWelcome found={data.found} breaks={data.breaks} cat={data.cat} />
-{:else if a === 'settings'}<ViewSettings facts={data.facts} />
-{:else if a === 'vulnerabilities'}<ViewVuln id={b ?? ''} />
+{:else if a === 'settings'}<ViewSettings facts={data.facts} gates={data.gates} />
+{:else if a === 'vulnerabilities'}<ViewVuln id={b ?? ''} adv={data.adv ?? null} gates={data.gates ?? null} />
 {:else if a === 'repositories'}<ViewRepo path={route.seg.slice(1).join('/')} repo={data.repo} />
 {/if}

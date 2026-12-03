@@ -94,7 +94,7 @@ asymmetry:
   # UC-VERSION-HISTORY sets a last visit and presses the chip
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
   - { defect: D-15.11, match: '^service copy button:SecuritySBOM SPDX # · # packages · # critical' }
-  - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
+  - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:claims?$' }
   - { defect: D-76, match: '^service missing link:Staging$' }
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
   # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
@@ -102,7 +102,6 @@ asymmetry:
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstagesystem|Workload→ observed)' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
   - { defect: D-82.1, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: readiness #' }
-  - { defect: D-82.2, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: vulnerabilities' }
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }
   - { defect: D-82.4, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) copy button:Gate into <env>: budget' }
   - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }
@@ -153,8 +152,3 @@ asymmetry:
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   - { spec: UC-REPO-BADGE, match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:jobs: pacto)' }
   - { defect: D-14.3, match: '^repository missing button:(Publish and CI runs|Next page|Previous page)' }
-  - { defect: D-15.3, match: '^vulnerability missing (button:(Why\?|\{ \} Code|<problem marks>)|link:(Open in Audit log|Severity threshold|Where the gate sits))' }
-  - { defect: D-15.5, match: '^vulnerability missing link:Plan the upgrade' }
-  - { defect: D-15.6, match: '^vulnerability missing link:Record a VEX' }
-  - { defect: D-15.8, match: '^vulnerability missing button:Notify' }
-  - { defect: D-15.10, match: '^vulnerability missing button:⌕Search / table view' }

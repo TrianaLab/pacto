@@ -997,7 +997,7 @@ describe('the no-table rule and the figure rules', () => {
   };
   // A heatmap is a figure: RateGrid draws its colour cells on table markup for the
   // keyboard grid, so it is a chart, never a table shown by default.
-  const FIGURE_TABLES = new Set(['RateGrid']);
+  const FIGURE_TABLES = new Set(['RateGrid', 'AdoptionBlock']); // AdoptionBlock draws its table only behind its own Search / table view toggle
   const tableComponents = (() => {
     const t = new Set(['GroupTable', 'ServicesTable', 'DiffChangesTable']);
     for (let grew = true; grew;) {

@@ -146,6 +146,8 @@ export type DeliveryCaller = GetResponse<'/api/delivery/caller'>;
 export type DeliveryInbox = GetResponse<'/api/delivery/inbox'>;
 export type DeliveryInflight = GetResponse<'/api/delivery/inflight'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
+export type ProductAffected = components['schemas']['ProductAffected'];
+export type AffectedItem = components['schemas']['Fleet.AffectedItem'];
 export type DeliveryAutonomy = GetResponse<'/api/delivery/autonomy'>;
 export type DeliveryPublished = GetResponse<'/api/delivery/published'>;
 /** Which publishers each service accepts: the rule or signed policy, pins and signers waiting for a person. */
@@ -612,6 +614,9 @@ export const api = {
   /** The YAML that installs the Pacto chart on every member through the engine from. */
   fleetClusterInstall: (from: 'argocd' | 'flux'): Promise<string> =>
     unwrap(client.GET('/api/fleet/clusters/install', { params: { query: { from } }, parseAs: 'text' })),
+  /** Every revision an advisory or package range affects: where it runs, its owner and its consumers. */
+  fleetAffected: (query: string, pageSize = 200): Promise<ProductAffected> =>
+    unwrap(client.GET('/api/fleet/affected', { params: { query: { query, pageSize } } })),
   fleetEntities: (params: FleetEntitiesInput = {}): Promise<ProductEntityList> => {
     const { kinds, ...rest } = params;
     return productGet(client.GET('/api/fleet/entities', {

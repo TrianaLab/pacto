@@ -158,7 +158,7 @@ export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
   status: Status | null; state: string; meta: Meta;
   consumers: (Row & { name: string; state: string })[]; hiddenConsumers: number; deps: Dep[];
-  targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string })[];
+  targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; match: string; digest: string })[];
   completeness: [string, string][]; sources: { key: string; status: string }[]; capabilities: string[];
   limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string };
   offering?: string; problems: Problem[]; problemsTotal: number; code: CodeSpec;
@@ -212,7 +212,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     kind: 'service', name, key, team: s.ownership?.owner ?? '', domain: s.domain || d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),
     consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: stateOf(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
-    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown' }; }),
+    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown', match: t.revisionMatch ?? '', digest: t.digest ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),

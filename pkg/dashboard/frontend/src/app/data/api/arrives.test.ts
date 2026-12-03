@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   blockPlan: vi.fn(),
   blockPublish: vi.fn(),
   fleetEntityDetail: vi.fn(),
+  fleetAffected: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
@@ -89,7 +90,7 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('reads the registries, the installation and what Pacto found; vulnerabilities read nothing', async () => {
+  it('reads the registries, the installation, what Pacto found and who an advisory affects', async () => {
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/o', state: 'unknown', events: 0 }], facets: { kinds: [{ value: 'contract', count: 3 }] }, total: 3, hidden: 1, ...meta });
     const reg = await load(at('#/build/registry'));
     expect(reg.registry).toMatchObject({ total: 3, hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
@@ -101,7 +102,10 @@ describe('the arrives-with routes (M10)', () => {
     const w = await load(at('#/welcome'));
     expect(w.found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
     expect(w.breaks).toBeNull();
-    expect(await load(at('#/vulnerabilities/CVE-1'))).toEqual({});
+    api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
+    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
+    expect(await load(at('#/vulnerabilities/CVE-1'))).toEqual({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
+    expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1');
   });
 
   it('reads a repository by the key the address writes out, and says null for one Pacto does not know', async () => {
@@ -136,8 +140,20 @@ describe('the arrives-with routes (M10)', () => {
   it('draws each route with the arrives-with block naming its story, and API strings as text', () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(Page, { target: document.body, props: { route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
     expect(draw('#/settings')).toContain('data-arrives="511-S9"');
-    expect(draw('#/vulnerabilities/CVE-1')).toContain('data-arrives="515-S15"');
+    expect(draw('#/settings')).toContain('which gates judge vulnerabilities is unknown');
+    expect(draw('#/settings', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
+    expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository github.com/o/r');
+    const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
+      { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 } },
+      { service: 'l', serviceKey: 'service:l', revision: { key: 'l@1', version: '2.0.0' }, status: 'notAffected', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 } }] };
+    const v = draw('#/vulnerabilities/CVE-1', { adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] });
+    expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
+    expect(v).toContain('VulnerabilityBlocksPromotion');
+    expect(v).toContain('Plan the upgrade');
+    expect(v).toContain('Notify 1 owner');
+    expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');
+    expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
     expect(repo).toContain('What does r publish, and for whom?');
     expect(repo).toContain('Move to trianalab/pacto@v5');

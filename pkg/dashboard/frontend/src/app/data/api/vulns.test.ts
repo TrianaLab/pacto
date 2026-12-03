@@ -1,0 +1,32 @@
+import { describe, it, expect } from 'vitest';
+import { vGatesOf, gateVerdict, vCount, vLine, found, perService, type AffectedItem } from './vulns.ts';
+import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
+
+const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
+const G = { into: 'prod', min: 'critical', age: '168h', rule: '' };
+
+describe('vulns', () => {
+  it('reads each environment whose Stages declare a vulnerability gate once, from the server rule', () => {
+    const env = { ladders: [{ segments: [{ from: 'a', to: 'prod', gates: [{ type: 'check', rule: 'x' }, { type: 'vuln', rule: 'No open vulnerability at or above high in a signed scan no older than 72h (on 1 of 2 Stages)' }] }] }, { segments: [{ from: 'b', to: 'prod', gates: [{ type: 'vuln', rule: 'at or above low' }] }] }] } as unknown as DeliveryEnvironments;
+    expect(vGatesOf(env)).toEqual([{ into: 'prod', min: 'high', age: '72h', rule: 'No open vulnerability at or above high in a signed scan no older than 72h (on 1 of 2 Stages)' }]);
+  });
+  it('judges a revision as the promotion gate does: a fail beats an unknown, unknown severity meets every threshold', () => {
+    expect(gateVerdict(item({ severity: 'critical' }), G)).toMatchObject({ v: 'blocked', code: 'VulnerabilityBlocksPromotion' });
+    expect(gateVerdict(item({ severity: 'high' }), G).v).toBe('pass');
+    expect(gateVerdict(item({ severity: 'unknown' }), G).v).toBe('blocked');
+    expect(gateVerdict(item({ severity: 'critical', coveredBy: 'exception' }), G).v).toBe('pass');
+    expect(gateVerdict(item({ status: 'unknown', reason: 'scanTooOld' }), G)).toMatchObject({ v: 'unknown', code: 'ScanTooOld' });
+    expect(gateVerdict(item({ status: 'unknown', reason: 'noSbom' }), G)).toMatchObject({ v: 'unknown', code: 'VulnerabilityUnknown' });
+    expect(gateVerdict(item({ status: 'notAffected' }), G).v).toBe('pass');
+  });
+  it('counts services, not revisions, and never calls an answer of unknown rows found', () => {
+    const a = { summary: { affected: 3, notAffected: 1, underInvestigation: 0, unknown: 4, notFound: 0 }, items: [
+      item({ service: 'r', serviceKey: 'service:r', owner: 'pay', runsIn: [{ target: 't', environment: 'prod' }] }), item({ service: 'r', serviceKey: 'service:r', revision: { key: 'r@0' } }),
+      item({ service: 'b', serviceKey: 'service:b' }), item({ service: 'l', serviceKey: 'service:l', status: 'notAffected' }), item({ service: 'w', serviceKey: 'service:w', status: 'unknown', reason: 'noSbom' })] } as unknown as ProductAffected;
+    expect(vCount(a)).toEqual({ aff: 2, prod: 1, none: 1, vex: 1, unk: 4, owners: ['pay'] });
+    expect(vLine(a)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
+    expect(perService(a.items!).map((x) => x.service)).toEqual(['r', 'b', 'l', 'w']);
+    expect(found(a)).toBe(true);
+    expect(found({ ...a, summary: { ...a.summary, affected: 0, notAffected: 0 } })).toBe(false);
+  });
+});

@@ -9,6 +9,7 @@ import { graphOf, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail } from './entity.ts';
+import { readAffected, readVGates } from './vulns.ts';
 import type { RepositoryEntityDetail } from '../../../lib/api.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
@@ -24,7 +25,6 @@ export const ARRIVES = {
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
-  security: { story: '515-S15', text: 'Vulnerability answers arrive with the security lens', hint: 'Until then, Pacto does not match advisories to the images that run.' },
 } as const satisfies Record<string, Arrival>;
 export type ArrivalKey = keyof typeof ARRIVES;
 
@@ -333,7 +333,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
   return d?.entity.kind === 'repository' ? (d as RepositoryEntityDetail) : null;
 }
 
-// The page's read, by address. Vulnerabilities read nothing yet: their answers arrive with their story.
+// The page's read, by address.
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) { const [map, cat] = await Promise.all([readMap(), readCatalog()]); return { map, cat }; }
@@ -350,7 +350,8 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
-  if (a === 'settings') return { facts: await readInstallation() };
+  if (a === 'settings') { const [facts, gates] = await Promise.all([readInstallation(), readVGates()]); return { facts, gates }; }
+  if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); return { adv, gates }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
   return {};
 }

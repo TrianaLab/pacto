@@ -292,18 +292,18 @@ test.describe('UC-SECURITY-LENS', () => {
   });
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);
-    await known('D-15.3', async () => expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 }));
-    await known('D-15.4', async () => expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 }));
-    await known('D-15.5', async () => navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 })));
+    await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
+    await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
-    await known('D-15.6', async () => navigates(page, () => view(page).getByRole('link', { name: 'Record a VEX statement' }).first().click({ timeout: 3000 })));
+    await navigates(page, () => view(page).getByRole('link', { name: 'Record a VEX statement' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
-    await known('D-15.7', async () => navigates(page, () => view(page).getByRole('link', { name: /^Add an / }).first().click({ timeout: 3000 })));
+    await navigates(page, () => view(page).getByRole('link', { name: /^Add an / }).first().click({ timeout: 3000 }));
     await open(page, CVE);
-    await known('D-15.8', async () => changes(page, view(page), () => btn(view(page), /^Notify \d+ owners/).click({ timeout: 3000 })));
+    await changes(page, view(page), () => btn(view(page), /^Notify \d+ owners?$/).click({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
-    await known('D-15.9', async () => unknownEntity(page, '#/vulnerabilities/CVE-0000-00000'));
+    await unknownEntity(page, '#/vulnerabilities/CVE-0000-00000');
   });
 });
 

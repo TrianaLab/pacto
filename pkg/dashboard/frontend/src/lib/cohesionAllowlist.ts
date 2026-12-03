@@ -9,12 +9,19 @@
  */
 export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
   datalist: {},
+  nativeSelect: {
+    'views/SettingsView.svelte': 1, // ponytail: wave-8 Svelte views, removed with the Svelte frontend (M12)
+  },
   rawSearchInput: {
+    'components/AdoptionBlock.svelte': 1, // ponytail: wave-8 Svelte views, removed with the Svelte frontend (M12)
+    'views/SettingsView.svelte': 1, // ponytail: wave-8 Svelte views, removed with the Svelte frontend (M12)
     'views/RepositoryLensView.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
     'views/entity/EnvironmentEntity.svelte': 2, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
     'views/entity/RepositoryEntity.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
   },
   buttonLookalike: {
+    'components/AdoptionBlock.svelte': 3, // ponytail: wave-8 Svelte views, removed with the Svelte frontend (M12)
+    'views/SettingsView.svelte': 5, // ponytail: wave-8 Svelte views, removed with the Svelte frontend (M12)
     'views/RepositoryLensView.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
     'views/entity/EnvironmentEntity.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
     'views/entity/RepositoryEntity.svelte': 2, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)

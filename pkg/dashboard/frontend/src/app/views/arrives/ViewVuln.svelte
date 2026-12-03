@@ -1,15 +1,105 @@
 <script lang="ts">
-  // The mockup's viewVuln() (#600, M10): one advisory. Who it affects, where it runs, what to do and the gate into
-  // production arrive with the security lens; until then the page names the advisory and says so.
+  // The mockup's viewVuln() (#600, M10c) on fleet-affected (515-S15): one advisory, the revisions that carry it grouped
+  // by where they run, their owners and consumers, what to do, the vulnerability gate into production and the table.
+  // Every row is the server's verdict from signed evidence: a revision with no SBOM or no fresh scan is Unknown, never
+  // safe. Pacto writes no VEX statement, exception or notification here: each action shows the exact declaration or
+  // command and the agent prompt, and a person signs.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import Arrives from './Arrives.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus, { type FocusNode } from '../../kit/Focus.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Drawer from '../entity/Drawer.svelte';
+  import Sw from '../entity/Sw.svelte';
+  import Copyable from '../entity/Copyable.svelte';
+  import AsOf from '../entity/AsOf.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  let { id }: { id: string } = $props();
+  import { plural, withQ, q, G } from '../../kit/kit.ts';
+  import { vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, type AffectedItem, type VGate } from '../../data/api/vulns.ts';
+  import type { ProductAffected } from '../../../lib/api.ts';
+  let { id, adv, gates }: { id: string; adv: ProductAffected | null; gates: VGate[] | null } = $props();
   const VLENS = '#/?show=all&lens=security';
-  const spec = $derived(promptOf({ kind: 'vulnerability', name: id, goal: `Find which services run an image that carries ${id}`, cmd: 'pacto fleet search', mcp: 'pacto_fleet_search', scope: 'read-only',
-    steps: ['Search the fleet for the images and their owners.', 'Say plainly that Pacto does not match advisories to images yet: an image is unknown, never safe.'] }));
+  const vHref = (o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), o);
+  const p = $derived(q());
+  const f = $derived(p.get('focus') || '');
+  const d = $derived(p.get('do') || '');
+  const L = $derived((adv?.items ?? []).filter((it) => it.status !== 'notFound'));
+  const hits = $derived(L.filter((it) => it.status !== 'unknown'));
+  const unk = $derived(L.filter((it) => it.status === 'unknown'));
+  const S = $derived(perService(hits));
+  const A = $derived(S.filter((it) => it.status === 'affected' || it.status === 'underInvestigation'));
+  const c = $derived(adv ? vCount(adv) : null);
+  const line = $derived(adv ? vLine(adv) : '');
+  const top = $derived(hits.find((it) => it.severity) ?? hits[0]);
+  const sev = $derived(top?.severity ?? 'unknown');
+  const pkg = $derived(top?.packages?.[0]?.name ?? 'unknown package');
+  const fix = $derived(top?.fixedIn ?? '');
+  const purl = $derived((top?.packages?.[0]?.purl ?? '').replace(/@[^@]*$/, ''));
+  const TONE: Record<string, string> = { critical: 'err', high: 'err', medium: 'warn', low: 'warn', unknown: 'unknown' };
+  const st = (it: AffectedItem) => it.status === 'unknown' ? 'unknown' : it.status === 'notAffected' ? 'none' : (it.runsIn ?? []).some((r) => isProd(r.environment)) ? 'err' : 'warn';
+  const grp = (it: AffectedItem) => it.status === 'notAffected' ? 'Not affected (VEX)' : it.status === 'unknown' ? `Unknown: ${it.reason ?? 'no evidence'}` : !(it.runsIn ?? []).length ? 'Published, not deployed' : (it.runsIn ?? []).some((r) => isProd(r.environment)) ? 'In production' : 'Running';
+  const owner = (it: AffectedItem) => it.owner || 'no owner declared';
+  const where = (it: AffectedItem) => whereOf(it) || 'published, not deployed';
+  const svcHref = (it: AffectedItem) => '#/services/' + encodeURIComponent(it.service);
+  const cons = $derived.by(() => { const m = new Map<string, { name: string; owner: string; via: string; _muted?: boolean }>(); for (const it of A) if ((it.runsIn ?? []).length) for (const x of it.consumers.items ?? []) { const n = x.service.replace(/^service:/, ''); if (!m.has(n)) m.set(n, { name: n, owner: x.owner ?? '', via: it.service }); } return [...m.values()]; });
+  const spec = $derived({
+    center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
+    lt: 'Revisions that carry it', rt: `Who depends on them (${cons.length})`,
+    left: S.concat(unk.slice(0, 3)).map((it): FocusNode => ({ label: it.status === 'unknown' ? it.service : `${it.service} ${revOf(it)}`, sub: it.status === 'unknown' ? `${owner(it)} · never safe` : it.status === 'notAffected' ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: grp(it), tone: st(it), muted: it.status === 'notAffected', href: vHref({ focus: 'svc:' + it.service }),
+      edge: it.status === 'unknown' ? { label: `Unknown: ${it.reason ?? 'no evidence'}`, style: 'dot' } : it.status === 'notAffected' ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: st(it) } })),
+    right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
+  });
+  const seg = (n: number, cls: string, t: string) => ({ n, cls, t });
+  const segs = $derived(c ? [seg(c.prod, 'vl-prod', 'in production'), seg(c.aff - c.prod - c.none, 'vl-stg', 'running elsewhere'), seg(c.none, 'vl-none', 'not running'), seg(c.vex, 'vl-vex', 'not affected (VEX)'), seg(Math.min(c.unk, 3), 'vl-unk', 'Unknown')] : []);
+  const segMax = $derived(Math.max(1, segs.reduce((x, s) => x + s.n, 0)));
+  // the gate into production: each Stage step whose Stages declare gates.vulnerabilities, judged on the running revisions
+  const G0 = $derived((gates ?? []).find((g) => isProd(g.into)) ?? (gates ?? [])[0]);
+  const vg = $derived(G0 ? perService(L.filter((it) => (it.runsIn ?? []).length)).slice(0, 8).map((it) => ({ it, ...gateVerdict(it, G0) })) : []);
+  const VVERD: Record<string, [string, string]> = { pass: ['ok', 'passes'], blocked: ['err', 'blocked'], unknown: ['unknown', 'Unknown, waits for a person'] };
+  const cmd = $derived(`pacto fleet affected ${id} -o yaml`);
+  const readSpec = $derived(promptOf({ kind: 'advisory', name: id, goal: `Find every revision that carries ${id}, where it runs, its owner and its consumers`, payoff: 'the advisory is answered in minutes, with Unknown named instead of hidden', ev: [line, adv ? `as of ${adv.asOf}, ${adv.completeness}` : ''], codes: ['VulnerabilityUnknown', 'ScanTooOld'], cmd, mcp: `pacto_fleet_affected {query: "${id}"}`, scope: 'read-only', steps: ['Call pacto_fleet_affected; read asOf and completeness first.', 'Group the revisions by where they run; name each owner and the consumers that call them.', 'List VEX "not affected" separately and call a revision with no SBOM Unknown, never safe.'] }));
+  const notifySpec = $derived(promptOf({ kind: 'advisory', name: id, goal: `Tell the owners of the ${c?.aff ?? 0} affected services about ${id}`, payoff: 'each owner knows what to upgrade, where it runs and who depends on it', ev: [line, ...(c?.owners ?? []).map((o) => `owner ${o}`)], codes: [], cmd, mcp: `pacto_fleet_affected {query: "${id}"}`, scope: 'read-only', steps: ['Read the affected list with pacto_fleet_affected.', `Write each owner once with their revisions, where they run, the fixed version${fix ? ` (${pkg} ${fix})` : ''} and their consumers, through your own channel.`, 'Skip revisions a VEX statement marks not affected; ask the owner of an Unknown revision for an SBOM.'] }));
+  const planSpec = (it?: AffectedItem) => promptOf({ kind: 'service', name: it ? it.service : id, goal: it ? `Plan the upgrade of ${it.service} off ${pkgOf(it)}` : `Plan the upgrade of every service affected by ${id}`, payoff: `the fixed revision reaches production through the same gates${fix ? `; ${pkg} ${fix} closes ${id}` : ''}`, ev: [it ? `${it.service} ${revOf(it)} carries ${pkgOf(it)}` : line], codes: ['VulnerabilityBlocksPromotion'], cmd: it ? `pacto block plan service/${it.service}` : cmd, mcp: 'pacto_block_plan', steps: [`The owner bumps ${pkg}${fix ? ` to ${fix}` : ''} and rebuilds; then you plan the contract bump with pacto_block_plan.`, 'Show the plan and its impact; a person publishes it. The production gate then passes on its own.'] });
+  const vexSpec = $derived(promptOf({ kind: 'vex-statement', name: id, goal: `Write a VEX statement for ${id} on a revision its owner says is not affected`, payoff: 'the affected list, the service page and the gate stop flagging a revision that does not run the vulnerable code', ev: [`${id} in ${pkg}`, "the owner's reason, in their words"], codes: [], cmd: 'pacto ci --publish', mcp: 'pacto_fleet_affected', steps: ["Write the OpenVEX document in the contract directory's vex/ folder: the image digest, status not_affected and one justification.", "Quote the owner's reason; never invent one.", 'The next publish attaches it signed; only a trusted publisher counts.'] }));
+  const excFor = $derived(A.find((it) => !it.coveredBy) ?? A[0]);
+  const excCmd = $derived(`pacto block plan service/${excFor?.service ?? '<service>'} --accept-vulnerability ${id} --until <date> --reason '<reason>'`);
+  const excSpec = $derived(promptOf({ kind: 'vulnerability-exception', name: id, goal: `Prepare an exception that lets ${excFor?.service ?? 'a service'} pass the production gate despite ${id}`, payoff: 'a deliberate, time-boxed decision instead of a disabled gate', ev: [`${id} blocks ${excFor?.service ?? 'the service'} at the gate (VulnerabilityBlocksPromotion)`, "the owner's mitigation and the date it expires, at most 90 days ahead"], codes: ['VulnerabilityBlocksPromotion'], cmd: excCmd, mcp: 'pacto_block_plan {accept_vulnerability: {id, until, reason}}', person: true, personAct: `accept ${id}`, steps: ['Draft the exception with pacto_block_plan accept_vulnerability: the advisory, a reason and an expiry.', 'Do not sign it: only a person who owns the service signs the exception.', 'Hand the draft to that person.'] }));
+  const vexDoc = (it: AffectedItem) => JSON.stringify({ '@context': 'https://openvex.dev/ns/v0.2.0', statements: [{ vulnerability: { name: id }, products: [{ '@id': `${it.service}@${it.revision.digest || '<image digest>'}` }], status: 'not_affected', justification: 'vulnerable_code_not_in_execute_path', impact_statement: '<the owner\'s reason>' }] }, null, 2);
+  const fit = $derived(f.startsWith('svc:') ? L.find((it) => it.service === f.slice(4)) : undefined);
+  const owners = $derived(c?.owners.length ?? 0);
 </script>
 
-<Crumb parts={[['Security', VLENS], [id]]} /><div class="ph"><h1>{id}</h1><span class="ph-actions"><AgentPrompt {spec} /></span></div>
-<Arrives a="security" /><p class="more"><a href={VLENS}>Show the Security lens</a></p>
+{#snippet closeFoot()}<a class="btn" href={vHref()}>Close</a>{/snippet}
+<Crumb parts={[['Security', VLENS], [id]]} />
+{#if !adv}
+  <div class="ph"><h1>{id}</h1></div><div class="empty"><b>Pacto could not read who {id} affects</b>The vulnerability read did not answer, so every revision is unknown, never safe. <a href={VLENS}>Show the Security lens</a></div>
+{:else if !found(adv)}
+  <div class="ph"><h1>{id}</h1><AsOf asOf={adv.asOf} /></div><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
+{:else}
+  <div class="ph"><h1>{id}</h1><span class="sev-b sev-{sev}">{sev}</span><span class="asof">{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}<AsOf asOf={adv.asOf} /></span><span class="ph-actions"><AgentPrompt spec={readSpec} /></span></div>
+  <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box or a line for details." key={false}>
+    <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key"><span><i class="vl-s vl-prod"></i>{c?.prod} in production</span><span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
+    <div class="vfocus-w"><Focus {spec} /></div>
+  </Fig>
+  <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Affected revisions <span class="more">{plural(S.length, 'service')}{unk.length ? ` · ${plural(adv.summary.unknown, 'revision')} Unknown` : ''}</span></h2>
+    <ul class="rows">{#each S as it (it.service)}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={it.status === 'notAffected' ? 'ok' : st(it) === 'err' ? 'err' : 'warn'} word={it.status === 'notAffected' ? 'not affected (VEX)' : it.status === 'underInvestigation' ? 'under investigation' : 'affected'} /></span><span class="s">{pkgOf(it)} · RunsIn {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.coveredBy === 'exception' ? ' · an exception covers it' : ''}</span></li>{/each}
+    {#each perService(unk).slice(0, 3) as it (it.service)}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s"><span class="mono">{it.reason}</span> · RunsIn {where(it)} · owner {owner(it)}</span></li>{/each}</ul>
+  </section>
+  <section class="sec" aria-labelledby="v-act"><h2 class="h4" id="v-act">What to do</h2>
+    <div class="actions vacts"><button type="button" class="btn primary" onclick={() => (location.hash = vHref({ do: 'notify' }))}>Notify {plural(owners, 'owner')}</button><AgentPrompt spec={notifySpec} /><a class="btn" href={vHref({ do: 'plan' })}>Plan the upgrade</a><AgentPrompt spec={planSpec()} /><a class="btn" href={vHref({ do: 'vex' })}>Record a VEX statement</a><AgentPrompt spec={vexSpec} /><a class="btn" href={vHref({ do: 'exception' })}>Add an exception</a><AgentPrompt spec={excSpec} /></div><p class="more">An exception needs a person who owns the service; an agent prepares it.</p>
+  </section>
+  {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {G0.age}</span></h2>
+    <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}"><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span>{#if g.code}<span class="mono vg-c">{g.code}</span>{/if}</a></li>{/each}</ul>
+    <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Severity threshold and scan freshness</a></p></section>{/if}
+  <Tv n={plural(L.length + cons.length, 'row')}><Table cols={[{ l: 'Service', w: '22%', v: (it) => it.service }, { l: 'Revision', w: '12%', v: (it) => revOf(it) }, { l: 'State', w: '16%', v: (it) => it.status === 'unknown' ? `Unknown (${it.reason})` : it.status === 'notAffected' ? 'not affected (VEX)' : it.status }, { l: 'Where', w: '22%', v: (it) => where(it) }, { l: 'Package', w: '12%', v: (it) => pkgOf(it) || 'Unknown' }, { l: 'Owner', w: '16%', v: (it) => owner(it) }]} rows={L.map((it) => ({ ...it, _muted: it.status === 'notAffected' }))} label="Affected revisions" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '40%', v: (x) => x.name }, { l: 'Owner', w: '30%', v: (x) => x.owner || 'no owner' }, { l: 'Calls', w: '30%', v: (x) => x.via }]} rows={cons} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} />{#if (adv.total ?? 0) > L.length}<p class="more">{plural(adv.total - L.length, 'more revision')} past this page: <span class="mono">{cmd}</span> lists them all.</p>{/if}</Tv>
+  <Cli s={cmd} mcp="pacto_fleet_affected" />
+  {#if f === 'pkg'}<Drawer title={pkg} closeHref={vHref()} foot={closeFoot}><dl class="kvg"><dt>advisory</dt><dd>{id} · <Sw status={TONE[sev] ?? 'unknown'} word={sev} /></dd>{#if purl}<dt>package</dt><dd><Copyable full={purl} /></dd>{/if}{#if fix}<dt>fixed in</dt><dd>{fix}</dd>{/if}<dt>matched</dt><dd>{line}</dd></dl></Drawer>
+  {:else if fit}<Drawer title="{fit.service} {fit.status === 'unknown' ? '' : revOf(fit)}" closeHref={vHref()}>{#snippet foot()}{#if fit.status === 'affected'}<a class="btn primary" href={vHref({ do: 'plan' })}>Plan the upgrade</a>{/if}<a class="btn" href={svcHref(fit)}>Open {fit.service}</a><a class="btn" href={vHref()}>Close</a>{/snippet}
+    <dl class="kvg"><dt>state</dt><dd>{fit.status}{fit.reason ? ` (${fit.reason})` : ''}</dd><dt>revision</dt><dd>{revOf(fit)}</dd>{#if fit.revision.digest}<dt>digest</dt><dd><Copyable full={fit.revision.digest} shown={fit.revision.digest.slice(0, 19) + '…'} /></dd>{/if}<dt>RunsIn</dt><dd>{(fit.runsIn ?? []).map((r) => `${r.environment || '?'} on ${r.cluster || r.target}`).join(', ') || 'published, not deployed'}{fit.runsInTotal > (fit.runsIn ?? []).length ? ` and ${fit.runsInTotal - (fit.runsIn ?? []).length} more` : ''}</dd><dt>owner</dt><dd>{owner(fit)}</dd>{#if pkgOf(fit)}<dt>package</dt><dd>{pkgOf(fit)}{fit.fixedIn ? `, fixed in ${fit.fixedIn}` : ''}</dd>{/if}{#if fit.vex}<dt>VEX</dt><dd>{fit.vex.status}{fit.vex.justification ? `: ${fit.vex.justification}` : ''}</dd>{/if}{#if fit.lastScan}<dt>last scan</dt><dd>{fit.lastScan}{fit.scanner ? ` by ${fit.scanner}` : ''}</dd>{/if}<dt>consumers</dt><dd>{(fit.consumers.items ?? []).map((x) => x.service.replace(/^service:/, '')).join(', ') || 'none'}{fit.consumers.total > (fit.consumers.items ?? []).length ? ` and ${fit.consumers.total - (fit.consumers.items ?? []).length} more` : ''}</dd></dl></Drawer>
+  {:else if d === 'plan'}<Drawer title="Plan the upgrade off {pkg}" closeHref={vHref()} foot={closeFoot}><p class="more">{fix ? `${pkg} ${fix} fixes ${id}. ` : ''}The owner bumps the package and rebuilds; then a contract bump goes through the same gates.</p><ul class="vplan">{#each A as it (it.service)}<li><p><a href={svcHref(it)}>{it.service}</a> {revOf(it)} <span class="tag">contract bump</span></p><code class="mono vp-cmd">pacto block plan service/{it.service}</code><div class="actions"><AgentPrompt spec={planSpec(it)} /></div></li>{/each}</ul><Cli s="pacto block plan service/<name>" mcp="pacto_block_plan" /></Drawer>
+  {:else if d === 'vex'}<Drawer title="Record a VEX statement for {id}" closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={vexSpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="more">A VEX statement says a revision is not affected, and why. Write it in the contract directory's <span class="mono">vex/</span> folder; the next publish attaches it to the image signed, and the affected list shows it muted.</p>{#each A.slice(0, 1) as it (it.service)}<p class="more"><b>Code</b> · vex/{id.toLowerCase()}.openvex.json for {it.service} {revOf(it)}</p><pre class="code">{vexDoc(it)}</pre>{/each}<Cli s="pacto ci --publish" mcp="pacto_fleet_affected" /></Drawer>
+  {:else if d === 'exception'}<Drawer title="Add an exception for {id}" closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={excSpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="callout info">An exception lets one revision pass the production gate despite a confirmed vulnerability, until it expires, at most 90 days ahead. Only a person who owns the service signs it; an agent writes a draft.</p><Cli s={excCmd} mcp="pacto_block_plan {'{'}accept_vulnerability{'}'}" /></Drawer>
+  {:else if d === 'notify'}<Drawer title="Notify the owners about {id}" closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={notifySpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="more">Pacto sends no message itself: each owner below gets their revisions, where they run and their consumers through your own channel.</p><ul class="rows">{#each c?.owners ?? [] as o (o)}<li><span class="t1">{o}</span><span class="s">{A.filter((it) => it.owner === o).map((it) => `${it.service} ${revOf(it)} (${where(it)})`).join(', ')}</span></li>{:else}<li><span class="t1">No affected service declares an owner.</span></li>{/each}</ul></Drawer>{/if}
+{/if}

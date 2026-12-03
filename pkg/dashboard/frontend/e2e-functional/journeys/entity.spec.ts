@@ -232,11 +232,11 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, '#/?show=all&lens=security');
     await expect(view(page)).toContainText('Now live');
     await open(page, '#/vulnerabilities/CVE-2026-48213');
-    await known('D-15.4', async () => expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 }));
-    await known('D-15.5', async () => expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 }));
+    await expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    await expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 });
   });
   test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
-    await known('D-15.9', async () => unknownEntity(page, '#/vulnerabilities/CVE-0000-00000'));
+    await unknownEntity(page, '#/vulnerabilities/CVE-0000-00000');
   });
 });
 
