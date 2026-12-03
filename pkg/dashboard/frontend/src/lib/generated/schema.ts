@@ -3030,10 +3030,10 @@ export interface components {
             /** @description The intent digest of the plan the person reviewed: a plan that moved since is refused with PlanStale */
             intentDigest: string;
             /**
-             * @description sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later
+             * @description sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later; withdraw: close the draft fromDraft names, the workload stays inferred
              * @enum {string}
              */
-            mode: "sign" | "draft";
+            mode: "sign" | "draft" | "withdraw";
             /** @description The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment */
             name?: string;
             /** @description The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid */
