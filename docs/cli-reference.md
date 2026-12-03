@@ -313,7 +313,7 @@ pacto block list [flags]
       --source string             list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)
       --state string              list only blocks in this state: built, draft or inferred
       --touched[=true|false]      list the objects Pacto touches instead of blocks
-      --trust-file string         a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string         a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trusted-root string       with --source catalogs, the Sigstore trusted root JSON keyless catalog and publisher signatures are verified with (default: public-good Sigstore)
 ```
 
@@ -476,7 +476,7 @@ pacto block plan <kind>[/<name>] [flags]
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
@@ -576,7 +576,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
@@ -695,7 +695,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --stage string                     with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)

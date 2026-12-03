@@ -39,6 +39,10 @@
 #   5. agent: pacto_block_plan on B's /mcp, as a ServiceAccount agent, is
 #      refused ExecuteNeedsStdio: an import reads the registry with B's
 #      credentials, which an HTTP caller would borrow;
+#  5b. overlap: an agent publishes an Argo CD source over namespace payments
+#      with its own key and the chart's sources.allowedHosts in its trust
+#      file; its Flux source over the same namespace is refused
+#      ApplierOverlap naming both, with no intent;
 #   6. same_codes: sizeGi 30 passes with A's trust file and is refused
 #      ParameterOutOfRange in B (the overlay); 999, an unknown key and an
 #      inline secret give ParameterOutOfRange, ParameterNotDeclared and
@@ -256,6 +260,24 @@ MCP_ARGS="$(jq -nc --arg r "$REG_HOST/acme/offerings" --slurpfile o "$WORK/narro
 needs_stdio() { mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | grep -q 'ExecuteNeedsStdio'; }
 eventually 40 needs_stdio || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), want ExecuteNeedsStdio"
 pass "the agent agents/share-agent is refused ExecuteNeedsStdio for the import on B's /mcp"
+
+section "STEP 5b (overlap): an agent's second applier over Argo CD's namespace is refused ApplierOverlap"
+TIMING_PHASE=overlap
+# The agent runs the CLI with its own key, reading sources.allowedHosts from
+# its trust file (the chart's sources values): an Argo CD source claims
+# namespace payments of eu-prod, and a Flux source over it names both.
+ed25519_key "$KEYS" agent
+printf 'sources:\n  allowedHosts: [argo.acme.io]\n' > "$WORK/trust-agent.yaml"
+SRC=(--registry "$REG_HOST/acme" --trust-file "$WORK/trust-agent.yaml")
+out="$(reg "$PACTO" block publish source/argo-prod "${SRC[@]}" --sign-key "$KEYS/agent.key" --rekor-url= -o json \
+  --values-json '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}' 2>&1)" \
+  || fail "the agent could not publish the Argo CD source argo-prod: $out"
+overlap="$(reg "$PACTO" block plan source/flux-prod "${SRC[@]}" -o json \
+  --values-json '{"type":"flux","cluster":"eu-prod","namespace":"payments"}' 2>/dev/null || true)"
+{ [ "$(codes "$overlap")" = ApplierOverlap ] && [ -z "$(jq -r '.intentDigest // empty' <<<"$overlap")" ] \
+  && jq -e '.refusals[0].message | contains("argocd argo-prod") and contains("flux flux-prod")' <<<"$overlap" >/dev/null; } \
+  || fail "the Flux source over Argo CD's namespace payments was not refused ApplierOverlap naming both: $overlap"
+pass "the agent's flux-prod over namespace payments of eu-prod is refused ApplierOverlap naming argocd argo-prod"
 
 section "STEP 6 (same_codes): the same values give the same codes in A and B"
 TIMING_PHASE=same_codes
