@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -32,6 +31,10 @@ type LevelChange struct {
 	To    string   `json:"to"`
 	Adds  []string `json:"adds,omitempty"`
 	Stops []string `json:"stops,omitempty"`
+	// Orphans is, on a lowering a person confirmed with --orphan, what is
+	// left to its GitOps tool unmanaged: each object Pacto still manages,
+	// and why the list may be incomplete.
+	Orphans []string `json:"orphans,omitempty"`
 }
 
 // levelOf is the profile level values set, govern when they set none.
@@ -61,27 +64,43 @@ func levelChange(was, now map[string]any) *LevelChange {
 // handOver is BlockInUse at profile while a lowering lc leaves objects
 // Pacto manages behind: each must be handed over (released to the GitOps
 // tool) first, and RBAC shrinks only after. Objects that could not be read
-// refuse too: unknown is never "nothing managed".
+// refuse too: unknown is never "nothing managed". A person who confirmed
+// orphaning them (DeclareRequest.Orphan) is not refused: lc.Orphans lists
+// what is left behind, and only a person publishes the plan.
 func handOver(ctx context.Context, lc *LevelChange) *refusal.Refusal {
 	if lc == nil || len(lc.Stops) == 0 {
 		return nil
 	}
-	read := BlockCallerOf(ctx).Managed
-	why := "no inventory of what Pacto manages was read"
-	var page block.TouchedPage
-	if read != nil {
-		var err error
-		if page, err = read(ctx); err != nil {
-			why = "what Pacto manages could not be read (" + err.Error() + ")"
-		} else {
-			why = page.Partial
+	names, why := managedLeft(ctx)
+	if len(names) == 0 && why == "" {
+		return nil
+	}
+	if BlockCallerOf(ctx).Declare.Orphan {
+		lc.Orphans = names
+		if why != "" {
+			lc.Orphans = append(lc.Orphans, "unknown: "+why)
 		}
+		return nil
 	}
 	if why != "" {
-		return refusal.New(refusal.BlockInUse, "profile", why+", so profile "+lc.From+" is not lowered to "+lc.To+": hand each object over first")
+		return refusal.New(refusal.BlockInUse, "profile", why+", so profile "+lc.From+" is not lowered to "+lc.To+
+			": hand each object over first, or confirm orphaning what is left with --orphan")
 	}
-	if len(page.Objects) == 0 {
-		return nil
+	return refusal.New(refusal.BlockInUse, "profile", fmt.Sprintf("profile %s manages %s: hand each over to the GitOps tool first "+
+		"(pacto block plan adoption/<app> --step revert), or confirm orphaning them with --orphan, then lower it to %s; RBAC shrinks after the handover",
+		lc.From, strings.Join(names, ", "), lc.To))
+}
+
+// managedLeft names the objects Pacto still manages (at most ten, then how
+// many more) and why that list may be incomplete ("" when read whole).
+func managedLeft(ctx context.Context) ([]string, string) {
+	read := BlockCallerOf(ctx).Managed
+	if read == nil {
+		return nil, "no inventory of what Pacto manages was read"
+	}
+	page, err := read(ctx)
+	if err != nil {
+		return nil, "what Pacto manages could not be read (" + err.Error() + ")"
 	}
 	names := make([]string, 0, min(len(page.Objects), 10))
 	for _, o := range page.Objects[:min(len(page.Objects), 10)] {
@@ -90,6 +109,5 @@ func handOver(ctx context.Context, lc *LevelChange) *refusal.Refusal {
 	if more := len(page.Objects) - len(names); more > 0 || page.Next != "" {
 		names = append(names, fmt.Sprintf("%d more", max(more, 1)))
 	}
-	return refusal.New(refusal.BlockInUse, "profile", fmt.Sprintf("profile %s manages %s: hand each over to the GitOps tool first "+
-		"(pacto block plan adoption/<app> --step revert), then lower it to %s; RBAC shrinks after the handover", lc.From, strings.Join(names, ", "), lc.To))
+	return names, page.Partial
 }

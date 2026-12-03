@@ -392,11 +392,9 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 			out.NeedsPerson = append(out.NeedsPerson, refusal.SettingNeedsPerson)
 		}
 	}
-	if was != nil { // no declaration read: the level it moves from is unknown
-		d.Level = levelChange(was, values)
-	}
 	d.Drift = liveDrift(was, BlockCallerOf(ctx).Live)
-	if r := handOver(ctx, d.Level); r != nil {
+	orphans, r := levelPlan(ctx, was, values, &d, &out)
+	if r != nil {
 		out.Refusals = append(out.Refusals, *r)
 		return out, nil
 	}
@@ -407,8 +405,31 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		}
 	}
 	out.Detail = d
-	out.IntentDigest = filesDigest(map[string][]byte{"settings.yaml": out.Declarations, "base": []byte(base), "rollbackOf": []byte(rollbackOf)})
+	digested := map[string][]byte{"settings.yaml": out.Declarations, "base": []byte(base), "rollbackOf": []byte(rollbackOf)}
+	if orphans != "" {
+		digested["orphans"] = []byte(orphans)
+	}
+	out.IntentDigest = filesDigest(digested)
 	return out, nil
+}
+
+// levelPlan sets d's level change from was to values (none when no
+// declaration was read: the level it moves from is unknown) and refuses a
+// lowering that has not handed over what Pacto manages. A lowering a
+// person confirmed orphaning needs a person, and the orphans it answers
+// bind the intent digest.
+func levelPlan(ctx context.Context, was, values map[string]any, d *DocumentPlan, out *block.Plan) (string, *refusal.Refusal) {
+	if was != nil {
+		d.Level = levelChange(was, values)
+	}
+	if r := handOver(ctx, d.Level); r != nil {
+		return "", r
+	}
+	if d.Level == nil || len(d.Level.Orphans) == 0 {
+		return "", nil
+	}
+	out.NeedsPerson = append(out.NeedsPerson, refusal.DestructiveNeedsPerson)
+	return strings.Join(d.Level.Orphans, "\n"), nil
 }
 
 // adoptsLive says c plans the settings from the values Pacto's release

@@ -413,6 +413,7 @@ pacto block plan <kind>[/<name>] [flags]
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --orphan[=true|false]              with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
       --out string                       with adoption/<name>: write the patch to commit to this local file
   -o, --output string                    output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone) (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
@@ -509,6 +510,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --on-behalf-of string              with --draft, the person the draft is written for
+      --orphan[=true|false]              with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --plan string                      the plan pacto block plan -o json printed
@@ -590,6 +592,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --orphan[=true|false]              with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
   -o, --output string                    output: text or json (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --plan string                      the plan pacto block plan -o json printed, to test its draft

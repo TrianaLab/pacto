@@ -23,6 +23,9 @@ const (
 	// or wrapped. The planner or adapter that moves it writes it; an object
 	// Pacto only observes never carries it, nor any other Pacto label.
 	AnnotationRelation = "pacto.trianalab.io/relation"
+	// AnnotationWrapPhase marks a wrapped workload's phase, observe or
+	// managed: an object that carries it is wrapped, whatever the phase.
+	AnnotationWrapPhase = "pacto.trianalab.io/wrap-phase"
 	// ManagedBy is the managed-by value of every object Pacto writes.
 	ManagedBy = "pacto"
 )

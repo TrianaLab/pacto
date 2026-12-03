@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -107,4 +108,43 @@ func fmtErr(err error) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// TestLoweringWithOrphanConfirmedByAPerson: with --orphan a lowering is not
+// refused; the plan lists what is left unmanaged (and what could not be
+// listed), needs a person, and its intent digest differs from one that
+// orphans nothing.
+func TestLoweringWithOrphanConfirmedByAPerson(t *testing.T) {
+	down := func() *LevelChange {
+		return levelChange(map[string]any{"profile": "platform"}, map[string]any{"profile": "govern"})
+	}
+	orphan := BlockCaller{Declare: DeclareRequest{Orphan: true}, Managed: func(context.Context) (block.TouchedPage, error) {
+		return block.TouchedPage{Objects: []block.TouchedObject{{GVK: block.GVK{Kind: "HelmRelease"}, Namespace: "team", Name: "web"}}, Partial: "composites unlisted"}, nil
+	}}
+	lc := down()
+	if r := handOver(WithBlockCaller(t.Context(), orphan), lc); r != nil || strings.Join(lc.Orphans, ";") != "HelmRelease team/web;unknown: composites unlisted" {
+		t.Fatalf("%+v %+v", r, lc)
+	}
+	if lc := down(); handOver(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Orphan: true}}), lc) != nil || lc.Orphans[0] != "unknown: no inventory of what Pacto manages was read" {
+		t.Fatalf("no inventory: %+v", lc)
+	}
+
+	e := newSettingsEnv(t)
+	if _, _, err := e.publish(t, e.person, block.Approval{}, settingsValues(map[string]any{"profile": "platform"})); err != nil {
+		t.Fatal(err)
+	}
+	plan := func(bc BlockCaller) (block.Plan, error) {
+		return e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), bc), block.Change{Kind: block.KindSettings, Registry: e.registry,
+			Edit: &block.Edit{Values: map[string]any{"profile": "govern"}}})
+	}
+	bc := e.person
+	bc.Managed, bc.Declare.Orphan = orphan.Managed, true
+	p, err := plan(bc)
+	if err != nil || !slices.Contains(p.NeedsPerson, refusal.DestructiveNeedsPerson) || len(p.Detail.(DocumentPlan).Level.Orphans) != 2 {
+		t.Fatalf("%v %+v %+v", err, p.NeedsPerson, p.Detail)
+	}
+	bc.Managed, bc.Declare.Orphan = func(context.Context) (block.TouchedPage, error) { return block.TouchedPage{}, nil }, false
+	if clean, err := plan(bc); err != nil || clean.IntentDigest == p.IntentDigest || slices.Contains(clean.NeedsPerson, refusal.DestructiveNeedsPerson) {
+		t.Fatalf("nothing to orphan: %v %+v", err, clean)
+	}
 }
