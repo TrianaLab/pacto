@@ -34,7 +34,8 @@ func (s *Service) BlockKernel() *block.Kernel {
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
 		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
-		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s}}
+		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
+		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -68,6 +69,9 @@ type BlockCaller struct {
 	// settings plan that lowers the profile must hand over first; nil when
 	// no inventory is configured, which refuses the lowering.
 	Managed func(context.Context) (block.TouchedPage, error)
+	// OpenAPI reads the target cluster's OpenAPI a placement's limits are
+	// judged against; nil leaves them unchecked.
+	OpenAPI block.OpenAPIReader
 	// Live is what Pacto's release runs with, for a settings plan's
 	// declared-versus-live drift; nil when it was not read.
 	Live *LiveValues

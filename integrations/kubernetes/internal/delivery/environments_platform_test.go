@@ -9,6 +9,10 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -40,8 +44,8 @@ func signedMap(t *testing.T, ss *sigtest.Sigstore, m block.PlatformMap, kind str
 	return b
 }
 
-// TestReadPlatformVerifiesTheMap: a person's map is used, with the chart
-// ladder as its ladder default; one not published is none; an unreadable,
+// TestReadPlatformVerifiesTheMap: a person's map is used as it is, the
+// chart ladder no second store beside it; one not published is none; an unreadable,
 // unverified, agent-published or unchecked map is unread and says why.
 func TestReadPlatformVerifiesTheMap(t *testing.T) {
 	ss := sigtest.New(t)
@@ -54,7 +58,7 @@ func TestReadPlatformVerifiesTheMap(t *testing.T) {
 	}
 	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
 	m, why := r.readPlatform(t.Context())
-	if why != "" || m == nil || len(m.Ladders) != 3 || m.Ladders[2].Name != "default" || !slices.Equal(m.Ladders[2].Path, r.Ladder) {
+	if why != "" || m == nil || len(m.Ladders) != 2 || slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == "default" }) {
 		t.Fatalf("%+v %q", m, why)
 	}
 	selfUp := twoLadders
@@ -145,5 +149,58 @@ func TestUsePlatformSetsTheLadderOrSaysWhy(t *testing.T) {
 	st = &placementState{}
 	if unread := r.usePlatform(t.Context(), st, []string{"x"}); len(unread) != 2 || !strings.Contains(unread[1], "could not be read: down") {
 		t.Fatalf("unread map: %v", unread)
+	}
+}
+
+// TestNamespaceGetsTheEnvironmentLimits: under profile platform the
+// namespace Pacto creates for an environment carries the platform map's
+// limits for it, the quota, limit range and default deny created and
+// recorded beside it, with its labels and node selector; an environment
+// with no limits gets the namespace alone, and an object Pacto cannot
+// create says why.
+func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{})
+	pe.r.CreateNamespaces = true
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "staging", Limits: &block.EnvLimits{
+		ResourceQuota: &struct {
+			Hard map[string]string `json:"hard,omitempty"`
+		}{Hard: map[string]string{"pods": "20"}},
+		LimitRange:  []map[string]any{{"type": "Container", "max": map[string]any{"cpu": "2"}}},
+		DefaultDeny: true, NamespaceLabels: map[string]string{"tier": "staging"}, NodeSelector: map[string]string{"pool": "shared"}}}}}
+	st := &placementState{platform: &m, namespaces: map[string]bool{}, candidates: map[string]bool{}}
+	svc := delivery.ServiceRef{Name: "payments"}
+	if why := pe.r.ensureNamespace(t.Context(), st, svc, "staging", &delivery.Placement{Namespace: "team-a"}); why != "" {
+		t.Fatal(why)
+	}
+	n := &corev1.Namespace{}
+	if !pe.has(t, n, "", "team-a") || n.Labels["tier"] != "staging" || n.Labels[delivery.ManagedLabel] != delivery.ManagedBy ||
+		n.Annotations["scheduler.alpha.kubernetes.io/node-selector"] != "pool=shared" || n.Annotations[delivery.KeepAnnotation] != "true" {
+		t.Fatalf("namespace %+v", n.ObjectMeta)
+	}
+	kinds := make([]string, 0, len(st.state.Objects))
+	for _, o := range st.state.Objects {
+		kinds = append(kinds, o.Kind)
+	}
+	if !slices.Equal(kinds, []string{"Namespace", "ResourceQuota", "LimitRange", "NetworkPolicy"}) {
+		t.Fatalf("recorded %v", kinds)
+	}
+	if q := (&corev1.ResourceQuota{}); !pe.has(t, q, "team-a", "pacto-staging") || q.Spec.Hard.Pods().String() != "20" {
+		t.Fatalf("quota %+v", q)
+	}
+	if np := (&networkingv1.NetworkPolicy{}); !pe.has(t, np, "team-a", "pacto-staging") || len(np.Spec.PolicyTypes) != 2 {
+		t.Fatalf("network policy %+v", np)
+	}
+	if why := pe.r.ensureNamespace(t.Context(), st, svc, "dev", &delivery.Placement{Namespace: "team-a-dev"}); why != "" || len(st.state.Objects) != 5 {
+		t.Fatalf("no limits: %q %+v", why, st.state.Objects)
+	}
+	pe.r.Client = interceptor.NewClient(pe.c, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+			if o.GetObjectKind().GroupVersionKind().Kind == "LimitRange" {
+				return errors.New("forbidden")
+			}
+			return c.Create(ctx, o, opts...)
+		}})
+	if why := pe.r.ensureNamespace(t.Context(), st, svc, "staging", &delivery.Placement{Namespace: "team-b"}); why != "the LimitRange pacto-staging in team-b could not be created: forbidden" {
+		t.Fatalf("%q", why)
 	}
 }

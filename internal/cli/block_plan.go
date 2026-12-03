@@ -15,8 +15,10 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
+	"k8s.io/client-go/discovery"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -318,7 +320,10 @@ func settingsCaller(ctx context.Context, svc *app.Service, req app.DeclareReques
 // environment stays unjudged); read it here once offering plans run
 // against a reachable registry everywhere.
 func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) error {
-	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy) {
+	if c.Kind == block.KindPlacement {
+		bc.OpenAPI = placementOpenAPI(placementCluster(c))
+	}
+	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement) {
 		return nil
 	}
 	var err error
@@ -744,4 +749,43 @@ func refText(r block.Ref) string {
 		return ""
 	}
 	return "oci://" + r.String()
+}
+
+// placementCluster is the cluster member the placement c plans targets,
+// "" when it names none.
+func placementCluster(c block.Change) string {
+	if c.Edit == nil {
+		return ""
+	}
+	t, _ := c.Edit.Values["target"].(map[string]any)
+	s, _ := t["cluster"].(string)
+	return s
+}
+
+// placementOpenAPI reads the OpenAPI v3 of the kubeconfig context named
+// like the target cluster, which a placement's limits are judged against;
+// nil when no such context is configured, which leaves them unchecked.
+func placementOpenAPI(cluster string) block.OpenAPIReader {
+	if cluster == "" {
+		return nil
+	}
+	var dc *discovery.DiscoveryClient
+	cfg, err := k8sclient.ConfigFor(cluster)
+	if err == nil {
+		dc, err = discovery.NewDiscoveryClientForConfig(cfg)
+	}
+	if err != nil {
+		return nil
+	}
+	return func(_ context.Context, path string) ([]byte, error) {
+		paths, err := dc.OpenAPIV3().Paths()
+		if err != nil {
+			return nil, err
+		}
+		gv, ok := paths[path]
+		if !ok {
+			return nil, fmt.Errorf("cluster %s serves no %s", cluster, path)
+		}
+		return gv.Schema("application/json")
+	}
 }

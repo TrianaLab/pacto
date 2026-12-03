@@ -514,13 +514,24 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: settings key not declared
-    kinds: [settings, agent-access, ladder]
+    kinds: [settings, agent-access, ladder, placement]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
     form: "pending: 511-S9 P15"
     mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: placement in a system namespace
+    kinds: [placement]
+    fixture: ""
+    input: "pacto block plan placement/staging-team-a with environment: staging, target: {cluster: team-a, namespace: kube-system}"
+    form: "pending: #600 environment create flow"
+    mcp: NamespaceNotOwned
+    check: n/a
+    plan: NamespaceNotOwned
     admission: n/a
     after_apply: n/a
     kind: n/a

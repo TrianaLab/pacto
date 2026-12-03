@@ -84,4 +84,12 @@ kinds:
   producer: {pending: 515-S5b}
   cluster-member: {pending: 515-S14}
   catalog: {pending: 515-S14}
-  placement: {pending: 511-S9}
+  placement:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: placement in a system namespace
+      publish: "n/a: planned and checked here; the plan's objects are the code a person applies under govern"
+      admission: "n/a: the promoter creates the objects only in a namespace it creates"
+      after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 kind leg, an environment on kind/team-a gets its quota and default deny at platform and code at govern"

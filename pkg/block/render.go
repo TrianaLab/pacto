@@ -243,6 +243,15 @@ func blockLabels(b Block) map[string]string {
 	return map[string]string{LabelManagedBy: ManagedBy, LabelBlock: b.Name, LabelBlockVersion: b.Version}
 }
 
+// renderOf is p's render: the objects its planner rendered itself (a
+// placement's), else the kernel's render of its draft.
+func (k *Kernel) renderOf(ctx context.Context, p Plan) ([]Object, []refusal.Refusal) {
+	if p.Render != nil {
+		return p.Render, nil
+	}
+	return k.render(ctx, draftOf(p))
+}
+
 // render is the scrubbed render of draft at its defaults, nil with no
 // renderer; a render that fails is a refusal, since whether the objects
 // carry their labels is then unknown.

@@ -136,6 +136,15 @@ rules:
   - apiGroups: [""]
     resources: [namespaces]
     verbs: [create]
+  # In a namespace it creates, it creates the quota, limit range and
+  # default-deny policy the platform map's limits set for the environment.
+  # It never updates or deletes one.
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges]
+    verbs: [get, create]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, create]
   {{- end }}
   {{- if include "pacto-operator.delivery.createAppliers" . }}
   # Under profile platform it creates, for a service no applier runs, the suspended

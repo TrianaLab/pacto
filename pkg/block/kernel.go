@@ -151,7 +151,8 @@ type Plan struct {
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
 	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed; nil with no renderer.
+	// value scrubbed; nil with no renderer. A planner that knows the
+	// objects itself (a placement's namespace and limits) sets them.
 	Render   []Object
 	Refusals []refusal.Refusal
 	// Detail is the planner's own plan when it says more than the
@@ -327,7 +328,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
-		planned.Render, refused = k.render(ctx, draftOf(planned))
+		planned.Render, refused = k.renderOf(ctx, planned)
 		planned.Refusals = append(planned.Refusals, refused...)
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]

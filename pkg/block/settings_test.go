@@ -110,7 +110,7 @@ func TestSettingsSchemaCopyMatchesChart(t *testing.T) {
 // TestSettingsSchemaIsClosed: every document of the installation's own
 // kinds is a closed parameter space, the chart's settings included.
 func TestSettingsSchemaIsClosed(t *testing.T) {
-	for name, doc := range map[string][]byte{"settings": settingsDocument, "policy": policyDocument, "agent-access": agentAccessDocument, "ladder": ladderDocument} {
+	for name, doc := range map[string][]byte{"settings": settingsDocument, "policy": policyDocument, "agent-access": agentAccessDocument, "ladder": ladderDocument, "placement": placementDocument} {
 		var d any
 		if err := json.Unmarshal(doc, &d); err != nil {
 			t.Fatal(name, err)

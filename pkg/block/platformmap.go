@@ -29,6 +29,9 @@ type MapEnvironment struct {
 	Name      string   `json:"name"`
 	Upstreams []string `json:"upstreams,omitempty"`
 	Offerings []string `json:"offerings"`
+	// Limits is what the environment's namespace carries on each cluster
+	// target, or the values of its environment offering target.
+	Limits *EnvLimits `json:"limits,omitempty"`
 }
 
 // MapLadder is one named ladder: its path and the gate blocks on each

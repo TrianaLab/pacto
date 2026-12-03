@@ -116,7 +116,11 @@ func Kinds() []KindSpec {
 		pending(KindProducer, SchemaProducerCRD, refusal.BlockInUse, "515-S5b"),
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
-		pending(KindPlacement, SchemaSettings, refusal.EnvironmentInUse, "511-S9"),
+		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse,
+			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
+				{"networking.k8s.io", "v1", "NetworkPolicy"}},
+			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
 	}
 }
 

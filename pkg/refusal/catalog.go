@@ -269,6 +269,7 @@ const (
 	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"
 	DependencyOfferingUnchecked Code = "DEPENDENCY_OFFERING_UNCHECKED"
 	SecretValueUnchecked        Code = "SECRET_VALUE_UNCHECKED"
+	LimitsUnchecked             Code = "LIMITS_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -539,4 +540,5 @@ var catalog = []Entry{
 	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "plan the change against its environment: the gate reads that installation's list", MCP: "pacto_check"},
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
+	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
 }

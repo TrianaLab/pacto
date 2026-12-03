@@ -8,7 +8,20 @@
     "environments": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {
       "name": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
       "upstreams": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}},
-      "offerings": {"type": "array", "maxItems": 200, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}, "description": "The offerings available in this environment."}
+      "offerings": {"type": "array", "maxItems": 200, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}, "description": "The offerings available in this environment."},
+      "limits": {"type": "object", "additionalProperties": false, "description": "What the environment's namespace carries on a cluster target, bound to the target cluster's OpenAPI; on an environment offering target (a vcluster) only offering, bound to that offering's schema.", "properties": {
+        "resourceQuota": {"type": "object", "additionalProperties": false, "properties": {
+          "hard": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 253, "pattern": "^[a-zA-Z0-9]([-a-zA-Z0-9_./]*[a-zA-Z0-9])?$"}, "additionalProperties": {"type": "string", "maxLength": 63, "pattern": "^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$"}, "description": "ResourceQuota.spec.hard."}}},
+        "limitRange": {"type": "array", "maxItems": 10, "description": "LimitRange.spec.limits.", "items": {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {
+          "type": {"type": "string", "enum": ["Container", "Pod", "PersistentVolumeClaim"]},
+          "default": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 253, "pattern": "^[a-zA-Z0-9]([-a-zA-Z0-9_./]*[a-zA-Z0-9])?$"}, "additionalProperties": {"type": "string", "maxLength": 63, "pattern": "^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$"}}, "defaultRequest": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 253, "pattern": "^[a-zA-Z0-9]([-a-zA-Z0-9_./]*[a-zA-Z0-9])?$"}, "additionalProperties": {"type": "string", "maxLength": 63, "pattern": "^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$"}},
+          "max": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 253, "pattern": "^[a-zA-Z0-9]([-a-zA-Z0-9_./]*[a-zA-Z0-9])?$"}, "additionalProperties": {"type": "string", "maxLength": 63, "pattern": "^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$"}}, "min": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 253, "pattern": "^[a-zA-Z0-9]([-a-zA-Z0-9_./]*[a-zA-Z0-9])?$"}, "additionalProperties": {"type": "string", "maxLength": 63, "pattern": "^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$"}}}}},
+        "defaultDeny": {"type": "boolean", "description": "A NetworkPolicy that denies all ingress and egress the services do not declare."},
+        "nodeSelector": {"description": "The namespace's node selector, read by the PodNodeSelector admission plugin.", "type": "object", "maxProperties": 64, "propertyNames": {"type": "string", "maxLength": 317}, "additionalProperties": {"type": "string", "maxLength": 63}},
+        "namespaceLabels": {"type": "object", "maxProperties": 64, "propertyNames": {"type": "string", "maxLength": 317}, "additionalProperties": {"type": "string", "maxLength": 63}},
+        "offering": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 63}, "additionalProperties": {"type": ["string", "number", "boolean"]},
+          "description": "The values of the environment offering a vcluster target runs on, checked against that offering's schema."}
+      }}
     }}},
     "ladders": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "object", "additionalProperties": false, "required": ["name", "path"], "properties": {
       "name": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},

@@ -27,6 +27,8 @@ var (
 	agentAccessDocument []byte
 	//go:embed schema/ladder.schema.json
 	ladderDocument []byte
+	//go:embed schema/placement.schema.json
+	placementDocument []byte
 )
 
 // TierSensitivePerson marks a node of a kind's document whose change only a
@@ -85,7 +87,7 @@ func DocumentOf(kind Kind) []byte {
 
 // WholeDocumentKinds take their values as the kind's whole closed
 // document, with no block or start to fill.
-var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder}
+var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder, KindPlacement}
 
 // DocumentRef is the closed document of the whole-document kind r names
 // when r is only that kind's name (no tag, no digest), decoded; nil for any
