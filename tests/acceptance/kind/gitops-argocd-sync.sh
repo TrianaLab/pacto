@@ -393,9 +393,11 @@ eventually 60 synced_at 2.0.0 || fail "an undeclared Application was still judge
 pass "undeclared_passes: the same breaking change syncs when payments declares no gate"
 retarget clear
 eventually 60 synced_at 1.1.0 || fail "payments never went back to 1.1.0: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
-republish
 
+# The publisher writes a statement every TargetSnapshotInterval (5m): the
+# restart publishes the declaration at once.
 declare_gate
+republish
 eventually 40 listed YES || fail "the adoptions statement never listed the annotated payments: $(adoptions)"
 retarget breaking
 # The skip would have synced 2.0.0: blocking it also shows ARGOCD_APP_NAME is
@@ -405,8 +407,8 @@ always 10 held || fail "the declared breaking change reached the cluster: sync=$
 pass "declared_blocks: annotated payments stays at its render error: $(app_error)"
 
 undeclare_gate
-# No restart: the next snapshot interval publishes the removal.
-eventually 40 listed NO || fail "the next adoptions statement still lists payments: $(adoptions)"
+# No restart: the next snapshot interval (5m) publishes the removal.
+eventually 120 listed NO || fail "the next adoptions statement still lists payments: $(adoptions)"
 refresh payments
 eventually 60 synced_at 2.0.0 || fail "removing the declaration did not ungate payments: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
 pass "removing_declaration_ungates: one snapshot interval after the annotation went, the change syncs"
