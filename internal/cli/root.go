@@ -283,7 +283,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newBlockCommand(svc, v, d))
 	root.AddCommand(newPullCommand(svc, v))
 	root.AddCommand(newGraphCommand(svc, v))
-	root.AddCommand(newExportCommand(svc))
+	root.AddCommand(newExportCommand(svc, v, d))
 	root.AddCommand(newFleetCommand(svc, v, d, rec))
 	root.AddCommand(newEvidenceCommand(svc, v))
 	root.AddCommand(newAgentCommand(svc, v, info.Version, d))

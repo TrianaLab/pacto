@@ -9,7 +9,7 @@ nothing that runs: Flux or Argo CD keep applying the last version Pacto chose.
 
 There are two ways to stop delivery:
 
-- **Turn it off.** Set `delivery.enabled=false`, move off `profile: idp` if
+- **Turn it off.** Set `delivery.enabled=false`, move off `profile: platform` if
   you use it, and run `helm upgrade`. The promoter, the recorder and their
   admission policies go away. An operation the recorder had not recorded
   keeps its record finalizer until delivery comes back. The operator keeps

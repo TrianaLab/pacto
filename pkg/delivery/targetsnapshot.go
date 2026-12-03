@@ -225,35 +225,11 @@ func OpenTargetSnapshot(bundle []byte, trust *TrustConfig, open func(TrustedKey)
 	if err := st.Predicate.Check(); err != nil {
 		return TargetSnapshotStatement{}, TargetSnapshotVerdict{}, err
 	}
-	if trust == nil {
-		return st, TargetSnapshotVerdict{}, nil
+	v, err := verifyClusterStatement(bundle, "the target snapshot", st.Predicate.Cluster, trust, open)
+	if err != nil {
+		return st, TargetSnapshotVerdict{}, err
 	}
-	cluster := st.Predicate.Cluster
-	stream := TargetSnapshotStream(cluster)
-	var scoped, unscoped []TrustedKey
-	for _, k := range trust.Keys {
-		switch {
-		case k.Role != "" || !covers(k.Streams, stream):
-		case scopedTo(k.Streams, cluster, stream):
-			scoped = append(scoped, k)
-		default:
-			unscoped = append(unscoped, k)
-		}
-	}
-	err := fmt.Errorf("no trusted key may sign the target snapshot of cluster %q", cluster)
-	for i, keys := range [][]TrustedKey{scoped, unscoped} {
-		for _, k := range keys {
-			verify, verr := TrustConfig{Keys: []TrustedKey{k}}.Verifier(open)
-			if verr == nil {
-				verr = verify(stream, 0, bundle)
-			}
-			if verr == nil {
-				return st, TargetSnapshotVerdict{Verified: true, Scoped: i == 0, Key: k}, nil
-			}
-			err = verr
-		}
-	}
-	return st, TargetSnapshotVerdict{}, fmt.Errorf("signature: %w", err)
+	return st, v, nil
 }
 
 // scopedTo reports whether one of patterns starts with the literal cluster

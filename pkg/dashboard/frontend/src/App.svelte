@@ -41,6 +41,7 @@
   const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadSettingsView = once(() => import('./views/SettingsView.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
   const loadDeliveryEnvironmentsView = once(() => import('./views/DeliveryEnvironmentsView.svelte'));
@@ -356,6 +357,7 @@
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
+  blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
 />
@@ -469,7 +471,7 @@
       {@render migrating()}
     {/if}
   {:else if route.view === 'fleet-overview'}
-    <FleetOverview params={route.params} {refreshTick} />
+    <FleetOverview params={route.params} {refreshTick} profile={capabilities?.installation?.profile?.value ?? []} />
   {:else if route.view === 'fleet-services' && route.params.tab === 'repos'}
     <LazyView load={loadRepositoryLensView} rf={route.params.rf || ''} text={route.params.text || ''} ownerKey={route.params.ownerKey || ''}
       declaration={route.params.declaration || ''} offset={route.params.offset || ''} limit={route.params.limit || ''} {refreshTick} />
@@ -519,6 +521,8 @@
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
       declares={capabilities ? capabilities.declare === true : null} canCreate={capabilities?.createService === true}
       portalCreateURL={capabilities?.portalCreateURL || ''} {refreshTick} />
+  {:else if route.view === 'settings'}
+    <LazyView load={loadSettingsView} q={route.params.q || ''} {capabilities} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities} window={route.params.window || ''}
       metric={route.params.metric || ''} environment={route.params.environment || ''}

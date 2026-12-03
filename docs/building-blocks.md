@@ -27,6 +27,13 @@ lacks one. The kernel knows fourteen kinds: `service`, `offering`,
 `placement`. A kind whose row is still being filled has no planner, so
 `pacto block plan` refuses it with `ArgumentInvalid`.
 
+A gate (`policy`) that names a provider or a `team:<name>` approver Settings
+does not list is refused with `NotFound`, and its plan says how many changes
+it would hold now and over the last 30 days. An `agent-access` grant names
+only tools `tools/list` holds at the running version, renders a read-only
+Role for each namespace, and needs a person for any change that widens it.
+An agent may publish a change that narrows it.
+
 `pacto block get <ref> --detail schema --path <field>` explains a field from
 the kind's schema: its type, enum, bounds, default, description, deprecation,
 the field a parameter binds to and the reference page its schema source

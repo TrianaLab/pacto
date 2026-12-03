@@ -89,7 +89,7 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 // manifestsNote says where an agent reads what a promote applies.
 const manifestsNote = " When the installation turns the manifest inspector on, a promote plan's pacto.manifests verdict " +
 	"citation lists the objects the version applies (objects), what the inspector refused (refused) or could not read (unread) " +
-	"and the refusal code (code: RawInfraInArtifact when profile idp refuses raw infrastructure; declare a dependency on an offering instead). " +
+	"and the refusal code (code: RawInfraInArtifact when profile platform refuses raw infrastructure; declare a dependency on an offering instead). " +
 	"The pacto.manifests citation names the values file the applier selects (valuesFile, valuesDigest)." + readinessNote
 
 // readinessNote says how an agent reads the readiness gate of a production
@@ -139,6 +139,8 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"asks nobody anything; its failing verdict says what to do first. With service, environment and a sha256 to instead of a Stage, on a hub, " +
 			"members answers the placement over its members (which members, from a signed placement rule (policy), confirmed by a person's signed request " +
 			"(advertised) or only the environments they take requests for (unconfirmed)), each member's state, asOf and completeness, and next, the command a person runs to sign the requests. " +
+			"Day-2 types (restart, scale-override, rotate-secret, pause, resume) change what runs now and never what is declared; " +
+			"break-glass is the only way to elevate; never edit RBAC directly. " +
 			"Read-only." + checkedPass + manifestsNote + provisionNote + noApprove,
 		InputSchema: requestSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -387,6 +389,14 @@ type requestArgs struct {
 	RestoreSnapshot        string `json:"restore_snapshot"`
 	RestorePointInTime     string `json:"restore_point_in_time"`
 	RestoreTargetNamespace string `json:"restore_target_namespace"`
+	// The day-2 parameters (AdmitDay2 checks each type's closed set).
+	Replicas       *int32 `json:"replicas"`
+	ExpiresAt      string `json:"expires_at"`
+	Claim          string `json:"claim"`
+	Key            string `json:"key"`
+	Role           string `json:"role"`
+	Minutes        int32  `json:"minutes"`
+	IdempotencyKey string `json:"idempotency_key"`
 }
 
 // errStageOrMembers refuses a request that names a Stage and members, or
@@ -397,10 +407,19 @@ var errStageOrMembers = errors.New(string(refusal.StageOrMembers) + ": name name
 // errNoNamespace refuses a Stage named without its namespace.
 var errNoNamespace = errors.New(string(refusal.StageOrMembers) + ": name the namespace of the Stage with namespace")
 
+// day2Params are a day-2 operation's parameters, or nil when none is set.
+func (a requestArgs) day2Params() *delivery.Params {
+	if a.Replicas == nil && a.ExpiresAt == "" && a.Claim == "" && a.Key == "" && a.Role == "" && a.Minutes == 0 {
+		return nil
+	}
+	return &delivery.Params{Replicas: a.Replicas, ExpiresAt: a.ExpiresAt, Claim: a.Claim, Key: a.Key, Role: a.Role, Minutes: a.Minutes}
+}
+
 func (a requestArgs) request() (delivery.Request, error) {
 	req := delivery.Request{Namespace: a.Namespace, Stage: a.Stage, Service: a.Service, Environment: a.Environment, Members: a.Members,
 		Type: a.Type, To: a.To, From: a.From, Undoes: a.Undoes,
-		Reason: a.Reason, CorrelationID: a.CorrelationID, OnBehalfOf: a.OnBehalfOf, IntentDigest: a.IntentDigest, Name: a.Name}
+		Reason: a.Reason, CorrelationID: a.CorrelationID, OnBehalfOf: a.OnBehalfOf, IntentDigest: a.IntentDigest, Name: a.Name,
+		IdempotencyKey: a.IdempotencyKey, Params: a.day2Params()}
 	if (a.Stage == "") != req.MemberMode() || a.Stage != "" && (a.Service != "" || a.Environment != "" || len(a.Members) > 0) {
 		return req, errStageOrMembers
 	}
@@ -462,6 +481,13 @@ func requestSchema(extra ...string) map[string]any {
 		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
 		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +
 			"Only a person names a new namespace; an existing other namespace is refused (RestoreNotAllowed). A restore that replaces objects lists them and asks a person (DestructiveNeedsPerson)"},
+		"replicas":        {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
+		"expires_at":      {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
+		"claim":           {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
+		"key":             {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
+		"role":            {Type: "string", Enum: delivery.BreakGlassRoles, Description: "break-glass: the fixed role to elevate to in the Stage's namespace"},
+		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, at most the installation's window"},
+		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}
 	for _, e := range extra {
 		switch e {

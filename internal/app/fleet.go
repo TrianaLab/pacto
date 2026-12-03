@@ -583,11 +583,12 @@ const (
 // workloads and the calls a service mesh records, the Pacto source named id
 // and the others after it. cluster is nil when the cluster identity could not
 // be read. meshMemo keeps the mesh source's last read across builds; now is
-// the mesh source's clock.
+// the mesh source's clock; observe says the cluster's operator runs under
+// profile observe.
 func liveK8sSources(id string, cluster *fleet.Cluster, client k8sclient.K8sClient, namespaces []string, promoters []workloadmanager.Fingerprint,
-	meshMemo *fleetsrc.MeshMemo, now func() time.Time) []fleet.Source {
+	meshMemo *fleetsrc.MeshMemo, now func() time.Time, observe bool) []fleet.Source {
 	return []fleet.Source{
-		fleetsrc.NewK8sSource(id, cluster, client, namespaces),
+		fleetsrc.NewK8sSource(id, cluster, client, namespaces).WithObserveProfile(observe),
 		fleetsrc.NewWorkloadSource(id+workloadsSuffix, cluster, client, namespaces).WithPromoters(promoters),
 		fleetsrc.NewMeshSource(id+meshSuffix, cluster, client, namespaces).WithMemo(meshMemo).WithClock(now),
 	}

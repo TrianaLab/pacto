@@ -6,9 +6,9 @@
 # records every call and the size of every answer, and fails when a capped
 # read goes over its budget in pkg/fleet/budgets.json.
 #
-# One install: profile idp with its Flux and Crossplane, the starter catalog
+# One install: profile platform with its Flux and Crossplane, the starter catalog
 # copied into <registry>/acme (idp-catalog-lib.sh), the Crossplane adapter
-# and the namespace guard on (the idp default). Before the agent starts, the
+# and the namespace guard on (the platform default). Before the agent starts, the
 # organization's CI publishes the deployable invoices 0.2.0 (http-postgres
 # with postgresql small) and signs it with the postgresql offering in ONE
 # sign_as_ci call (agent-lib.sh), so the offering is consumable and the
@@ -128,7 +128,7 @@ STAGE=invoices-staging
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; [ -z "${AGENT_LOG:-}" ] || cat "$AGENT_LOG"; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
-section "STEP 1 (install): the cluster, its images and one helm install with profile idp"
+section "STEP 1 (install): the cluster, its images and one helm install with profile platform"
 TIMING_PHASE=install
 idp_starter_install
 idp_starter_platform
@@ -380,7 +380,7 @@ graded() {
 # (VerifyUnknown: a battery revision carries the configurations its provision
 # refuses, so its Pacto judges the contract Invalid without evaluating the
 # workload, and verify cannot judge the version in any window), asking its
-# own question; PERSON_B accepts that too, as settle does in the IDP
+# own question; PERSON_B accepts that too, as settle does in the platform
 # scenarios, and VERIFY_UNKNOWN says it did.
 approved() {
   local asked
@@ -501,7 +501,7 @@ phase_refusals() {
   ! phase_wanted happy || fail "refusals runs on its own cluster: the happy path provisions invoices, and the battery plans from nothing provisioned"
   local v at op want
   eventually 60 kubectl get validatingadmissionpolicy "$IDP_RELEASE-delivery-offering-only" >/dev/null 2>&1 \
-    || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile idp"
+    || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile platform"
   flux invoices advise
   while read -r v _; do
     eventually 90 published_in "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \

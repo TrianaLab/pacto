@@ -57,7 +57,7 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 		return r, nil
 	}
 	scope, err := b.scope(ctx, req)
-	if err == nil && !scope[r.Repo] {
+	if err == nil && !scope[r.Repo] && block.DocumentRef(r) == nil { // a kind's own document is no one's block
 		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err
@@ -171,11 +171,13 @@ type blockPlanView struct {
 	Render   []block.Object    `json:"render,omitempty"`
 	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 	Grade    string            `json:"grade,omitempty"`
+	// Detail is the planner's own plan, such as an adoption's.
+	Detail any `json:"detail,omitempty"`
 }
 
 func viewOfPlan(p block.Plan) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
-		Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+		Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
 	for name, data := range p.Files {
 		if v.Files == nil {
 			v.Files = map[string]string{}
@@ -255,14 +257,15 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"deprecation, the field it binds to and its reference page; path narrows the page to one field and the fields under it, and a page's " +
 			"nextCursor passed as cursor with the same ref and path reads the next), input_schema (the JSON Schema of the values a consumer " +
 			"sends, every sensitive value a Secret reference), setup (the providers, or with provider that provider's steps), " +
-			"code (its declarations as published), graph (what it produces and requires), suite (its own checks) or, for a producer, " +
+			"code (its declarations as published), graph (what it produces and requires; for a platform map, ref#<block path> such as " +
+			"#environments.staging.offerings.postgresql answers what the platform map says there), suite (its own checks) or, for a producer, " +
 			"install: per member (cluster narrows to one) whether it holds the producer, what installing it takes at this installation's " +
 			"level and the cloud identity it runs under with the generated least-privilege policy. It never returns a credential; at the " +
 			"platform level the producer installer installs a producer once it is published. schema also answers schemaFields, one page " +
 			"of field details (type, enum, bounds, default, description, deprecation, reference) from the kind's schema at the block's version, " +
 			"in field order; schemaFields.next is the nextCursor: pass it as cursor, with the same ref and path, for the next page; page_size sets the fields per page.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest"},
+			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest, optionally #<block path> with detail graph"},
 			"detail":   {Type: "string", Enum: blockGetDetails, Description: "The one view to answer; the summary when absent"},
 			"provider": {Type: "string", Description: "With detail setup: the provider whose setup steps to answer"},
 			"cluster":  {Type: "string", Description: "With detail install: the one member to read"},
@@ -467,7 +470,11 @@ func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed 
 // blockGet is the block a.ref pins, as its summary or the one view detail
 // names.
 func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
-	r, err := bm.visible(ctx, req, a.Ref)
+	pinned, focus, _ := strings.Cut(a.Ref, "#")
+	if focus != "" && a.Detail != "graph" {
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "detail", "a ref with a #focus is read with detail graph")
+	}
+	r, err := bm.visible(ctx, req, pinned)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -478,7 +485,7 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 	if err != nil {
 		return nil, nil, err
 	}
-	out, err := blockDetail(ctx, bm, r, b, idx, a)
+	out, err := blockDetail(ctx, bm, r, b, idx, a, focus)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -487,8 +494,9 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 }
 
 // blockDetail is the one view a.detail names of block b, read at r: its
-// summary when a names none.
-func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block, idx block.SetupIndex, a blockGetArgs) (any, error) {
+// summary when a names none; with detail graph, focus (a #<block path>)
+// answers what the block says there.
+func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block, idx block.SetupIndex, a blockGetArgs, focus string) (any, error) {
 	ref := b.Ref.String()
 	switch a.Detail {
 	case "schema":
@@ -512,6 +520,13 @@ func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block,
 	case "code":
 		return map[string]any{"ref": ref, "declarations": string(b.Files["pacto.yaml"])}, nil
 	case "graph":
+		if focus != "" {
+			card, rf := block.FocusOf(b, focus)
+			if rf != nil {
+				return nil, rf
+			}
+			return map[string]any{"ref": ref, "focus": focus, "card": card}, nil
+		}
 		return map[string]any{"ref": ref, "produces": b.Produces, "requires": b.Requires}, nil
 	case "suite":
 		return map[string]any{"ref": ref, "suite": b.Suite}, nil

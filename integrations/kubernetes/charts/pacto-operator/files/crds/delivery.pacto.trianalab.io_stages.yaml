@@ -617,6 +617,11 @@ spec:
                 items:
                   type: string
                 type: array
+              pausedReason:
+                description: |-
+                  PausedReason says a pause operation stopped delivery on the Stage, and why:
+                  every pointer, source and provision change is refused until a resume.
+                type: string
               pointer:
                 description: |-
                   Pointer is the digest the Stage moved the environment to. It is set
@@ -806,6 +811,36 @@ spec:
                 items:
                   type: string
                 type: array
+              scaleOverride:
+                description: |-
+                  ScaleOverride is the temporary replica count a scale-override set and
+                  when the promoter reverts it. It is durable: a restarted promoter
+                  still reverts it at ExpiresAt.
+                properties:
+                  expiresAt:
+                    description: ExpiresAt is when it is reverted (RFC 3339).
+                    type: string
+                  operation:
+                    description: Operation is the uid of the scale-override that set
+                      it.
+                    type: string
+                  previous:
+                    description: Previous is the replica count it reverts to; nil
+                      leaves it unset.
+                    format: int32
+                    type: integer
+                  replicas:
+                    format: int32
+                    type: integer
+                  workload:
+                    description: Workload is "Kind name".
+                    type: string
+                required:
+                - expiresAt
+                - operation
+                - replicas
+                - workload
+                type: object
               shadow:
                 description: |-
                   Shadow holds the newest would-have decisions while the Stage observes,
@@ -949,6 +984,32 @@ spec:
                   seq:
                     format: int64
                     type: integer
+                type: object
+              unplannedChange:
+                description: |-
+                  UnplannedChange is the newest change without a plan the promoter
+                  witnessed on the Stage's workload: a finding, never a block. Its
+                  unplanned-change operation's record is the Audit log entry.
+                properties:
+                  at:
+                    description: At is when it was written (RFC 3339).
+                    type: string
+                  manager:
+                    description: Manager is the field manager that wrote it (kubectl-edit,
+                      kubectl-scale...).
+                    type: string
+                  operation:
+                    description: Operation is the unplanned-change operation that
+                      recorded it.
+                    type: string
+                  workload:
+                    description: Workload is "Kind name".
+                    type: string
+                required:
+                - at
+                - manager
+                - operation
+                - workload
                 type: object
               upstreamAcknowledged:
                 description: |-
@@ -1598,6 +1659,11 @@ spec:
                 items:
                   type: string
                 type: array
+              pausedReason:
+                description: |-
+                  PausedReason says a pause operation stopped delivery on the Stage, and why:
+                  every pointer, source and provision change is refused until a resume.
+                type: string
               pointer:
                 description: |-
                   Pointer is the digest the Stage moved the environment to. It is set
@@ -1787,6 +1853,36 @@ spec:
                 items:
                   type: string
                 type: array
+              scaleOverride:
+                description: |-
+                  ScaleOverride is the temporary replica count a scale-override set and
+                  when the promoter reverts it. It is durable: a restarted promoter
+                  still reverts it at ExpiresAt.
+                properties:
+                  expiresAt:
+                    description: ExpiresAt is when it is reverted (RFC 3339).
+                    type: string
+                  operation:
+                    description: Operation is the uid of the scale-override that set
+                      it.
+                    type: string
+                  previous:
+                    description: Previous is the replica count it reverts to; nil
+                      leaves it unset.
+                    format: int32
+                    type: integer
+                  replicas:
+                    format: int32
+                    type: integer
+                  workload:
+                    description: Workload is "Kind name".
+                    type: string
+                required:
+                - expiresAt
+                - operation
+                - replicas
+                - workload
+                type: object
               shadow:
                 description: |-
                   Shadow holds the newest would-have decisions while the Stage observes,
@@ -1930,6 +2026,32 @@ spec:
                   seq:
                     format: int64
                     type: integer
+                type: object
+              unplannedChange:
+                description: |-
+                  UnplannedChange is the newest change without a plan the promoter
+                  witnessed on the Stage's workload: a finding, never a block. Its
+                  unplanned-change operation's record is the Audit log entry.
+                properties:
+                  at:
+                    description: At is when it was written (RFC 3339).
+                    type: string
+                  manager:
+                    description: Manager is the field manager that wrote it (kubectl-edit,
+                      kubectl-scale...).
+                    type: string
+                  operation:
+                    description: Operation is the unplanned-change operation that
+                      recorded it.
+                    type: string
+                  workload:
+                    description: Workload is "Kind name".
+                    type: string
+                required:
+                - at
+                - manager
+                - operation
+                - workload
                 type: object
               upstreamAcknowledged:
                 description: |-

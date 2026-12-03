@@ -1,6 +1,6 @@
-# Start IDP mode with the starter catalog
+# Start platform mode with the starter catalog
 
-With `profile: idp`, the platform team publishes the offerings developers
+With `profile: platform`, the platform team publishes the offerings developers
 consume and the golden paths they start from. Each Pacto release also
 publishes a starter catalog: signed offerings and golden paths you copy into
 your registry, so developers have something to consume on the first day.
@@ -8,7 +8,7 @@ your registry, so developers have something to consume on the first day.
 The catalog is optional. Once copied, its entries are ordinary bundles in
 your registry: the same [registry discovery](operational-graph-reference.md),
 acceptance rules, gates and adapter apply to them as to anything your team
-writes. Pacto shows only who signed each one. IDP mode works with no catalog
+writes. Pacto shows only who signed each one. Platform mode works with no catalog
 at all: `pacto block list --kind offering` then answers an empty, complete
 list.
 
@@ -58,9 +58,9 @@ that digest.
 
 ## Before you start
 
-- An installation with `profile: idp` and Crossplane, with
-  `idp.crossplane.install=true` or one that already runs. See
-  [Choose an installation profile](integrations/kubernetes/profiles.md#idp).
+- An installation with `profile: platform` and Crossplane, with
+  `platform.crossplane.install=true` or one that already runs. See
+  [Choose an installation profile](integrations/kubernetes/profiles.md#platform).
 - A registry path your organization publishes to, such as
   `ghcr.io/acme/pacto`, and credentials that may push there.
 - For routes, certificates and logins: the gateway, cert-manager and the

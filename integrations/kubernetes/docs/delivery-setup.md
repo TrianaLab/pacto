@@ -125,13 +125,13 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
   types it embeds) and the signed record format follow semantic versioning.
 
-## IDP mode
+## Platform mode
 
-Under `profile: idp` delivery is on. Where no GitOps engine runs, the Applier
+Under `profile: platform` delivery is on. Where no GitOps engine runs, the Applier
 row on Data sources proposes one value of your Pacto release:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 The chart then installs upstream Flux 2.10.1 and upgrades it with the release;
@@ -211,13 +211,13 @@ flowchart LR
   joins any later gate's, so a breaking change still asks its consumers'
   owners. It judges every chart template as if it renders, so a ClusterRole
   behind an `if` is refused too. Rollbacks skip it.
-  Under `profile: idp` infrastructure reaches a cluster only as a dependency
+  Under `profile: platform` infrastructure reaches a cluster only as a dependency
   on an offering, so it also refuses raw infrastructure with the code
   `RawInfraInArtifact`: Crossplane claims, composite resources, definitions,
   compositions and every managed resource (the `claim`, `composite` and
   `managed` discovery categories, and the `*.crossplane.io` and
   `*.upbound.io` groups). The next step it names is to declare a dependency on
-  an offering. Under `default` and `hardened` it asks a person about those
+  an offering. Under `observe` and `govern` it asks a person about those
   objects instead.
   `pacto.readiness` runs after `pacto.manifests` on a promote into a
   production Stage. It reads the new version's
@@ -266,7 +266,7 @@ Flux Kustomization applies the apply `OCIRepository`, both carry the
 `suspend` or `decryption`, and the `OCIRepository` sets no `spec.ignore`. Without a
 `serviceAccountName` Flux applies each version as kustomize-controller,
 cluster-admin in a default install, and the levels judge only the contract;
-in IDP mode Pacto creates a namespaced deployer account for each service. On
+in platform mode Pacto creates a namespaced deployer account for each service. On
 Argo CD it is `True` when the Application carries the label, has one source and sets no
 Kustomize images, patches or components, Helm parameters or values, plugin or
 value file other than the Stage's [own](delivery-environments.md#values-per-environment).

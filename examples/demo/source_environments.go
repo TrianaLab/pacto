@@ -134,7 +134,7 @@ func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fl
 func demoProviderConfigs(cluster string) []fleet.ProviderConfigObservation {
 	row := envoffering.ProviderConfigRow{APIVersion: "aws.upbound.io/v1beta1", Kind: "ProviderConfig", Name: "dev-eu", Source: "IRSA"}
 	row.Federation = envoffering.FederationOf(row.Source)
-	return []fleet.ProviderConfigObservation{{Cluster: cluster, AsOf: demoNow().Add(-2 * time.Minute), IDP: true,
+	return []fleet.ProviderConfigObservation{{Cluster: cluster, AsOf: demoNow().Add(-2 * time.Minute), Platform: true,
 		Kinds: []string{envoffering.KindOf(row.APIVersion, row.Kind)}, Rows: []envoffering.ProviderConfigRow{row}}}
 }
 

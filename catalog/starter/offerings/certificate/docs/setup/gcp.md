@@ -10,7 +10,7 @@ Identity, so no key file is stored in the cluster.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.certManager.install=true
+     --set platform.certManager.install=true
    ```
 
 2. Create the Google service account, let it manage DNS records and bind it
@@ -43,7 +43,7 @@ Identity, so no key file is stored in the cluster.
          - dns01: {cloudDNS: {project: <project>}}
    EOF
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set 'idp.allowed.issuers={letsencrypt}' --set 'idp.allowed.domains={apps.example.com}'
+     --set 'platform.allowed.issuers={letsencrypt}' --set 'platform.allowed.domains={apps.example.com}'
    ```
 
 ## Check the setup

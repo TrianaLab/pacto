@@ -227,6 +227,28 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("environment", "", "member mode: the environment to promote it in")
 	cmd.Flags().StringArray("member", nil, "member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)")
 	cmd.Flags().String("registry", "", "member mode: the registry the members publish to, or its pacto-targets repository")
+	cmd.Flags().Int32("replicas", -1, "for scale-override: the temporary replica count (0 to 1000)")
+	cmd.Flags().String("expires-at", "", "for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)")
+	cmd.Flags().String("claim", "", "for rotate-secret: the secrets-store offering claim")
+	cmd.Flags().String("key", "", "for rotate-secret: the key of the claim to rotate; never a value")
+	cmd.Flags().String("role", "", "for break-glass, the only way to elevate (never edit RBAC directly): the fixed role ("+strings.Join(delivery.BreakGlassRoles, ", ")+") in the Stage's namespace")
+	cmd.Flags().Int32("minutes", 0, "for break-glass: how long the elevation lasts, at most the installation's window")
+	cmd.Flags().String("idempotency-key", "", "for day-2 types: a retry with the same key on the same Stage does nothing")
+}
+
+// day2Params are the day-2 flags, nil when none is set.
+func day2Params(cmd *cobra.Command) *delivery.Params {
+	get := func(name string) string { s, _ := cmd.Flags().GetString(name); return s }
+	replicas, _ := cmd.Flags().GetInt32("replicas")
+	minutes, _ := cmd.Flags().GetInt32("minutes")
+	p := delivery.Params{ExpiresAt: get("expires-at"), Claim: get("claim"), Key: get("key"), Role: get("role"), Minutes: minutes}
+	if replicas >= 0 {
+		p.Replicas = &replicas
+	}
+	if p.Replicas == nil && p.ExpiresAt == "" && p.Claim == "" && p.Key == "" && p.Role == "" && p.Minutes == 0 {
+		return nil
+	}
+	return &p
 }
 
 func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
@@ -238,7 +260,8 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	members, _ := cmd.Flags().GetStringArray("member")
 	req := delivery.Request{Namespace: ns, Stage: get("stage"), Type: typ, To: get("to"), From: get("from"),
 		Undoes: get("undoes"), Record: get("record"), Reason: get("reason"), CorrelationID: get("correlation-id"), OnBehalfOf: get("on-behalf-of"),
-		Service: get("service"), Environment: get("environment"), Members: members}
+		Service: get("service"), Environment: get("environment"), Members: members,
+		Params: day2Params(cmd), IdempotencyKey: get("idempotency-key")}
 	if typ == delivery.TypeRestore {
 		req.Restore = &delivery.RestoreParams{Configuration: get("configuration"), Snapshot: get("snapshot"),
 			PointInTime: get("point-in-time"), TargetNamespace: get("target-namespace")}
@@ -354,6 +377,7 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 		printVerdict(w, "  ", v)
 	}
 	printPlanManifests(w, p)
+	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
 	if p.Question != "" {
 		_, _ = fmt.Fprintf(w, "question:  %s\n", p.Question)
@@ -440,6 +464,28 @@ func printPlanManifests(w io.Writer, p delivery.PlanAnswer) {
 		for _, item := range strings.Split(c[k], "; ") {
 			_, _ = fmt.Fprintf(w, "%-11s%s\n", k+":", item)
 		}
+	}
+}
+
+// maxPrintedChanges is how many changed objects a plan prints.
+const maxPrintedChanges = 5
+
+// printObjectsDiff prints the objects diff in one line, then up to
+// maxPrintedChanges changed objects with their paths and what was not
+// compared.
+func printObjectsDiff(w io.Writer, d *delivery.ObjectsDiff) {
+	if d == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "diff:      %s\n", d.Line())
+	for _, c := range d.Changed[:min(len(d.Changed), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  changed  %s: %s\n", c.Object, strings.Join(c.Paths, ", "))
+	}
+	if more := d.ChangedCount - min(len(d.Changed), maxPrintedChanges); more > 0 {
+		_, _ = fmt.Fprintf(w, "  changed  and %d more\n", more)
+	}
+	for _, u := range d.Unknown[:min(len(d.Unknown), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  unknown  %s\n", u)
 	}
 }
 
@@ -776,6 +822,7 @@ func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {
 					printExplainedVerdict(w, x)
 				}
 				printOrder(w, e.Order)
+				printObjectsDiff(w, e.Objects)
 				printStageNow(w, e.Stage)
 				return nil
 			}, nil)
@@ -813,6 +860,9 @@ func printStageNow(w io.Writer, s delivery.StageNow) {
 		_, _ = fmt.Fprint(w, ", on auto-hold")
 	}
 	_, _ = fmt.Fprintln(w)
+	if u := s.UnplannedChange; u != nil {
+		_, _ = fmt.Fprintf(w, "change without a plan: %s edited %s at %s (recorded by %s)\n", u.Manager, u.Workload, u.At, u.Operation)
+	}
 	if lc := s.LastCheck; lc != nil {
 		_, _ = fmt.Fprintf(w, "last re-check %s of %s:\n", lc.At, lc.Digest)
 		for _, x := range lc.Verdicts {

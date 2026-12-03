@@ -63,16 +63,16 @@ func conformanceService() *Service {
 	}}, nil)
 }
 
-// TestUnpinnedRefExitCodes: pacto check --profile idp refuses the
+// TestUnpinnedRefExitCodes: pacto check --profile platform refuses the
 // fixture's tag-only offering reference with OfferingRefNotPinned and
 // Next: pacto lock; with no profile it passes with the warning, which
 // says the profile was not read; under another profile it warns alone.
 func TestUnpinnedRefExitCodes(t *testing.T) {
 	path := filepath.Join(conformanceDir, "conformance", "unpinned")
-	idp, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
-	if err != nil || idp.Valid || len(idp.Errors) != 1 || idp.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
-		!strings.HasSuffix(idp.Errors[0].Message, "Next: pacto lock") || !strings.Contains(idp.Next, "pacto validate --profile idp") {
-		t.Fatalf("%+v %v", idp, err)
+	platform, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
+	if err != nil || platform.Valid || len(platform.Errors) != 1 || platform.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
+		!strings.HasSuffix(platform.Errors[0].Message, "Next: pacto lock") || !strings.Contains(platform.Next, "pacto validate --profile platform") {
+		t.Fatalf("%+v %v", platform, err)
 	}
 	for profile, unread := range map[string]bool{"": true, "hardened": false} {
 		res, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: profile})

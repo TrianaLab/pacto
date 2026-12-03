@@ -42,10 +42,10 @@ tests:
             - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get], resourceNames: [stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io]}
             - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions/status], verbs: [patch], resourceNames: [stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io]}
             - {apiGroups: [admissionregistration.k8s.io], resources: [validatingadmissionpolicies, validatingadmissionpolicybindings], verbs: [get, list, watch]}
-            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, watch, patch]}
+            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, watch, create, patch, delete]}
             - {apiGroups: [""], resources: [events], verbs: [create, patch]}
             - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
-            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch]}
+            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch, patch]}
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
@@ -85,11 +85,12 @@ tests:
             - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get], resourceNames: [stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io]}
             - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions/status], verbs: [patch], resourceNames: [stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io]}
             - {apiGroups: [admissionregistration.k8s.io], resources: [validatingadmissionpolicies, validatingadmissionpolicybindings], verbs: [get, list, watch]}
-            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, watch, patch]}
+            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, watch, create, patch, delete]}
             - {apiGroups: [""], resources: [events], verbs: [create, patch]}
             - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
             - {apiGroups: [argoproj.io], resources: [applications], verbs: [get, list, watch, patch]}
-            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch]}
+            - {apiGroups: [argoproj.io], resources: [appprojects], verbs: [get]}
+            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch, patch]}
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
@@ -135,11 +136,11 @@ tests:
             - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get], resourceNames: [stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io]}
             - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions/status], verbs: [patch], resourceNames: [stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io]}
             - {apiGroups: [admissionregistration.k8s.io], resources: [validatingadmissionpolicies, validatingadmissionpolicybindings], verbs: [get, list, watch]}
-            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, watch, patch]}
+            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, watch, create, patch, delete]}
             - {apiGroups: [""], resources: [events], verbs: [create, patch]}
             - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
-            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch]}
-            - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [get, list, watch]}
+            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch, patch]}
+            - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [get, list, watch, patch]}
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
@@ -278,9 +279,9 @@ tests:
           pattern: ^--environment
         template: templates/delivery/deployment.yaml
 
-  - it: delivery.environments null under idp creates no Flux object, deployer or namespace
+  - it: delivery.environments null under platform creates no Flux object, deployer or namespace
     set:
-      profile: idp
+      profile: platform
       delivery.identities.allowEmptyHumanGroups: true
       delivery.environments: null
     asserts:

@@ -1,13 +1,13 @@
 {{- /*
-The ProviderConfig reader (profile idp, idp.environments.providerConfigResources
+The ProviderConfig reader (profile platform, platform.environments.providerConfigResources
 set): the operator checks the targets of environment offerings against the
 ProviderConfigs they map to and reads only each one's name and
 spec.credentials.source. Explicit rules on exactly the listed resources, get,
 list and watch: no aggregation, so no provider's edit or view role and no
 Secret ever reach it (the values schema refuses the groups that carry Secrets).
 */}}
-{{- $resources := dig "environments" "providerConfigResources" list (.Values.idp | default dict) }}
-{{- if and (include "pacto-operator.idp" .) $resources }}
+{{- $resources := dig "environments" "providerConfigResources" list (.Values.platform | default dict) }}
+{{- if and (include "pacto-operator.platform" .) $resources }}
 {{- $name := printf "%s-provider-config-reader" (include "pacto-operator.fullname" .) }}
 {{- $labels := include "pacto-operator.labels" . }}
 apiVersion: rbac.authorization.k8s.io/v1

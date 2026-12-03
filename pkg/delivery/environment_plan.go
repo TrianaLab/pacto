@@ -147,9 +147,9 @@ type EnvironmentOfferingRevision struct {
 
 // FloorOptions are the installation's limits on environments created with
 // no person: the ProviderConfig names a target may use
-// (idp.environments.unattendedTargets; empty means only targets with no
+// (platform.environments.unattendedTargets; empty means only targets with no
 // ProviderConfig), how many such environments one owner may hold
-// (idp.environments.maxUnattendedPerOwner, 0 for no cap) and how many each
+// (platform.environments.maxUnattendedPerOwner, 0 for no cap) and how many each
 // owner holds now (nil when Pacto could not count them).
 type FloorOptions struct {
 	UnattendedTargets     []string
@@ -443,7 +443,7 @@ func environmentTargetNotes(env EnvironmentInput) []note {
 			i = slices.IndexFunc(env.Targets.Items, func(s fleet.EnvironmentTarget) bool { return s.Parameter == t.Parameter && s.Name == t.Name })
 		}
 		if i < 0 {
-			out = append(out, note{result: Unknown, next: "read the installation's ProviderConfigs (idp.environments.providerConfigResources)",
+			out = append(out, note{result: Unknown, next: "read the installation's ProviderConfigs (platform.environments.providerConfigResources)",
 				msg: subject + ": Pacto read no ProviderConfig for it"})
 			continue
 		}
@@ -545,7 +545,7 @@ func targetReasons(env EnvironmentInput, plan ProvisionPlan) []string {
 	var out []string
 	for _, t := range ChosenTargets(env) {
 		if !slices.Contains(env.Floor.UnattendedTargets, t.Name) {
-			out = append(out, "target "+t.Name+" is not listed in idp.environments.unattendedTargets")
+			out = append(out, "target "+t.Name+" is not listed in platform.environments.unattendedTargets")
 		}
 	}
 	return out
@@ -561,7 +561,7 @@ func capReasons(o FloorOptions, owner string) []string {
 		return []string{"Pacto could not count the environments " + cmp.Or(owner, "this owner") + " holds with no person"}
 	case o.OpenUnattended[owner] >= o.MaxUnattendedPerOwner:
 		return []string{"owner " + cmp.Or(owner, "not declared") + " holds " + strconv.Itoa(o.OpenUnattended[owner]) + " unattended environments, at most " +
-			strconv.Itoa(o.MaxUnattendedPerOwner) + " (idp.environments.maxUnattendedPerOwner)"}
+			strconv.Itoa(o.MaxUnattendedPerOwner) + " (platform.environments.maxUnattendedPerOwner)"}
 	}
 	return nil
 }

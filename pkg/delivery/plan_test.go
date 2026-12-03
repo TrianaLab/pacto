@@ -1445,3 +1445,38 @@ func TestIntentDigestUnchangedWithoutStages(t *testing.T) {
 		t.Fatalf("digest %s, want %s", got, want)
 	}
 }
+
+func TestIntentDigestBindsSourceSwitch(t *testing.T) {
+	stage := StageSpec{Service: ServiceRef{Name: "payments"}}
+	sw := SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.example/payments.git", Revision: "main", Path: "deploy"},
+		To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: "sha256:1"}}
+	spec := OperationSpec{Type: TypeAdopt, Stage: "payments-staging", Facet: FacetSource, Source: &sw}
+	base := IntentDigest(spec, stage)
+	other := sw
+	other.To.Revision = "sha256:2"
+	changed := spec
+	changed.Source = &other
+	if IntentDigest(changed, stage) == base {
+		t.Fatal("another source switch hashes the same intent")
+	}
+	none := spec
+	none.Source = nil
+	if IntentDigest(none, stage) == base {
+		t.Fatal("dropping the source switch hashes the same intent")
+	}
+	if got := IntentDiffers(spec, stage, IntentDigest(none, stage)); got != "source switch" {
+		t.Fatalf("IntentDiffers = %q, want source switch", got)
+	}
+}
+
+// TestIntentDigestUnchangedWithoutSource pins a source-less digest computed
+// before the source switch joined the digest: operations already open never
+// turn PlanStale.
+func TestIntentDigestUnchangedWithoutSource(t *testing.T) {
+	s := OperationSpec{Type: TypePromote, Stage: "prod", Facet: FacetPointer, Params: Params{From: "sha256:0", To: "sha256:1"}, Reason: "ship",
+		Cause: &Cause{Operation: "u1"}, CorrelationID: "CHG-7"}
+	const want = "sha256:76b6021a81793178f9f92e1b2b67d05aa0c5eee38d5aa2cdcde87f06fcdfd153"
+	if got := IntentDigest(s, StageSpec{Service: ServiceRef{Name: "payments"}, Environment: "production"}); got != want {
+		t.Fatalf("source-less digest %s, want %s", got, want)
+	}
+}

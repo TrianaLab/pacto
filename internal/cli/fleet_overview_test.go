@@ -61,6 +61,43 @@ func TestFleetOverviewText(t *testing.T) {
 	}
 }
 
+// TestFleetOverviewPrintsFirstRisks: the overview opens with the fleet, its
+// first risks and the next step; with no trace source the undeclared calls
+// read unknown, never 0.
+func TestFleetOverviewPrintsFirstRisks(t *testing.T) {
+	root, ev := writeFleetFixture(t)
+	args := []string{"--local", root, "--target-state", ev}
+	ov := overviewJSON(t, args...)
+	out, _, err := execFleet(t, append([]string{"fleet", "overview"}, args...)...)
+	if err != nil {
+		t.Fatalf("overview: %v", err)
+	}
+	fr := ov.FirstRisks
+	if fr.UndeclaredCalls.Unknown != fleet.RiskNoTraceSource {
+		t.Fatalf("the fixture has no trace source: %+v", fr.UndeclaredCalls)
+	}
+	unowned := fmt.Sprintf("%d services with no owner", fr.Unowned.Count)
+	if fr.Unowned.Count == 1 {
+		unowned = "1 service with no owner"
+	}
+	ranges := fmt.Sprintf("%d incompatible versions running", fr.OutOfRange.Count)
+	if fr.OutOfRange.Count == 1 {
+		ranges = "1 incompatible version running"
+	}
+	if fr.OutOfRange.Unknown != "" {
+		ranges = "incompatible versions running unknown (" + fr.OutOfRange.Unknown + ")"
+	}
+	lines := strings.Split(out, "\n")
+	want := []string{
+		fmt.Sprintf("fleet     %d services, %d inferred, %d with an owner", ov.Summary.Services, ov.Summary.InferredServices, ov.Summary.Ownership.Consistent),
+		"risks     undeclared calls unknown (no trace source), " + ranges + ", " + unowned,
+		"next      open My work, or run pacto fleet attention",
+	}
+	if len(lines) < 4 || strings.Join(lines[1:4], "\n") != strings.Join(want, "\n") {
+		t.Errorf("first-value lines:\n%s\nwant:\n%s", out, strings.Join(want, "\n"))
+	}
+}
+
 // TestFleetOverviewJSONIsTheQueryOverview: the JSON answer is fleet.Overview,
 // meta included.
 func TestFleetOverviewJSONIsTheQueryOverview(t *testing.T) {

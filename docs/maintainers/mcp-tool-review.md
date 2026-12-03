@@ -19,7 +19,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 53 | 1 |
+| After the review | 54 | 1 |
 
 ## Naming pattern
 
@@ -36,6 +36,8 @@ under naming exceptions. `TestToolNamesFollowPattern` checks it.
 - `pacto_impact`: the drill out of every problem names it as the one impact
   authority, and agents already call it by this name.
 - `pacto_capabilities`: it spans every area; it says what this server serves.
+- `pacto_export`: it renders the whole installation, hub and members, which
+  no single area holds.
 - `pacto_skill`: bundle servers only; it serves one bundle's domain skills.
   Pacto's own agent context is a separate resource.
 
@@ -125,6 +127,7 @@ with the same handler and annotations, and its description reads
 | `pacto_publish_plan` | keep | Plans the publish. |
 | `pacto_schema` | keep | Serves the contract format. |
 | `pacto_skill` | keep | One bundle's domain skills. |
+| `pacto_export` | keep | The installation as a chart a person reviews, pushes and reinstalls; read-only, no file written. |
 | `pacto_stats` | keep | Totals over run records; with `metric`, the records behind one number. |
 
 ## Removed in 5.0.0
@@ -139,9 +142,8 @@ major. None keeps an alias.
 | `pacto_accept` | removed | `pacto_block_plan` with `accept`, then `pacto_block_publish` |
 | `pacto_create_service` | removed | `pacto_block_plan` with kind `golden-path` and start `golden_path`, then `pacto_block_publish` |
 
-`pacto_platform_blocks`, `pacto_settings_plan`, `pacto_settings_apply` and
-`pacto_adopt_plan` were folded into the building-block tools before any
-release and never shipped.
+The platform-block, settings and adoption tools drafted before the release
+were folded into the building-block tools and never shipped.
 
 | Count | Tools |
 |---|---|

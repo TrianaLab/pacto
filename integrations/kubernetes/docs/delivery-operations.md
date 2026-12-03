@@ -54,7 +54,7 @@ versions still pass every gate. See
 
 ## Provision an offering
 
-Under profile idp, the promoter raises an Operation of type
+Under profile platform, the promoter raises an Operation of type
 `delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
 when the revision running in the Stage's environment asks an accepted offering
 for a change. Its plan lists every create, update, replace and delete, and its
@@ -105,6 +105,17 @@ rollback before the promoter raises it.
 `pacto mcp --delivery` gives agents the tools
 [Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
 propose and cancel only when the apiserver says the caller is an agent.
+
+## Adopt and release
+
+Two operation types move a declared application between Git and its signed
+bundle. Only the promoter raises them, from the declaration: `adopt`
+(`delivery.pacto.trianalab.io/adopt`) when `pacto.trianalab.io/delivery: oci`
+appears, and `release` when it is removed. Each needs one person's approval
+whatever the Stage's autonomy, and an agent's approval never counts. The
+intent digest binds the exact source switch, and the plan shows the objects
+diff. Preview one with `pacto block plan adoption/<name>`; see
+[From GitOps to OCIOps](../../gitops-to-ociops.md).
 
 ## When another service must move first
 

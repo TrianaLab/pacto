@@ -78,6 +78,7 @@ func deliveryDeps(user string, dynErr error) deps {
 			{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}:         "StageList",
 			{Group: "pacto.trianalab.io", Version: "v1", Resource: "pactos"}:                  "PactoList",
 			{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Resource: "kustomizations"}: "KustomizationList",
+			{Version: "v1", Resource: "configmaps"}:                                           "ConfigMapList",
 		}
 		c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists,
 			u("delivery.pacto.trianalab.io/v1", "Stage", "payments-prod", map[string]any{
@@ -246,6 +247,8 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"json", []string{"types"}, false, []string{`"id": "delivery.pacto.trianalab.io/promote"`}},
 		{"text", []string{"describe", "rollback"}, false, []string{"inverse:        delivery.pacto.trianalab.io/promote"}},
 		{"text", []string{"describe", "delivery.pacto.trianalab.io/unfreeze"}, false, []string{"inverse:        none"}},
+		{"text", []string{"describe", "adopt"}, false, []string{"inverse:        delivery.pacto.trianalab.io/release", "raisers:        controller", "pacto.readiness"}},
+		{"text", []string{"types"}, false, []string{"delivery.pacto.trianalab.io/adopt", "delivery.pacto.trianalab.io/release"}},
 		{"text", []string{"describe", "scale"}, true, []string{"unknown operation type"}},
 		// This cluster publishes no policy the caller can read, so whether the
 		// promoter inspects the version is unknown, and a person is asked.
@@ -996,5 +999,43 @@ func TestSnippetOutsidePlatform(t *testing.T) {
 	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
 		strings.Count(out, "provision: wire:") != 1 {
 		t.Fatalf("got:\n%s", out)
+	}
+}
+
+// TestPrintPlanObjectsDiff: a plan prints its objects diff in one line, then
+// at most five changed objects with their paths, the rest counted, and what
+// Pacto did not compare.
+func TestPrintPlanObjectsDiff(t *testing.T) {
+	d := &delivery.ObjectsDiff{AddedCount: 1, ChangedCount: 7, UnknownCount: 1, Completeness: "partial", Unknown: []string{"ConfigMap prod/x: its content is not readable on both sides"}}
+	for i := range 6 {
+		d.Changed = append(d.Changed, delivery.ObjectChange{Object: delivery.ObjectRef{Kind: "Deployment", Namespace: "prod", Name: fmt.Sprint("d", i)}, Paths: []string{"spec.replicas", "spec.paused"}})
+	}
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Type: delivery.TypePromote, Objects: d}})
+	for _, want := range []string{"diff:      1 added, 0 removed, 7 changed, 1 unknown (partial)\n", "  changed  Deployment prod/d0: spec.replicas, spec.paused\n",
+		"  changed  and 2 more\n", "  unknown  ConfigMap prod/x: its content is not readable on both sides\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("want %q in\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "prod/d5") {
+		t.Fatalf("more than five changed objects printed:\n%s", b.String())
+	}
+	b.Reset()
+	printObjectsDiff(&b, nil)
+	printObjectsDiff(&b, &delivery.ObjectsDiff{Unchanged: 2, Completeness: "complete"})
+	if b.String() != "diff:      0 added, 0 removed, 0 changed, 0 unknown (complete)\n" {
+		t.Fatal(b.String())
+	}
+}
+
+// A Stage's change without a plan is printed with the operation that
+// recorded it.
+func TestPrintStageNowChangeWithoutPlan(t *testing.T) {
+	var b strings.Builder
+	printStageNow(&b, delivery.StageNow{Name: "payments-prod", UnplannedChange: &delivery.UnplannedChange{
+		Manager: "kubectl-edit", Workload: "Deployment payments", At: "2026-10-20T09:30:00Z", Operation: "payments-prod-unplanned-1"}})
+	if !strings.Contains(b.String(), "change without a plan: kubectl-edit edited Deployment payments at 2026-10-20T09:30:00Z (recorded by payments-prod-unplanned-1)") {
+		t.Fatal(b.String())
 	}
 }

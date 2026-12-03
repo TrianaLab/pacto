@@ -1,0 +1,15 @@
+{
+  "$comment": "Where one environment runs: one target, a cluster member, a namespace on one, or an environment offering pinned by digest. An environment has one Placement per target; Placements are the only store of where it runs.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-pacto-tier": "sensitive-person",
+  "required": ["environment", "target"],
+  "properties": {
+    "environment": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "The environment of the platform map that runs here."},
+    "target": {"type": "object", "additionalProperties": false, "description": "A cluster member, with an optional namespace, or an environment offering.", "properties": {
+      "cluster": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "The cluster member."},
+      "namespace": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "The namespace on that cluster; none is the whole cluster."},
+      "offering": {"type": "string", "maxLength": 300, "pattern": "^[^@\\s]+@sha256:[a-f0-9]{64}$", "description": "The environment offering (such as a vcluster), by digest."}
+    }}
+  }
+}

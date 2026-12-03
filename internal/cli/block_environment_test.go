@@ -76,7 +76,7 @@ next        ask a platform admin to create ProviderConfig 'prod-eu' with federat
 // environment as declared plans no operation.
 func TestDeliveryPlanEnvironmentPersonAndWhatIf(t *testing.T) {
 	ep := previewPlan()
-	ep.Plan.Floor.Human, ep.Reasons, ep.WhatIf = true, []string{"target prod-eu is not listed in idp.environments.unattendedTargets"}, true
+	ep.Plan.Floor.Human, ep.Reasons, ep.WhatIf = true, []string{"target prod-eu is not listed in platform.environments.unattendedTargets"}, true
 	ep.Owner.Service = nil
 	ep.Plan.Provision.Changes[0].Action = delivery.ProvisionDelete
 	var buf bytes.Buffer

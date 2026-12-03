@@ -1,6 +1,6 @@
 # Provision with the first-party adapter
 
-Under profile `idp`, the operator can run Pacto's own provider adapter for
+Under profile `platform`, the operator can run Pacto's own provider adapter for
 Crossplane. A developer declares a configuration reference to an accepted
 offering and the values its parameters allow, per environment. The revision
 running in an environment then gets its resource created, updated and finally
@@ -18,9 +18,9 @@ for the request itself.
 The operator runs the adapter as its own Deployment, with its own
 ServiceAccount and signing key, when all of these hold:
 
-- the chart runs `profile: idp` and `crossplane.adapter.enabled` is left `true`;
+- the chart runs `profile: platform` and `crossplane.adapter.enabled` is left `true`;
 - the cluster serves `apiextensions.crossplane.io/v1`;
-- the [Evidence Server](integrations/kubernetes/evidence-server.md#under-profile-idp)
+- the [Evidence Server](integrations/kubernetes/evidence-server.md#under-profile-platform)
   runs;
 - the delivery recorder runs and has published its identity.
 

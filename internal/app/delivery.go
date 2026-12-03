@@ -476,6 +476,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.BreakGlassMinutes = caller.Policy.BreakGlassMinutes
 	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
 	if caller.PolicyErr != "" {
 		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
@@ -764,7 +765,7 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
-		Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
+		IdempotencyKey: req.IdempotencyKey, Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
 	if req.OnBehalfOf != "" {
 		spec.OnBehalfOf = &delivery.Principal{User: req.OnBehalfOf}
 	}
@@ -782,6 +783,13 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *delivery.StageObject, t delivery.OperationType) (delivery.Params, error) {
 	var p delivery.Params
 	switch {
+	case delivery.IsDay2(t.ID):
+		if req.Params != nil {
+			p = *req.Params
+		}
+		if t.ID == delivery.TypeBreakGlass && p.Namespace == "" {
+			p.Namespace = stage.Metadata.Namespace // it elevates only there
+		}
 	case t.ID == delivery.TypeRollback:
 		cited, err := d.Get(ctx, req.Namespace, req.Undoes)
 		if err != nil {

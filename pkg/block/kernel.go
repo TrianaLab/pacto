@@ -172,9 +172,14 @@ type Plan struct {
 	// and publish compares it.
 	FactsDigest string
 	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed; nil with no renderer.
+	// value scrubbed; nil with no renderer. A planner that knows the
+	// objects itself (a placement's namespace and limits) sets them.
 	Render   []Object
 	Refusals []refusal.Refusal
+	// Detail is the planner's own plan when it says more than the
+	// declarations (an adoption's source switch and objects diff), which
+	// every surface answers whole; nil for none.
+	Detail any
 	// plannerIntent is the planner's own intent digest, before the kernel
 	// bound the head and facts to it.
 	plannerIntent string
@@ -441,7 +446,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
-		planned.Render, refused = k.render(ctx, draftOf(planned))
+		planned.Render, refused = k.renderOf(ctx, planned)
 		planned.Refusals = append(planned.Refusals, refused...)
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
@@ -720,8 +725,13 @@ func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 
 // resolve reads the block r pins: a reference with no digest is
 // BlockRefNotPinned and an unreadable one RegistryUnreadable, unless the
-// registry answered a refusal of its own.
+// registry answered a refusal of its own. The bare name of a whole-document
+// kind (settings, policy, agent-access, ladder) is that kind's own
+// document as the parameters, read with no registry.
 func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
+	if doc := DocumentRef(r); doc != nil {
+		return Block{Ref: r, Kind: Kind(r.Repo), Name: r.Repo, Params: doc}, nil
+	}
 	if k.o.Registry == nil {
 		return Block{}, noRegistry()
 	}

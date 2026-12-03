@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -88,14 +89,19 @@ func (heldPlanner) Publish(context.Context, Plan, Approval) (Ref, error) { retur
 // TestProfileError: the chart's profiles, alone or comma separated, and
 // none read are accepted; any other name is refused with the accepted ones.
 func TestProfileError(t *testing.T) {
-	for _, ok := range []string{"", "idp", "default", "hardened,idp"} {
+	for _, ok := range []string{"", "platform", "govern", "observe", "platform,namespace"} {
 		if why := ProfileError(ok); why != "" {
 			t.Errorf("%q: %s", ok, why)
 		}
 	}
-	for _, bad := range []string{"IDP", "platform", "idp,ipd", "idp,"} {
+	for _, bad := range []string{"Platform", "idp", "default", "hardened", "platform,ipd", "platform,"} {
 		if why := ProfileError(bad); why == "" {
 			t.Errorf("%q accepted", bad)
+		}
+	}
+	for old, want := range map[string]string{"idp": "now platform", "default": "now govern", "hardened": "now scope namespace"} {
+		if why := ProfileError(old); !strings.Contains(why, want) {
+			t.Errorf("%s names no new spelling: %s", old, why)
 		}
 	}
 }

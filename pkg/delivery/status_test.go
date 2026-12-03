@@ -81,6 +81,15 @@ func TestRowOfReadyFix(t *testing.T) {
 	}
 }
 
+// TestRowOfUnplannedChange: a row carries the Stage's newest change
+// without a plan, so every surface shows the finding.
+func TestRowOfUnplannedChange(t *testing.T) {
+	u := &UnplannedChange{Manager: "kubectl-edit", Workload: "Deployment payments", At: "2027-01-01T00:00:00Z", Operation: "unplanned-1"}
+	if got := RowOf(rowStage(LevelAdvise, StageStatus{Pointer: rowRun, UnplannedChange: u}), RowInput{}).UnplannedChange; got != u {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestRowOfLastCheck(t *testing.T) {
 	st := rowStage(LevelAdvise, StageStatus{Pointer: rowRun, LastOp: "uid-1", LastCheck: &Recheck{Operation: "uid-1", Digest: rowRun, At: "2027-01-01T00:00:00Z",
 		Verdicts: []Verdict{{Gate: GateDiff, Result: Pass}, {Gate: "slo", Result: Unknown}}}})

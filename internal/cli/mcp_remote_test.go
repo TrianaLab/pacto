@@ -271,7 +271,7 @@ func TestAuditRemoteDeliveryCallerIsReviewedUser(t *testing.T) {
 		}
 	}
 	expect(t, strings.Contains(line, "caller=dave") && strings.Contains(line, "callerSource=reviewed") &&
-		!strings.Contains(line, "idp#agent"), "audit line: %q\n%s\n%s", line, logs, rec.Body)
+		!strings.Contains(line, "platform#agent"), "audit line: %q\n%s\n%s", line, logs, rec.Body)
 }
 
 // remoteFleet is a remote fleet server over a fake cluster: the apiserver

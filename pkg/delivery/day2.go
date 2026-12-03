@@ -1,0 +1,185 @@
+package delivery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// BreakGlassRoles are the fixed roles a break-glass may elevate to. The chart
+// creates one ServiceAccount per role (BreakGlassServiceAccount) bound to the
+// ClusterRole of the same name in every namespace it lists.
+var BreakGlassRoles = []string{"view", "edit"}
+
+// BreakGlassServiceAccount is the chart-created ServiceAccount whose token a
+// break-glass for role asks for.
+func BreakGlassServiceAccount(role string) string { return "pacto-break-glass-" + role }
+
+// MaxScaleOverride is the longest a scale-override may last.
+// ponytail: one week; a permanent change is a contract or values change.
+const MaxScaleOverride = 7 * 24 * time.Hour
+
+// IsDay2 reports whether t is a day-2 type: it changes what runs now and
+// never moves the pointer, the source or a provision.
+func IsDay2(t string) bool {
+	return slices.ContainsFunc(day2, func(d OperationType) bool { return d.ID == t })
+}
+
+// AdmitDay2 says why a day-2 operation's parameters are refused, as
+// "Code: message", or "". Each type takes a closed set of parameters: a
+// field it does not declare is ParameterNotDeclared, a missing one
+// ParameterRequired and one outside its bounds ParameterOutOfRange.
+// breakGlassMinutes is the installation's window (ClassPolicy.BreakGlassMinutes);
+// zero means break-glass is off.
+func AdmitDay2(spec OperationSpec, namespace string, now time.Time, breakGlassMinutes int32) string {
+	if !IsDay2(spec.Type) {
+		return ""
+	}
+	t, _ := TypeByID(spec.Type)
+	if extra := undeclared(spec.Params, t.Params); extra != "" {
+		return fmt.Sprintf("%s: %s takes only %s, not %s", refusal.ParameterNotDeclared, spec.Type, paramList(t.Params), extra)
+	}
+	p := spec.Params
+	switch spec.Type {
+	case TypeScaleOverride:
+		return admitScale(p, spec.Reason, now)
+	case TypeRotateSecret:
+		if p.Claim == "" || p.Key == "" {
+			return string(refusal.ParameterRequired) + ": a rotate-secret names the offering claim and the key to rotate"
+		}
+	case TypeBreakGlass:
+		return admitBreakGlass(p, spec.Reason, namespace, breakGlassMinutes)
+	}
+	return ""
+}
+
+func admitScale(p Params, reason string, now time.Time) string {
+	exp, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	switch {
+	case p.Replicas == nil || p.ExpiresAt == "" || strings.TrimSpace(reason) == "":
+		return string(refusal.ParameterRequired) + ": a scale-override needs replicas, expiresAt and a reason"
+	case err != nil:
+		return string(refusal.ParameterOutOfRange) + ": expiresAt must be an RFC 3339 time, not " + p.ExpiresAt
+	case *p.Replicas < 0 || *p.Replicas > 1000:
+		return fmt.Sprintf("%s: replicas must be between 0 and 1000, not %d", refusal.ParameterOutOfRange, *p.Replicas)
+	case !now.IsZero() && !exp.After(now):
+		return string(refusal.ParameterOutOfRange) + ": expiresAt " + p.ExpiresAt + " has passed"
+	case !now.IsZero() && exp.Sub(now) > MaxScaleOverride:
+		return string(refusal.ParameterOutOfRange) + ": a scale-override lasts at most 7 days; propose a contract or values change for a permanent one"
+	}
+	return ""
+}
+
+func admitBreakGlass(p Params, reason, namespace string, window int32) string {
+	switch {
+	case window <= 0:
+		return string(refusal.NotPermitted) + ": break-glass is off in this installation (delivery.breakGlass.enabled)"
+	case p.Namespace == "" || p.Role == "" || p.Minutes == 0 || strings.TrimSpace(reason) == "":
+		return string(refusal.ParameterRequired) + ": a break-glass needs namespace, role, minutes and a reason"
+	case p.Namespace != namespace:
+		return string(refusal.ParameterOutOfRange) + ": a break-glass elevates only in the Stage's namespace " + namespace + ", not " + p.Namespace
+	case !slices.Contains(BreakGlassRoles, p.Role):
+		return string(refusal.ParameterOutOfRange) + ": role must be one of " + strings.Join(BreakGlassRoles, ", ") + ", not " + p.Role
+	case p.Minutes < 1 || p.Minutes > window:
+		return fmt.Sprintf("%s: minutes must be between 1 and the installation's window of %d, not %d", refusal.ParameterOutOfRange, window, p.Minutes)
+	}
+	return ""
+}
+
+// undeclared names the first parameter set in p that declared does not list.
+func undeclared(p Params, declared []string) string {
+	set := map[string]bool{
+		"from": p.From != "", "to": p.To != "", "undoes": p.Undoes != "", "record": p.Record != "",
+		"publisher": p.Publisher != nil, "stages": len(p.Stages) > 0, "planDigest": p.PlanDigest != "",
+		"replicas": p.Replicas != nil, "expiresAt": p.ExpiresAt != "", "claim": p.Claim != "", "key": p.Key != "",
+		"namespace": p.Namespace != "", "role": p.Role != "", "minutes": p.Minutes != 0,
+	}
+	for _, name := range []string{"from", "to", "undoes", "record", "publisher", "stages", "planDigest",
+		"replicas", "expiresAt", "claim", "key", "namespace", "role", "minutes"} {
+		if set[name] && !slices.Contains(declared, name) {
+			return name
+		}
+	}
+	return ""
+}
+
+func paramList(ps []string) string {
+	if len(ps) == 0 {
+		return "no parameters"
+	}
+	return strings.Join(ps, ", ")
+}
+
+// pausedRefusal refuses what a pause stops: every pointer, source and
+// provision change except break-glass's override.
+func pausedRefusal(in PlanInput) string {
+	if in.Status.PausedReason == "" || in.Spec.Type == TypeOverride {
+		return ""
+	}
+	switch in.Spec.Facet {
+	case FacetPointer, FacetSource, FacetProvision:
+		return "Paused: delivery on " + in.Spec.Stage + " is paused (" + in.Status.PausedReason + "); propose " + TypeResume + " first"
+	}
+	return ""
+}
+
+// day2Plan is the floor of a day-2 operation: an agent only prepares it, so a
+// person approves; a break-glass always waits for a person other than the
+// requester and the person an agent acts for (the approval rules refuse an
+// answer from either, OwnChange).
+func day2Plan(in PlanInput, p *Plan) {
+	what := map[string]string{
+		TypeRestart:       "Restart " + in.Stage.Service.Name + " on " + in.Spec.Stage,
+		TypeScaleOverride: "Scale " + in.Stage.Service.Name + " on " + in.Spec.Stage,
+		TypeRotateSecret:  "Rotate " + in.Spec.Params.Key + " of " + in.Spec.Params.Claim,
+		TypePause:         "Pause delivery on " + in.Spec.Stage,
+		TypeResume:        "Resume delivery on " + in.Spec.Stage,
+		TypeBreakGlass:    "Elevate to " + in.Spec.Params.Role + " in " + in.Spec.Params.Namespace,
+	}[in.Spec.Type]
+	if in.Spec.Type == TypeScaleOverride && in.Spec.Params.Replicas != nil {
+		what += fmt.Sprintf(" to %d replicas until %s", *in.Spec.Params.Replicas, in.Spec.Params.ExpiresAt)
+	}
+	if in.Spec.Type == TypeBreakGlass {
+		what += fmt.Sprintf(" for %d minutes", in.Spec.Params.Minutes)
+	}
+	if in.Spec.Type == TypeBreakGlass || in.Class == ClassAgent {
+		p.Floor = Floor{Human: true, Decision: Approve}
+		p.Question = what + "? Reason: " + in.Spec.Reason
+	}
+}
+
+// FieldWrite is one managedFields entry of a live object: who last wrote
+// which part of it, and when.
+type FieldWrite struct {
+	Manager     string
+	Subresource string
+	Time        time.Time
+}
+
+// PlannedWindow is how long after a workload operation on the Stage was
+// created a hand edit still counts as running it: under govern Pacto refuses
+// the write and hands the person the kubectl command instead.
+const PlannedWindow = time.Hour
+
+// UnplannedWrite is the newest write after since made by hand, with no
+// workload operation on the Stage created up to PlannedWindow before it, or
+// ok false. By hand means a kubectl or k9s field manager: appliers (Argo CD,
+// Flux, Helm), controllers and Pacto itself write under their own names.
+// ponytail: a manager-name heuristic; another interactive client (a custom
+// script's manager) passes unseen until it is named here.
+func UnplannedWrite(writes []FieldWrite, since time.Time, planned []time.Time) (w FieldWrite, ok bool) {
+	for _, f := range writes {
+		byHand := strings.HasPrefix(f.Manager, "kubectl") || f.Manager == "k9s"
+		if !byHand || f.Subresource == "status" || !f.Time.After(since) || ok && !f.Time.After(w.Time) {
+			continue
+		}
+		if slices.ContainsFunc(planned, func(p time.Time) bool { return !p.After(f.Time) && f.Time.Sub(p) <= PlannedWindow }) {
+			continue
+		}
+		w, ok = f, true
+	}
+	return w, ok
+}

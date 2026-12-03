@@ -1,0 +1,117 @@
+package fleet
+
+import (
+	"cmp"
+	"slices"
+)
+
+// firstRiskItems bounds the items of one first-risks line.
+const firstRiskItems = 3
+
+// The reasons a first-risks line is unknown.
+const (
+	// RiskNoTraceSource: no source that can see a runtime call (traces, a
+	// mesh, the node agent) is read, so zero undeclared calls means nothing.
+	RiskNoTraceSource = "no trace source"
+	// RiskNoDeclaredRange: no contract declares a dependency range, so no
+	// version can be outside one.
+	RiskNoDeclaredRange = "no declared range"
+)
+
+// RiskLine is one first risk: how many attention items it holds, up to three
+// of the entities they name (declared before inferred), or why Pacto cannot
+// tell.
+type RiskLine struct {
+	Count   int         `json:"count" doc:"How many attention items of this risk the fleet holds; 0 with unknown set means Pacto cannot tell"`
+	Items   []EntityRef `json:"items,omitempty" doc:"Up to three entities the items name, declared before inferred"`
+	Unknown string      `json:"unknown,omitempty" doc:"Why Pacto cannot tell this risk, such as no trace source; unknown is never zero"`
+}
+
+// FirstRisks names the three risks a platform engineer reads first, with no
+// contract written: undeclared calls, dependencies outside their range and
+// services with no owner.
+type FirstRisks struct {
+	UndeclaredCalls RiskLine `json:"undeclaredCalls" doc:"Runtime calls no contract declares, and callers no contract describes"`
+	OutOfRange      RiskLine `json:"outOfRange" doc:"Declared dependencies whose running provider version is outside the accepted range"`
+	Unowned         RiskLine `json:"unowned" doc:"Services no source knows an owner for; inferred ones (a workload with no team label and no catalog owner) sort after declared ones"`
+}
+
+// firstRisks reads the three lines from the overview's attention items, so
+// each count is the count of the list its entry point opens.
+func (q *Query) firstRisks(items []AttentionItem) FirstRisks {
+	var undeclared, outOfRange, unowned []EntityRef
+	for _, it := range items {
+		switch {
+		case it.Category == categoryUndeclared:
+			ref := it.Entity
+			if it.Caller != nil {
+				ref = *it.Caller // the inferred caller is the risk, not the service it calls
+			}
+			undeclared = append(undeclared, ref)
+		case it.Category == categoryOutOfRange:
+			outOfRange = append(outOfRange, it.Entity)
+		case it.Code == "UNOWNED_SERVICE":
+			unowned = append(unowned, it.Entity)
+		}
+	}
+	// An inferred service is no attention item, but with no contract written
+	// the workloads are the fleet: one no source names an owner for is a risk.
+	for _, s := range q.snap.Services {
+		if s.Inferred() && s.OwnerProvenance != OwnerProvenanceInferred {
+			unowned = append(unowned, serviceEntityRef(s))
+		}
+	}
+	fr := FirstRisks{UndeclaredCalls: riskLine(undeclared), OutOfRange: riskLine(outOfRange), Unowned: riskLine(unowned)}
+	if fr.UndeclaredCalls.Count == 0 && !q.callsObservable() {
+		fr.UndeclaredCalls.Unknown = RiskNoTraceSource
+	}
+	if fr.OutOfRange.Count == 0 && !q.rangesDeclared() {
+		fr.OutOfRange.Unknown = RiskNoDeclaredRange
+	}
+	return fr
+}
+
+// riskLine counts refs and keeps the first three distinct ones, declared
+// before inferred, then by label and key (the items come from map walks).
+func riskLine(refs []EntityRef) RiskLine {
+	l := RiskLine{Count: len(refs)}
+	slices.SortFunc(refs, func(a, b EntityRef) int {
+		return cmp.Or(b2i(a.Declaration == DeclarationInferred)-b2i(b.Declaration == DeclarationInferred),
+			cmp.Compare(a.Label, b.Label), cmp.Compare(a.Key, b.Key))
+	})
+	for _, r := range refs {
+		if len(l.Items) == firstRiskItems {
+			break
+		}
+		if !slices.ContainsFunc(l.Items, func(o EntityRef) bool { return o.Kind == r.Kind && o.Key == r.Key }) {
+			l.Items = append(l.Items, r)
+		}
+	}
+	return l
+}
+
+// callsObservable reports whether any source read can see a runtime call: one
+// reported a call, a detected row reads observed calls, or a trace, OTLP,
+// mesh or Mira source is not unavailable.
+// ponytail: a node agent that saw no call reads as no source; a capability
+// flag on the kubernetes source would tell it apart.
+func (q *Query) callsObservable() bool {
+	if len(q.snap.UncontractedCallers) > 0 || len(q.snap.observingSources) > 0 || q.HasObserved() {
+		return true
+	}
+	for _, p := range q.snap.Providers {
+		if p.Status != SourceUnavailable && slices.Contains(p.UsedFor, UseObservedEdges) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(q.snap.Sources, func(st SourceState) bool {
+		return st.Status != SourceUnavailable && slices.Contains([]string{SourceKindTraces, SourceKindOTLPReceiver, SourceKindMesh, SourceKindMira}, st.Kind)
+	})
+}
+
+// rangesDeclared reports whether any contract declares a dependency range.
+func (q *Query) rangesDeclared() bool {
+	return slices.ContainsFunc(q.snap.Relationships, func(r Relationship) bool {
+		return r.Type == RelationshipDependency && r.Provenance == ProvenanceDeclared && r.Compatibility != ""
+	})
+}

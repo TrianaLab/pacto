@@ -1,5 +1,5 @@
 {{- /*
-The producer installer's identity and privileges (KB-S5-2: profile idp,
+The producer installer's identity and privileges (KB-S5-2: profile platform,
 registry set, producers.installer.enabled; never under hardened). The
 operator applies the Deployment only while pkg.crossplane.io/v1 is served;
 the chart renders what it runs as:

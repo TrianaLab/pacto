@@ -71,7 +71,14 @@ const (
 	TemplateFileSensitive      Code = "TemplateFileSensitive"
 	// ClusterInterfaceMissing: an offering declares it produces a cluster
 	// and lacks the identity fields Pacto reads (515-S13).
-	ClusterInterfaceMissing Code = "ClusterInterfaceMissing"
+	ClusterInterfaceMissing  Code = "ClusterInterfaceMissing"
+	ExportNeedsPerson        Code = "ExportNeedsPerson"
+	ExportClusterUnreachable Code = "ExportClusterUnreachable"
+	SettingNeedsPerson       Code = "SettingNeedsPerson"
+	LadderCycle              Code = "LadderCycle"
+	LadderNotLinear          Code = "LadderNotLinear"
+	EnvironmentSelfUpstream  Code = "EnvironmentSelfUpstream"
+	GateAlreadyOnStep        Code = "GateAlreadyOnStep"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -120,7 +127,7 @@ const (
 	RestoreNotAllowed          Code = "RestoreNotAllowed"
 	// ProviderConfigMissing and StaticCredentialsRefused: an environment
 	// target maps to a ProviderConfig that does not exist, or that holds
-	// static keys an installation under profile idp does not allow
+	// static keys an installation under profile platform does not allow
 	// (515-S13).
 	ProviderConfigMissing    Code = "ProviderConfigMissing"
 	StaticCredentialsRefused Code = "StaticCredentialsRefused"
@@ -248,6 +255,28 @@ const (
 	WrittenByPacto        Code = "WrittenByPacto"
 	PointerGuarded        Code = "PointerGuarded"
 	ControllerOutOfBounds Code = "ControllerOutOfBounds"
+	// Adoption: what the operator reports about a declared application.
+	AdoptionDeclarationInvalid Code = "AdoptionDeclarationInvalid"
+	GateNotReachable           Code = "GateNotReachable"
+	SourceOwnedByParent        Code = "SourceOwnedByParent"
+	// Adoption plan: why Pacto cannot plan the OCI switch of a declared
+	// application.
+	ApplierOutsideStageNamespace Code = "ApplierOutsideStageNamespace"
+	SourceNotMediated            Code = "SourceNotMediated"
+	NoSignedBundle               Code = "NoSignedBundle"
+	DeliveryNotEnabled           Code = "DeliveryNotEnabled"
+	ReadOnlyProfile              Code = "ReadOnlyProfile"
+	SourceURLHasCredentials      Code = "SourceURLHasCredentials"
+	SourceNotAllowedByProject    Code = "SourceNotAllowedByProject"
+	// PromotionOwned: another tool's promoter owns promotion here, so the
+	// operator plans no switch.
+	PromotionOwned Code = "PromotionOwned"
+	// AdoptionSourceMismatch: the source the promoter recorded to return to
+	// differs from the one the adopt carried, so it plans no release.
+	AdoptionSourceMismatch Code = "AdoptionSourceMismatch"
+	// AdoptionTargetAmbiguous: the name an adoption plan asks for matches
+	// more than one Application, Kustomization or HelmRelease.
+	AdoptionTargetAmbiguous Code = "AdoptionTargetAmbiguous"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -293,6 +322,7 @@ const (
 	DependencyOfferingUnchecked Code = "DEPENDENCY_OFFERING_UNCHECKED"
 	SecretValueUnchecked        Code = "SECRET_VALUE_UNCHECKED"
 	AvailabilityUnchecked       Code = "AVAILABILITY_UNCHECKED"
+	LimitsUnchecked             Code = "LIMITS_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -384,6 +414,13 @@ var catalog = []Entry{
 	{Code: OriginUpgradeConflict, Family: FamilyWrite, Meaning: "Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims", Next: "merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin", MCP: "pacto_block_plan"},
 	{Code: TemplateFileSensitive, Family: FamilyWrite, Meaning: "Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves", Next: "review the listed files, then confirm: pacto init --from <ref> --confirm-sensitive", MCP: "pacto_block_get", Person: true},
 	{Code: ClusterInterfaceMissing, Family: FamilyWrite, Meaning: "Pacto checked that an offering that produces a cluster exposes the identity Pacto reads (status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID and the kubeconfig connection key) and a field is missing", Next: "add the fields to the composite status schema and the kubeconfig connection key, annotate the definition pacto.trianalab.io/produces: cluster, then accept the offering again", MCP: "pacto_check"},
+	{Code: ExportNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked, with SelfSubjectAccessReviews, that the caller may list and get each kind Pacto writes, a cluster-scoped kind cluster-wide and a namespaced one in every namespace where Pacto's objects live, and some it may not, so the chart would leave them out", Next: "a person whose Roles cover those namespaces exports, naming them: pacto export helm --pacto-namespace <namespace>; for cluster-scoped kinds they may not list, pass --allow-partial to list them in the chart's NOTES.txt", MCP: "pacto_export", Person: true},
+	{Code: ExportClusterUnreachable, Family: FamilyWrite, Meaning: "Pacto checked that it could read every cluster it exports, the hub's approved members included, and could not read one, so the chart would be partial", Next: "fix or add the context that reaches it, or pass --allow-partial to list the cluster in the chart's NOTES.txt", MCP: `pacto_export {"allow_partial":true}`},
+	{Code: SettingNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked the keys the change sets against the kind's schema, and one is marked x-pacto-tier: sensitive-person (who is trusted, who approves, break-glass, which agents, the write scale), which only a person changes", Next: "hand the plan to a person, who publishes it: pacto block publish <kind>/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
+	{Code: LadderCycle, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of the platform map's environments and the paths of its ladders, and an environment takes its versions from itself through the others", Next: "remove one step of the cycle the path names: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
+	{Code: LadderNotLinear, Family: FamilyWrite, Meaning: "Pacto checked that each step of a ladder's path takes its versions from the step before, and one names an environment the map does not hold or one whose upstreams leave the step before out", Next: "add the environment, or the step before to its upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
+	{Code: EnvironmentSelfUpstream, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of each environment and one names the environment itself", Next: "remove the environment from its own upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
+	{Code: GateAlreadyOnStep, Family: FamilyWrite, Meaning: "Pacto checked the gates on the promotion step and a gate of the same type is already there: a step holds one gate of each type", Next: "edit the gate already on the step: pacto block plan policy/<gate>", MCP: "pacto_block_plan"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -427,7 +464,7 @@ var catalog = []Entry{
 	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
 	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
 	{Code: ProviderConfigMissing, Family: FamilyProvision, Meaning: "Pacto checked the ProviderConfig an environment target maps to and the installation does not have it", Next: "ask a platform admin to create ProviderConfig '<name>' with federated identity", MCP: "pacto_fleet_get"},
-	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in idp.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
+	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile platform refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in platform.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 
 	// parameters
@@ -447,9 +484,9 @@ var catalog = []Entry{
 	{Code: SlotTypeMismatch, Family: FamilyParameters, Meaning: "Pacto checked the block that fills a slot and it is of another kind than the slot names", Next: "fill the slot with a block of the kind it names", MCP: "pacto_block_get"},
 	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the block's parameters against its own node and one is outside it", Next: "set the default inside the bounds, enum, type or pattern of its node", MCP: "pacto_block_get"},
 	{Code: ParameterPrivileged, Family: FamilyParameters, Meaning: "Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values", Next: "a person publishes: pacto block publish <kind>/<name>", MCP: "pacto_block_get", Person: true},
-	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to idp.allowed.domains", MCP: "pacto_check"},
-	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers", MCP: "pacto_check"},
-	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders", MCP: "pacto_check"},
+	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to platform.allowed.domains", MCP: "pacto_check"},
+	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to platform.allowed.issuers", MCP: "pacto_check"},
+	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to platform.allowed.identityProviders", MCP: "pacto_check"},
 	{Code: PublicRouteWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the route against the offering's rule for public routes and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the route internal", MCP: "pacto_check"},
 	{Code: SchemaTooLarge, Family: FamilyParameters, Meaning: "Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties", Next: "split the offering, or flatten its parameter schema within the bounds", MCP: "pacto_check"},
 	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
@@ -530,6 +567,19 @@ var catalog = []Entry{
 	{Code: WrittenByPacto, Family: FamilyDelivery, Meaning: "Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it", Next: "leave it to Pacto and read it with pacto delivery get <operation>", MCP: readOnly},
 	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
 	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
+	{Code: AdoptionDeclarationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing", Next: "set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation", MCP: "pacto_block_plan"},
+	{Code: GateNotReachable, Family: FamilyDelivery, Meaning: "Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render", Next: "render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide", MCP: "pacto_impact"},
+	{Code: SourceOwnedByParent, Family: FamilyDelivery, Meaning: "Pacto checked who writes the field it would change on a declared Argo CD Application, Flux Kustomization or Flux HelmRelease and another manager, such as the object's parent in Git, owns it, so Pacto leaves it alone", Next: "commit the change in the parent that applies the object, in Git, or remove the field from the parent so Pacto may set it", MCP: readOnly},
+	{Code: ApplierOutsideStageNamespace, Family: FamilyDelivery, Meaning: "Pacto checked where the declared application lives and it is outside the namespace of the workload it applies, where its Stage lives, so the promoter may not switch it", Next: "move the Application to the workload namespace (Applications in any namespace) with the YAML the plan prints, in Git", MCP: "pacto_block_plan"},
+	{Code: SourceNotMediated, Family: FamilyDelivery, Meaning: "Pacto checked the values the declared application selects and it cannot carry them to the signed bundle", Next: "select one values file of the chart, or one Kustomize overlay, for the environment, in Git", MCP: "pacto_block_plan"},
+	{Code: NoSignedBundle, Family: FamilyDelivery, Meaning: "Pacto checked the registry for a signed deploy artifact of the version the application runs and found none an accepted publisher signed", Next: "publish the version the application runs with pacto ci --publish", MCP: "pacto_block_plan"},
+	{Code: DeliveryNotEnabled, Family: FamilyDelivery, Meaning: "Pacto checked the installation and delivery is off, so nothing moves the application to its signed bundle", Next: "helm upgrade with delivery.enabled=true", MCP: "pacto_block_plan"},
+	{Code: ReadOnlyProfile, Family: FamilyDelivery, Meaning: "Pacto checked the installation and it runs under profile observe, which writes nothing outside its namespace", Next: "helm upgrade with profile=default and delivery.enabled=true", MCP: "pacto_block_plan"},
+	{Code: SourceURLHasCredentials, Family: FamilyDelivery, Meaning: "Pacto checked the source URL it would sign into the plan and it carries a user, a query or a fragment, which may hold a credential", Next: "move the credential to the Argo CD repository Secret or the Flux secretRef, in Git", MCP: "pacto_block_plan", NoClosest: true},
+	{Code: SourceNotAllowedByProject, Family: FamilyDelivery, Meaning: "Pacto checked the AppProject of the declared Application and its sourceRepos do not allow the signed bundle's OCI repository", Next: "add the OCI repository to the AppProject's sourceRepos, in Git", MCP: "pacto_block_plan"},
+	{Code: PromotionOwned, Family: FamilyDelivery, Meaning: "Pacto checked who owns promotion on the cluster and another tool's promoter does, or Pacto could not tell, so Pacto gates and switches no source", Next: "pacto delivery ladder", MCP: status},
+	{Code: AdoptionSourceMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the source it recorded to return to against the source the adopt switched from and they differ, so it switches nothing back", Next: "pacto delivery explain <operation>, then restore the source in Git and remove the apply-ref label with break-glass", MCP: explain, NoClosest: true},
+	{Code: AdoptionTargetAmbiguous, Family: FamilyDelivery, Meaning: "Pacto checked the Applications, Kustomizations and HelmReleases for the name the adoption plan asks for and found more than one", Next: "pacto block plan adoption/<name> --kind <kind> --namespace <namespace>", MCP: "pacto_block_plan"},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},
@@ -571,4 +621,5 @@ var catalog = []Entry{
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
+	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
 }

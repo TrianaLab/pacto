@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -92,6 +93,22 @@ func TestForOperatorBadSettingsAreErrors(t *testing.T) {
 	if _, err := ForOperator(Config{Registry: "ghcr.io/acme", ClusterID: snapCluster}); err == nil ||
 		!strings.Contains(err.Error(), "installation key") {
 		t.Fatalf("no key: %v", err)
+	}
+	for _, cfg := range []Config{{GateSelector: "a in (b"}, {GateNamespaceSelector: "!!"}} {
+		cfg.Registry, cfg.ClusterID, cfg.Key = "ghcr.io/acme", snapCluster, key
+		if _, err := ForOperator(cfg); err == nil || !strings.Contains(err.Error(), "--adoption-gate") {
+			t.Fatalf("bad selector: %v", err)
+		}
+	}
+}
+
+func TestForOperatorParsesGateSelectors(t *testing.T) {
+	reg := newTestRegistry(t)
+	cfg := operatorConfig(t, reg, fakeReader())
+	cfg.GateSelector, cfg.GateNamespaceSelector = "team=web", "pacto.trianalab.io/gated"
+	p := forOperator(t, cfg)
+	if p.GateSelector.String() != "team=web" || p.GateNamespaceSelector.String() != "pacto.trianalab.io/gated" {
+		t.Fatalf("%v %v", p.GateSelector, p.GateNamespaceSelector)
 	}
 }
 
@@ -333,5 +350,27 @@ func TestPublisherReadsEvidenceURLPerPublish(t *testing.T) {
 	p.attempt(context.Background())
 	if s := fetch(t, cfg); len(s.Sources) != 3 || s.Evidence == nil {
 		t.Fatalf("on: snapshot %+v", s)
+	}
+}
+
+// TestForOperatorWiresTheImpactRead: the production publisher takes the
+// operator's impact read and the Flux gate from its config, and the read,
+// built once per cycle, decides whether a cleanly plugin-rendered declared
+// Application reads clear.
+func TestForOperatorWiresTheImpactRead(t *testing.T) {
+	cfg := operatorConfig(t, newTestRegistry(t), adoptionReader())
+	cfg.Judge = func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict {
+		return func(context.Context, core.DeclaredObject) core.GateVerdict { return core.GateVerdictClear }
+	}
+	cfg.FluxGate = func(core.DeclaredObject) (core.Adoption, bool) { return core.Adoption{}, false }
+	p := forOperator(t, cfg)
+	if p.Judge == nil || p.FluxGate == nil {
+		t.Fatal("the production publisher drops the impact read or the Flux gate")
+	}
+	p.listed = map[core.DeclaredObject]time.Time{payApp: at("09:30")}
+	p.adoptions(context.Background(), at("10:00"))
+	a, ok := p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x")
+	if !ok || a.Gate != core.GateVerdictClear {
+		t.Fatalf("%+v", a)
 	}
 }

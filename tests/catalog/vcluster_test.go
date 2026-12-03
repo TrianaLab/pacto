@@ -121,13 +121,13 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 		t.Errorf("member release depends on %v", deps)
 	}
 	values := hr["values"].(map[string]any)
-	idp := values["idp"].(map[string]any)
-	if values["profile"] != "idp" || values["image"].(map[string]any)["pullPolicy"] != "Never" {
+	platform := values["platform"].(map[string]any)
+	if values["profile"] != "platform" || values["image"].(map[string]any)["pullPolicy"] != "Never" {
 		t.Errorf("member values %v", values)
 	}
 	for _, k := range []string{"flux", "gateway", "certManager"} {
-		if idp[k].(map[string]any)["install"] != true {
-			t.Errorf("member values do not install %s: %v", k, idp)
+		if platform[k].(map[string]any)["install"] != true {
+			t.Errorf("member values do not install %s: %v", k, platform)
 		}
 	}
 	chartSrc := r.byName("OCIRepository", "preview-env-vcluster")["spec"].(map[string]any)

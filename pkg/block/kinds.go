@@ -22,8 +22,9 @@ type KindSpec struct {
 	// Document is the closed JSON Schema of the kind's document: the
 	// newest contract schema for the kinds a contract describes.
 	Document []byte
-	// Adapter is who applies the kind: "promoter", "crossplane", "operator"
-	// or "none".
+	// Adapter is who applies the kind: "promoter", "crossplane", "operator",
+	// "settings" (the operator, into the installation's own config) or
+	// "none".
 	Adapter  string
 	Consumed bool
 	// SchemaSource is where the kind's schema of truth lives and Schema
@@ -70,6 +71,11 @@ const (
 	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
 	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
 	predicateProvision  = "delivery.pacto.trianalab.io/provision-intent/v1"
+	// predicateSettings is the signed declaration of the installation's
+	// own kinds: settings, which the operator applies to its settings
+	// ConfigMap, and the platform map, gates, agent access and placements
+	// the promoter and the agent tools read.
+	predicateSettings = "delivery.pacto.trianalab.io/settings/v1"
 )
 
 // The reasons the kernel's rows record for fields their owners fill.
@@ -102,11 +108,23 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
 				"InUse":  "an environment is deleted once no accepted revision or rung declares it, or its expiry passes; never by a delete of its own",
 				"Writes": "the composite kind comes from the offering's producer"}},
-		withEditPaths(pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"), LadderEditPaths),
-		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),
-		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
-		pending(KindSettings, SchemaSettings, "", "511-S9"),
-		pending(KindAdoption, SchemaContract, refusal.BlockInUse, "511-S9"),
+		{Kind: KindLadder, Document: ladderDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings, Schema: embedded(ladderDocument),
+			InUseCode: refusal.LadderInUse, AuditPredicate: predicateSettings, EditPaths: LadderEditPaths, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
+				"the promoter follows the ladder; the map writes no object of its own")},
+		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
+			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSettings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
+		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
+			Schema: embedded(agentAccessDocument), AuditPredicate: predicateSettings, NA: installationNA("revoked or replaced, never in use",
+				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
+		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},
+			AuditPredicate: predicateSettings, Live: true, NA: installationNA("revoked or replaced, never in use", "")},
+		{Kind: KindAdoption, Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
+			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
+				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
+				"InUse":  "a person removes the annotation in Git; nothing uses an adoption plan",
+				"Writes": "a plan writes nothing; the operator switches the source through the adopt operation", "RBAC": grantsNothing,
+				"AuditPredicate": "nothing is published: a person commits the declaration"}},
 		{Kind: KindSource, Document: sourceDocument(), Adapter: "operator", Person: plannerDecides, SchemaSource: SchemaConnector,
 			Schema: func(context.Context, *Kernel, Target) ([]byte, string, error) { return sourceDocument(), "1", nil }, Bindings: unbound,
 			InUse: usesOf(KindSource), InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
@@ -118,7 +136,11 @@ func Kinds() []KindSpec {
 				"RBAC": "the installer's ClusterRole is fixed by the chart (KB-S5-2); the generated grant is the cloud policy"}},
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
-		pending(KindPlacement, SchemaSettings, refusal.EnvironmentInUse, "511-S9"),
+		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
+			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
+				{"networking.k8s.io", "v1", "NetworkPolicy"}},
+			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
 	}
 }
 
@@ -128,20 +150,38 @@ func Kinds() []KindSpec {
 var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
 	"ladders.<ladder>.gates.<segment>", "assignments"}
 
-// withEditPaths is s taking Edit.Set at paths.
-func withEditPaths(s KindSpec, paths []string) KindSpec {
-	s.EditPaths = paths
-	return s
+// embedded is a Schema that answers doc, the kind's document this Pacto
+// carries: the installation's own kinds are read at the version that runs.
+func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string, error) {
+	return func(context.Context, *Kernel, Target) ([]byte, string, error) { return doc, "embedded", nil }
 }
 
-// pending is a row a later story fills: a kind with no in-use code is one
-// a person revokes or replaces, never one in use.
-func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {
-	s := KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
+// installationNA is the reasons a row of the installation's own kinds
+// (settings, gates, agent access, the platform map, placements) records:
+// its document takes no parameters and it runs no checks beyond the block
+// suite, plus who uses a block of it and what it writes. Each publishes a
+// signed settings-format declaration (predicateSettings).
+// An empty inUse is a row that fills InUse.
+func installationNA(inUse, writes string) map[string]string {
+	na := map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,
+		"Writes": writes, "RBAC": grantsNothing}
 	if inUse == "" {
-		s.NA = map[string]string{"InUse": "revoked or replaced, never in use"}
+		delete(na, "InUse")
 	}
-	return s
+	return na
+}
+
+// adoptionDocument is the closed document of an adoption plan: which
+// declared object (its kind and namespace beside the block's name) and the
+// step to plan (the next one when absent).
+var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"properties":{` +
+	`"kind":{"type":"string","enum":["Application","Kustomization","HelmRelease"]},` +
+	`"namespace":{"type":"string","maxLength":63},` +
+	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
+
+// pending is a row a later story fills.
+func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {
+	return KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
 }
 
 // contractSchema is the contract schema at the pactoVersion t names (the

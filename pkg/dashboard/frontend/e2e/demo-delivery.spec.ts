@@ -75,6 +75,9 @@ async function playTour(page: Page, reload: boolean) {
   await expect(text).toContainText('simulated', { timeout: T });
   expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(reload ? undefined : 1);
   await next.click();
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('Adopt one application at a time');
+  await expect(page.getByTestId('adoption-figure')).toBeVisible({ timeout: T });
+  await next.click();
   await expect(page.getByTestId('demo-tour-title')).toHaveText('A contract, written for you');
   await expect(page.getByTestId('demo-tour-pre')).toContainText('pacto init --plan --owner risk');
   await expect(page.getByTestId('demo-tour-pre')).toContainText('team: risk');

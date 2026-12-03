@@ -90,7 +90,7 @@ spec:
             {{- with dig "environments" "retireAfter" "" .Values.delivery }}
             - --environment-retire-after={{ . }}
             {{- end }}
-            {{- if include "pacto-operator.idp" . }}
+            {{- if include "pacto-operator.platform" . }}
             - --environment-provision
             {{- end }}
             {{- if dig "environments" "offerings" dict .Values.delivery }}
@@ -185,6 +185,16 @@ spec:
             {{- with .Values.delivery.insecureRegistries }}
             - name: PACTO_INSECURE_REGISTRIES
               value: {{ join "," . | quote }}
+            {{- end }}
+            {{- range $i, $p := .Values.delivery.gates.providers }}
+            {{- with $p.credential }}
+            # The credential of gate provider {{ $p.name }}: the kubelet reads the Secret, the promoter never lists Secrets.
+            - name: PACTO_GATE_CREDENTIAL_{{ $i }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretKeyRef.name }}
+                  key: {{ .secretKeyRef.key }}
+            {{- end }}
             {{- end }}
           {{- include "pacto-operator.ports" (dict "metrics" 8080) | nindent 10 }}
           {{- include "pacto-operator.probes" dict | nindent 10 }}

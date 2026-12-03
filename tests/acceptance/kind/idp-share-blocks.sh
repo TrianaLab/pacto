@@ -9,7 +9,7 @@
 # trust file; a second registry would take a second proxy, since the CLI
 # reaches the in-cluster registry AS its cluster address through the one
 # forwarded registry (reg in idp-catalog-lib.sh). Installation B is the full
-# profile idp cluster idp-starter.sh installs (idp_starter_install,
+# profile platform cluster idp-starter.sh installs (idp_starter_install,
 # idp_starter_platform), with the starter catalog seeded, the namespace guard
 # on, blocks.catalogs naming A's catalog and a second catalog signed by C,
 # and blocks.publishers naming key A.
@@ -22,7 +22,7 @@
 # values hold, and the trusted root of those Sigstores.
 #
 # It proves, in this order:
-#   1. install: B runs profile idp with the starter catalog seeded; A
+#   1. install: B runs profile platform with the starter catalog seeded; A
 #      authors team-cache (a closed tiered schema, setup steps, an agent
 #      prompt, one readiness claim and one checks[] suite), pacto block test
 #      fails no check, A publishes 1.0.0 signed with key A, attaches the
@@ -116,7 +116,7 @@ version_of() {
   jq '.properties.sizeGi["x-pacto-tier"] = "contract"' "$FIX/team-cache/configuration/provisioning.schema.json" > "$1/configuration/provisioning.schema.json"
 }
 
-section "STEP 1 (install): B runs profile idp with the starter catalog seeded"
+section "STEP 1 (install): B runs profile platform with the starter catalog seeded"
 TIMING_PHASE=install
 idp_starter_install
 idp_starter_platform
@@ -133,7 +133,7 @@ kind: Namespace
 metadata: {name: $SHARE_NS, labels: {delivery.pacto.trianalab.io/managed-by: pacto}}
 YAML
 APP_NS="$SHARE_NS" # the delivery helpers of idp-catalog-lib.sh work in APP_NS
-pass "B: profile idp, the starter catalog seeded and its Configurations Healthy; $SHARE_NS carries the managed-by label"
+pass "B: profile platform, the starter catalog seeded and its Configurations Healthy; $SHARE_NS carries the managed-by label"
 
 section "STEP 1b (publish): A authors, tests and publishes team-cache and its catalog"
 TIMING_PHASE=publish
@@ -360,4 +360,4 @@ pass "A's 1.1.0 fails check 7 with VersionBumpRequired; 2.0.0 grades $A_GRADE in
 
 kill "$REG_PF_PID" "$DASH_PF_PID" 2>/dev/null || true
 echo
-echo "IDP SHARE BLOCKS PASS"
+echo "PLATFORM SHARE BLOCKS PASS"

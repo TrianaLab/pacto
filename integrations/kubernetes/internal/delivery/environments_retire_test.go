@@ -28,9 +28,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
 // contractOf is the accepted contract of name the registry serves, which a
@@ -109,6 +111,46 @@ func TestRetireAfterGraceInCluster(t *testing.T) {
 	}
 }
 
+// TestMaxLifetimeRetiresBeforeExpires: under a platform map whose
+// maxLifetime is two days, a temporary environment starts retiring two
+// days after its Stage was created, though its expires is a month later.
+func TestMaxLifetimeRetiresBeforeExpires(t *testing.T) {
+	ss := sigtest.New(t)
+	pe := twoRungs(t, nil)
+	pe.r.Policy = withSigners(pe.r.Policy, ss)
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}, {Name: "production"}},
+		Ladders: []block.MapLadder{{Name: "default", Path: []string{"staging", "production"}}}, MaxLifetime: "2d"}
+	pe.r.Platform = func(context.Context) ([]byte, string, error) {
+		return signedMap(t, ss, m, "ladder", false), "sha256:m", nil
+	}
+	pe.contractOf("payments").Environments = []contract.Environment{
+		{Name: "staging", Lifetime: contract.EnvironmentTemporary, Expires: "2026-12-31T00:00:00Z"}, {Name: "production"}}
+	pe.at(time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	pe.seed(t, "payments-staging", "payments-staging")
+	pe.pass(t)
+	st := pe.state(t)
+	for i := range st.Objects {
+		st.Objects[i].CreatedAt = "2026-11-19T00:00:00Z"
+	}
+	if err := pe.r.writeState(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	pe.at(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	if e := pe.entry(t, "payments-staging", "payments-staging"); e == nil || e.RetiringSince != "" {
+		t.Fatalf("within the cap %+v", e)
+	}
+	pe.at(time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC))
+	pe.pass(t)
+	if e := pe.entry(t, "payments-staging", "payments-staging"); e == nil || e.RetiringSince != "2026-11-21T00:00:00Z" {
+		t.Fatalf("past the cap %+v", e)
+	}
+	if e := pe.entry(t, "payments-production", "payments-production"); e == nil || e.RetiringSince != "" {
+		t.Fatalf("production %+v", e)
+	}
+}
+
 func TestDesiredAgainClearsRetiring(t *testing.T) {
 	pe := twoRungs(t, nil)
 	pe.pass(t)
@@ -125,7 +167,7 @@ func TestDesiredAgainClearsRetiring(t *testing.T) {
 	}
 }
 
-// retiringIdp is payments under profile idp, placed by a signed rule in
+// retiringIdp is payments under profile platform, placed by a signed rule in
 // payments-<environment>, namespaces Pacto created, with a workload in
 // production; production then leaves the contract and the grace passes.
 func retiringIdp(t *testing.T, funcs interceptor.Funcs) *placeEnv {

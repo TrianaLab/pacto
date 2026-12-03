@@ -162,15 +162,23 @@ delivery records read with your credentials; see
 
 ## The organization in one answer
 
-`pacto fleet overview` prints the answer the dashboard overview draws: target
-compliance with its stale Compliant subset, operational health, knowledge
-gaps, ownership, evaluation coverage, the business domains and where to look
-next. The MCP tool `pacto_fleet_overview` returns the same answer. Run on the
+`pacto fleet overview` prints the answer the dashboard overview draws: the
+first risks (undeclared calls, dependencies outside their range and services
+with no owner, each a count with up to three items or `unknown` with the
+reason), target compliance with its stale Compliant subset, operational
+health, knowledge gaps, ownership, evaluation coverage, the business domains
+and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. With
+no contract written the workloads are the fleet: an inferred service whose
+workload carries no `team` label and that no catalog names an owner for counts
+as a service with no owner, listed after the declared ones. Run on the
 demo fixture, abridged:
 
 ```console
 $ pacto fleet overview --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
 asOf 2026-11-21T14:32:54+01:00  completeness complete
+fleet     40 services, 0 inferred, 38 with an owner
+risks     undeclared calls unknown (no trace source), 0 incompatible versions running, 1 service with no owner
+next      open My work, or run pacto fleet attention
 Targets 14: compliant 8 (8 stale) · not compliant 2 · unknown 4
 Health: healthy 0 · failing 1 · unknown 13 · not observed 0
 Contract completeness: 47% · 0 of 40 judged services fully described · most missing: domain 35, readiness 33, summary 32
@@ -271,10 +279,12 @@ the note says where that answer lives instead.
 | What does this block take and produce? | `pacto block get` | `pacto_block_get` | `GET /api/block/get` | One view per call on MCP and the dashboard: `schema`, `input_schema`, `setup`, `code`, `graph` or `suite`; over HTTP only the blocks your view of the fleet holds |
 | Do these values fit the block? | `pacto block check` | `pacto_block_check` | `POST /api/block/check` | One code per mistake at its field |
 | What would this block change publish? | `pacto block plan` | `pacto_block_plan` | `POST /api/block/plan` | Writes nothing; MCP plans over stdio; a shared dashboard plans only from a `serviceKey` in your view |
+| Which applications declare an adoption step, and where does each stand? | `pacto block plan adoption/<name>` (one object) | `pacto_block_plan` `{kind: adoption}` (one object) | `GET /api/delivery/adoptions` | Only the kinds and namespaces you may list; the others are named and the answer is partial |
 | Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` | `POST /api/block/publish` | A local dashboard and MCP over stdio write a draft a person accepts; a shared dashboard signs with your fresh login |
 | Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
+| What did Pacto install and govern, as a chart I can reinstall? | `pacto export helm` | `pacto_export` with `format: helm` | - | The tool returns the chart's files and writes nothing; `--push` (CLI only) pushes and signs it. The dashboard hands off the command |
 | Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_fleet_clusters` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |

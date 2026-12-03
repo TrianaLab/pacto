@@ -29,21 +29,24 @@ import (
 // against one policy cannot be admitted under another. The cited cause is
 // bound, so a proposal cannot cite a cause the reviewed plan did not show; the
 // correlation id is not, so changing a ticket id never stales a reviewed plan.
-// A cause-less spec hashes as it did before the cause was bound, but a client
-// and a promoter of different releases disagree on a cause-citing digest, and
+// The source switch of an adopt or release is bound too, so an approval
+// covers exactly the switch the person saw. A cause-less and source-less
+// spec hashes as it did before either was bound, but a client
+// and a promoter of different releases disagree on a digest that cites either, and
 // the promoter finishes such an operation Rejected PlanStale.
 func IntentDigest(spec OperationSpec, stage StageSpec) string {
 	b, _ := json.Marshal(struct {
-		Type                string     `json:"type"`
-		Stage               string     `json:"stage"`
-		Environment         string     `json:"environment,omitempty"`
-		Facet               string     `json:"facet"`
-		Params              Params     `json:"params"`
-		Reason              string     `json:"reason"`
-		OnBehalfOf          *Principal `json:"onBehalfOf"`
-		Cause               *Cause     `json:"cause,omitempty"`
-		StagePolicySnapshot StageSpec  `json:"stagePolicySnapshot"`
-	}{spec.Type, spec.Stage, spec.Environment, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
+		Type                string        `json:"type"`
+		Stage               string        `json:"stage"`
+		Environment         string        `json:"environment,omitempty"`
+		Facet               string        `json:"facet"`
+		Params              Params        `json:"params"`
+		Reason              string        `json:"reason"`
+		OnBehalfOf          *Principal    `json:"onBehalfOf"`
+		Cause               *Cause        `json:"cause,omitempty"`
+		Source              *SourceSwitch `json:"source,omitempty"`
+		StagePolicySnapshot StageSpec     `json:"stagePolicySnapshot"`
+	}{spec.Type, spec.Stage, spec.Environment, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, spec.Source, stage})
 	return sha256Hex(b)
 }
 
@@ -170,6 +173,13 @@ type PlanInput struct {
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
 	Manifests func(ctx context.Context) ManifestInspection
+	// FromManifests inspects the deploy artifact of From, for the objects
+	// diff of a promote or a rollback; nil leaves From unread.
+	FromManifests func(ctx context.Context) ManifestInspection
+	// AdoptionObjects is, for an adopt or a release, the objects diff the
+	// operator's adoption pass read: the live objects the applier applies
+	// against the signed bundle. Nil reads unknown.
+	AdoptionObjects *ObjectsDiff
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.
@@ -219,6 +229,13 @@ type PlanInput struct {
 	// Place is where the Stage's claims can render and the producers each
 	// cluster holds (PlanSources.Place), read for a provision and a promote.
 	Place RenderPlace
+	// BreakGlassMinutes is the published ClassPolicy.BreakGlassMinutes: the
+	// longest break-glass elevation, zero when break-glass is off.
+	BreakGlassMinutes int32
+	// DeclaredGates are the gate blocks the platform map's ladder step into
+	// the Stage lists, which a promote plans as verdicts cited by the
+	// block (declaredGates); nil when none applies.
+	DeclaredGates []DeclaredGate
 }
 
 // PlanFor predicts what the promoter will do with an operation: its intent digest,
@@ -227,6 +244,10 @@ type PlanInput struct {
 // It is pure apart from in.Candidates, and the promoter runs the same function
 // when it admits the operation and again before it moves the pointer.
 func PlanFor(ctx context.Context, in PlanInput) Plan {
+	if in.Manifests != nil {
+		// pacto.manifests and the objects diff read To once.
+		in.Manifests = once(in.Manifests)
+	}
 	p := Plan{
 		IntentDigest: IntentDigest(in.Spec, in.Stage),
 		Type:         in.Spec.Type,
@@ -250,6 +271,7 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
 		levelPromote(in, &p)
+		declaredGates(in, &p)
 		routeToServiceTeam(in, &p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:
@@ -273,14 +295,70 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 	case TypeRestore:
 		planRestoreOp(in, &p)
 		routeToServiceTeam(in, &p)
+	case TypeAdopt, TypeRelease:
+		sourceFloor(in, &p)
+		routeToServiceTeam(in, &p)
+	case TypeRestart, TypeScaleOverride, TypeRotateSecret, TypePause, TypeResume, TypeBreakGlass:
+		day2Plan(in, &p)
+		routeToServiceTeam(in, &p)
 	}
-	holdForRecords(in, &p)
-	p.Predicted = predict(in, &p)
+	conclude(ctx, in, &p)
+	return p
+}
+
+// conclude predicts p and, for a promote or a rollback that is not refused,
+// diffs the objects both sides apply.
+func conclude(ctx context.Context, in PlanInput, p *Plan) {
+	holdForRecords(in, p)
+	p.Predicted = predict(in, p)
 	if p.Predicted == PredictRejected {
 		// A refused change never reaches a person: nobody is asked anything.
 		p.Floor, p.Question = Floor{}, ""
+		return
 	}
-	return p
+	switch in.Spec.Type {
+	case TypePromote, TypeRollback:
+		p.Objects = objectsDiff(ctx, in)
+	case TypeAdopt, TypeRelease:
+		p.Source, p.Objects = in.Spec.Source, in.AdoptionObjects
+		if p.Objects == nil {
+			d := DiffObjects(DiffSide{Unread: []string{"the adoption pass has not read the live objects yet"}}, DiffSide{}, false)
+			p.Objects = &d
+		}
+	}
+}
+
+// once is f called at most once: the first call's context reads, later calls
+// get its answer.
+func once(f func(context.Context) ManifestInspection) func(context.Context) ManifestInspection {
+	var ins *ManifestInspection
+	return func(ctx context.Context) ManifestInspection {
+		if ins == nil {
+			v := f(ctx)
+			ins = &v
+		}
+		return *ins
+	}
+}
+
+// objectsDiff is what To applies differently from From, compared whole
+// document by whole document: nil when To is not inspected. With no From
+// everything To applies is added; a From Pacto does not read leaves every
+// object unknown.
+func objectsDiff(ctx context.Context, in PlanInput) *ObjectsDiff {
+	if in.Manifests == nil {
+		return nil
+	}
+	var from DiffSide
+	switch {
+	case in.Spec.Params.From == "":
+	case in.FromManifests == nil:
+		from.Unread = []string{"Pacto did not read what " + short(in.Spec.Params.From) + " applies"}
+	default:
+		from = in.FromManifests(ctx).Side()
+	}
+	d := DiffObjects(from, in.Manifests(ctx).Side(), true)
+	return &d
 }
 
 // previewProvision is what provisioning will plan once the promote ships To
@@ -389,6 +467,17 @@ func planRefusal(in PlanInput) string {
 	if why := restoreRefusal(in.Spec); why != "" {
 		return why
 	}
+	return admitRefusal(in)
+}
+
+// admitRefusal is a pause's refusal, then the type's own parameter checks.
+func admitRefusal(in PlanInput) string {
+	if why := pausedRefusal(in); why != "" {
+		return why
+	}
+	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
+		return why
+	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
 }
 
@@ -473,6 +562,17 @@ func trustFloor(in PlanInput, p *Plan) {
 		svc, cmp.Or(in.Spec.Reason, "new signer "+id.Subject), id.Issuer, id.Repository, svc, ownersOrAnyone(p.Floor.Owners, in.RequireOwnerTeam))
 }
 
+// sourceFloor always asks a person: a source switch changes what applies,
+// whatever the Stage's level, and no agent or promoter approval counts.
+func sourceFloor(in PlanInput, p *Plan) {
+	p.Floor = Floor{Human: true, Decision: Approve}
+	what := "Move " + in.Stage.Service.Name + " to its signed OCI bundle"
+	if in.Spec.Type == TypeRelease {
+		what = "Return " + in.Stage.Service.Name + " to its previous source"
+	}
+	p.Question = what + "? The applier keeps applying."
+}
+
 // runningTeam is the owner team the contract running on the Stage declares,
 // nil when nothing runs or it declares none. It never reads the candidate.
 func runningTeam(in PlanInput) []string {
@@ -524,6 +624,8 @@ func predict(in PlanInput, p *Plan) Prediction {
 	switch {
 	case unknownRunning:
 		return PredictWaits
+	case slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, conflictWindowClosed) }):
+		return PredictWaits // a person is asked once the window opens
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:

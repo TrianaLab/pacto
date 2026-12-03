@@ -195,8 +195,15 @@ RUNNING=""
 # stop PID — stop a background job of this shell and reap it quietly.
 stop() { kill_tree "$1"; wait "$1" 2>/dev/null || true; }
 stop_phases() { local p v; for p in $RUNNING; do for v in PID TAIL; do v="${v}_$p"; [ -z "${!v:-}" ] || stop "${!v}"; done; done; RUNNING=""; }
+# prefix_phase P [COUNT] — prefix each line with [P], counting the lines
+# printed in the file COUNT. A FAIL line keeps FAIL: first ("  FAIL: [health]
+# ...") so CI's scripts/ci/kind-run.sh, which strips a leading FAIL:, still
+# reads it.
+prefix_phase() {
+  awk -v p="[$1] " -v n="${2:-/dev/null}" '{ if (match($0, /^ *FAIL: */)) print substr($0, 1, RLENGTH) p substr($0, RLENGTH + 1); else print p $0; fflush(); print NR > n; close(n) }'
+}
 run_phases() {
-  local p d ready rc pending="" pid tail
+  local p d ready rc pending="" pid tail shown
   for p in $PHASES; do [ "$p" = registrytags ] || ! phase_runs "$p" || pending+=" $p"; done
   if [ -n "${DELIVERY_SEQUENTIAL:-}" ]; then
     for p in $pending; do
@@ -213,9 +220,7 @@ run_phases() {
       [ -n "$ready" ] || continue
       ( phase_body "$p" ) > "$STATE/$p.log" 2>&1 &
       printf -v "PID_$p" %s $!
-      # A FAIL line keeps FAIL: first ("  FAIL: [health] ...") so CI's
-      # scripts/ci/kind-run.sh, which strips a leading FAIL:, still reads it.
-      ( tail -n +1 -f "$STATE/$p.log" | awk -v p="[$p] " '{ if (match($0, /^ *FAIL: */)) print substr($0, 1, RLENGTH) p substr($0, RLENGTH + 1); else print p $0; fflush() }' ) 2>/dev/null &
+      ( tail -n +1 -f "$STATE/$p.log" | prefix_phase "$p" "$STATE/$p.shown" ) 2>/dev/null &
       printf -v "TAIL_$p" %s $!
       pending=" ${pending// $p/}" RUNNING+=" $p"
     done
@@ -224,7 +229,11 @@ run_phases() {
       pid="PID_$p" tail="TAIL_$p"
       ! kill -0 "${!pid}" 2>/dev/null || continue
       wait "${!pid}" 2>/dev/null || true
-      sleep 1; stop "${!tail}"
+      stop "${!tail}"
+      # tail -f can miss the last write before the phase exits (BSD tail does
+      # on a loaded host), so print the lines it did not.
+      shown="$(cat "$STATE/$p.shown" 2>/dev/null)"
+      tail -n +"$((${shown:-0} + 1))" "$STATE/$p.log" | prefix_phase "$p"
       RUNNING=" ${RUNNING// $p/}"
       rc="$(cat "$STATE/$p.rc" 2>/dev/null || echo 1)"
       if [ "$rc" != 0 ]; then

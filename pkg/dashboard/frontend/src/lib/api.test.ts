@@ -321,7 +321,7 @@ describe('block detail', () => {
 
   it('GET /api/block/get resolves the summary', async () => {
     mockFetch.mockResolvedValue(jsonResponse({ kind: 'offering', name: 'pg', ref, rendersOn: 'workload' }));
-    expect((await api.blockGet(ref)).rendersOn).toBe('workload');
+    expect((await api.blockGet({ ref })).rendersOn).toBe('workload');
     expect(urlFor().searchParams.get('detail')).toBeNull();
   });
 

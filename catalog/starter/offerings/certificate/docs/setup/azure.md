@@ -11,7 +11,7 @@ cluster.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.certManager.install=true
+     --set platform.certManager.install=true
    ```
 
 2. Create the managed identity, let it manage records in the zone and
@@ -50,7 +50,7 @@ cluster.
                managedIdentity: {clientID: $CLIENT_ID}
    EOF
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set 'idp.allowed.issuers={letsencrypt}' --set 'idp.allowed.domains={apps.example.com}'
+     --set 'platform.allowed.issuers={letsencrypt}' --set 'platform.allowed.domains={apps.example.com}'
    ```
 
 ## Check the setup

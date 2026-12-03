@@ -90,7 +90,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		return delivery.Plan{}, err
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
-	in.ProductionEnvironments = r.Policy.ProductionEnvironments
+	in.ProductionEnvironments, in.BreakGlassMinutes = r.Policy.ProductionEnvironments, r.Policy.BreakGlassMinutes
 	if op.Spec.Type == delivery.TypeAutonomyRamp {
 		owns, err := ownedBy(ctx, r.Environments)
 		if err != nil {
@@ -101,11 +101,15 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	if op.Spec.Type == delivery.TypeProvision {
 		in.Production, in.Ladder = r.Environments.ladder(ctx)
 	}
+	if op.Spec.Type == delivery.TypeAdopt || op.Spec.Type == delivery.TypeRelease {
+		in.AdoptionObjects = r.Environments.AdoptionObjects(client.ObjectKeyFromObject(stage))
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
 		in.Status.Applier = &st
+		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 	}
 	return delivery.PlanFor(ctx, in), nil
 }

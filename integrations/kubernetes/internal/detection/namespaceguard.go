@@ -21,8 +21,8 @@ import (
 )
 
 // ParseNamespaceGuardState reads the --idp-namespace-guard value the chart
-// rendered under profile idp: what it decided about the namespace guard.
-// Empty (outside idp) is empty; anything outside detect.NamespaceGuardStates
+// rendered under profile platform: what it decided about the namespace guard.
+// Empty (outside platform) is empty; anything outside detect.NamespaceGuardStates
 // is an error.
 func ParseNamespaceGuardState(s string) (string, error) {
 	if s == "" || slices.Contains(detect.NamespaceGuardStates, s) {

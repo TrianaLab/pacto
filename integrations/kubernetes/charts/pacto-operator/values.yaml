@@ -41,30 +41,38 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
-# -- Installation profile: default, hardened or idp, or a list such as
-# `{hardened,idp}` (hardened wins where they disagree). hardened needs
-# controller.watchNamespaces and renders no ClusterRole, no managed dashboard,
-# no node agent, no Pacto delivery and no namespace; idp turns probing, metrics
-# observation and Pacto delivery on. See
+# -- What Pacto may write, one ordered level: observe (reads only: nothing is
+# written outside the release namespace, and every value that would write is
+# refused), govern (contracts, gates and approvals over the GitOps tool you run;
+# Argo CD or Flux keeps applying) or platform (Pacto also applies and provisions:
+# probing, metrics observation and Pacto delivery on). Moving between levels is a
+# signed settings declaration (pacto block plan settings). default and hardened
+# are refused with the new spelling: hardened is now scope: namespace. See
 # https://pacto.run/latest/integrations/kubernetes/profiles/
-profile: default
+profile: govern
 
-# Opt-in upstream installs of profile idp, each upgraded with this release.
-idp:
+# -- Where Pacto acts: cluster, or namespace (only controller.watchNamespaces:
+# no ClusterRole, no managed dashboard, no node agent, no Pacto delivery and no
+# namespace created). Combines with any profile level; namespace wins where
+# they disagree.
+scope: cluster
+
+# Opt-in upstream installs of profile platform, each upgraded with this release.
+platform:
   flux:
     # -- Install upstream Flux (source, kustomize and helm controllers) with this release, at the version in
-    # files/flux/VERSION, so profile idp can deliver workloads that no GitOps engine manages. Needs profile idp;
+    # files/flux/VERSION, so profile platform can deliver workloads that no GitOps engine manages. Needs profile platform;
     # refused when another Flux runs. Uninstalling Pacto or turning this off leaves Flux, its CRDs and every
-    # workload it applied in place. See https://pacto.run/latest/integrations/kubernetes/delivery-setup/#idp-mode
+    # workload it applied in place. See https://pacto.run/latest/integrations/kubernetes/delivery-setup/#platform-mode
     install: false
   crossplane:
-    # -- Install upstream Crossplane with this release. Needs profile idp;
+    # -- Install upstream Crossplane with this release. Needs profile platform;
     # refused when Crossplane is already installed. Turning it off removes the
     # Crossplane core and keeps its CRDs, XRDs, Compositions and claims. See
     # https://pacto.run/latest/integrations/kubernetes/profiles/#crossplane
     install: false
   namespaceGuard:
-    # -- Under profile idp, refuse Crossplane objects written by hand into the
+    # -- Under profile platform, refuse Crossplane objects written by hand into the
     # namespaces Pacto manages (labelled delivery.pacto.trianalab.io/managed-by=pacto):
     # infrastructure there comes only through offerings. A kind is checked when the
     # Crossplane adapter may create it; the adapter, Crossplane and break-glass keep
@@ -76,7 +84,7 @@ idp:
     # binding and leaves every resource in place.
     enabled: true
     # -- The namespace Crossplane runs in when this release does not install it
-    # (idp.crossplane.install false). Its ServiceAccounts keep writing. There is no
+    # (platform.crossplane.install false). Its ServiceAccounts keep writing. There is no
     # default: whoever could create a namespace with that name would be exempt.
     # Empty, with Crossplane installed elsewhere, renders no guard.
     crossplaneNamespace: ""
@@ -85,7 +93,7 @@ idp:
     # Flux, and create the two GatewayClasses the reference compositions target: `pacto` (public, a
     # LoadBalancer Service) and `pacto-internal` (a ClusterIP Service), each with an EnvoyProxy that
     # merges its Gateways. The pinned chart creates no GatewayClass through its values, so the operator
-    # applies both once Envoy Gateway's API is served. Needs profile idp and Flux (idp.flux.install or
+    # applies both once Envoy Gateway's API is served. Needs profile platform and Flux (platform.flux.install or
     # one already running); refused when Envoy Gateway is already installed. To bring another
     # implementation, leave this off and create GatewayClasses `pacto` and `pacto-internal` for it: no
     # contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, both
@@ -93,15 +101,15 @@ idp:
     install: false
   certManager:
     # -- Install upstream cert-manager (the chart pinned by digest in files/cert-manager/VERSION) through
-    # Flux, with its CRDs. Needs profile idp and Flux (idp.flux.install or one already running); refused
+    # Flux, with its CRDs. Needs profile platform and Flux (platform.flux.install or one already running); refused
     # when cert-manager is already installed. Any implementation of the cert-manager API works in its
     # place. Turning it off removes the cert-manager release and keeps its CRDs, issuers and certificates.
     install: false
   externalDNS:
     # -- Install upstream external-dns (the chart pinned by digest in files/external-dns/VERSION) through
     # Flux, with its DNSEndpoint CRD. It publishes the host of every Gateway API route and the record of
-    # every dns-record resource, only under `idp.allowed.domains` (its domain filters), and removes a
-    # record when its route or resource goes. Needs profile idp, Flux (idp.flux.install or one already
+    # every dns-record resource, only under `platform.allowed.domains` (its domain filters), and removes a
+    # record when its route or resource goes. Needs profile platform, Flux (platform.flux.install or one already
     # running), `provider` and at least one allowed domain. Another external-dns may run beside it with its
     # own owner ID. Any DNS controller that reads the same annotation and DNSEndpoint works in its place. Turning it off removes the external-dns release and keeps its CRDs and the published records.
     install: false
@@ -114,21 +122,21 @@ idp:
     # -- The owner external-dns records in the zone's TXT registry, `<fullname>` when empty. Give each
     # cluster its own when several share a zone, so none removes another's records.
     ownerID: ""
-    # -- A Secret of static DNS provider keys. Refused under profile idp: grant the zone through
+    # -- A Secret of static DNS provider keys. Refused under profile platform: grant the zone through
     # `serviceAccountAnnotations` instead.
     credentialsSecret: ""
   allowed:
     # -- DNS names a host an offering field closed with `x-pacto-allowed: domains`
-    # may equal or sit under (no `*`). Needs profile idp. Empty allows no host.
+    # may equal or sit under (no `*`). Needs profile platform. Empty allows no host.
     # The operator advertises the names, the promoter's provision gate checks
     # them and the reference compositions read them from the ConfigMap
     # `<fullname>-idp-allowed`.
     domains: []
     # -- Certificate issuer names an offering field closed with
-    # `x-pacto-allowed: issuers` may take. Needs profile idp. Empty allows none.
+    # `x-pacto-allowed: issuers` may take. Needs profile platform. Empty allows none.
     issuers: []
     # -- Identity providers an offering field closed with
-    # `x-pacto-allowed: identity-providers` may name. Needs profile idp. Each
+    # `x-pacto-allowed: identity-providers` may name. Needs profile platform. Each
     # entry is `{name, issuer, clientID, clientSecret: {name, key}, namespaces: [], jwksURI}`:
     # `issuer` an https:// URL, the client Secret in the release namespace,
     # `namespaces` the namespaces the oidc-auth composition may copy that
@@ -138,12 +146,12 @@ idp:
     identityProviders: []
     # -- Model classes an offering field closed with `x-pacto-allowed: models`
     # may take (the model starter's `class`): the models this installation's
-    # environments may claim. Needs profile idp. Empty allows none.
+    # environments may claim. Needs profile platform. Empty allows none.
     models: []
   member:
     # -- The Pacto operator chart a member environment (the vcluster
     # composition) installs inside itself, at this chart's version, read from
-    # the ConfigMap `<fullname>-idp-member`. Profile idp only. A chart on a
+    # the ConfigMap `<fullname>-idp-member`. Profile platform only. A chart on a
     # host listed in insecureRegistries is pulled over plain HTTP.
     chart: oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator
     # -- The digest (`sha256:<hex>`) of that chart at this chart's version. The
@@ -151,18 +159,18 @@ idp:
     # composes nothing (`MemberChartUnpinned`).
     chartDigest: ""
     # -- Values a member environment adds to its operator chart, such as an
-    # image mirror. The member baseline (profile idp with Flux, the gateway
+    # image mirror. The member baseline (profile platform with Flux, the gateway
     # and cert-manager) always wins.
     values: {}
   environments:
     # -- ProviderConfig resources Pacto may read to check environment targets,
     # as `{group, resource}` (for example `{group: aws.upbound.io, resource:
-    # providerconfigs}`). Needs profile idp. The chart grants get, list and
+    # providerconfigs}`). Needs profile platform. The chart grants get, list and
     # watch on exactly these, never a Secret, and the operator reads only each
     # one's name and `spec.credentials.source`. Empty means every target reads
     # unknown.
     providerConfigResources: []
-    # -- ProviderConfig names that may use static keys under profile idp; each
+    # -- ProviderConfig names that may use static keys under profile platform; each
     # is shown as a risk. Any other ProviderConfig with static keys makes its
     # target unavailable (`StaticCredentialsRefused`).
     allowStaticCredentials: []
@@ -179,7 +187,7 @@ idp:
     # the account the HelmReleases of the vcluster, cache and
     # pacto-installation starter compositions run as. List each namespace a
     # Cache or PactoInstallation composite is written in; each must exist.
-    # Needs profile idp.
+    # Needs profile platform.
     namespaces: []
 
 crossplane:
@@ -189,7 +197,7 @@ crossplane:
     # and a cluster-wide operator. The operator only reads XRDs and Compositions.
     enabled: true
   adapter:
-    # -- Run Pacto's Crossplane provider adapter under profile idp: a separate
+    # -- Run Pacto's Crossplane provider adapter under profile platform: a separate
     # Deployment with its own ServiceAccount and key that applies the provision
     # intents the delivery recorder signed and reports them to the Evidence
     # Server. The operator runs it only while Crossplane is served, the Evidence
@@ -206,7 +214,7 @@ crossplane:
 
 producers:
   installer:
-    # -- Run Pacto's producer installer under profile idp (the platform level): a
+    # -- Run Pacto's producer installer under profile platform (the platform level): a
     # separate Deployment under its own ServiceAccount that installs the verified
     # producer declarations naming this cluster (Crossplane providers, functions,
     # configurations and hosted compositions, pinned by digest, dependency
@@ -265,7 +273,7 @@ hub:
   caConfigMap: ""
   # -- The https:// URL a cluster an environment offering produces dials this
   # hub at, written to the EnvironmentConfig `pacto-member-baseline` (profile
-  # idp). Empty uses the first dashboard Ingress host.
+  # platform). Empty uses the first dashboard Ingress host.
   publicURL: ""
   # -- The name of the ConfigMap holding `ca.crt` for `publicURL` that the
   # organization provisions in each produced cluster. Empty means the hub's
@@ -840,7 +848,7 @@ fingerprints:
   # integration that row offers. While the cluster serves a promoter's `crd`,
   # or Pacto cannot check, delivery only gates: it creates no Stage, namespace
   # or applier and writes no pointer. A workload a promoter's `label` or
-  # `annotation` marks reads `external: <product>`. These three are examples of an open list: add any IDP's promoter, public or
+  # `annotation` marks reads `external: <product>`. These three are examples of an open list: add any platform's promoter, public or
   # private, as one more entry, or set it to null for none.
   promoters:
     - product: Kargo
@@ -957,7 +965,7 @@ delivery:
     # workloads are never deleted
     retireAfter: 168h
     # -- Rungs of the installation ladder an accepted offering builds, by rung name, each
-    # `{ref, compatibility, values}` as a contract's `environments[].offering`. Under profile idp
+    # `{ref, compatibility, values}` as a contract's `environments[].offering`. Under profile platform
     # the promoter plans each one as a provision operation, and a person approves it, since a rung is
     # persistent. Empty builds none
     offerings: {}
@@ -1037,7 +1045,10 @@ delivery:
     # `{name, publicKey}` or `{name, identity, issuer, trustedRoot}`. An answer no signer signed is
     # Unknown, and the verdict names the runner that signed it. Each provider's name and type (never its
     # URL or signers) is also published in the identity policy ConfigMap, so `pacto delivery plan` and
-    # the dashboard predict an eval check's hold as the promoter does.
+    # the dashboard predict an eval check's hold as the promoter does. A provider that needs a credential
+    # names it as `credential: {secretKeyRef: {name, key}}`, a Secret in `delivery.namespace` sent as a
+    # bearer token; a literal is refused. A `mira` or `http` verdict is advisory: it never clears a
+    # production Stage, which holds for a person.
     providers: []
     caBundle:
       # -- A ConfigMap in `delivery.namespace` holding the PEM certificates of the CAs that sign
@@ -1046,6 +1057,18 @@ delivery:
       configMap: ""
       # -- The key in that ConfigMap
       key: ca.crt
+
+  breakGlass:
+    # -- Turn on the break-glass operation (`delivery.pacto.trianalab.io/break-glass`), the only way to
+    # elevate: a person asks for a fixed role in a Stage's namespace, another person approves and the
+    # promoter hands over a token of the chart's `pacto-break-glass-<role>` ServiceAccount that expires
+    # on its own after `minutes`. The promoter holds no `bind` or `escalate`.
+    enabled: false
+    # -- The longest elevation, in minutes.
+    windowMinutes: 60
+    # -- Namespaces where the chart creates the break-glass ServiceAccounts, binds each to the
+    # ClusterRole of its role (`view`, `edit`) and lets the promoter request their tokens.
+    namespaces: []
 
   identities:
     # -- Groups whose members are agents. Agents may propose, never approve or unfreeze.
@@ -1081,7 +1104,7 @@ delivery:
     # -- (bool or null) Run the recorder, which writes a signed record of every concluded operation
     # to the registry as OCI referrers. `true` runs it and fails the render on a missing or incomplete
     # signing method or streams repository. `false` keeps it off under every profile. Unset (`null`,
-    # the default) is off, except under profile idp, which runs it when a streams repository and
+    # the default) is off, except under profile platform, which runs it when a streams repository and
     # exactly one complete signing method are set. When on, the promoter leaves the record finalizer
     # to it. The recorder detects whether the registry serves the OCI Referrers API and otherwise
     # writes one write-once, content-addressed tag per record in the streams repository. It also
@@ -1305,6 +1328,30 @@ declare:
     rekorURL: ""
     # -- Timestamp authority the dashboard's signatures use (empty: public-good Sigstore)
     timestampURL: ""
+
+# Declarative adoption. A person commits `pacto.trianalab.io/gate: impact` or
+# `pacto.trianalab.io/delivery: oci` on an Argo CD Application, a Flux
+# Kustomization or a Flux HelmRelease; with `registry` set the operator
+# publishes every declared object and its gate verdict in a signed adoptions
+# statement beside the target snapshot. These selectors declare the gate
+# without an annotation.
+adoption:
+  gate:
+    # -- Label selector, for example `pacto.trianalab.io/gated=true`: every Application, Kustomization and
+    # HelmRelease it matches declares the impact gate. Whoever edits the object can remove its labels
+    selector: ""
+    # -- Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace
+    # declares the impact gate whatever its annotations say, so an editor of the object cannot remove it.
+    # Setting it grants the operator `list` on namespaces
+    namespaceSelector: ""
+  flux:
+    # -- Hold a declared Flux Kustomization or HelmRelease while the impact of the Pactos it applies reads
+    # blocked: the operator sets `spec.suspend: true` and the `pacto.trianalab.io/held` annotation, lifts only
+    # that hold and never a person's suspend. Grants the operator `patch` on kustomizations and helmreleases,
+    # narrowed by an admission policy to those two fields. Refused under profile observe
+    gate: false
+    # -- Lift the Flux gate's hold when the impact reads unverified; only blocked then holds
+    allowUnverified: false
 
 # Optional bundled dependencies, all off by default. values-quickstart.yaml
 # turns zot and dex on for an evaluation install and wires them. Every other

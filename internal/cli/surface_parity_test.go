@@ -101,7 +101,7 @@ const (
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), environmentRows(), detailRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), environmentRows(), exportRows(), detailRows())
 
 // detailRows map the detail argument of every MCP read budgeted answers:
 // it raises the agent's answer cap, which the other surfaces do not have.
@@ -272,6 +272,7 @@ func impactRows() []surfaceRow {
 			{"impact --include-observed", "pacto_impact.include_observed", "GET /api/fleet/impact?includeObserved", ""},
 			{"", "", "POST /api/fleet/impact body.includeObserved", whyKeyedImpact},
 			{"impact --running", "pacto_impact.running", "", "the dashboard compares two revisions the reader picks; its service page shows which revision runs where"},
+			{"impact --gate-of", "", "", "the Argo CD plugin's render-time gate check: it reads the signed adoptions statement beside the target snapshot, which only a render needs"},
 			{"impact --traces", "pacto_impact.traces", "", "the dashboard reads the trace sources it was started with"},
 			{"impact --unavailable", "pacto_impact.event", "POST /api/fleet/impact body.event", "each CLI event flag names the event and its service at once"},
 			{"impact --removed", "", "", "pacto_impact.event and the dashboard's body.event take removed as a value"},
@@ -339,6 +340,9 @@ func deliveryRows() []surfaceRow {
 	)
 }
 
+// whyDay2Params says where a day-2 parameter is on the dashboard surface.
+const whyDay2Params = "the dashboard sends the day-2 parameters together in body.params, the row of --replicas"
+
 func deliveryWriteRows() []surfaceRow {
 	const plan, propose = "POST /api/delivery/plan", "POST /api/delivery/operations"
 	const whySandbox = "person only: a sandbox is started by pacto block test --sandbox --stage or pacto_block_test with sandbox on a stdio server, which propose it through this request"
@@ -346,6 +350,20 @@ func deliveryWriteRows() []surfaceRow {
 		body("delivery plan", "pacto_delivery_operation_plan", plan, "", "from", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
 		body("delivery propose", "pacto_delivery_operation_propose", propose, "", "from", "intent-digest", "name", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
 		[]surfaceRow{
+			{"delivery plan --replicas", "pacto_delivery_operation_plan.replicas", plan + " body.params", ""},
+			{"delivery plan --idempotency-key", "pacto_delivery_operation_plan.idempotency_key", plan + " body.idempotencyKey", ""},
+			{"delivery plan --expires-at", "pacto_delivery_operation_plan.expires_at", "", whyDay2Params},
+			{"delivery plan --claim", "pacto_delivery_operation_plan.claim", "", whyDay2Params},
+			{"delivery plan --key", "pacto_delivery_operation_plan.key", "", whyDay2Params},
+			{"delivery plan --role", "pacto_delivery_operation_plan.role", "", whyDay2Params},
+			{"delivery plan --minutes", "pacto_delivery_operation_plan.minutes", "", whyDay2Params},
+			{"delivery propose --replicas", "pacto_delivery_operation_propose.replicas", propose + " body.params", ""},
+			{"delivery propose --idempotency-key", "pacto_delivery_operation_propose.idempotency_key", propose + " body.idempotencyKey", ""},
+			{"delivery propose --expires-at", "pacto_delivery_operation_propose.expires_at", "", whyDay2Params},
+			{"delivery propose --claim", "pacto_delivery_operation_propose.claim", "", whyDay2Params},
+			{"delivery propose --key", "pacto_delivery_operation_propose.key", "", whyDay2Params},
+			{"delivery propose --role", "pacto_delivery_operation_propose.role", "", whyDay2Params},
+			{"delivery propose --minutes", "pacto_delivery_operation_propose.minutes", "", whyDay2Params},
 			{"delivery plan --correlation-id", "pacto_delivery_operation_plan.correlation_id", plan + " body.correlationID", ""},
 			{"delivery propose --correlation-id", "pacto_delivery_operation_propose.correlation_id", propose + " body.correlationID", ""},
 			{"delivery plan --cause-verdict", "pacto_delivery_operation_plan.cause_verdict", plan + " body.cause", ""},
@@ -597,6 +615,9 @@ func offeringRows() []surfaceRow {
 // whyProfile is why --profile has no MCP or HTTP twin.
 const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"
 
+// whyOrphan is why --orphan has no MCP or HTTP twin.
+const whyOrphan = "confirming that a lowered profile leaves managed objects unmanaged is a person's act on the CLI; pacto_block_plan and the dashboard plan the lowering, and its BlockInUse refusal lists the objects to hand over first"
+
 // blockRows map the pacto block family, the pacto_block_* tools and the
 // /api/block routes: one kernel call each.
 func blockRows() []surfaceRow {
@@ -701,6 +722,12 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables"),
 		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
 		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
+		alike("block plan", "", "", "pacto_block_plan and POST /api/block/plan name an adoption's kind and step in body.values {kind, namespace, step}", "kind", "step"),
+		alike("block plan", "", "", "a local file a person commits: MCP and the dashboard answer the patch as the plan's declarations", "out", "force"),
+		alike("", "", "GET /api/delivery/adoptions", "covered by pacto_block_plan: {kind: adoption} answers one declared object by name with the same step, Stage, open Operation, refusal and revert; the paged list of them is the dashboard's Adoption block", "namespace", "offset", "limit"),
+		alike("block plan", "", "", whyOrphan, "orphan"),
+		alike("block publish", "", "", whyOrphan, "orphan"),
+		alike("block test", "", "", whyOrphan, "orphan"),
 	)
 }
 
@@ -790,6 +817,19 @@ func clusterRows() []surfaceRow {
 			"the CLI names the hub, its registry and chart and pushes", "context", "registry", "detected", "delivery-namespace", "chart", "chart-version",
 			"push", "digest", "insecure-registry"),
 		alike("cluster install", "", "", "the dashboard never sets hub.url: a crafted link could point every new member at another hub", "hub-url"),
+	)
+}
+
+// exportRows map pacto export helm.
+func exportRows() []surfaceRow {
+	const why = "the dashboard has no export route; it hands off the command"
+	return slices.Concat(
+		[]surfaceRow{{CLI: "export helm", MCP: "pacto_export", Reason: why}},
+		alike("export helm", "pacto_export", "", why, "context", "cluster", "allow-partial", "name", "version", "pacto-namespace"),
+		alike("export helm", "", "", "pacto_export reads the members the server's own member list names (--fleet with a hub detection)",
+			"registry", "detected", "delivery-namespace"),
+		[]surfaceRow{{MCP: "pacto_export.format", Reason: "the CLI names the format with its subcommand"}},
+		alike("export helm", "", "", "pacto_export writes no file and pushes nothing: a person writes, pushes and signs the chart", "output", "push", "sign-key", "issuer"),
 	)
 }
 
@@ -947,7 +987,8 @@ func mcpNames(t *testing.T) map[string]bool {
 	server, err := pactomcp.New("v", mcpAuthoring(newMCPCommand(svc, "v", defaultDeps()), svc), pactomcp.Modes{
 		Fleet: &pactomcp.FleetMode{Live: true, Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{Impact: signedInImpact(t, defaultDeps()),
 			Stats:    mcpStatsProvider(newMCPCommand(svc, "v", defaultDeps()), svc, true, nil),
-			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil }}},
+			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, nil },
+			Export:   mcpExport(svc, defaultDeps(), "stdio", nil)}},
 		Delivery: &pactomcp.DeliveryMode{Writes: true, Reads: func(context.Context, string, url.Values) (json.RawMessage, error) { return nil, nil }, Refs: &app.Delivery{}},
 		Blocks:   mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()),
 	})
@@ -1403,6 +1444,7 @@ var jsonRuns = map[string][]string{
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"ci":                      {"."},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},
+	"export helm":             {"--push", "oci://127.0.0.1:1/acme/charts"},
 	"cluster install":         {"--from", "argocd", "--registry", "127.0.0.1:1/acme/pacto-targets"},
 	"delivery approve":        {"-n", "prod", "held"},
 	"delivery autonomy":       {},

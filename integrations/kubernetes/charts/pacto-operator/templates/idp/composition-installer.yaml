@@ -1,13 +1,13 @@
 {{- /*
 The installer identity of the starter compositions that install a chart
-through Flux (vcluster, cache and pacto-installation), under profile idp.
+through Flux (vcluster, cache and pacto-installation), under profile platform.
 Each composes a HelmRelease that runs as the ServiceAccount
 pacto-composition-installer of its own namespace (the chart's Flux runs
 helm-controller with --default-service-account=default) and composes no
 RBAC: the producer installer's composed-access policy refuses a composed
 ServiceAccount, Role or RoleBinding. The chart renders it, a Role and a
 RoleBinding in pacto-environments, where the adapter writes the composites
-of environments, and in each namespace idp.compositionInstaller.namespaces
+of environments, and in each namespace platform.compositionInstaller.namespaces
 lists. The chart creates pacto-environments (kept on uninstall, labelled as
 a namespace Pacto manages) except under profile hardened, which creates no
 namespace; a listed namespace must exist.
@@ -17,10 +17,10 @@ Helm's release storage among it, so the installer reads Secrets there,
 the produced clusters' admin kubeconfigs too: it is the composition's own
 account (KB-S13-1), and no other chart ServiceAccount reads them.
 */}}
-{{- if include "pacto-operator.idp" . }}
+{{- if include "pacto-operator.platform" . }}
 {{- $name := "pacto-composition-installer" }}
 {{- $labels := include "pacto-operator.labels" . }}
-{{- $namespaces := uniq (prepend (dig "compositionInstaller" "namespaces" list (.Values.idp | default dict)) "pacto-environments") }}
+{{- $namespaces := uniq (prepend (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) "pacto-environments") }}
 {{- if not (include "pacto-operator.hardened" .) }}
 apiVersion: v1
 kind: Namespace

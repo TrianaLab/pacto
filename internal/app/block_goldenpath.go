@@ -41,6 +41,10 @@ func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	if err != nil {
 		return block.Plan{}, err
 	}
+	rule, err := originRule(ctx, c, req.Service)
+	if err != nil {
+		return block.Plan{}, err
+	}
 	p, err := planDeclared(ctx, pl.s, req)
 	if r, ok := refusal.As(err); ok && r.Code == refusal.BlockSignatureUnverified {
 		r.Message += "; " + whoSigns
@@ -48,6 +52,9 @@ func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	}
 	if dp := seen(ctx).DeclarePlan; err == nil && dp != nil && dp.Create != nil {
 		holdSensitive(&p, dp.Create.Sensitive)
+	}
+	if err == nil && rule != nil {
+		p.IntentDigest = withRuleIntent(ctx, p.IntentDigest, *rule)
 	}
 	return p, err
 }
@@ -65,9 +72,18 @@ func holdSensitive(p *block.Plan, files []string) {
 	}
 }
 
-// Publish writes the created service as the declare engine does. An
-// upgrade is planned again and written into the caller's working tree,
-// never pushed: the person or agent proposes it from there.
+// withRuleIntent binds the declare engine's intent to the origin rule and
+// the map it is written over.
+func withRuleIntent(ctx context.Context, intent string, rule block.MapAssignment) string {
+	return filesDigest(map[string][]byte{"intent": []byte(intent), "ladder": []byte(rule.Ladder), "base": []byte(BlockCallerOf(ctx).MapBase)})
+}
+
+// Publish writes the created service as the declare engine does. A golden
+// path accepted with a ladder first publishes the platform map with its
+// origin rule, signed as the caller (only a person changes the map), so a
+// refused map write leaves nothing written. An upgrade is planned again and
+// written into the caller's working tree, never pushed: the person or agent
+// proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	if p.Change.Start.Name() == "import" {
 		return importPlanner{pl.s, block.KindGoldenPath}.Publish(ctx, p, a)
@@ -83,6 +99,24 @@ func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.A
 		return block.ParseRef(u.to), u.write()
 	}
 	req, _ := goldenPathRequest(ctx, p.Change) // Plan refused what it cannot build
+	rule, _ := originRule(ctx, p.Change, req.Service)
+	if rule != nil {
+		fresh, err := planDeclared(ctx, pl.s, req)
+		switch {
+		case err != nil:
+			return block.Ref{}, err
+		case withRuleIntent(ctx, fresh.IntentDigest, *rule) != p.IntentDigest:
+			return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the golden path or the platform map moved since the plan: plan the change again and review the new plan")
+		}
+		p.IntentDigest = fresh.IntentDigest // what the declare engine checks
+		bc := BlockCallerOf(ctx)
+		m := withOriginRule(*bc.Map, *rule)
+		changed := block.ChangedKeys(bc.Map.Values(), m.Values())
+		d := DocumentPlan{Changed: changed, NeedsPerson: changed, Base: bc.MapBase}
+		if _, err := pl.s.publishDeclaration(ctx, ladderStore(p.Change.Registry), m.Values(), d, a); err != nil {
+			return block.Ref{}, err
+		}
+	}
 	return declareBlock(ctx, pl.s, req, p, a)
 }
 
@@ -95,6 +129,36 @@ func (pl goldenPathPlanner) upgrade(ctx context.Context, c block.Change) (*origi
 		trust = req.Create.Trust
 	}
 	return pl.s.planUpgradeOrigin(ctx, req.Dir, c.Name, *c.Start.UpgradeOrigin, trust)
+}
+
+// originRule is the assignment a golden path accepted from a template
+// (start inferred) writes when its values name the ladder (values.ladder)
+// services created from it follow: origin <name>, that ladder. nil when
+// none is named; ArgumentInvalid with no platform map read, NotFound for a
+// ladder the map lacks.
+func originRule(ctx context.Context, c block.Change, name string) (*block.MapAssignment, error) {
+	if c.Start.Name() != "inferred" || c.Edit == nil {
+		return nil, nil
+	}
+	ladder, _ := c.Edit.Values["ladder"].(string)
+	m := BlockCallerOf(ctx).Map
+	switch {
+	case ladder == "":
+		return nil, nil
+	case m == nil:
+		return nil, refusal.New(refusal.ArgumentInvalid, "values.ladder", "a golden path names a ladder of the platform map, and none was read: publish the map first, or pass --registry")
+	case !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == ladder }):
+		return nil, refusal.New(refusal.NotFound, "values.ladder", "the platform map has no ladder "+ladder)
+	}
+	return &block.MapAssignment{Ladder: ladder, Origin: name}, nil
+}
+
+// withOriginRule is m with rule as the one origin rule of its golden path,
+// first among the assignments.
+func withOriginRule(m block.PlatformMap, rule block.MapAssignment) block.PlatformMap {
+	rest := slices.DeleteFunc(slices.Clone(m.Assignments), func(a block.MapAssignment) bool { return a.Origin == rule.Origin })
+	m.Assignments = append([]block.MapAssignment{rule}, rest...)
+	return m
 }
 
 // goldenPathRequest is the caller's create request for c: the service

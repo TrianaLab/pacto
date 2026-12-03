@@ -67,6 +67,12 @@ var planElsewhere = map[string]string{
 	"overlay loosens a tier":                                   "pkg/block TestKernelPlanOverlay",
 	"value inside the publisher range and outside the overlay": "pkg/block TestKernelPlanOverlay",
 	"untrusted publisher":                                      "internal/app TestImportHeldUntrustedPublisher",
+	"adoption target ambiguous":                                "internal/app TestAdoptPlanAmbiguousName",
+	"settings key not declared":                                "internal/app TestSettingsPlanRefusesUnknownAndOutOfRange",
+	"settings value out of range":                              "internal/app TestSettingsPlanRefusesUnknownAndOutOfRange",
+	"setting needs a person":                                   "internal/app TestSettingsPlanAgentSensitiveKeyNeedsPerson",
+	"gate declaration open":                                    "internal/app TestPolicyKindRefusesOpenDeclaration",
+	"placement in a system namespace":                          "internal/app TestPlacementPlanTargets",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

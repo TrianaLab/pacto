@@ -431,9 +431,11 @@ func (a *source) host() string {
 }
 
 // setDigest sets spec.ref.digest and asks Flux to reconcile now. It and
-// argoApplier.setDigest are the only writes the promoter ever makes to an
+// argoApplier.setDigest are the only digest writes the promoter makes to an
 // object it does not own (helmReleaseApplier.setDigest calls it on the chart
-// source).
+// source). The other two writes are the source switches of a declared
+// application, adoptSource and releaseSource, each behind its own promoter
+// exception in the delivery admission policies.
 func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
 		"metadata": map[string]any{"annotations": map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}},

@@ -36,9 +36,9 @@ key is stored in the cluster.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.externalDNS.install=true --set idp.externalDNS.provider=aws \
-     --set 'idp.allowed.domains={apps.example.com}' \
-     --set-string 'idp.externalDNS.serviceAccountAnnotations.eks\.amazonaws\.com/role-arn=arn:aws:iam::<account>:role/pacto-external-dns'
+     --set platform.externalDNS.install=true --set platform.externalDNS.provider=aws \
+     --set 'platform.allowed.domains={apps.example.com}' \
+     --set-string 'platform.externalDNS.serviceAccountAnnotations.eks\.amazonaws\.com/role-arn=arn:aws:iam::<account>:role/pacto-external-dns'
    ```
 
 ## Check the setup

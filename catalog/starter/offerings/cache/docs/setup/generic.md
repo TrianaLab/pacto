@@ -1,8 +1,8 @@
 # Set up cache on any cluster
 
 1. Run Flux's source and helm controllers, which install the Valkey
-   chart. An installation with `profile: idp` runs them already
-   (`idp.flux.install=true`); on any other cluster:
+   chart. An installation with `profile: platform` runs them already
+   (`platform.flux.install=true`); on any other cluster:
 
    ```bash
    flux install --components=source-controller,helm-controller

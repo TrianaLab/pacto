@@ -13,7 +13,7 @@
 # service account tokens are issued as https://<name>.<namespace>.svc. Once
 # that release is Ready, a
 # second HelmRelease installs the Pacto operator chart inside the virtual
-# cluster through that kubeconfig, with profile idp, Flux, the gateway and
+# cluster through that kubeconfig, with profile platform, Flux, the gateway and
 # cert-manager (the member baseline). A Usage keeps the vcluster until the
 # member release is uninstalled. The volume is kept when the vcluster is
 # deleted.
@@ -46,7 +46,7 @@
 # status.cluster: the identity Pacto joins the cluster by.
 #
 # The member chart is the host's, pulled from OCI by digest only: the
-# composition reads chart, digest (idp.member.chartDigest), insecure and
+# composition reads chart, digest (platform.member.chartDigest), insecure and
 # values from the operator chart's
 # ConfigMap pacto-operator-idp-member in pacto-operator-system (the chart
 # installed as release pacto-operator in that namespace), so the member runs
@@ -124,7 +124,7 @@ spec:
             {{- if $rootSecret }}{{ with getExtraResources . "trustedRoot" }}{{ $trustedRoot = dig "resource" "data" "trusted_root.json" "" (index . 0) | b64dec }}{{ end }}{{ end }}
             {{- $reasons := dict
                   "MemberChartUnread" "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"
-                  "MemberChartUnpinned" "the member operator chart has no sha256 digest (idp.member.chartDigest): the member is pulled by digest only"
+                  "MemberChartUnpinned" "the member operator chart has no sha256 digest (platform.member.chartDigest): the member is pulled by digest only"
                   "TrustedRootUnread" (printf "the hub's Sigstore trusted root (Secret %s/%s, key trusted_root.json) cannot be read" $ns $rootSecret) }}
             {{- if not (dig "chart" "" $member) }}
             {{- $reason = "MemberChartUnread" }}
@@ -159,7 +159,7 @@ spec:
             {{- end }}
             {{- $values := fromYaml (dig "values" "" $member) }}
             {{- $idp := dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true) }}
-            {{- $baseline := dict "profile" "idp" "idp" $idp }}
+            {{- $baseline := dict "profile" "platform" "platform" $idp }}
             {{- $fromHub := dict }}
             {{- if $hub }}
             {{- $fromHub = dict "registry" (dig "registry" "" $hub) "registryPullSecret" (dig "registryPullSecret" "" $hub)

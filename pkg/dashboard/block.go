@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -34,7 +35,8 @@ type BlockView struct {
 	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
 	// RendersOn is where an offering's claims render, from its producers
 	// file; absent for a block that ships none.
-	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	RendersOn string         `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	Values    map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -68,6 +70,9 @@ func blockViewOf(b block.Block) BlockView {
 	if f, ok := b.Files[block.ProducersFile]; ok {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
+	}
+	if b.Kind == block.KindSettings {
+		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
 	}
 	return v
 }
@@ -239,11 +244,25 @@ type BlockPlan struct {
 	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
 	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
 	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
+	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
+	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
+	Level        *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Render       []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
 	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+}
+
+// BlockLevelChange is a settings change of profile: from and to on the
+// write scale (observe, govern, platform), what the higher level adds and
+// what the lower one stops doing.
+type BlockLevelChange struct {
+	From  string   `json:"from"`
+	To    string   `json:"to"`
+	Adds  []string `json:"adds,omitempty"`
+	Stops []string `json:"stops,omitempty"`
 }
 
 type blockPlanInput struct{ Body BlockChangeInput }
@@ -334,6 +353,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 			return nil, planError(err, p.Refusals)
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+		documentDetail(p.Detail, &out)
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}
@@ -390,6 +410,22 @@ func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInp
 	return rep, nil
 }
 
+// documentDetail copies what a document kind's plan detail says (the keys
+// it changes, those only a person changes, who owns the release, the level
+// it moves to) onto out.
+// The detail is the planner's own type, read by its JSON shape.
+func documentDetail(detail any, out *BlockPlan) {
+	var d struct {
+		Changed     []string          `json:"changed"`
+		NeedsPerson []string          `json:"needsPerson"`
+		OwnedBy     string            `json:"ownedBy"`
+		Level       *BlockLevelChange `json:"level"`
+	}
+	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
+		out.Changed, out.PersonKeys, out.OwnedBy, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.Level
+	}
+}
+
 // blockChange is the subject in names in the viewer's view (nil when it
 // names none) and the change, for a caller the write can name.
 func (s *Server) blockChange(ctx context.Context, in BlockChangeInput) (*DeclareWorkload, block.Change, error) {
@@ -428,7 +464,7 @@ func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error
 	switch {
 	case err != nil:
 		return r, err
-	case scope != nil && !scope[r.Repo]:
+	case scope != nil && !scope[r.Repo] && block.DocumentRef(r) == nil: // a kind's own document is no one's block
 		return r, huma.Error404NotFound("no block with this reference in your view")
 	}
 	return r, nil

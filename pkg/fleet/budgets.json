@@ -163,6 +163,14 @@
       "note": "with metric: one page of the records behind a number; the registry read is bounded apart"
     },
     {
+      "surface": "mcp",
+      "read": "pacto_export",
+      "bytes": 262144,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the installation's chart, read from its clusters and not from the fleet: capped at 256 KiB, past it the file list and the command that writes the files"
+    },
+    {
       "surface": "cli",
       "read": "fleet search",
       "bytes": 53248,

@@ -24,7 +24,7 @@ const maxInstalled = 500
 var deployments = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
 
 // installerSelector selects the producer installer Deployment the operator
-// runs under profile idp.
+// runs under profile platform.
 const installerSelector = "app.kubernetes.io/managed-by=pacto,app.kubernetes.io/component=producer-installer"
 
 // Inventory is what one cluster holds: its UID, every producer package,

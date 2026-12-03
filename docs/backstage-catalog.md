@@ -175,6 +175,9 @@ contract only: Backstage keeps the template's steps and skeleton, and "Open in
 Backstage" stays the way to scaffold code from it. The owner Backstage names
 is a plan note: declare `service.owner` in a later version. `pacto block publish` with the same
 arguments and `--intent <digest>` signs the bundle at `<registry>/<name>`.
+With `ladder: <name>` in `--values`, services created from the golden path
+follow that ladder: the publish first writes the platform map with the origin
+rule. Only a person writes the map.
 
 An agent calls `pacto_block_plan` with kind `golden-path` and start
 `inferred: <namespace>/<name>`, then `pacto_block_publish`, and writes a draft

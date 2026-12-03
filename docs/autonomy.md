@@ -30,7 +30,7 @@ with the same contract and new manifests (a new ClusterRoleBinding, say) is
 non-breaking, so an automatic level ships it with no person. What those
 manifests can do is what the account Flux applies them as may do. Give the
 [Kustomization](glossary.md#kustomization) a namespaced `serviceAccountName`, as the Flux objects
-Pacto creates in IDP mode do, and keep the key that signs `pacto publish` as safe as the cluster: it
+Pacto creates in platform mode do, and keep the key that signs `pacto publish` as safe as the cluster: it
 is the root of trust. The Stage's [`Mediated`](glossary.md#mediated) condition is `False` with the
 reason `ApplierUnscoped` while the Kustomization runs as Flux itself.
 

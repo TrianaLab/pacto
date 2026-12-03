@@ -52,6 +52,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
@@ -176,7 +177,7 @@ func runPromoter(args []string) error {
 			"Empty reads none, so only the declared installation ladder holds.")
 	createAppliers := fs.Bool("environment-create-appliers", false,
 		"For a service no applier runs yet, create the suspended Flux objects of each placed environment and its "+
-			"deployer identity (profile idp). Needs --environment-deployer-role.")
+			"deployer identity (profile platform). Needs --environment-deployer-role.")
 	deployerRole := fs.String("environment-deployer-role", "",
 		"The ClusterRole each service's deployer account is bound to in its own namespace by a RoleBinding.")
 	createNamespaces := fs.Bool("environment-create-namespaces", false,
@@ -187,7 +188,7 @@ func runPromoter(args []string) error {
 			"contract, or a temporary environment expires, before Pacto retires it.")
 	provisionEnvironments := fs.Bool("environment-provision", false,
 		"Raise the provision operation of each environment an accepted revision or a rung declares on an offering "+
-			"(profile idp): create, update, and retire it once it expires or nothing declares it.")
+			"(profile platform): create, update, and retire it once it expires or nothing declares it.")
 	envOfferings := fs.String("environment-offerings", "",
 		"A file (YAML) of the rungs of the installation ladder an accepted offering builds, by rung name: "+
 			"{ref, compatibility, values}. Empty builds none.")
@@ -282,12 +283,15 @@ func runPromoter(args []string) error {
 		Ladder: delivery.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
-		Accepted: pubs.NewestAccepted, Placement: pubs.VerifiedPlacement, Peers: peers,
+		Accepted: pubs.NewestAccepted, AdoptCandidate: pubs.AcceptedVersion, Placement: pubs.VerifiedPlacement, Peers: peers,
 		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
 		TrustedRoot: rootJSON, EnvironmentOfferings: rungs, ProvisionEnvironments: *provisionEnvironments,
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
+	if err := readDeclarations(envs, *registry, recordOpts); err != nil {
+		return err
+	}
 	if err := envs.SetupWithManager(mgr); err != nil {
 		return err
 	}
@@ -325,6 +329,90 @@ func addJoinProvisioner(mgr ctrl.Manager, j *delivery.JoinProvisioner, evidenceU
 	j.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
 	j.Now, j.Log = time.Now, ctrl.Log.WithName("join-provisioner")
 	return mgr.Add(j)
+}
+
+// platformMap reads the newest platform map declaration in <registry>/pacto-ladder; nil without a registry.
+func platformMap(registry string, o ocireferrer.Options) (func(context.Context) ([]byte, string, error), error) {
+	if registry == "" {
+		return nil, nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.LadderRepository), o)
+	if err != nil {
+		return nil, fmt.Errorf("the platform map repository: %w", err)
+	}
+	return settings.NewestOf(repo, core.LadderTagPrefix), nil
+}
+
+// readDeclarations sets envs to read the platform map and the gate blocks
+// a person published under registry.
+func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o ocireferrer.Options) (err error) {
+	if envs.Platform, err = platformMap(registry, o); err != nil {
+		return err
+	}
+	if envs.Gate, err = gateBlocks(registry, o); err != nil {
+		return err
+	}
+	envs.Placements, err = placements(registry, o)
+	return err
+}
+
+// placements reads the newest declaration of each placement in
+// <registry>/pacto-placements, one <name>-<n> tag each; nil without a
+// registry.
+func placements(registry string, o ocireferrer.Options) (func(context.Context) (map[string][]byte, error), error) {
+	if registry == "" {
+		return nil, nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.PlacementsRepository), o)
+	if err != nil {
+		return nil, fmt.Errorf("the placements repository: %w", err)
+	}
+	return func(ctx context.Context) (map[string][]byte, error) {
+		tags, err := ocireferrer.Tags(ctx, repo, "")
+		switch {
+		case ocireferrer.RepositoryNotFound(err):
+			return nil, nil
+		case err != nil:
+			return nil, err
+		}
+		out := map[string][]byte{}
+		for _, t := range tags {
+			name := t[:max(strings.LastIndex(t, "-"), 0)]
+			if _, seen := out[name]; seen || name == "" {
+				continue
+			}
+			tag, _ := core.NewestTag(tags, name+"-")
+			if tag == "" {
+				continue
+			}
+			b, _, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
+			if err != nil {
+				return nil, err
+			}
+			out[name] = b
+		}
+		return out, nil
+	}, nil
+}
+
+// gateBlocks reads the newest declaration of a gate block in
+// <registry>/pacto-gates, cited repo@digest; nil without a registry.
+func gateBlocks(registry string, o ocireferrer.Options) (func(context.Context, string) ([]byte, string, error), error) {
+	if registry == "" {
+		return nil, nil
+	}
+	name := oci.InstallationRepository(registry, oci.GatesRepository)
+	repo, err := ocireferrer.Open(name, o)
+	if err != nil {
+		return nil, fmt.Errorf("the gates repository: %w", err)
+	}
+	return func(ctx context.Context, gate string) ([]byte, string, error) {
+		bundle, dgst, err := settings.NewestOf(repo, gate+"-")(ctx)
+		if dgst != "" {
+			dgst = name + "@" + dgst
+		}
+		return bundle, dgst, err
+	}, nil
 }
 
 // namespacedName parses namespace/name; empty is the zero name.
@@ -371,6 +459,9 @@ func checkAppliers(create bool, role string) error {
 // configuredGates are the health gate providers of the JSON in raw.
 func configuredGates(raw string) (map[string]core.Gate, error) {
 	providers, err := core.ParseProviders(raw)
+	if err == nil {
+		err = core.ReadCredentials(providers, os.Getenv)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -345,6 +345,11 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject + " may publish " + stage.Spec.Service.Name})
 	}
+	if delivery.IsDay2(op.Spec.Type) {
+		// A day-2 operation moves no pointer, so another promotion owner
+		// does not stop it, and it takes no lock.
+		return r.day2(ctx, op, stage)
+	}
 	if res, done, err := r.gateOnly(ctx, op, stage, recheck); done {
 		return res, err
 	}
@@ -425,19 +430,27 @@ func (r *OperationReconciler) takeLock(ctx context.Context, op *dv1.Operation, s
 	if concludedOn(s.Status, op.UID) != nil {
 		return "", errConcluded // a stale read: this operation concluded already
 	}
-	if holder := s.Status.Locks[facet]; holder != "" && holder != uid {
-		free, err := r.lockFree(ctx, op, holder)
-		if err != nil {
-			return "", err
-		}
-		if !free {
-			return "waiting for operation " + holder + " to release the " + facet + " lock", errWait
+	// A source switch moves the pointer too, so it waits for a pointer
+	// operation as for another switch.
+	facets := []string{facet}
+	if facet == delivery.FacetSource {
+		facets = append(facets, delivery.FacetPointer)
+	}
+	for _, f := range facets {
+		if holder := s.Status.Locks[f]; holder != "" && holder != uid {
+			free, err := r.lockFree(ctx, op, holder)
+			if err != nil {
+				return "", err
+			}
+			if !free {
+				return "waiting for operation " + holder + " to release the " + f + " lock", errWait
+			}
 		}
 	}
 	if s.Status.Frozen && op.Spec.Type == delivery.TypePromote {
 		return "the Stage is frozen: " + s.Status.FrozenReason, errWait
 	}
-	if op.Spec.Facet != delivery.FacetProvision && op.Spec.Facet != delivery.FacetRestore && s.Status.Pointer != op.Spec.Params.From {
+	if op.Spec.Facet != delivery.FacetProvision && op.Spec.Facet != delivery.FacetRestore && op.Spec.Facet != delivery.FacetSource && s.Status.Pointer != op.Spec.Params.From {
 		return "", errPointerMoved
 	}
 	if s.Status.Locks == nil {
@@ -528,6 +541,9 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 	if r.passed(op.Status.Times.ExecutionDeadline) {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Errored, freeze: true, reason: "ExecutionDeadline: the applier did not confirm the version in time"})
 	}
+	if op.Spec.Facet == delivery.FacetSource {
+		return r.runSource(ctx, op, stage)
+	}
 	from, to := op.Spec.Params.From, op.Spec.Params.To
 	if !op.Status.Applied {
 		if res, done, err := r.movePointer(ctx, op, stage); done {
@@ -588,7 +604,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 // Flux applied it.
 func (r *OperationReconciler) verdicts(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) []delivery.Verdict {
 	applied, _ := time.Parse(time.RFC3339, op.Status.Times.Applied)
-	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), gateInput(op, stage, applied, r.now()))
+	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(op, stage, applied, r.now()), stage, r.Policy))
 }
 
 // preempted reports whether a rollback or override took this operation's lock.

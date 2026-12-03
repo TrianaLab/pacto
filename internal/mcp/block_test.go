@@ -42,6 +42,10 @@ func (f *fakeBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error
 	return block.Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
 }
 
+func (f *fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
+
+func (f *fakeBlocks) Previous(_ context.Context, r block.Ref) (block.Ref, error) { return r, nil }
+
 func (f *fakeBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	if f.err != nil {
 		return block.ListPage{}, f.err
@@ -485,11 +489,6 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 		t.Errorf("get with no fleet: %s", contentText(res))
 	}
 }
-
-// Head and Previous read no history: no version precedes another here.
-func (*fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
-
-func (*fakeBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
 // renderOne renders one ConfigMap for every block, labelled as the kernel
 // labels what it writes.

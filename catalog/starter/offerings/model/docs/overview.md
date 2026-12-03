@@ -27,7 +27,7 @@ above 600 is refused with `ParameterOutOfRange`.
 ## Where each model is allowed
 
 Each environment allows only the models its installation lists in
-`idp.allowed.models`, so a provider model can stay out of production while
+`platform.allowed.models`, so a provider model can stay out of production while
 development uses it. The provision gate refuses a model the target
 installation does not list with `ClassNotOffered`, and the Composition
 checks the same list again, so a raw resource composes nothing. An empty

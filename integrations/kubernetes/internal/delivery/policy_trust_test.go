@@ -376,3 +376,34 @@ func TestNewestAccepted(t *testing.T) {
 		t.Fatalf("root %+v %v", v, err)
 	}
 }
+
+// TestAdoptPassReadsCandidateByExactVersion: the switch reads the signed
+// deploy artifact of the version that runs, never the newest one.
+func TestAdoptPassReadsCandidateByExactVersion(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	svc := delivery.ServiceRef{Name: "payments"}
+	repo := w.host + "/payments"
+	ours := w.push("1.0.0", acmeRepo, w.ci(acmeSubject, acmeRepo))
+	w.push("1.1.0", acmeRepo, w.ci(acmeSubject, acmeRepo))
+	w.push("1.2.0", otherRepo, w.ci(otherSub, otherRepo))
+	if c, why, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c == nil || why != "" || err != nil ||
+		*c != (delivery.AdoptionCandidate{URL: repo, Digest: ours, Version: "1.0.0", Publisher: acmeSubject, Signed: true}) {
+		t.Fatalf("1.0.0 %+v %q %v", c, why, err)
+	}
+	if c, why, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.2.0"); c != nil || !strings.Contains(why, "version 1.2.0 of") || err != nil {
+		t.Fatalf("refused signer %+v %q %v", c, why, err)
+	}
+	if c, why, err := w.p.AcceptedVersion(t.Context(), svc, repo, "0.9.0"); c != nil || !strings.Contains(why, "not among the newest tags") || err != nil {
+		t.Fatalf("absent %+v %q %v", c, why, err)
+	}
+	w.p.listings = nil
+	w.reg.tagsErr = errors.New("503")
+	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || err == nil || !strings.Contains(err.Error(), "cannot be listed") {
+		t.Fatalf("listing %+v %v", c, err)
+	}
+	w.p.Root = func() (root.TrustedMaterial, error) { return nil, errors.New("tuf") }
+	w.p.tm, w.p.rootNext = nil, time.Time{}
+	if c, _, err := w.p.AcceptedVersion(t.Context(), svc, repo, "1.0.0"); c != nil || err == nil || !strings.Contains(err.Error(), "trusted root") {
+		t.Fatalf("root %+v %v", c, err)
+	}
+}

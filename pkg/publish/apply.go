@@ -462,28 +462,34 @@ func attachReferrer(ctx context.Context, reg Registry, tools Tools, sign contrac
 			return h, nil
 		}
 	}
-	head, err := reg.Head(ctx, repo+"@"+digest)
-	if err != nil || head == nil {
-		return "", fmt.Errorf("reading %s@%s back: %v", repo, digest, err)
-	}
 	body, err := ref.body()
 	if err != nil {
 		return "", err
+	}
+	d, err := AttachRecord(ctx, reg, repo, digest, ref.artifactType, body, map[string]string{AnnotationVersion: version, AnnotationRevision: revision})
+	if err != nil {
+		return "", err
+	}
+	res.Actions = append(res.Actions, "attached "+ref.what+" "+repo+"@"+d)
+	return d, nil
+}
+
+// AttachRecord attaches body, of artifactType, to repo@digest as an unsigned
+// referrer with annotations, and returns the referrer's digest. On a
+// registry without the Referrers API it is named by its write-once tag too.
+func AttachRecord(ctx context.Context, reg Registry, repo, digest, artifactType string, body []byte, annotations map[string]string) (string, error) {
+	head, err := reg.Head(ctx, repo+"@"+digest)
+	if err != nil || head == nil {
+		return "", fmt.Errorf("reading %s@%s back: %v", repo, digest, err)
 	}
 	mode, err := reg.Mode(ctx, repo, digest)
 	if err != nil {
 		return "", err
 	}
-	h, _ := v1.NewHash(digest)
+	h, _ := v1.NewHash(digest) // Head read it back
 	subject := v1.Descriptor{MediaType: types.MediaType(head.MediaType), Size: head.Size, Digest: h}
-	ann := map[string]string{AnnotationVersion: version, AnnotationRevision: revision}
-	img, art := referrerArtifact(ref.artifactType, body, subject, ann)
-	if err := writeReferrer(ctx, reg, mode, repo, digest, img, art); err != nil {
-		return "", err
-	}
-	d := art.ManifestDesc.Digest.String()
-	res.Actions = append(res.Actions, "attached "+ref.what+" "+repo+"@"+d)
-	return d, nil
+	img, art := referrerArtifact(artifactType, body, subject, annotations)
+	return art.ManifestDesc.Digest.String(), writeReferrer(ctx, reg, mode, repo, digest, img, art)
 }
 
 // images attaches the images record to the bundle: every image this

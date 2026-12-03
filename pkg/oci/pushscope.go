@@ -23,6 +23,22 @@ const (
 	// write-once evidence records under each subject prefix. Only the Evidence
 	// Server writes it, so it is never part of the default scope below.
 	EvidenceRepository = "pacto-evidence"
+	// SettingsRepository holds the signed settings declarations, one
+	// settings-<n> tag each. A person (or an agent, for keys no person must
+	// decide) writes it through the block kernel; the operator only reads it.
+	SettingsRepository = "pacto-settings"
+	// LadderRepository holds the signed platform map, one ladder-<n> tag
+	// each, and GatesRepository the signed gates, one <gate>-<n> tag each.
+	// A person writes them through the block kernel; the operator only
+	// reads them.
+	LadderRepository = "pacto-ladder"
+	GatesRepository  = "pacto-gates"
+	// AgentAccessRepository holds the signed agent-access grant, one
+	// agent-access-<n> tag each, written through the block kernel.
+	AgentAccessRepository = "pacto-agent-access"
+	// PlacementsRepository holds the signed placements, one <placement>-<n>
+	// tag each, written through the block kernel; the promoter reads them.
+	PlacementsRepository = "pacto-placements"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

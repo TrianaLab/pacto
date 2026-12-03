@@ -1,9 +1,9 @@
 # Delivery reference: environments and the installation ladder
 
 With delivery on, a service needs no Stage, no `environments[]` and no Flux or
-Argo CD object of its own. The promoter reads the organization index, finds
-each service whose published version has an accepted publisher verdict and
-creates its [Stages](../../glossary.md#stage) along the installation ladder.
+Argo CD object of its own. The promoter creates the
+[Stages](../../glossary.md#stage) of each service with an accepted published
+version along the installation ladder.
 Set up delivery first with
 [Delivery reference: setup and gates](delivery-setup.md).
 
@@ -32,13 +32,38 @@ A contract changes this only when it declares
   opted out, and an entry outside the ladder, such as a temporary `pr-412`, is
   a leaf that takes its versions from the registry.
 
+## Several ladders
+
+A platform map holds several named ladders over one set of environments, and
+the rules that say which services follow each. A person publishes it with
+`pacto block plan ladder/<name> --registry <registry>`, signed, as
+`<registry>/pacto-ladder:ladder-<n>`. Gates go to `<registry>/pacto-gates`.
+
+The promoter verifies the newest map under the approver signers. Each service
+then promotes along its own ladder. The first rule that matches picks it, in
+the order origin (the golden path it came from), domain, team, label, then
+default. With no match, a map with one ladder uses it, then the ladder named
+`default`. The chart's `ladder` only seeds the installation until a person
+publishes a map; the map is then the one store of the ladders. A map that
+does not verify holds every service, since its path is unknown.
+
+```yaml
+environments: [{name: dev}, {name: staging}, {name: qa}, {name: production}]
+ladders:
+  - {name: web, path: [dev, staging, production]}
+  - {name: data, path: [dev, qa, production]}
+assignments:
+  - {ladder: web, domain: shop}
+  - {ladder: data, default: true}
+```
+
 ## Proposed rungs
 
 The promoter also proposes rungs it finds in the cluster: a suffix `-<x>`
 shared by the namespaces `<service>-<x>` of two or more services, and the
-environments cluster names advertise. A proposed rung is muted and changes
-nothing until a person confirms it, and once confirmed it stays a leaf, so
-inference never decides what reaches a declared rung.
+environments cluster names advertise. A proposed rung changes nothing until a
+person confirms it, and then stays a leaf, so inference never decides what
+reaches a declared rung.
 
 `pacto delivery inbox` and the dashboard inbox show the proposal with the
 exact command to confirm it:
@@ -49,8 +74,8 @@ pacto delivery ladder confirm --proposal sha256:<digest> --drop qa
 ```
 
 The command signs the confirmation keyless after a fresh login and pushes it to
-the approvals repository the promoter reads. It signs nothing when the proposal
-changed since the inbox showed it. The promoter counts the newest record a
+the approvals repository, unless the proposal changed since the inbox showed
+it. The promoter counts the newest record a
 person signed under one of `delivery.identities.signers` who may approve
 `environmentladders`, granted to the user, since a certificate names no group.
 No API serves `environmentladders`, so the ClusterRole is applied as a manifest:
@@ -84,7 +109,7 @@ applies:
 The promoter refuses `kube-*`, the delivery, `flux-system` and `argocd`
 namespaces, a namespace an earlier rung of the service took, and a namespace
 holding a workload or Pacto of an unknown owner or of another team, unless a
-signed rule declared it. A workload Helm, an IDP or another tool manages reads
+signed rule declared it. A workload Helm, a platform or another tool manages reads
 unknown: Pacto never adds a second applier. An unplaced environment says why.
 
 ## The Stages Pacto creates
@@ -94,11 +119,20 @@ namespace, beside the adopted Argo CD Application or Flux object that already
 applies the workload. The Stage of a later rung names the Stage of the rung
 before it as `upstreamStage`. Each carries the label
 `delivery.pacto.trianalab.io/managed-by=pacto` and annotations with its
-placement. Pacto sets `startLevel` and `approval` only when it creates the
-Stage: an applier labelled for it starts autonomous with every promote held
-for a person, and any other starts at `observe`. Pacto never touches a
-hand-written Stage, whatever its labels say: it acts only on the objects its
-private state records it created.
+placement. Pacto sets `startLevel` and `approval` only at creation: an
+applier labelled for it starts autonomous with every promote held for a
+person, any other at `observe`. Pacto acts only on the objects its private
+state records it created, never on a hand-written Stage.
+
+## Adopted applications
+
+An Argo CD Application, a Flux Kustomization or a Flux HelmRelease that
+declares `pacto.trianalab.io/delivery: oci` gets the same managed Stage once
+the ladder places its service. The Stage's `Adopted` condition says where
+the switch stands, with a refusal code as its reason when Pacto cannot plan
+it. Pacto raises one adopt Operation and keeps the source to return to in its
+private state. See
+[From GitOps to OCIOps](../../gitops-to-ociops.md).
 
 ## The service-wide raise
 
@@ -169,15 +203,15 @@ A promote stops, and no approval clears it, when the environment's values fail
 with one of the four
 [offering parameter codes](../../contract-reference/environments.md#offering-parameters).
 
-## IDP mode
+## Platform mode
 
-Under `profile: idp` with Flux, the promoter also creates the pointers, the
+Under `profile: platform` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
-[Delivery reference: IDP mode](delivery-idp.md).
+[Delivery reference: platform mode](delivery-idp.md).
 
 ## Rungs built from offerings
 
-Under `profile: idp` a rung can come with its own cluster. List it in
+Under `profile: platform` a rung can come with its own cluster. List it in
 `delivery.environments.offerings`, by rung name, with the same
 `{ref, compatibility, values}` a contract's `environments[].offering` takes:
 

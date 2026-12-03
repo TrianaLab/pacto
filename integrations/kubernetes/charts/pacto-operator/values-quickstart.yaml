@@ -15,8 +15,8 @@
 # signing:
 # https://pacto.run/latest/integrations/kubernetes/quickstart/
 
-# IDP mode: probing, metrics observation and Pacto delivery on.
-profile: idp
+# platform mode: probing, metrics observation and Pacto delivery on.
+profile: platform
 
 # The registry host every component reaches zot at. It names the release
 # namespace, so a different namespace changes it in all three places below.
