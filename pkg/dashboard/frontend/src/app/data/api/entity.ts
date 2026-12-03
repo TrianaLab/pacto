@@ -172,8 +172,13 @@ export type ServiceModel = {
   workload: string; observed: TargetModel | null; stages: string[] | null;
   // the newest CI gate records of the service (clear, blocked or unverified); null when Pacto read no run records
   runs: Run[] | null;
+  // where runtime details live: the contract's own observability readiness claim (a URL it declares), never a provider Pacto reads
+  obsUrl: string;
 };
 
+// obsUrlOf: the evidence URL of the revision's observability readiness claim, when it declares one as an http(s) URL
+export const obsUrlOf = (r: RevisionEntityDetail['revision']): string =>
+  ((r.readiness as { checks?: { items?: { category?: string; evidence?: string }[] } } | undefined)?.checks?.items ?? []).map((c) => c.category === 'observability' ? c.evidence ?? '' : '').find((e) => /^https?:\/\//.test(e)) ?? '';
 export type Run = { id: string; kind: string; rev: string; at: string; verdict: string; outcome: string; consumers: number | null };
 export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; runs?: Run[] | null };
 // recentRuns: the five newest gate records of one service, one read per verdict; any read that fails makes it unknown
@@ -205,7 +210,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
-    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, runs: x.runs ?? null,
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, runs: x.runs ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
   };
 }
 

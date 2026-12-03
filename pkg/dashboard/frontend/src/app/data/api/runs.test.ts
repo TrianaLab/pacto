@@ -21,3 +21,13 @@ describe('recentRuns (D-72)', () => {
     expect(await recentRuns('orders')).toBeNull();
   });
 });
+
+import { obsUrlOf } from './entity.ts';
+describe('obsUrlOf (D-76)', () => {
+  const rev = (items: { category?: string; evidence?: string }[]) => ({ readiness: { checks: { items } } }) as never;
+  it('links the contract observability claim, never another category or a non-URL', () => {
+    expect(obsUrlOf(rev([{ category: 'incident-response', evidence: 'https://runbooks.example/a' }, { category: 'observability', evidence: 'https://grafana.example/d/a' }]))).toBe('https://grafana.example/d/a');
+    expect(obsUrlOf(rev([{ category: 'observability', evidence: 'see the wiki' }]))).toBe('');
+    expect(obsUrlOf({} as never)).toBe('');
+  });
+});
