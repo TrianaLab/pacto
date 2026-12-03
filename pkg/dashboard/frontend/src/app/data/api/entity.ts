@@ -170,9 +170,19 @@ export type ServiceModel = {
   // the workload the current revision declares, what one of its targets runs (null: no target Pacto could read) and the
   // environments its Stages run in (null: the delivery read did not answer)
   workload: string; observed: TargetModel | null; stages: string[] | null;
+  // the newest CI gate records of the service (clear, blocked or unverified); null when Pacto read no run records
+  runs: Run[] | null;
 };
 
-export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null };
+export type Run = { id: string; kind: string; rev: string; at: string; verdict: string; outcome: string; consumers: number | null };
+export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null; runs?: Run[] | null };
+// recentRuns: the five newest gate records of one service, one read per verdict; any read that fails makes it unknown
+export async function recentRuns(name: string): Promise<Run[] | null> {
+  const reads = await Promise.all(['clear', 'blocked', 'unverified'].map((metric) => cached(`runs:${name}:${metric}`, () => api.statsRecords({ metric: metric as 'clear', service: name, limit: 5 })).catch(() => null)));
+  if (reads.some((r) => !r)) return null;
+  return reads.flatMap((r) => r!.items ?? []).map(({ record: x }) => ({ id: x.id, kind: x.kind, rev: x.newRevision || x.version || '', at: x.recordedAt, verdict: x.gate?.verdict ?? 'unknown', outcome: x.outcome || x.classification || '', consumers: x.consumers ? x.consumers.blocking + x.consumers.compatible + x.consumers.unclassified : null }))
+    .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
+}
 export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null, x: ServiceExtras = { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }): ServiceModel {
   const rv = rev && isRevisionDetail(rev) ? rev.revision : null;
   const s = d.service, name = d.entity.label || d.entity.key, key = d.entity.key;
@@ -195,7 +205,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
-    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null,
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, runs: x.runs ?? null,
   };
 }
 
@@ -256,10 +266,10 @@ export async function loadService(name: string) {
     claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
-  const [t0, dlv] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
+  const [t0, dlv, runs] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null), recentRuns(name)]);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
-  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages }) } };
+  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages, runs }) } };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────

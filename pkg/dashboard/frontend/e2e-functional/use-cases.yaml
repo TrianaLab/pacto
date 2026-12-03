@@ -260,7 +260,7 @@ usecases:
     routes: [repository]
     actions: [Turn badges off]
     sections: ['Repositories:']
-    cli: [pacto ci init, pacto ci comment]
+    cli: [pacto ci init, pacto ci comment, pacto fleet repositories]
     stories: [508-S8, 508-S9, 515-S13a]
     docs: [Check a change in CI]
   - id: UC-WELCOME
@@ -440,8 +440,8 @@ usecases:
     routes: [metrics, metrics-runs]
     sections: ['Metrics', 'Run records', 'Cost, read from OpenCost']
     ops: [get-stats, get-stats-records]
-    cli: [pacto stats]
-    mcp: [pacto_stats, pacto_feedback]
+    cli: [pacto stats, pacto fleet cost]
+    mcp: [pacto_stats, pacto_feedback, pacto_fleet_cost]
     stories: [468, 493-s3, 493-s4, 493-s5, 597]
     docs: [Investigate a problem]
   - id: UC-GLOSSARY

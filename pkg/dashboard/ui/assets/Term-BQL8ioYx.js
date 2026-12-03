@@ -1,1 +1,0 @@
-import{F as e,Rt as t,Tt as n,at as r,rt as i,st as a,vt as o,zt as s}from"./preload-helper-Cc4-nGFK.js";import{G as c}from"./next-C9SH_bh0.js";var l=a(`<dfn class="term" tabindex="0"> </dfn>`);function u(a,u){s(u,!0);var d=l(),f=n(d,!0);o(()=>{e(d,`data-term`,u.k),i(f,u.text||c[u.k][0])}),r(a,d),t()}export{u as t};

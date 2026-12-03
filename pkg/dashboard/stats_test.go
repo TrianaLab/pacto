@@ -772,6 +772,20 @@ func TestStatsRecordsRestricted(t *testing.T) {
 	}
 }
 
+// TestStatsRecordsOfOneService: service keeps the records of that service
+// only, as a service page's Recent runs reads them; a name no record carries
+// answers none, never every record.
+func TestStatsRecordsOfOneService(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(blockedRec("orders", sha('a'), sha('b'), ago(1)), blockedRec("billing", sha('c'), sha('d'), ago(2))))})
+	r, _ := getRecords(t, srv, "?metric=blocked&service=orders")
+	if r.Total != 1 || r.Items[0].Record.Service != "orders" {
+		t.Fatalf("orders = %+v", r.Items)
+	}
+	if r, _ = getRecords(t, srv, "?metric=blocked&service=nope"); r.Total != 0 {
+		t.Fatalf("nope = %+v", r.Items)
+	}
+}
+
 func TestStatsRecordsLimitCapped(t *testing.T) {
 	var recs []runrecord.Record
 	for i := range 30 {

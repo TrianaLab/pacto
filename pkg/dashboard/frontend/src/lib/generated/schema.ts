@@ -17144,6 +17144,8 @@ export interface operations {
                 metric: "breaking" | "protected" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "leadTime" | "coverage";
                 /** @description Only the records that count under this environment; coverage ignores it */
                 environment?: string;
+                /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */
+                service?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */

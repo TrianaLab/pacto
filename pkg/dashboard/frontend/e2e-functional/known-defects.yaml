@@ -97,7 +97,6 @@ asymmetry:
   # the demo's payments-team fits one page; UC-OWNERS pages a team whose services do not (pagesIfLong)
   - { spec: UC-OWNERS, match: '^owner missing button:(Next|Previous) page' }
   - { defect: D-70, match: '^owner missing link:(Details|Docs)$' }
-  - { defect: D-72, match: '^service missing button:Recent runs' }
   - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
   - { defect: D-76, match: '^service missing link:(Production Stage history|Runtime details live|Staging)' }

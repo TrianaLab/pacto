@@ -94,6 +94,7 @@ type statsRecordsInput struct {
 	Window      string    `query:"window" enum:"7d,30d,90d" default:"30d" doc:"How far back the answer looks"`
 	Metric      string    `query:"metric" enum:"breaking,protected,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
 	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
+	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
 	Offset      int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
 	Limit       int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
 	Since       time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
@@ -466,6 +467,9 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	recs, err := stats.Behind(r.set, q, r.scope, r.now, in.Metric, in.Environment)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
+	if in.Service != "" {
+		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return rec.Service != in.Service })
 	}
 	st := stats.Aggregate(r.set, q, r.scope, r.now)
 	out := &statsRecordsOutput{}

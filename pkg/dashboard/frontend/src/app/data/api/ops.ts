@@ -26,13 +26,13 @@ export const readStats = (window: Window) => { const sq = scopeQuery(); return c
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
-export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number }) {
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
-  const query = { window: o.window, metric: o.metric, since, until, offset: (o.page - 1) * RUN_PER, limit: RUN_PER };
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 

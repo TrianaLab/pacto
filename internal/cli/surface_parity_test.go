@@ -505,7 +505,8 @@ func statsRows() []surfaceRow {
 			{"stats --kind", "pacto_stats.kinds", "", whyStatsPage + "; the CLI repeats --kind, MCP takes comma-separated kinds"},
 			{"stats --registry", "pacto_stats.registry", "", whyStatsPage + "; pacto_stats honours it over stdio only"},
 		},
-		alike("stats", "pacto_stats", "", whyStatsPage, "by", "service"),
+		alike("stats", "pacto_stats", "", whyStatsPage, "by"),
+		[]surfaceRow{{"stats --service", "pacto_stats.service", "GET /api/stats/records?service", "the Metrics page counts every service; a service page lists its own recent runs"}},
 		alike("", "", "GET /api/stats", whyDashboardPage, "services-offset", "services-limit"),
 		[]surfaceRow{
 			{"", "pacto_stats.metric", "GET /api/stats/records?metric", whyStatsRecords},

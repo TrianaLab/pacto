@@ -1,1 +1,0 @@
-export{M as createArchitectureServices}from"./mermaid-parser.core-gG2OAx32.js";

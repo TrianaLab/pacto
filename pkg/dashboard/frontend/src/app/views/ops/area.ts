@@ -22,7 +22,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const wk = p.get('week');
     const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
     if (!statsOn()) return { runs: null, metric, weekLabel: '' };
-    const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: +(p.get('rrp') || 1) || 1 }), week != null ? readStats(window) : null]);
+    const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: +(p.get('rrp') || 1) || 1, service: p.get('svc') || undefined }), week != null ? readStats(window) : null]);
     return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
   }
   if (seg0 === 'metrics') {
