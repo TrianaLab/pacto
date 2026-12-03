@@ -1,4 +1,4 @@
-import{c as e,u as t}from"./preload-helper-b48w71IT.js";import{L as n,X as r,k as i,n as a,pt as o}from"./next-ClUWy_OC.js";import{n as s}from"./offerings-R8497p2f.js";var c=`# The source of a catalog pack: its name and its entries. Each entry is a
+import{c as e,u as t}from"./preload-helper-b48w71IT.js";import{L as n,X as r,k as i,n as a,pt as o}from"./next-Ba43HpVe.js";import{n as s}from"./offerings-DmBpg2q4.js";var c=`# The source of a catalog pack: its name and its entries. Each entry is a
 # directory holding a Pacto bundle (an offering or a golden path) or a
 # Crossplane Configuration package, and the version it is published under.
 # A published entry version never changes: change an entry, raise its
