@@ -413,8 +413,19 @@ func TestBlockCallerSettings(t *testing.T) {
 	dep.SetNamespace("pacto-system")
 	dep.SetName("pacto-operator")
 	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep)
-	if bc, err := a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
+	bc, err := a.caller(cmd, svc, defaultDeps(), settings)
+	if err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
 		t.Fatal(err, bc.Release)
+	}
+	_, _ = bc.Managed(t.Context()) // the kernel's inventory, whatever it answers
+	// A release Helm installed adds what it runs with; an unreadable one adds nothing.
+	dep.SetLabels(map[string]string{"app.kubernetes.io/instance": "pacto"})
+	secret := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": "sh.helm.release.v1.pacto.v1", "namespace": "pacto-system", "labels": map[string]any{"owner": "helm", "name": "pacto", "status": "deployed", "version": "1"}},
+		"data":     map[string]any{"release": "%%%"}}}
+	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep, secret)
+	if bc, err = a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Live != nil {
+		t.Fatal(err, bc.Live)
 	}
 }
 

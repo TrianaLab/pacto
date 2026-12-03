@@ -336,3 +336,24 @@ func TestBlockSettingsReads(t *testing.T) {
 		t.Fatalf("a shared dashboard edits settings: %+v", c)
 	}
 }
+
+// refusingWriter plans every change as two refusals.
+type refusingWriter struct{ fakeBlockWriter }
+
+func (refusingWriter) Plan(*http.Request, *DeclareWorkload, block.Change) (block.Plan, string, error) {
+	rs := []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "replicaCount", "too many"), *refusal.New(refusal.ParameterNotDeclared, "replicaCuont", "no such key")}
+	return block.Plan{Refusals: rs}, "", &rs[0]
+}
+
+// TestBlockPlanAnswersEveryRefusal: a refused plan answers its first code
+// with every refusal the plan holds, as the CLI and MCP do.
+func TestBlockPlanAnswersEveryRefusal(t *testing.T) {
+	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: &refusingWriter{}}
+	var body struct {
+		Refusals []refusal.Refusal `json:"refusals"`
+	}
+	postJSON(t, serveOptions(t, o)+"/api/block/plan", BlockChangeInput{Kind: "settings", Values: map[string]any{"replicaCount": 9}}, http.StatusUnprocessableEntity, &body)
+	if len(body.Refusals) != 2 || body.Refusals[1].Code != refusal.ParameterNotDeclared {
+		t.Fatalf("%+v", body)
+	}
+}
