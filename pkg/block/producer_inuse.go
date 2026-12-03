@@ -42,12 +42,13 @@ func producerInUse(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
 }
 
 // offeringsNaming is every offering whose producers file names a producer
-// published at repo, read from the registry listing page by page, and why
-// the listing was not read whole.
+// published at repo, read page by page from the listing of the registry the
+// producer is published under, and why the listing was not read whole.
 func offeringsNaming(ctx context.Context, k *Kernel, repo string) ([]Block, error) {
+	registry := strings.TrimSuffix(path.Dir(repo), "/platform/producers")
 	var out []Block
 	for cursor := ""; ; {
-		page, err := k.List(ctx, ListQuery{Kind: KindOffering, Cursor: cursor})
+		page, err := k.List(ctx, ListQuery{Kind: KindOffering, Registry: registry, Cursor: cursor})
 		if err != nil {
 			return out, err
 		}
