@@ -50,6 +50,8 @@ var orgDomains = []struct {
 	{"risk", "risk", []string{"risk-scoring", "sanctions-screening"}},
 	{"tax", "finance-team", []string{"vat-filing", "invoice-pdf"}},
 	{"content", "content-team", []string{"cms-service", "translations-service"}},
+	// receipts, whose service-wide raise team payments decides (raiseRamp); last, so no other service's place moves
+	{"payments", "payments", []string{"receipts"}},
 }
 
 // orgSvc is one generated service: its place in the table and what it depends on.

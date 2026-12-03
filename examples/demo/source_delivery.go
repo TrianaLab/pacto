@@ -183,6 +183,9 @@ func newStage(service, env string) *delivery.StageObject {
 	}
 	s.Spec.Gates.Impact.DeclaredConsumersOnly = true // every service in the story has a contract
 	s.Spec.Gates.Verify.Checks = story.Checks(service, env)
+	if env == story.Prod { // production judges each release for two hours (Delivery draws it as the soak gate)
+		s.Spec.Gates.Verify.Window = "2h"
+	}
 	// Most simulated Stages have already climbed the autonomy ladder, so the
 	// story's agent promotes plan as they would on a real autonomous Stage.
 	// fraud is new and observes (replay).
@@ -444,8 +447,9 @@ const rampPromotions = 12
 // receipts: both Stages start autonomous with every promote held for a
 // person, test earned the raise and prod keeps asking. Simulated: the real
 // promoter plans it with delivery.PlanFor from the Stages' evidence.
-// ponytail: receipts has no story contract, so its Stages run no version
-// here and the 12 verified promotes are only the question's.
+// ponytail: receipts has no story contract (its generated one only names its
+// owner), so its Stages run no version here and the 12 verified promotes are
+// only the question's.
 func (d *demoDelivery) raiseRamp() {
 	for _, env := range []string{story.Test, story.Prod} {
 		s := newStage(rampService, env)
@@ -466,7 +470,9 @@ func (d *demoDelivery) raiseRamp() {
 	spec := delivery.OperationSpec{Type: delivery.TypeAutonomyRamp, Stage: rampService, Facet: delivery.FacetRamp,
 		Params: delivery.Params{Stages: prop.Stages}, Reason: q, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, anchor.Spec)
-	at := stamp(d.clock())
+	// Raised ten minutes before load, after the organization's held promotes, so it is the newest
+	// question team payments has and Home's Waiting for you shows its Approve.
+	at := stamp(d.now().Add(-10 * time.Minute))
 	class, by := story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest,
 		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{"payments"}},
@@ -474,7 +480,7 @@ func (d *demoDelivery) raiseRamp() {
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, Name: rampService + "-ramp-0a1b2c3d4e",
 		UID: "op-ramp-" + rampService, CreationTimestamp: at}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, delivery.PhaseHeld, q
+	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, at, delivery.PhaseHeld, q
 	d.ops = append(d.ops, o)
 }
 
@@ -945,7 +951,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 		o.Status.Reason = strings.Join(p.Conflicts, "; ")
 		d.conclude(o, delivery.Rejected, "")
 	case delivery.PredictHeld:
-		o.Status.Phase, o.Status.Question = delivery.PhaseHeld, p.Question
+		o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhaseHeld, p.Question, stamp(t)
 	case delivery.PredictWaits:
 		o.Status.Phase, o.Status.Reason = delivery.PhasePending, strings.Join(p.Conflicts, "; ")
 	default:
@@ -1051,7 +1057,7 @@ func (d *demoDelivery) verify(o *delivery.OperationObject) {
 			}
 		}
 		msg := strings.Join(msgs, "; ")
-		o.Status.Phase, o.Status.Reason, o.Status.Message = delivery.PhaseHeld, "VerifyUnknown", msg
+		o.Status.Phase, o.Status.Reason, o.Status.Message, o.Status.Times.Held = delivery.PhaseHeld, "VerifyUnknown", msg, stamp(d.clock())
 		o.Status.Question = "The verify gates could not confirm " + o.Spec.Params.To + " in time: " + msg +
 			". Accept the unknown (the version stays), or reject it (it is rolled back)?"
 		return

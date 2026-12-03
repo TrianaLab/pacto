@@ -100,7 +100,7 @@ func (d *demoDelivery) provisioning(src *EmbedSource, snap *fleet.FleetSnapshot)
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoProvisionEnv, Name: s.Metadata.Name + "-provision-" + strings.TrimPrefix(in.Spec.Params.PlanDigest, "sha256:")[:10],
 		UID: "op-provision-gift-cards", CreationTimestamp: at}, Spec: in.Spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Plan, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, at, delivery.PhaseHeld, p.Question
+	o.Status.Plan, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, at, at, delivery.PhaseHeld, p.Question
 	d.ops = append(d.ops, o)
 	d.provisionRefused = []dashboard.ProvisionRefusal{d.refusedProvision(src)}
 	d.changed()
