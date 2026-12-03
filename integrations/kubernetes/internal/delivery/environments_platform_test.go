@@ -70,15 +70,55 @@ func TestReadPlatformVerifiesTheMap(t *testing.T) {
 		"published by an agent":           serve(signedMap(t, ss, twoLadders, "ladder", true), "sha256:c", nil),
 		"does not check: EnvironmentSelf": serve(signedMap(t, ss, selfUp, "ladder", false), "sha256:d", nil),
 	} {
-		r.Platform = read
+		r.Platform, r.kept = read, keptDeclarations{}
 		if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, want) || (want == "") != (why == "") {
 			t.Errorf("%q: %+v %q", want, m, why)
 		}
 	}
-	r.Policy = delivery.ClassPolicy{}
+	r.Policy, r.kept = delivery.ClassPolicy{}, keptDeclarations{}
 	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
 	if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, "no approver signer") {
 		t.Fatalf("%+v %q", m, why)
+	}
+}
+
+// TestReadPlatformKeepsTheLastVerifiedMap: once a map verified, a registry
+// that goes down or a newer map that does not verify keeps it, said as
+// unread, so the cluster hosts its steps (never the chart ladder's) while
+// every promotion waits; a gate block keeps its last verified reference
+// the same way and its step holds.
+func TestReadPlatformKeepsTheLastVerifiedMap(t *testing.T) {
+	ss := sigtest.New(t)
+	good := signedMap(t, ss, twoLadders, "ladder", false)
+	r := &EnvironmentReconciler{Ladder: []string{"dev", "production"}, Policy: withSigners(delivery.ClassPolicy{}, ss)}
+	r.Platform = func(context.Context) ([]byte, string, error) { return good, "sha256:a", nil }
+	if m, why := r.readPlatform(t.Context()); m == nil || why != "" {
+		t.Fatalf("%+v %q", m, why)
+	}
+	for _, read := range []func(context.Context) ([]byte, string, error){
+		func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") },
+		func(context.Context) ([]byte, string, error) {
+			return signedMap(t, ss, twoLadders, "ladder", true), "sha256:b", nil
+		},
+	} {
+		r.Platform = read
+		st := &placementState{}
+		unread := r.usePlatform(t.Context(), st, nil)
+		if st.platform == nil || len(st.ladder) != 4 || len(unread) != 1 || !strings.Contains(unread[0], "last verified platform map sha256:a stays") {
+			t.Fatalf("%v %+v", unread, st)
+		}
+		if _, why := st.rungsFor(contract.Service{Domain: "shop"}); !strings.HasPrefix(why, "waiting: ") {
+			t.Errorf("a kept map still promotes: %q", why)
+		}
+	}
+	if got := r.kept.gate("prod-approval", "reg/pacto-gates@sha256:1", ""); got != "" {
+		t.Fatal(got)
+	}
+	if got := r.kept.gate("prod-approval", "reg/pacto-gates@sha256:2", "does not verify"); !strings.Contains(got, "last verified gate block reg/pacto-gates@sha256:1 stays") {
+		t.Errorf("%q", got)
+	}
+	if got := r.kept.gate("other", "", "none is published"); got != "none is published" {
+		t.Errorf("%q", got)
 	}
 }
 

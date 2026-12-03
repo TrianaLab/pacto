@@ -145,6 +145,9 @@ type EnvironmentReconciler struct {
 	// pass read, which the adopt's plan shows (AdoptionObjects).
 	adoptMu      sync.Mutex
 	adoptObjects map[types.NamespacedName]adoptRead
+	// kept is the newest platform map and gate blocks that verified, which
+	// stay when a newer one cannot be read or does not verify.
+	kept keptDeclarations
 }
 
 // SetupWithManager registers the pass on Namespace and, when the cluster

@@ -73,6 +73,7 @@ func (r *EnvironmentReconciler) gateBlock(ctx context.Context, name string) deli
 	case d.Agent:
 		g.Unread = "the gate block " + ref + " was published by an agent, and only a person changes it"
 	}
+	g.Unread = r.kept.gate(name, ref, g.Unread)
 	return g
 }
 

@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"slices"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 
@@ -12,23 +13,85 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
+// keptDeclarations is the newest verified platform map and, by gate block
+// name, the newest verified gate block reference: what stays when the
+// registry is unreachable or a newer declaration does not verify.
+type keptDeclarations struct {
+	mu        sync.Mutex
+	platform  *block.PlatformMap
+	mapDigest string
+	gates     map[string]string
+}
+
+// keepMap remembers m, the map of declaration dgst, as the last verified.
+func (k *keptDeclarations) keepMap(m *block.PlatformMap, dgst string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.platform, k.mapDigest = m, dgst
+}
+
+// lastMap is the last verified map and why it stays after unread, which is
+// then said with it; nil and unread when none verified yet.
+func (k *keptDeclarations) lastMap(unread string) (*block.PlatformMap, string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.platform == nil {
+		return nil, unread
+	}
+	return k.platform, unread + "; the last verified platform map " + k.mapDigest + " stays and every promotion waits"
+}
+
+// gate remembers ref as the last verified declaration of the gate block
+// name when ok, and says which one stays after unread otherwise.
+func (k *keptDeclarations) gate(name, ref, unread string) string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if unread == "" {
+		if k.gates == nil {
+			k.gates = map[string]string{}
+		}
+		k.gates[name] = ref
+		return ""
+	}
+	if last := k.gates[name]; last != "" && last != ref {
+		return unread + "; the last verified gate block " + last + " stays and the step holds"
+	}
+	return unread
+}
+
 // readPlatform is the newest platform map a person published, verified
 // under the approver signers; nil when none is published or none is read
 // (Platform nil). The chart ladder (Ladder) only seeds the installation
 // until a map is published: the map is then the one store of the ladders. unread says why a published map is not used: an
-// unread map plans no service, since its path is unknown.
-func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (m *block.PlatformMap, unread string) {
+// unread map plans no service, since its path is unknown. A map that
+// cannot be read or does not verify returns the last one that did, with
+// unread said: the cluster keeps hosting its steps, never the chart
+// ladder's, while every promotion waits.
+func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (*block.PlatformMap, string) {
+	m, dgst, unread := r.readNewestPlatform(ctx)
+	switch {
+	case m != nil:
+		r.kept.keepMap(m, dgst)
+		return m, ""
+	case unread != "":
+		return r.kept.lastMap(unread)
+	}
+	return nil, ""
+}
+
+// readNewestPlatform is readPlatform for the newest declaration alone.
+func (r *EnvironmentReconciler) readNewestPlatform(ctx context.Context) (m *block.PlatformMap, dgst, unread string) {
 	if r.Platform == nil {
-		return nil, ""
+		return nil, "", ""
 	}
 	bundle, dgst, err := r.Platform(ctx)
 	switch {
 	case err != nil:
-		return nil, "the platform map could not be read: " + err.Error()
+		return nil, "", "the platform map could not be read: " + err.Error()
 	case dgst == "":
-		return nil, ""
+		return nil, "", ""
 	case len(r.Policy.Signers) == 0:
-		return nil, "the platform map " + dgst + " is not used: no approver signer is configured to verify it"
+		return nil, dgst, "the platform map " + dgst + " is not used: no approver signer is configured to verify it"
 	}
 	d, err := settings.Verified(bundle, string(block.KindLadder), r.Policy)
 	var values map[string]any
@@ -41,14 +104,14 @@ func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (m *block.Plat
 	}
 	switch {
 	case err != nil:
-		return nil, "the platform map " + dgst + " does not verify: " + err.Error()
+		return nil, dgst, "the platform map " + dgst + " does not verify: " + err.Error()
 	case d.Agent:
-		return nil, "the platform map " + dgst + " was published by an agent, and only a person changes it"
+		return nil, dgst, "the platform map " + dgst + " was published by an agent, and only a person changes it"
 	}
 	if rs := pm.Check(); len(rs) > 0 {
-		return nil, "the platform map " + dgst + " does not check: " + string(rs[0].Code) + ": " + rs[0].Message
+		return nil, dgst, "the platform map " + dgst + " does not check: " + string(rs[0].Code) + ": " + rs[0].Message
 	}
-	return &pm, ""
+	return &pm, dgst, ""
 }
 
 // usePlatform reads the platform map into st: its rungs as the ladder the
@@ -56,10 +119,10 @@ func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (m *block.Plat
 // to unread.
 func (r *EnvironmentReconciler) usePlatform(ctx context.Context, st *placementState, unread []string) []string {
 	st.platform, st.platformUnread = r.readPlatform(ctx)
-	switch {
-	case st.platform != nil:
+	if st.platform != nil {
 		st.ladder = mapRungs(st.platform) // each service follows its own ladder (rungsFor)
-	case st.platformUnread != "":
+	}
+	if st.platformUnread != "" {
 		unread = append(unread, st.platformUnread)
 	}
 	return unread
