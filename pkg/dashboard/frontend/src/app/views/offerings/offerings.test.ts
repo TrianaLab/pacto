@@ -173,6 +173,31 @@ describe('the catalog pages', () => {
     expect(planPreview(held, { size: 'medium' })).toContain('      size: "medium"\n');
   });
 
+  it('picks the environments the service declares and gives each its own values, checked and written to its file (D-94, catalog-02)', async () => {
+    entities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'service' ? [{ key: 'svc:ledger', label: 'ledger' }] : [] }));
+    detailRead.mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { currentRevision: { key: 'rev:ledger' } } } : { entity: { kind: 'revision' }, revision: { environments: { items: [{ name: 'staging', file: 'env/staging.yaml' }, { name: 'production', file: 'env/production.yaml' }] } } }));
+    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
+    // a service no earlier test read (the environments read is cached per name)
+    show('#/offerings/postgresql/create?step=1&svc=ledger&env=staging', { catalog: cat, off: pg });
+    await settle(); await settle();
+    expect(document.querySelector('.ci-envs .lbx-btn')?.textContent).toContain('Environments: staging');
+    expect([...document.querySelectorAll('.ci-envs [role="option"]')].map((o) => o.textContent)).toEqual(['Every environment (2)', 'stagingOnly this', 'productionOnly this']);
+    const st = document.querySelector<HTMLInputElement>('[name="e.staging.storageGi"]')!;
+    expect(st.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Values in staging');
+    expect(document.querySelector<HTMLSelectElement>('[name="e.staging.highAvailability"]')?.disabled).toBe(true);
+    st.value = '50'; st.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(location.hash).toContain('e.staging.storageGi=50');
+    await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(blockCheck).toHaveBeenCalledWith(expect.objectContaining({ ref: 'oci://r/postgresql:17.0.1', environments: { staging: expect.objectContaining({ storageGi: 50 }) } }));
+    unmount(app!); app = undefined;
+    show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
+    await settle(); await settle();
+    const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
+    expect(yaml).toContain('# env/staging.yaml, the values file of environments[staging]\npostgresql:\n  storageGi: 50\n');
+    expect(yaml).not.toContain('production');
+    expect(yaml.split('environments[staging]')[1]).not.toContain('highAvailability');
+  });
+
   // secretsNeverInCode (C0 F18): a writeOnly value renders as the Secret reference the server writes, never as a value a
   // person typed, in every YAML the page shows
   it('secretsNeverInCode: a sensitive parameter keeps its Secret reference in the previewed contract', () => {

@@ -17,10 +17,11 @@
   import OffPicker from './OffPicker.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import SchemaForm, { valuesOf } from '../../kit/SchemaForm.svelte';
-  import { withQ, pathOf, detailHref, GLOSS } from '../../kit/kit.ts';
+  import Lbx from '../../kit/Lbx.svelte';
+  import { withQ, pathOf, detailHref, GLOSS, lbxSummary } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import Sw from './Sw.svelte';
-  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, usersOf, type Off, type SvcChoice, type Tune } from '../../data/api/offerings.ts';
+  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
   import { copyText } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
@@ -63,15 +64,35 @@
   const setVal = (k: string, v: string) => (location.hash = withQ(pathOf(), { ['p.' + k]: v.trim() }));
   const cfgs = $derived(off ? configsOf(off).map((c) => ({ ...c, schema: inputSchemaOf(c.tune) })) : []);
   const checker = (ref: string) => (ref ? (values: Record<string, unknown>) => checkValues(ref, values) : null);
-  const plan = $derived(off ? planPreview(off, vals) : '');
+  // The Environments picker (D-94): the environments the service's contract declares. The values above are set once for
+  // all of them; each one picked gets its own form, whose tunable values go to the values file its environments[] entry
+  // names (e.<env>.<path> in the address). Picking none keeps one set of values for every environment.
+  const envQ = $derived(route.query.get('env') || '');
+  let envs = $state<SvcEnv[] | null | undefined>(undefined);
+  let eseq = 0;
+  $effect(() => { const n = svc, my = ++eseq; envs = undefined; if (n) serviceEnvs(n).then((l) => { if (my === eseq) envs = l; }); });
+  const picked = $derived(!envs ? [] : envQ === 'all' ? envs : envs.filter((e) => envQ.split(',').includes(e.name)));
+  const ek = (e: string, k: string) => `e.${e}.${k}`;
+  // an environment's form starts from the values set once, then what the address sets for it
+  let ev = $state<Record<string, Record<string, string>>>({});
+  $effect(() => {
+    for (const e of picked) if (!ev[e.name]) untrack(() => { ev[e.name] = { ...vals, ...Object.fromEntries((off?.tune ?? []).flatMap((t) => { const v = route.query.get(ek(e.name, t.k)); return v == null ? [] : [[t.k, v]]; })) }; });
+  });
+  const setEnvVal = (e: string, k: string, v: string) => (location.hash = withQ(pathOf(), { [ek(e, k)]: v.trim() }));
+  // what one environment sets for a configuration: its tunable values that differ from the value set once (a
+  // contract-tier value is set once, and one left alone is the one set once)
+  const envValues = (c: (typeof cfgs)[number], e: string) => valuesOf(c.schema, Object.fromEntries(c.tune.flatMap((t) => { const v = ev[e]?.[t.k]; return v == null || v === (vals[t.k] ?? t.def ?? '') || (t.p && t.p.tier !== 'tunable') || t.p?.sensitive ? [] : [[t.k, v]]; })));
+  const onceOf = (c: (typeof cfgs)[number], held: Record<string, string>) => valuesOf(c.schema, { ...Object.fromEntries(c.tune.flatMap((t) => (t.def == null ? [] : [[t.k, t.def]]))), ...held });
+  const envChecker = (c: (typeof cfgs)[number], e: string) => (c.ref ? () => checkValues(c.ref, onceOf(c, vals), { [e]: envValues(c, e) }) : null);
+  const plan = $derived(off ? planPreview(off, vals, picked.map((e) => ({ name: e.name, file: e.file, values: Object.fromEntries(cfgs.filter((c) => c.name).map((c) => [c.name, envValues(c, e.name)]).filter(([, v]) => Object.keys(v).length)) }))) : '');
   // Review the change asks the check once for the values the address holds: refused counts what it answered, null when no
   // check ran (the values are then not checked, never fine)
   let refused = $state<number | null | undefined>(undefined);
   let rseq = 0;
   $effect(() => {
     if (s !== 2 && s !== 3) return;
-    const held = untrack(() => vals), my = ++rseq;
-    const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, valuesOf(c.schema, { ...Object.fromEntries(c.tune.flatMap((t) => (t.def == null ? [] : [[t.k, t.def]]))), ...held })) : Promise.reject(new Error('no pinned reference'))));
+    const held = untrack(() => vals), at = picked, my = ++rseq;
+    const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, onceOf(c, held), at.length ? untrack(() => Object.fromEntries(at.map((e) => [e.name, envValues(c, e.name)]))) : undefined) : Promise.reject(new Error('no pinned reference'))));
     refused = undefined;
     Promise.all(runs).then((r) => { if (my === rseq) refused = r.flat().length; }, () => { if (my === rseq) refused = null; });
   });
@@ -103,7 +124,9 @@
       {:else if s >= 1 && off && !off.requestable}
         <div class="callout warn" role="alert"><b>You cannot request {off.n}.</b> {off.prov === 'inferred' ? 'It was found running and is not accepted yet: the platform team reviews it first.' : 'It is not accepted for you, or its providers declare no closed parameters.'} <a href="#/offerings/{encodeURIComponent(off.n)}">Open {off.n}</a></div>
       {:else if s === 1 && off}
-        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label><p class="more">The values below apply wherever the service runs.</p>{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
+        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label>{#if svc && envs?.length}<div class="fld ci-envs"><span>Environments</span><Lbx id="ci-env" key="env" label="Environments" multi ph="Find an environment" all="Every environment ({envs.length})" allV="all" sel={envQ === 'all' ? ['all'] : picked.map((e) => e.name)} groups={[['', envs.map((e) => [e.name, e.name])]]}>{#snippet sum()}Environments: <b>{picked.length ? lbxSummary(picked.map((e) => e.name)) : 'none picked'}</b>{/snippet}</Lbx><small>The values below apply in every environment of {svc}; pick one to give it its own values, written to its environment file</small></div>
+          {:else}<p class="more" role="status">{!svc || envs?.length === 0 ? 'The values below apply wherever the service runs.' : envs === null ? `Pacto could not read ${svc}'s environments, so the values below apply wherever it runs.` : `Pacto is reading ${svc}'s environments…`}</p>{/if}{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}
+          {#each picked as e (e.name)}{#if ev[e.name]}{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} env={e.name} bind:vals={ev[e.name]} check={envChecker(c, e.name)} name={(k) => ek(e.name, k)} onset={(k, v) => setEnvVal(e.name, k, v)} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}{/if}{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
       {:else if s === 2 && off}
         {#if refused}<div class="callout warn" role="alert"><b>Fix {refused === 1 ? 'one value' : `${refused} values`} first.</b> <a href={stepHref(1)}>Back to the choices</a></div>
         {:else}{#if refused === null}<p class="more" role="status" data-checked="0">Pacto could not check these values, so they are not checked.</p>{/if}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}. Nothing exists until it passes the gate.</p>{/if}
