@@ -51,6 +51,13 @@
 #                             pacto-operator-settings and rolls its Deployment;
 #                             with Argo CD applying Pacto's release the plan is
 #                             the change as code and publish writes nothing
+#   adopt_live                on first start, before any declaration, the
+#                             operator proposes adopting its own Helm release
+#                             (it never signs one: inferred never clears the
+#                             settings gate); after the settings leg alice
+#                             publishes the values the release runs with
+#                             (no --values, --detected the Deployment) and the
+#                             operator applies them
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-adoption-argo}"
 NS=pacto-system
@@ -465,6 +472,12 @@ settings_history() {
     | awk -F'\t' '$1 == "settings" { sub(/.*@/, "", $3); print $3 }' | paste -sd, -
 }
 cm_ann() { kubectl -n "$NS" get configmap pacto-operator-settings -o json 2>/dev/null | jq -r --arg k "pacto.trianalab.io/settings-$1" '.metadata.annotations[$k] // empty'; }
+proposed() { cm_ann state | grep -q '^proposed: no settings declaration is published'; }
+eventually 60 proposed || fail "on first start the operator does not propose adopting its own release: $(cm_ann state)"
+cm_ann state | grep -qF -- "pacto block publish settings --detected k8s:$NS/pacto-operator" \
+  || fail "the operator's proposal does not name the command a person adopts its release with: $(cm_ann state)"
+[ -z "$(cm_ann digest)" ] || fail "the operator applied settings on first start nobody published: $(cm_ann digest)"
+pass "adopt_live: on first start the operator proposes adopting its release and applies nothing until a person publishes"
 plan="$(settings plan --values-json "$VALUES" -o json || true)"
 INTENT="$(jq -r '.intentDigest // empty' <<<"$plan")"
 jq -e '(.needsPerson | index("SettingNeedsPerson")) and (.detail.changed | index("delivery.identities.signers"))' <<<"$plan" >/dev/null \
@@ -500,6 +513,20 @@ out="$(adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish set
 [ "$(settings_history)" = "$SETTINGS_DIGEST" ] || fail "a GitOps-owned release got a declaration published: $(settings_history)"
 kubectl -n "$NS" annotate deploy pacto-operator argocd.argoproj.io/tracking-id- >/dev/null
 pass "settings: with Argo CD applying Pacto's release the plan is the values, Helm, Flux and Argo CD code, and Pacto published nothing"
+
+section "LEG adopt_live: alice publishes the values Pacto's release runs with; the operator applies them"
+plan="$(settings plan --detected "k8s:$NS/pacto-operator" -o json || true)"
+jq -e '(.detail.adoptedFrom // "" | startswith("Helm release")) and (.needsPerson | index("SettingNeedsPerson"))' <<<"$plan" >/dev/null \
+  || fail "a settings plan with no values does not adopt the release's live values for a person: $plan"
+out="$(adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish settings --registry "$REG_HOST/acme" \
+  --detected "k8s:$NS/pacto-operator" --intent "$(jq -r .intentDigest <<<"$plan")" \
+  --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/settings-root.json" -o json 2>&1)" \
+  || fail "alice could not publish the live values: $out"
+LIVE_DIGEST="$(jq -r '.ref // empty' <<<"$out" | sed -n 's/.*@//p')"
+[ -n "$LIVE_DIGEST" ] && [ "$LIVE_DIGEST" != "$SETTINGS_DIGEST" ] || fail "alice's adoption published no new declaration: $out"
+adopted() { [ "$(cm_ann digest)" = "$LIVE_DIGEST" ] && cm_ann state | grep -q "^applied $LIVE_DIGEST"; }
+eventually 150 adopted || fail "the operator did not apply the adopted live values $LIVE_DIGEST: $(cm_ann state)"
+pass "adopt_live: alice's declaration of the live values $LIVE_DIGEST is applied"
 
 kill "$REG_PF_PID" "${GIT_PF_PID:-}" "$SS_PID" 2>/dev/null || true
 echo "ADOPTION ARGO CD PASS"

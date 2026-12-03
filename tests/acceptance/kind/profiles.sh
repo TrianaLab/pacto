@@ -42,6 +42,13 @@
 #   7. platform: release pacto-idp cluster-wide: the promoter and the managed
 #      dashboard run, and a pacto-viewer signed in reads installation profile
 #      [platform], delivery on and the MCP endpoint served from GET /api/capabilities.
+#   8. levels: release pacto-lv climbs observe -> govern -> platform and comes
+#      back to govern on one cluster, a person's helm upgrade at each step (the
+#      operator holds no bind or escalate). At each level `kubectl auth can-i`
+#      answers what its RBAC grants and the audit log what it wrote: observe
+#      writes nothing outside its namespace, govern writes the Pacto's status,
+#      platform runs the promoter, and back at govern the promoter and its
+#      ClusterRole are gone.
 set -euo pipefail
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -54,6 +61,7 @@ CLUSTER="${KIND_CLUSTER:-pacto-mono}"
 HD=pacto-hd   # hardened release and its namespace (also the registry's)
 KD=pacto-kd   # platform, then hardened with platform: the kept delivery namespace
 PLATFORM=pacto-idp # platform, cluster-wide
+LV=pacto-lv   # observe, govern, platform, then govern again
 OB=pacto-ob   # observe with hardened
 NS="$HD"      # read by install_registry, dump_diag, wait_managed_ready and pf
 DNS=pacto-delivery
@@ -79,9 +87,9 @@ for t in jq helm; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; d
 
 teardown() {
   local r
-  for r in "$PLATFORM" "$OB" "$KD" "$HD"; do helm uninstall "$r" -n "$r" --wait >/dev/null 2>&1 || true; done
+  for r in "$LV" "$PLATFORM" "$OB" "$KD" "$HD"; do helm uninstall "$r" -n "$r" --wait >/dev/null 2>&1 || true; done
   kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null 2>&1 || true
-  kubectl delete ns "$HD" "$KD" "$PLATFORM" "$OB" "$DNS" hd-a kd-a --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  kubectl delete ns "$HD" "$KD" "$PLATFORM" "$OB" "$LV" "$DNS" hd-a kd-a lv-a --ignore-not-found --wait=false >/dev/null 2>&1 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && dump_diag "$NS"; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
@@ -93,7 +101,7 @@ load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
 ensure_cluster "$KIND_CFG"
 infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG"
 teardown
-for ns in "$HD" "$KD" "$PLATFORM" "$OB" "$DNS" hd-a kd-a; do
+for ns in "$HD" "$KD" "$PLATFORM" "$OB" "$LV" "$DNS" hd-a kd-a lv-a; do
   eventually 40 sh -c "! kubectl get ns $ns >/dev/null 2>&1" || fail "namespace $ns from an earlier run never went away"
 done
 kubectl create ns "$HD" >/dev/null
@@ -293,6 +301,61 @@ pass "GET /api/capabilities reads installation profile [platform], delivery enab
 helm uninstall "$PLATFORM" -n "$PLATFORM" --wait >/dev/null
 helm_teardown "$PLATFORM"
 kubectl delete ns "$DNS" --wait=false >/dev/null 2>&1 || true
+
+section "SCENARIO 8 (levels): observe -> govern -> platform -> govern on one release"
+NS="$LV"
+eventually 60 gone ns "$DNS" || fail "namespace $DNS from scenario 7 never went away"
+kubectl create ns lv-a >/dev/null
+adopt_crds "$LV"
+OPSA="system:serviceaccount:$LV:$SA"
+PROMOTER="system:serviceaccount:$DNS:pacto-operator-delivery"
+can() { kubectl auth can-i "$@" >/dev/null 2>&1; }
+# writes_since NS RESOURCE SINCE — writes by ServiceAccounts of NS on RESOURCE
+# the audit log holds after SINCE (RFC 3339, the API server's clock).
+writes_since() {
+  docker exec "${CLUSTER}-control-plane" cat /var/log/kubernetes/kube-apiserver-audit.log 2>/dev/null \
+    | jq -c --arg ns "$1" --arg r "$2" --arg t "$3" 'select(.user.username | startswith("system:serviceaccount:" + $ns + ":"))
+      | select(.verb as $v | ["create", "update", "patch"] | index($v)) | select(.objectRef.resource == $r and .stageTimestamp > $t)' \
+    | grep -c . || true
+}
+level() { # LEVEL — a person's helm upgrade to LEVEL, and the operator advertises it
+  helm upgrade "$LV" "$CHART" -n "$LV" --reuse-values --set profile="$1" --wait --timeout 240s >/dev/null || fail "helm upgrade to profile $1 failed"
+  eventually 30 detected_profile "[\"$1\"]" || fail "the detected profile never read [$1]: $(detected_json | jq -c .installation.profile)"
+}
+helm install "$LV" "$CHART" -n "$LV" --create-namespace "${SETS[@]}" --set profile=observe --set registry="$REG_HOST/acme" --wait --timeout 180s >/dev/null
+eventually 30 detected_profile '["observe"]' || fail "the detected profile never read [observe]: $(detected_json | jq -c .installation.profile)"
+apply_pacto lv-a lv-watched
+can patch pactos.pacto.trianalab.io --subresource=status -n lv-a --as "$OPSA" && fail "observe lets the operator write a Pacto's status"
+lv_unwritten() { [ -z "$(pacto_status lv-a lv-watched)" ]; }
+always 20 lv_unwritten || fail "the observe operator wrote the status of lv-a/lv-watched"
+assert_no_foreign_writes "$LV"
+pass "observe: no RBAC to write a Pacto's status, no status written, nothing written outside $LV"
+
+T1="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+level govern
+can patch pactos.pacto.trianalab.io --subresource=status -n lv-a --as "$OPSA" || fail "govern does not let the operator write a Pacto's status"
+eventually 40 has_status lv-a lv-watched || fail "the govern operator never wrote the status of lv-a/lv-watched"
+[ "$(writes_since "$LV" pactos "$T1")" -gt 0 ] || fail "the audit log holds no Pacto status write by $LV since govern"
+gone -n "$DNS" deploy pacto-operator-delivery || fail "govern runs the promoter"
+pass "govern: the operator writes the Pacto's status (audit log), and no promoter runs"
+
+level platform
+kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "platform does not run the promoter"
+can patch stages.delivery.pacto.trianalab.io --subresource=status -A --as "$PROMOTER" || fail "platform does not let the promoter write a Stage's status"
+pass "platform: the promoter runs and may write delivery status"
+
+T3="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+level govern
+eventually 60 gone -n "$DNS" deploy pacto-operator-delivery || fail "back at govern the promoter still runs"
+can patch stages.delivery.pacto.trianalab.io --subresource=status -A --as "$PROMOTER" && fail "back at govern the promoter keeps its RBAC"
+[ -z "$(kubectl get clusterrole pacto-operator-delivery-promoter -o name 2>/dev/null)" ] || fail "back at govern the promoter ClusterRole is left"
+[ "$(writes_since "$DNS" stages "$T3")" -eq 0 ] || fail "the promoter wrote Stages after the lowering"
+can patch pactos.pacto.trianalab.io --subresource=status -n lv-a --as "$OPSA" || fail "back at govern the operator lost the Pacto status write"
+pass "govern again: the promoter, its ClusterRole and its writes are gone; the operator keeps govern's grants"
+kubectl -n lv-a delete pacto lv-watched --wait >/dev/null
+helm uninstall "$LV" -n "$LV" --wait >/dev/null
+helm_teardown "$LV"
+kubectl delete ns lv-a "$DNS" --wait=false >/dev/null 2>&1 || true
 
 echo
 echo "PROFILES E2E PASS"
