@@ -194,6 +194,42 @@ func TestDeliveryHistoryPages(t *testing.T) {
 		"one Stage pages its changes, filtered, newest first: %v", one["entriesPage"])
 }
 
+// History paged by change counts changes, not Stages: the rows on a page
+// equal the page's range, newest first across every Stage (delivery-09).
+func TestDeliveryHistoryPagesByChange(t *testing.T) {
+	f := sampleCluster("acme:team-checkout")
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	var entries []delivery.HistoryEntry
+	for i := 1; i <= 4; i++ {
+		entries = append(entries, delivery.HistoryEntry{Seq: int64(i), Operation: fmt.Sprintf("op-%d", i), Finished: fmt.Sprintf("2026-12-0%dT10:00:00Z", i)})
+	}
+	entries[0].Outcome, entries[1].Outcome, entries[1].Verification, entries[2].Outcome = delivery.Failed, delivery.Succeeded, delivery.Verified, delivery.Succeeded
+	entries = append(entries, delivery.HistoryEntry{Seq: 5, Operation: "op-untimed"})
+	f.history = &delivery.History{Stage: delivery.StageNow{Name: "payments"}, Completeness: "complete", Entries: entries}
+	rows := func(h map[string]any) (ops []string) {
+		for _, sh := range h["histories"].([]any) {
+			for _, e := range page(sh)["entries"].([]any) {
+				ops = append(ops, page(e)["operation"].(string))
+			}
+		}
+		return ops
+	}
+	// three Stages share the fake's five changes: fifteen changes in all
+	_, h := call(t, http.MethodGet, base+"/api/delivery/history?changes=true&limit=4", nil)
+	got := rows(h)
+	expect(t, page(h["page"])["total"] == float64(15) && len(got) == 4, "a page holds as many changes as its range: %v %v", h["page"], got)
+	slices.Sort(got) // each history holds its own changes; the page as a whole is the newest four
+	expect(t, fmt.Sprint(got) == "[op-3 op-4 op-4 op-4]", "newest first across the Stages: %v", got)
+	expect(t, fmt.Sprint(h["counts"]) == "map[frozen:3 refused:3 unfinished:6 unverified:3 verified:3 waiting:1]", "outcomes are counted over every page: %v", h["counts"])
+	sh := page(h["histories"].([]any)[0])
+	expect(t, page(sh["entriesPage"])["total"] == float64(5) && page(sh["entriesPage"])["limit"] == float64(2), "entriesPage says how many of the Stage's changes are here: %v", sh["entriesPage"])
+	_, h = call(t, http.MethodGet, base+"/api/delivery/history?changes=true&limit=4&offset=12", nil)
+	got = rows(h)
+	expect(t, fmt.Sprint(got) == "[op-untimed op-untimed op-untimed]" && len(h["histories"].([]any)) == 3, "an untimed change comes last: %v", got)
+	code, _ := call(t, http.MethodGet, base+"/api/delivery/history?changes=true&at=2h", nil)
+	expect(t, code == http.StatusBadRequest, "at takes no changes: %d", code)
+}
+
 // A concluded change says which rollback undid it, read from its Stage's
 // history; a history that cannot be read leaves it out.
 func TestOperationUndoneBy(t *testing.T) {

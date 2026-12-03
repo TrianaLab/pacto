@@ -520,12 +520,10 @@ func (w *walk) readTag(ctx context.Context, tag string) error {
 		return err
 	}
 	w.tags[tag] = m.Digest
-	if err := w.add(ctx, m, m.Subject); err != nil {
-		return err
-	}
 	if !referrersTag.MatchString(tag) {
-		return nil
+		return w.add(ctx, m, m.Subject)
 	}
+	// the referrers index is the registry's listing, never an event of its own
 	subject := strings.Replace(tag, "-", ":", 1)
 	for _, d := range m.Manifests {
 		if err := w.add(ctx, d, subject); err != nil {

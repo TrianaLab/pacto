@@ -82,14 +82,24 @@ export function toast(msg: string, ms = 2200) {
   toastT = setTimeout(() => (ui.toast = ''), ms);
 }
 
-export async function copyText(text: string, msg = 'Prompt copied') {
-  let ok = true;
+// The mockup's copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
+// copy command, so a copy works without clipboard permission.
+export async function copyRaw(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    ok = false;
+    const t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;inset:0';
+    document.body.appendChild(t); t.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    t.remove();
+    return ok;
   }
-  toast(ok ? msg : 'Copy failed: open Preview and copy the text');
+}
+export async function copyText(text: string, msg = 'Prompt copied') {
+  toast((await copyRaw(text)) ? msg : 'Copy failed: open Preview and copy the text');
 }
 
 export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
