@@ -165,22 +165,15 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	return ans, nil
 }
 
-// Accept implements dashboard.Declarer: Save draft writes the next
-// draft-<n>, unless the newest draft is this one again; nobody signs.
+// Accept implements dashboard.Declarer: a person signs with the simulated
+// login; Save draft writes the next draft-<n>, unless the newest draft is
+// this one again.
 func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
 		return d.acceptClaim(d.who(r), id, in)
 	}
 	if w.Offering != "" {
-		// Nobody signs in the demo and it saves no offering draft.
-		a := planOffering(w, in.OfferingAcceptance)
-		if a.Refusal != nil {
-			return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}, nil
-		}
-		if in.Mode == "sign" && person(d.who(r)) {
-			return signedAnswer(a.Plan, in.IntentDigest, a.Plan.Version)
-		}
-		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
+		return acceptOffering(w, in, person(d.who(r))), nil
 	}
 	if in.Mode == "sign" && person(d.who(r)) {
 		p, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept, FromDraft: in.FromDraft})
@@ -211,6 +204,20 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 	dr.digest = digestOf(dr.tag + "\n" + p.Plan.Contract.Text + p.Plan.Record.Text)
 	d.drafts[w.Key] = append(list, dr)
 	return draftAnswer(w, dr), nil
+}
+
+// acceptOffering accepts the inferred offering w: a person signs it with
+// the simulated login; the demo saves no offering draft.
+func acceptOffering(w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, byPerson bool) *dashboard.DeclareAcceptAnswer {
+	a := planOffering(w, in.OfferingAcceptance)
+	switch {
+	case a.Refusal != nil:
+		return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}
+	case in.Mode == "sign" && byPerson:
+		ans, _ := signedAnswer(a.Plan, in.IntentDigest, a.Plan.Version)
+		return ans
+	}
+	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}
 }
 
 // signedAnswer is plan published at version, signed by the person's
