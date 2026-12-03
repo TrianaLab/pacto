@@ -57,6 +57,8 @@ const fold = (key0) => {
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
   if (key.includes(' > ')) return key;
   const words = l.replace(/[*#]/g, ' ').replace(/\b[0-9a-f]{6,}\b/g, ' ').match(/[A-Za-z]{3,}/g) || [];
+  // a Stage history link opens with the Stage's environment, the mockup's "Production", the demo's "prod"
+  if (k === 'link' && /^\S+ Stage history: what ran when$/.test(l)) return 'link:<env> Stage history: what ran when';
   if (k === 'link' && /[*#]/.test(l)) return 'link:<data rows>';
   if (k === 'button' && /[*#]/.test(l) && words.length < 2) return 'button:<data rows>';
   return key;

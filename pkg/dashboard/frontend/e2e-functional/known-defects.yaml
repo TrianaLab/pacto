@@ -95,7 +95,7 @@ asymmetry:
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
   - { defect: D-15.11, match: '^service copy button:SecuritySBOM SPDX # · # packages · # critical' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
-  - { defect: D-76, match: '^service missing link:(Production Stage history|Staging)' }
+  - { defect: D-76, match: '^service missing link:Staging$' }
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
   # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) extra link:Declare it$' }
