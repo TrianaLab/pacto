@@ -7,9 +7,10 @@
   // The mockup's table(): a paged table, fixed layout, truncation with the full value in title; the narrow form stacks
   // into cards. A column gives its value as text (v, also its title) or as a cell snippet (with t for the title).
   import { fmt, plural, withQ, pathOf } from './kit.ts';
-  type Props = { cols: Col<R>[]; rows: R[]; page?: number; base?: string; label?: string; total?: number; pageKey?: string };
-  let { cols, rows, page = 1, base = '', label = 'Rows', total, pageKey = 'page' }: Props = $props();
-  const PAGE = 50;
+  type Props = { cols: Col<R>[]; rows: R[]; page?: number; base?: string; label?: string; total?: number; pageKey?: string; per?: number };
+  let { cols, rows, page = 1, base = '', label = 'Rows', total, pageKey = 'page', per = 50 }: Props = $props();
+  // per: a table over a server page uses that page's size, so the table and the list it mirrors page together
+  const PAGE = $derived(per);
   const N = $derived(total ?? rows.length);
   const pages = $derived(Math.max(1, Math.ceil(N / PAGE)));
   const p = $derived(Math.min(pages, Math.max(1, page)));

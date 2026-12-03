@@ -15,7 +15,7 @@
 </script>
 
 {#if seg[0] === 'metrics' && seg[1] === 'runs'}<ViewRuns runs={props.runs} metric={props.metric} weekLabel={props.weekLabel} route={props.route} />
-{:else if seg[0] === 'metrics'}<ViewMetrics stats={props.stats} teams={props.teams ?? []} route={props.route} />
+{:else if seg[0] === 'metrics'}<ViewMetrics stats={props.stats} cost={props.cost ?? null} teams={props.teams ?? []} route={props.route} />
 {:else if seg[0] === 'audit'}<ViewAudit page={props.page} wide={props.wide} ev={props.ev} route={props.route} />
 {:else if seg[0] === 'sources' && (!seg[1] || seg[1] === 'touched')}<SrcHub src={props.src} route={props.route} />
 {:else if seg[0] === 'sources' && seg[1] === 'add-cluster'}<ViewAddCluster src={props.src} install={props.install} installErr={props.installErr} route={props.route} />

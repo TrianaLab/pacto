@@ -1,3 +1,4 @@
+import { PAL_ACTIONS } from '../../palette.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
@@ -112,9 +113,9 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
+    // the palette's commands (the mockup's paletteIndex actions) stay, the hits follow them
     expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
-    // the mockup's commands are the palette's actions: places and commands the dashboard runs
-    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(expect.arrayContaining(['#/changes', '#/settings', 'theme', 'scope:fleet', 'ap:page']));
+    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(PAL_ACTIONS.map((x) => x.h));
     vi.useRealTimers();
   });
 });

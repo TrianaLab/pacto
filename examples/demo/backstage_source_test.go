@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/backstage"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -125,5 +126,13 @@ func TestDemoInferredTemplatesPartial(t *testing.T) {
 	list := fleet.NewQuery(demoFleet(t)).InferredTemplates("")
 	if list.Completeness != fleet.CompletenessPartial || !strings.Contains(fmt.Sprint(list.Limitations), "may already be declared") {
 		t.Errorf("completeness %s limitations %+v", list.Completeness, list.Limitations)
+	}
+}
+
+// TestDemoPortalStarts holds the demo's portal to the check the dashboard
+// runs at start, so the sidebar's Portal line and the entity links render.
+func TestDemoPortalStarts(t *testing.T) {
+	if err := dashboard.CheckPortal(demoPortal); err != nil {
+		t.Fatal(err)
 	}
 }

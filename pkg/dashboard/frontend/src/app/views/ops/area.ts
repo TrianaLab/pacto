@@ -2,7 +2,7 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, readCost, COST_BY, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, AUD_CHAIN, type Metric } from '../../data/api/ops.ts';
 import { readTeams } from '../../data/api/home.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
@@ -17,8 +17,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   const p = r.query;
   if (seg0 === 'metrics' && seg1 === 'runs') {
     const window = windowOf(p.get('window'));
-    const v = p.get('verdict') || p.get('metric') || 'clear';
-    const metric = (METRICS.includes(v as Metric) ? v : 'clear') as Metric;
+    // a bare Run records page lists every change the verdict figure counts, with no filter chip
+    const v = p.get('verdict') || p.get('metric') || 'changes';
+    const metric = (METRICS.includes(v as Metric) ? v : 'changes') as Metric;
     const wk = p.get('week');
     const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
     if (!statsOn()) return { runs: null, metric, weekLabel: '' };
@@ -26,7 +27,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
   }
   if (seg0 === 'metrics') {
-    if (p.get('lens') === 'cost' || !statsOn()) return { stats: null };
+    // the Cost lens reads fleet-cost, grouped as the address's ?by= asks (team by default); an unread cost is unknown
+    if (p.get('lens') === 'cost') return { cost: await readCost(COST_BY.find(([m]) => m === p.get('by'))?.[1] ?? 'owner').catch(() => null) };
+    if (!statsOn()) return { stats: null };
     const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams()]);
     return { stats, teams };
   }

@@ -21,23 +21,32 @@
   const one = $derived(p.get('run') ? R.find((r) => r.id === p.get('run')) ?? null : null);
   const verdict = (r: RunRecord) => r.gate?.verdict || '';
   const consumers = (r: RunRecord) => { const c = r.consumers; return c ? c.compatible + c.incompatible + c.blocking + c.unclassified + c.unknown : null; };
-  const runName = (r: RunRecord) => `${r.type || r.kind} ${r.service} ${r.newRevision || r.version}`;
+  // a revision that is a bundle digest shows its first 12 hex digits, as the mockup's short revisions; the title keeps it whole
+  const rev = (r: RunRecord) => { const x = r.newRevision || ''; return /^sha256:[0-9a-f]{64}$/.test(x) ? x.slice(7, 19) : x; };
+  const runName = (r: RunRecord) => [r.type || r.kind, r.service, rev(r)].filter(Boolean).join(' ');
+  // the classification enum in words: NON_BREAKING reads non-breaking
+  const words = (x?: string) => (x ? x.toLowerCase().replace(/_/g, '-') : 'Unknown');
+  const actor = (r: RunRecord) => (r.actorClass ? ` · ${r.actorClass}${r.delegated ? ', delegated' : ''}` : '');
   const sub = (r: RunRecord) => [consumers(r) == null ? 'consumers unknown' : plural(consumers(r)!, 'consumer'), r.coverage ? `coverage ${r.coverage.completeness}` : '', r.heldFor ? 'held ' + r.heldFor : ''].filter(Boolean).join(' · ');
+  // the filter the page shows: the verdict or metric the address names; a bare page lists every change and has no chip
+  const filt = $derived(p.get('verdict') || p.get('metric') ? metric : '');
+  const total = $derived(runs?.total ?? 0);
+  const page = $derived(+(p.get('rrp') || 1) || 1);
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => verdict(r) || 'Unknown' }, { l: 'Outcome', w: '15%', v: (r) => r.outcome || 'Unknown' }, { l: 'When', w: '20%', v: (r) => r.recordedAt.slice(0, 16).replace('T', ' ') }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
   const close = $derived(wq(pathOf(), { run: '' }));
 </script>
 
 <Crumb parts={[['Metrics', '#/metrics'], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
-<div class="hchips"><a class="fchip" href={wq(pathOf(), { verdict: '', metric: '' })}>{metric} ×</a>{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '' })}>{weekLabel} ×</a>{/if}</div>
+<div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{filt} ×</a>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
-  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })}>{runName(r)}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'} · {r.actorClass || 'actor unknown'}</span><span class="more">{r.recordedAt.slice(0, 16).replace('T', ' ')}</span><span class="sub">{sub(r)}{#if r.images?.[0]} · <Copyable full={r.images[0]} shown="image" />{/if}{#if r.ciRunUrl} · <Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
+  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runName(r)}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{r.recordedAt.slice(0, 16).replace('T', ' ')}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<p class="empty">No run record makes up this figure.</p>{/if}
   </Fig>
-  <Tv n="{R.length} rows"><Table {cols} rows={R} label="Run records" page={+(p.get('page') || 1)} /></Tv>
+  <Tv n={plural(total, 'row')}><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}
-    <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Run record {one.id}"><header><h2>Run record {one.id}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}">{one.newRevision}</a></dd>{/if}<dt>outcome</dt><dd>{one.outcome || 'Unknown'}</dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{one.classification || 'Unknown'}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl></div><footer><a class="btn" href={close}>Close</a></footer></div>
+    <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Run record {runName(one)}"><header><h2 title={one.id}>{runName(one)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}" title={one.newRevision}>{rev(one)}</a></dd>{/if}<dt>outcome</dt><dd>{one.outcome || 'Unknown'}</dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{words(one.classification)}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl></div><footer><a class="btn" href={close}>Close</a></footer></div>
   {/if}
 {/if}

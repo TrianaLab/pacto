@@ -50,13 +50,46 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked']);
   });
 
-  it('shows no cost figure on the Cost lens: absent, never zero', () => {
-    app = mount(ViewMetrics, { target: document.body, props: { stats: null, route: at('#/metrics?lens=cost') } });
+  it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: null, route: at('#/metrics?lens=cost') } });
     flushSync();
     const t = document.querySelector('#app, body')!.textContent!;
-    expect(document.querySelector('[data-arrives="515-S14"] b')?.textContent).toBe('Cost arrives with OpenCost');
-    expect(t).not.toMatch(/[$€£]\s?\d|\d\s?(USD|EUR)/);
+    expect(document.querySelector('.empty b')?.textContent).toBe('Cost is unknown');
+    expect(t).not.toMatch(/[$€£]\s?\d|\d\s?(USD|EUR)|arrives with/);
     expect(document.querySelector('.kpis')).toBeNull();
+  });
+
+  // metrics-09: the lens draws the sources' spend, one group per currency, never one sum across currencies
+  it('draws the OpenCost spend one currency at a time and never adds two currencies', () => {
+    const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', total: 2, managed: 'unknown', completeness: 'complete',
+      items: [{ key: 'team:payments', amounts: [{ currency: 'EUR', amount: 400 }, { currency: 'USD', amount: 30 }] }, { key: 'team:orders', amounts: [{ currency: 'EUR', amount: 100 }] }],
+      idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }],
+      sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'], window: '7d', asOf: '2026-11-30T10:00:00Z' }, { id: 'opencost:us-staging', status: 'available', currencies: ['USD'], window: '7d' }] };
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: cost as never, route: at('#/metrics?lens=cost') } });
+    flushSync();
+    expect([...document.querySelectorAll('.cost-v [data-cur]')].map((x) => x.getAttribute('data-cur'))).toEqual(['EUR', 'USD']);
+    expect(document.querySelector('.cost-v [data-cur="EUR"]')?.textContent).toMatch(/EUR\s?500/);
+    expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
+    // idle is a share of everything the EUR source read: 100 of 600
+    expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
+    expect(document.body.textContent).not.toMatch(/Showing:|Last 7 days/);
+  });
+
+  // metrics-07, metrics-11, metrics-12, metrics-13
+  it('says what the completeness percent is, plots now when no bucket has coverage, and scales the lead time axis past its slowest dot', () => {
+    const cov = { completeness: 'complete', services: 111, uncontracted: 0, snapshotAsOf: '2026-11-30T10:00:00Z', links: {}, match: { servicesMatched: 1, servicesExpectedOnly: 3, servicesObservedOnly: 0, servicesInsufficient: 0, dependenciesMatched: 0, dependenciesExpectedOnly: 0, dependenciesObservedOnly: 0, dependenciesInsufficient: 0 }, contracts: { judged: 111, fullyDescribed: 39, percentComplete: 75, services: 111, unknown: 0 } };
+    const env = (environment: string, p50: number, p90: number) => ({ environment, leadTime: { p50Seconds: p50, p90Seconds: p90 } });
+    const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(1), bucket(1)], services: [], completeness: 'complete', coverageNow: cov, totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: [env('prod', 13320, 13320)] } };
+    app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics?window=7') } });
+    flushSync();
+    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.s')?.textContent).toBe('mean over 111 judged services; 39 fully described');
+    expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 75% to 75%');
+    const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
+    expect(parseFloat(dot.style.left)).toBeLessThan(90);
+    expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5\u00a0h', '5\u00a0h']);
+    // the Showing filter sits in the header row, as the mockup's showMount places it
+    expect(document.querySelector('.ph .show-f')).not.toBeNull();
+    expect(document.querySelector('#show-row')).toBeNull();
   });
 });
 
