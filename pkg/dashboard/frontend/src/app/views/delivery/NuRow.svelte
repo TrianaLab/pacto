@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The mockup's nuRow(): one Needs-you line, the item and its actions; only the first row's first action is filled.
+  // The mockup's nuRow(): one Needs-you line, the item and its actions; only the first row's first action is filled. A held
+  // line offers who breaks and the cause, never a decision.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { NeedsYou } from '../../data/api/delivery.ts';
@@ -7,4 +8,4 @@
   const spec = $derived(promptOf(decSpec({ title: n.title, ev: n.ev, why: 'You can decide this.', act: n.acts[0]?.[0], outcome: n.acts[0]?.[1], cmd: 'pacto delivery status', mcp: 'pacto_delivery_inbox' })));
 </script>
 
-<li class="nu-i{top ? ' nu-top' : ''}{n.held ? ' err' : ''}" data-card="approve:{n.key}"><span class="g g-{n.held ? 'err' : 'wait'}" aria-hidden="true">{n.held ? '✕' : '⧗'}</span><a class="nu-t" href={n.href} title={n.ev}>{n.title}</a><span class="nu-a">{#each n.acts as [a, l], k (a)}<button type="button" class="btn sm{top && k === 0 ? ' primary' : ''}" data-act={a}>{l}</button>{/each}{#if n.svc}<a class="btn sm{top && n.held ? ' primary' : ''}" href="#/changes?svc={encodeURIComponent(n.svc)}">Who breaks</a>{/if}{#if n.held}<a class="btn sm" href={n.href}>Explain cause</a>{/if}<AgentPrompt {spec} /></span></li>
+<li class="nu-i{top ? ' nu-top' : ''}{n.held ? ' err' : ''}" data-card="approve:{n.key}"><span class="g g-{n.held ? 'err' : 'wait'}" aria-hidden="true">{n.held ? '✕' : '⧗'}</span><a class="nu-t" href={n.href} title={n.ev}>{n.title}</a><span class="nu-a">{#each n.acts as [a, l], k (a)}<button type="button" class="btn sm{top && k === 0 ? ' primary' : ''}" data-act={a}>{l}</button>{/each}{#if n.held}{#if n.svc}<a class="btn sm{top ? ' primary' : ''}" href="#/changes?svc={encodeURIComponent(n.svc)}">Who breaks</a>{/if}<a class="btn sm" href={n.href}>Explain cause</a>{/if}<AgentPrompt {spec} /></span></li>

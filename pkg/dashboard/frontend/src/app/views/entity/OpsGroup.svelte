@@ -43,15 +43,18 @@
   const ACT: Record<string, string> = { pause: 'Pause', resume: 'Resume', restore: 'Restore' };
   const runs = (o: Op) => !!o[3] && o[0] !== 'rollback';
 
+  // what happens to the consumers, named by how many the graph lists (D-08.2); with no count read, "its consumers"
+  const cons = $derived(consumers == null ? 'its consumers' : plural(consumers, 'consumer'));
+  const one = $derived(consumers === 1);
   const impact = (o: Op) => ({
-    restart: `${svc} restarts pod by pod in ${env}; its consumers keep being served.`,
-    'scale-override': `${svc} runs ${f.replicas || 'more'} replicas in ${env} until the override reverts after ${f.expires}, then what the contract declares.`,
+    restart: `${svc} restarts pod by pod in ${env}; ${cons} ${one ? 'keeps' : 'keep'} being served.`,
+    'scale-override': `${svc} runs ${f.replicas || 'more'} replicas in ${env} until the override reverts after ${f.expires}, then what the contract declares; ${cons} ${one ? 'keeps' : 'keep'} being served throughout.`,
     'rotate-secret': `the secrets store writes a new value${f.restart ? '; the consumers that read it restart to read it' : ''}.`,
     pause: `Promotions into ${env} wait; what runs keeps running.`,
     resume: `Promotions into ${env} continue from where they waited.`,
     rollback: `${svc} goes back to the previous digest in ${env}; the record cites both digests.`,
-    restore: `${svc} reads the restored data in ${env}; writes since then stay in the snapshot taken before the restore.`,
-    'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${env} until the window ends; every call is recorded.`,
+    restore: `${svc} reads the restored data in ${env}; ${cons} ${one ? 'sees' : 'see'} the older data; writes since then stay in the snapshot taken before the restore.`,
+    'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];
   const extra = (o: Op) => o[0] === 'restore' ? ` --configuration ${f.config || '<configuration>'}${f.from === 'pitr' ? ` --point-in-time ${f.pitr ? new Date(f.pitr).toISOString() : '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : ''}` : '';
   const cmdOf = (o: Op) => (o[0] === 'break-glass' ? opCmd(OVERRIDE, stage?.stage, ' --to <digest>') : o[3] ? opCmd(o[3], stage?.stage, extra(o)) : `pacto fleet get service:${svc}`);

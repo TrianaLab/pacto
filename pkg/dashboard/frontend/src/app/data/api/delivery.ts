@@ -239,7 +239,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
     const l = ladders.find((x) => x.id === t.lad); const rd = t.from && l ? (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).find((g) => g.type === 'readiness') : undefined;
     const ask: [string, string][] = [
-      ['Impact', h?.consumers?.length ? `${h.consumers.join(', ')} ${h.consumers.length > 1 ? 'call' : 'calls'} it` : h ? 'no consumer listed' : 'unknown: Pacto could not read the decision'],
+      ['Impact', h?.consumers?.length ? `${h.consumers.join(', ')} ${h.consumers.length > 1 ? 'call' : 'calls'} it` : h ? 'not listed by the decision' : 'unknown: Pacto could not read the decision'],
       ['Readiness', rd ? `${GST[rd.state] ?? rd.state}: ${rd.label}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
@@ -441,7 +441,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const ri = path.indexOf(where0);
   const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? `${what}: ${st === 'waiting' ? 'waits' : (s.phase || '').toLowerCase()}` : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : 'unknown') : 'ok' }));
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
-  const facts: [string, string][] = [['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'none listed']];
+  const facts: [string, string][] = [['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'not listed by the decision']];
   const q = s.question || plan?.question || '';
   for (const v of A.explanation?.verdicts ?? plan?.verdicts ?? []) facts.push([`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + prose(v.message) : ''}`]);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plan.floor.owners.length} teams: ${plan.floor.owners.join(', ')}`]);
@@ -643,14 +643,14 @@ export function planOf(id: string): ActionPlan | null {
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const facts: [string, string][] = [['Consumers', h.consumers?.length ? h.consumers.join(', ') : 'none listed'], ['Stage', h.stage]];
+  const facts: [string, string][] = [['Consumers', isRaise(h.type) ? 'none change: this raises autonomy only' : h.consumers?.length ? h.consumers.join(', ') : 'not listed by the decision'], ['Stage', h.stage]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   facts.push(...gateFacts(opKey(p.ns, p.name)));
   facts.push(signerOf(caller));
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
   if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
   if (p.verb === 'hold') return { title: `Hold: keep ${what} out of ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Held: ${what}`, facts };
-  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification. No consumer changes: this raises autonomy only.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts };
+  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts };
   return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${h.consumers.length} consumers move with it.` : '', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
 }
 
@@ -661,7 +661,8 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const sp = planOf(id); const p = parse(id);
   if (!sp || !p || p.verb === 'withdraw' || sp.facts?.some(([k]) => k.endsWith(' gate'))) return sp;
   const A = await read(p.ns, p.name).catch(() => null);
-  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]);
+  const q = A?.operation?.status.question || A?.operation?.status.plan?.question || '';
+  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + v.message : ''}`] as [string, string]);
   return { ...sp, facts: [...(sp.facts ?? []).slice(0, -1), ...gates, ...(sp.facts ?? []).slice(-1)] };
 }
 
@@ -699,7 +700,7 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
   const key = opKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
-  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key, true); if (caller?.user) toast(`Signed as ${caller.user}`, 4000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
+  const t = setTimeout(() => { if (!undone) { written = write(); written.then((r) => { settled(key, true); const rec = (r as { approval?: string } | null)?.approval; if (caller?.user || rec) toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}${rec ? `: record ${rec}` : ''}`, 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
   return { undo: async () => {
     undone = true; clearTimeout(t);
     if (!written) { undecide(key); return; }
