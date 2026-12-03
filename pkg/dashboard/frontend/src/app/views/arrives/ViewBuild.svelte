@@ -17,7 +17,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, refusalOf, cfHref, STARTER, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, refusalOf, cfHref, STARTER, edLoad, edSave, edTryPath, edGraph, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -48,7 +48,23 @@
   let sel = $state<Sel | null>(null);
   const pick = (s: Sel) => (sel = sel?.key === s.key ? null : s);
 
-  const yaml = $derived(map ? mapYaml(map) : '');
+  // the ladder draft Build > Environments edits (the mockup's edState): the map and a ladder's card draw it, so a step
+  // moved, added or taken off here shows at once and stays a draft until Preview the impact plans it and a person publishes
+  let d = $state<EdDraft>({ envs: [], ladders: [] });
+  $effect.pre(() => { if (map) d = edLoad(map); });
+  const M = $derived(map ? edGraph(map, d) : null);
+  const drafted = $derived(map ? edDiff(map, d).length : 0);
+  let ladErr = $state('');
+  const ladPath = (lid: string, fn: (p: string[]) => string[]) => {
+    const l = d.ladders.find((x) => x.id === lid); if (!l) return;
+    const p = fn([...l.path]); const bad = edTryPath(d, lid, p);
+    if (bad) { ladErr = `${bad[0]} ${bad[1]}`; return; }
+    if (p.length < 2) { ladErr = 'ParameterOutOfRange A ladder needs at least two environments.'; return; }
+    const x = $state.snapshot(d) as EdDraft; x.ladders.find((y) => y.id === lid)!.path = p; d = x; edSave(x); ladErr = ''; plan = null; refused = null;
+  };
+  const nmOf = (id: string) => M?.rungs.find((r) => r.id === id)?.name ?? id;
+  let addSel = $state('');
+  const yaml = $derived(M ? mapYaml(M, d) : '');
   let draft = $state<string | null>(null);
   const src = $derived(draft ?? yaml);
   // the plan of the map draft, and its publish
@@ -134,7 +150,7 @@
       {:else}
         {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{offIn(r)} · {plural(ls.length, 'ladder')}</span></button>{/snippet}
         {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{#if gs.length}<button type="button" class="mt-gate l{k % 6}" data-mgate="{l.id}:{a}>{b}" data-mseg={mseg} style={pos} onclick={(e) => { e.stopPropagation(); location.hash = mFHref(`env:${b}/gate:${l.id}:${a}>${b}`); }} title="{l.name}: {gs.map((g) => g.type).join(', ')}"><span aria-hidden="true">◆{gs.length > 1 ? gs.length : ''}</span><span class="visually-hidden">Gates on {l.name}, {a} to {b}: {gs.map((g) => g.label).join(', ')}</span></button>{/if}{/snippet}
-        {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? map!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? map!.ladders.find((x) => x.id === f.ladder) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}
+        {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? map!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}
           <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
           {#if gseg}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Gates on the way into {gseg.b} <span class="more">{gseg.l?.name ?? gseg.lid} · {gseg.a} → {gseg.b}</span></h3>
             <ul class="rows mt-gl">{#each gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : [] as g (g.type)}<li><span class="t1"><a href={mFHref('gb:' + g.type)}>◆ {g.type}</a> <span class="more">{g.rule || g.label}</span></span><span class="s more">{g.state}</span></li>{:else}<li class="more">No gate yet: changes pass straight through.</li>{/each}</ul>
@@ -144,12 +160,13 @@
           {:else if r}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{r.name}</h3><dl class="kv"><dt>ladders</dt><dd>{ladIn(r).map((x) => x.name).join(', ') || 'none'}</dd><dt>targets</dt><dd>{r.envs.length}</dd></dl>
             <h4 class="h4">Gates on the way in</h4>{@const inc = (map?.ladders ?? []).flatMap((x) => x.path.slice(1).map((to, i) => [x, x.path[i], to] as const)).filter(([, , to]) => to === r.id)}{#if inc.length}<ul class="rows">{#each inc as [x, from] (x.id + from)}<li><span class="t1"><a href={mFHref(`env:${r.id}/gate:${x.id}:${from}>${r.id}`)}>{x.name}: from {from}</a></span><span class="s">{gatesAt(x, from, r.id).map((g) => g.type).join(', ') || 'no gate'}</span></li>{/each}</ul>{:else}<p class="more">None.</p>{/if}
             <p><a class="btn sm" href="#/delivery?focus=env:{encodeURIComponent(r.id)}">Open in Delivery</a></p>
-          {:else if l}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{l.name} <span class="more">Ladder</span></h3><h4 class="h4">Steps, in order</h4><ol class="mt-steps">{#each l.path as id, i (id)}<li><span class="t1">{id}</span>{#if i}<span class="mt-gw"><span class="more">Gates on the way in:</span> {#each gatesAt(l, l.path[i - 1], id) as g (g.type)}<a class="tag" href={mFHref('gb:' + g.type)}>◆ {g.type}</a> {:else}<span class="more">none</span>{/each} <a class="btn sm" href={mFHref(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}>Gates on this step</a></span>{/if}</li>{/each}</ol>
+          {:else if l}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{l.name} <span class="more">Ladder</span></h3><h4 class="h4">Steps, in order</h4><ol class="mt-steps">{#each l.path as id, i (id)}<li><span class="t1">{nmOf(id)}</span>{#if i}<span class="mt-gw"><span class="more">Gates on the way in:</span> {#each gatesAt(l, l.path[i - 1], id) as g (g.type)}<a class="tag" href={mFHref('gb:' + g.type)}>◆ {g.type}</a> {:else}<span class="more">none</span>{/each} <a class="btn sm" href={mFHref(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}>+ Add gate</a></span>{/if}<span class="mt-sa"><button type="button" class="icon-btn" data-mlmv="{l.id}:{i}:-1" disabled={!i} aria-label="Move {nmOf(id)} earlier" onclick={() => ladPath(l.id, (p) => { [p[i - 1], p[i]] = [p[i], p[i - 1]]; return p; })}>↑</button><button type="button" class="icon-btn" data-mlmv="{l.id}:{i}:1" disabled={i >= l.path.length - 1} aria-label="Move {nmOf(id)} later" onclick={() => ladPath(l.id, (p) => { [p[i], p[i + 1]] = [p[i + 1], p[i]]; return p; })}>↓</button><button type="button" class="icon-btn" data-mlrm="{l.id}:{i}" aria-label="Take {nmOf(id)} off {l.name}" onclick={() => ladPath(l.id, (p) => p.filter((_, k) => k !== i))}>×</button></span></li>{:else}<li class="more">No steps yet.</li>{/each}</ol>
+            {@const rest = M!.rungs.filter((r) => !l.path.includes(r.id))}<div class="mt-add"><label class="fld"><span>Add a step</span><select data-mlsel={l.id} value={addSel || rest[0]?.id || ''} onchange={(e) => (addSel = e.currentTarget.value)}>{#each M!.rungs as r (r.id)}<option value={r.id}>{r.name}{l.path.includes(r.id) ? ' (already a step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-mladd={l.id} onclick={() => { const id = addSel || rest[0]?.id; if (id) ladPath(l.id, (p) => [...p, id]); addSel = ''; }}>Add a step</button></div><p class="mp-ref" id="mlref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
             <h4 class="h4">Who follows it</h4><p>{l.services ? plural(l.services, 'service') : 'No services yet.'}</p><p><a class="btn sm" href="#/build/environments">Edit in Environments</a></p>
           {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
         {#snippet legendExtra()}<li><a class="btn sm" href="#/build/environments?step=2"><span aria-hidden="true">+</span>{' '}New ladder</a></li>{/snippet}
         {#snippet barExtra()}<a class="btn sm" href="#/build/new?goal=environment&step=1"><span aria-hidden="true">+</span>{' '}New environment</a>{/snippet}
-        <MetroCore G={{ rungs: map.rungs, lads: map.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${offIn(r)} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} />
+        <MetroCore G={{ rungs: M!.rungs, lads: M!.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${offIn(r)} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} />
         <details class="mp-shelf" open><summary><b>Golden paths</b> <span class="more">{golden.length} · bundle offerings for new services</span></summary><ul class="mp-gps">{#each golden as g (g.key)}<li class="mp-gp" class:inf={g.prov === 'inferred'}><span class="mp-gph"><a class="mp-gpn" href="#/golden-paths/{encodeURIComponent(g.n)}"><b>{g.n}</b></a>{#if g.prov === 'inferred'} <span class="tag dash">inferred</span>{/if}</span></li>{:else}<li class="more">{cat ? 'No golden path is published yet.' : 'Golden paths unknown: Pacto could not read the catalog.'}</li>{/each}</ul></details>
       {/if}
       <div id="cv-live" class="visually-hidden" aria-live="polite">{published ? `Published ${published}` : ''}</div>

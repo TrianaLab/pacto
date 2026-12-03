@@ -81,6 +81,26 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
+  it('reorders, adds and takes off a ladder step on the Build map as a draft, refusing a broken path at the field', () => {
+    sessionStorage.clear();
+    const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, segments: [], stations: ['dev', 'staging'] }], ...meta } as never);
+    const app = mount(Page, { target: document.body, props: { route: at('#/build?focus=ladder:web'), map: m, cat: null } });
+    flushSync();
+    const steps = () => [...document.body.querySelectorAll('.mt-steps > li > .t1')].map((x) => x.textContent);
+    expect(steps()).toEqual(['dev', 'prod']);
+    (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click(); flushSync();
+    expect(steps()).toEqual(['prod', 'dev']);
+    (document.body.querySelector('[data-mladd="web"]') as HTMLButtonElement).click(); flushSync();
+    expect(steps()).toEqual(['prod', 'dev', 'staging']);
+    const sel = document.body.querySelector<HTMLSelectElement>('[data-mlsel="web"]')!; sel.value = 'dev'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    (document.body.querySelector('[data-mladd="web"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('#mlref')?.textContent).toContain('LadderNotLinear');
+    (document.body.querySelector('[aria-label="Take staging off web"]') as HTMLButtonElement).click(); flushSync();
+    expect(steps()).toEqual(['prod', 'dev']);
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['prod', 'dev']);
+    unmount(app); sessionStorage.clear();
+  });
+
   it('opens the inspector on a palette tile', () => {
     const app = mount(Page, { target: document.body, props: { route: at('#/build'), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
     flushSync();
