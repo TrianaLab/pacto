@@ -11,6 +11,7 @@ package orgfleet
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -134,6 +135,16 @@ func (s Service) Versions() []string {
 	return vs
 }
 
+// showcaseSBOM is the software inventory Showcase's image ships, as the
+// mockup's invoices does.
+//
+//go:embed showcase.spdx.json
+var showcaseSBOM []byte
+
+// ShowcaseDocs is the documentation Showcase's team names as a url contact,
+// the owner page's Docs link.
+const ShowcaseDocs = "https://wiki.acme.example/payments"
+
 // openAPI is every generated service's interface.
 var openAPI = []byte("openapi: 3.0.3\ninfo:\n  title: api\n  version: 1.0.0\npaths:\n  /status:\n    get:\n      responses:\n        \"200\":\n          description: ok\n")
 
@@ -147,6 +158,9 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	var b strings.Builder
 	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n  owner:\n    team: %s\n",
 		s.Name, version, s.Domain, strings.ReplaceAll(s.Name, "-", " "), s.Domain, s.Team)
+	if s.Name == Showcase {
+		fmt.Fprintf(&b, "    contacts:\n      - type: url\n        value: %s\n", ShowcaseDocs)
+	}
 	if s.I%2 == 0 && golden != "" {
 		fmt.Fprintf(&b, "  origin:\n    ref: oci://ghcr.io/trianalab/pacto/http-service:1.0.0\n    digest: %s\n", golden)
 	}
@@ -218,6 +232,9 @@ func (s Service) parse(version string, yml []byte) (*contract.Bundle, *contract.
 		api = openAPIHeld
 	}
 	files := fstest.MapFS{"pacto.yaml": {Data: yml}, "interfaces/openapi.yaml": {Data: api}}
+	if s.Name == Showcase {
+		files["sbom/sbom.spdx.json"] = &fstest.MapFile{Data: showcaseSBOM}
+	}
 	return &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, doc, nil
 }
 
