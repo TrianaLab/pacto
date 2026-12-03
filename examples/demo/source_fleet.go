@@ -393,7 +393,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: "production"}),
 			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
@@ -401,7 +401,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
 			ResolvedRef: demoRegistry + "payments-service:2.1.0", Compliance: fleet.StatusCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service"},
+			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
 			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.0"}},
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
