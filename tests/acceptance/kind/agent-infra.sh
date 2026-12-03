@@ -316,6 +316,14 @@ WRAP=""
 ! phase_wanted wrap || wrap_publish
 idp_trust_ci "${SIGN[@]}"
 ! phase_wanted happy || release invoices 0.2.0
+# The battery's revisions get their version tags only once signed, as the
+# happy path's: the registry watch publishes version tags alone.
+if phase_wanted refusals; then
+  while read -r v _; do
+    oras tag --plain-http "$LREG/acme/apps/invoices@$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" "$v" >/dev/null \
+      || fail "tagging the battery's invoices $v failed"
+  done < "$BATTERY/revisions.txt"
+fi
 ! phase_wanted wrap || release storefront 0.1.0
 consumable_postgresql() { offerings --consumable | jq -e 'any(.offerings[]; .label == "postgresql")' >/dev/null; }
 eventually 60 consumable_postgresql || fail "the signed postgresql offering is not consumable: $(offerings --consumable | jq -c '{count, limitations}')"
@@ -462,6 +470,10 @@ phase_refusals() {
   eventually 60 kubectl get validatingadmissionpolicy "$IDP_RELEASE-delivery-offering-only" >/dev/null 2>&1 \
     || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile idp"
   flux invoices advise
+  while read -r v _; do
+    eventually 90 published_in "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \
+      || fail "the battery's invoices $v never reached status.published of $STAGE: $(kubectl -n "$APP_NS" get stage "$STAGE" -o jsonpath='{.status.publisher}')"
+  done < "$BATTERY/revisions.txt"
   grade refusals
   while read -r v at; do
     [ "$at" = provision ] || continue
