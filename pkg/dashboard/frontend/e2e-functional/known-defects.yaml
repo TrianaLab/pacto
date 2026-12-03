@@ -93,8 +93,7 @@ asymmetry:
   # the crawler opens every route in a fresh browser, a first visit: no last visit, so no "Since my last visit" chip;
   # UC-VERSION-HISTORY sets a last visit and presses the chip
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
-  - { defect: D-70, match: '^owner missing link:Docs$' }
-  - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
+  - { defect: D-15.11, match: '^service copy button:SecuritySBOM SPDX # · # packages · # critical' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
   - { defect: D-76, match: '^service missing link:(Production Stage history|Staging)' }
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
