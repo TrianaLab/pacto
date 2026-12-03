@@ -175,7 +175,7 @@ func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]an
 			c.Secrets++
 			return "templates/" + fileName("ExternalSecret", "external-secrets.io", ns, name), c.externalSecret(sub, o, st, secrets)
 		}
-		data = secretKeys(o)
+		data = dataKeyNames(o)
 		delete(o, "data")
 		delete(o, "stringData")
 		c.Secrets++
@@ -250,7 +250,7 @@ func (c *Chart) externalSecret(sub string, o map[string]any, st secretStore, sec
 		target["template"] = tmpl
 	}
 	data := []any{}
-	for _, k := range secretKeys(o) {
+	for _, k := range dataKeyNames(o) {
 		data = append(data, map[string]any{"secretKey": k, "remoteRef": map[string]any{"key": storePath, "property": k}})
 	}
 	es := map[string]any{"apiVersion": st.apiVersion, "kind": "ExternalSecret",
@@ -272,9 +272,9 @@ func marshal(v any) []byte {
 	return b
 }
 
-// secretKeys are the keys of a Secret's data and stringData, sorted. A
+// dataKeyNames are the key names (never the values) of a Secret's data and stringData, sorted. A
 // Secret with no key still gets an empty data map.
-func secretKeys(o map[string]any) []string {
+func dataKeyNames(o map[string]any) []string {
 	keys := []string{}
 	for _, f := range []string{"data", "stringData"} {
 		if m, ok := o[f].(map[string]any); ok {
