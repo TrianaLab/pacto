@@ -1155,15 +1155,16 @@ metrics_beat() { echo; echo "== in Chromium: Metrics totals the run records a si
 # rich_fleet_beat — the dashboard opens on a fleet as full as the browser
 # demo's (e2e-live/rich-fleet.spec.ts), signed in as alice, while payments
 # 3.0.0 waits for a decision. What this cluster cannot produce is named, never
-# quietly absent: nothing moves between beats, and the organization's
-# services run nowhere, so nothing of theirs fails a runtime check to fix.
+# quietly absent: nothing moves between beats. The work to fix is the
+# organization's declared work (a readiness below its minimum, a range no
+# published provider satisfies), which needs nothing running.
 rich_fleet_beat() {
   echo; echo "== in Chromium: the dashboard shows the organization the browser demo shows"
   browser_ready
-  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving,fix \
+  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving \
     timeout 600 npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) \
     || fail "the dashboard does not show the organization's fleet"
-  pass "the dashboard shows the organization's services and domains, its feed and audit events, and the decisions waiting"
+  pass "the dashboard shows the organization's services and domains, its feed and audit events, work to fix and the decisions waiting"
 }
 
 # seed_held — the state B5 leaves, for a shard that does not play B3 to B5:

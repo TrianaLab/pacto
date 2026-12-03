@@ -1353,6 +1353,9 @@ browser_journeys() { # BASE FIXTURE
 		PW_BASE_URL="$1/" PW_FIXTURE="$(cat "$2")" \
 			npx playwright test --config playwright.live.config.ts )
 }
+# CI runs this leg: ci.yml job ci-e2e-compose (in the required aggregate) runs
+# `make ci-e2e-compose`, whose test-browser-compose step is `compose-demo.sh
+# browser`, the mode that sets RUN_BROWSER.
 if [ -n "${RUN_BROWSER:-}" ]; then
 	echo "== live Product journeys against the published demo (Playwright/Chromium) =="
 	browser_journeys "$V1_BASE" "$WORK/fixture.json" ||

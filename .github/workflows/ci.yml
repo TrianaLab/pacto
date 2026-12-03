@@ -154,6 +154,8 @@ jobs:
               # projects — the kind fixture AND the distributed Compose artifact —
               # plus the shared harness. A change there changes what they prove.
               - 'tests/acceptance/**'
+              # The browser checks the Compose leg runs against its live demo.
+              - 'pkg/dashboard/frontend/e2e-live/**'
               # The starter catalog: idp-starter-vcluster applies its vcluster
               # package to a real cluster, and the idp-starter scenarios copy the
               # pack the builder packs into a registry as a catalog start.
