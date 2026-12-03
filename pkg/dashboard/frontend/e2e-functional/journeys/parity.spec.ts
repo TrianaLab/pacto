@@ -39,7 +39,7 @@ async function toolsOf(mode: string[]): Promise<string[]> {
   const a = (await mcp(mode, [{ jsonrpc: '2.0', id: 2, method: 'tools/list' }])).get(2);
   const names = (a?.result?.tools || []).map((t: { name: string }) => t.name); listed.set(k, names); return names;
 }
-const MODE_OF = (t: string): string | null => (/^pacto_(publish|publish_plan)$/.test(t) ? '--publish' : /^pacto_fleet_|^pacto_impact$|^pacto_stats$|^pacto_cluster_list$/.test(t) ? '--fleet' : /^pacto_delivery_/.test(t) ? '--delivery' : /^pacto_catalog/.test(t) ? '--root' : /^pacto_skill$/.test(t) ? 'bundle' : /^pacto_(create_infrastructure|promote|investigate)$/.test(t) ? 'prompt' : null); // the flow prompts (internal/mcp/prompts.go) are prompts, not tools
+const MODE_OF = (t: string): string | null => (/^pacto_(publish|publish_plan)$/.test(t) ? '--publish' : /^pacto_fleet_|^pacto_impact$|^pacto_stats$|^pacto_cluster_list$|^pacto_export$/.test(t) ? '--fleet' : /^pacto_delivery_/.test(t) ? '--delivery' : /^pacto_catalog/.test(t) ? '--root' : /^pacto_skill$/.test(t) ? 'bundle' : /^pacto_(create_infrastructure|promote|investigate)$/.test(t) ? 'prompt' : null); // the flow prompts (internal/mcp/prompts.go) are prompts, not tools
 
 for (const uc of CAT.usecases.filter((u) => u.cli?.length || u.mcp?.length)) {
   test.describe(`${uc.id} parity`, () => {
