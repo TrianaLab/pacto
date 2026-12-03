@@ -111,7 +111,6 @@ asymmetry:
   # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) extra link:Declare it$' }
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstagesystem|Workload→ observed)' }
-  - { defect: D-80, match: '^stage (extra button:Valuesno values|missing button:\*, same artifact)' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
   - { defect: D-08.6, match: '^(service|service-inferred|service-declare) missing button:Scale > select:Reverts after' }
   - { defect: D-08.10, match: '^(service|service-inferred|service-declare) missing button:Restore > select:Snapshot' }

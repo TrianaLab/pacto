@@ -98,7 +98,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-74 | glossary | The glossary terms differ on the demo: payments-service has one claim (the term reads "claim", the mockup's service "claims"); "digest" needs the per-target revision match the service detail does not carry; the inferred and declare pages' "claim" sits in the day-2 facts (D-08); settings is the main chain's. | asym service*, settings |
 | D-76 | services | The service page has no Stage history links for payments-service: the demo delivers it through no Stage (a service with Stages links each one). Its observability link comes from the contract's observability readiness claim. | asym service |
 | D-78 | declare | The inferred service's figure names the demo's sources (cluster detection) where the mockup names a Backstage system and a workload: the demo reads no Backstage entity for legacy-billing. | asym service-inferred, service-declare |
-| D-80 | stages | The Stage page's Values fold says "no values file read" and lacks "<file>, same artifact <stage> verified": the demo's Stages report no applier values file. | asym stage |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
 | D-88.2 | build | The Build map has no "+ New ladder" button. | asym build |
 | D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |
