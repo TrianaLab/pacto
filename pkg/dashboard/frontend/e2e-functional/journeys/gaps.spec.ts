@@ -170,6 +170,9 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     // the runtime drill lists the failing checks of the service's own targets, "<CODE> in <env>", each a way in
     await expect(page.locator('.drill a.fn-drill').filter({ hasText: /^[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    // each failing check carries a problem mark that zooms to its cause
+    await page.locator('.drill [role=button][aria-label*="explain cause"]').first().click();
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the mark zooms to the cause' }).toContain('dp=fleet,svc,finding');
     // the page behind the drill is inert: out of the tab order and the accessibility tree
     expect(await page.evaluate(() => (document.getElementById('shell-wrap') as HTMLElement & { inert: boolean }).inert)).toBe(true);
   });

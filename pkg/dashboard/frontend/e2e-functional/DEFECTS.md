@@ -123,9 +123,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-43.5 | build | Create an environment (`goal=env`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.6 | build | Create a ladder (`goal=ladder`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.7 | build | Create a gate (`goal=gate`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
-| D-44 | home | The Repositories fold on Home, every Home variant and Me is an "arrive with 508-S9" stub; the mockup's "Repositories N publish contracts; CI status" and its "Connect them so every push is checked before it merges" link are missing. | asym home* |
-| D-47 | home | Waiting for you has no inline "Approve" (button on Home and its variants, link on the security lens, and Delivery's Needs you shown for the payments team): the demo asks that team no non-promote decision. | asym home* |
-| D-52 | home | The drill draws no problem mark on its failing checks (its finding links are there; a mark needs the problem-mark click the D-31 rows wire). | asym home-drill |
+| D-44 | home | The Repositories fold on Home, every Home variant and Me is an "arrive with 508-S9" stub; the mockup's "Repositories N publish contracts; CI status" and its "Connect them so every push is checked before it merges" link are missing. Waits on 508-S9 (the repository kind), which M10c step 1 merges into feat/600-dashboard; this branch has no repository read to fill it from. | asym home* |
 | D-55 | contracts | The contract section summaries are thinner than the mockup's: "Accepted ranges and breaks" has no breaks count, "Configuration and policies" no keys count, "Validation and checks" no checks count, "Provenance, signature and software inventory" says unknown where the mockup says verified, and "Field provenance" says "unknown for this revision" (contract, revision, compare). | asym contract, revision, compare |
 | D-56 | contracts | Contract, revision and compare have no "What Pacto cannot see N limitations" and no "Workload, state and capabilities" folds. | asym contract, revision, compare |
 | D-57 | contracts | Contract, revision and compare have no "Copy <bundle reference>" (and revision no "Copy: not published"). | asym contract, revision, compare |
@@ -149,7 +147,10 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-78 | declare | The inferred service has no evidence links to its Backstage system and its observed workload. | asym service-inferred, service-declare |
 | D-79 | targets | The target page's "Observed runtime" summary has no replica count, and it has an extra "{ } Code" the mockup does not. | asym target |
 | D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
-| D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
+| D-82.1 | delivery | No ladder gate names its readiness minimum (the mockup's "readiness 70"): the minimum is each contract's readiness.minScore, and the environments read (delivery_ladders.go stageGates) does not read the contracts of a step's Stages, so the gate says only "readiness". Needs that server read. | asym delivery*, build-envs |
+| D-82.2 | delivery | No vulnerabilities gate on the ladders: waits on 515-S15 (the vulnerability gate and the scans it reads). | asym delivery*, build-envs |
+| D-82.3 | delivery | No waves gate on the ladders: the promoter has no wave gate type (a step's gates are check, impact, readiness, person, verify and soak) and no story designs one. | asym delivery*, build-envs |
+| D-82.4 | delivery | No error-budget marker on the ladders: a budget gate needs an applier that splits traffic and an observability source for the budget; no story designs either. | asym delivery*, build-envs |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
 | D-88.2 | build | The Build map has no "+ New ladder" button. | asym build |
 | D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |

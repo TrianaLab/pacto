@@ -89,13 +89,14 @@ asymmetry:
   - { defect: D-33.2, match: '^(contract|revision) effect text:b \(mockup suggests' }
   - { defect: D-33.3, match: '^changes effect text:Service or' }
   - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
-  - { defect: D-47, match: '^(home|home-team|home-cluster|home-externals|home-security|me|delivery) missing (button|link):Approve$' }
   # the mockup's record read the level before its 350 ms flight to the queue's top item; both land on Names with the item
   # in the breadcrumb, which UC-HOME asserts on these routes
   - { spec: UC-HOME, match: '^(home-externals|me) effect button:(Names|Services|Groups) \(' }
-  - { defect: D-52, match: '^home-drill missing button:<problem marks>' }
   # the drill lists the demo's own findings ("<CODE> in <env>"), never the mockup's codes; UC-EXPLAIN-CAUSE asserts them
   - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill (extra|missing) link:[A-Z_]+ in ?[a-z]' }
+  # a failing finding's mark in the drill zooms to its cause (Explain cause); the mockup's left the drill where it was.
+  # UC-EXPLAIN-CAUSE asserts the zoom
+  - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill effect button:<problem marks> \(mockup dom, real nav\+dom\)' }
   - { defect: D-55, match: '^(contract|revision|compare) (copy button:(Accepted ranges and breaks|Configuration and policies|Provenance, signature|Validation and checks)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness))' }
   - { defect: D-56, match: '^(contract|revision|compare) missing button:(What Pacto cannot see|Workload, state and capabilities)' }
   - { defect: D-57, match: '^(contract|revision|compare) missing button:Copy (https|not published)' }
@@ -138,7 +139,10 @@ asymmetry:
   - { defect: D-08.14, match: '^(service|service-inferred|service-declare) missing button:\* > text:Reason' }
   - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
   - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
-  - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
+  - { defect: D-82.1, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: readiness #' }
+  - { defect: D-82.2, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: vulnerabilities' }
+  - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }
+  - { defect: D-82.4, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) copy button:Gate into <env>: budget' }
   - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }
   - { defect: D-88.2, match: '^build missing button:\+ New ladder' }
   - { defect: D-88.3, match: '^build(-code|-envs)? missing button:Create▾|^home-security missing button:Create▾' }
