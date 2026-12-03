@@ -20,6 +20,9 @@ const (
 	// LadderTagPrefix tags each platform map declaration, ladder-<n> of
 	// <registry>/pacto-ladder, signed the same way.
 	LadderTagPrefix = "ladder-"
+	// AgentAccessTagPrefix tags each agent-access grant, agent-access-<n>
+	// of <registry>/pacto-agent-access.
+	AgentAccessTagPrefix = "agent-access-"
 	// MaxSettingsBytes bounds a declaration's values document.
 	MaxSettingsBytes = 256 << 10
 )

@@ -34,7 +34,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
 		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
-		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
+		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
 		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}}
 }
 

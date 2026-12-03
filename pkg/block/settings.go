@@ -29,7 +29,15 @@ var (
 	ladderDocument []byte
 	//go:embed schema/placement.schema.json
 	placementDocument []byte
+	//go:embed schema/tools.txt
+	agentTools string
 )
+
+// AgentTools is every tool a Pacto MCP server lists at this version
+// (tools/list over the widest composition), which an agent-access grant's
+// tools bind to. TestAgentToolsMatchToolsList in internal/mcp regenerates
+// it with -update.
+func AgentTools() []string { return strings.Fields(agentTools) }
 
 // TierSensitivePerson marks a node of a kind's document whose change only a
 // person makes (SettingNeedsPerson), the node and everything under it.

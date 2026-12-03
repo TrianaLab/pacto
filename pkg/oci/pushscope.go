@@ -33,6 +33,9 @@ const (
 	// reads them.
 	LadderRepository = "pacto-ladder"
 	GatesRepository  = "pacto-gates"
+	// AgentAccessRepository holds the signed agent-access grant, one
+	// agent-access-<n> tag each, written through the block kernel.
+	AgentAccessRepository = "pacto-agent-access"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to
