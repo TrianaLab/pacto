@@ -159,12 +159,16 @@ row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
 # it: the plan verifies the CI's signatures as the hub does.
 signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
 # block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
-# JSON, read with the operator's detection; prints it, failing or not.
+# JSON, read with the operator's detection; prints it, failing or not. Its
+# stderr follows only on a failure, where a refusal names its code: on
+# success client-go's throttling lines would land ahead of the JSON.
 block_plan() {
-  local name="$1" root; shift
+  local name="$1" root err; shift
   mapfile -t root < <(signing_root)
+  err="$(mktemp)"
   (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1) || true
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || cat "$err"
+  rm -f "$err"
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
@@ -475,7 +479,7 @@ member_provisioning() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{idp: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
 # member_platform — what the platform team adds in the member, as on the hub:

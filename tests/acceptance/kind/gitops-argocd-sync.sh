@@ -320,9 +320,13 @@ app_sync() { app_get payments '{.status.sync.status}'; }
 app_error() { app_get payments '{.status.conditions[?(@.type=="ComparisonError")].message}'; }
 cluster_ref() { kubectl -n "$APP_NS" get pacto payments -o jsonpath='{.spec.contractRef.oci}' 2>/dev/null || true; }
 refresh() { kubectl -n "$ARGO_NS" annotate application "$1" argocd.argoproj.io/refresh=hard --overwrite >/dev/null; }
+# retarget moves payments to revision $1 with the hard refresh in the same
+# write: a spec change alone triggers a normal refresh, which serves the
+# repo-server's cached render of a revision rendered before (undeclared), and
+# an automated sync could apply it before a later hard refresh renders again.
 retarget() {
-  kubectl -n "$ARGO_NS" patch application payments --type merge -p "{\"spec\":{\"source\":{\"targetRevision\":\"$1\"}}}" >/dev/null
-  refresh payments
+  kubectl -n "$ARGO_NS" patch application payments --type merge \
+    -p "{\"metadata\":{\"annotations\":{\"argocd.argoproj.io/refresh\":\"hard\"}},\"spec\":{\"source\":{\"targetRevision\":\"$1\"}}}" >/dev/null
 }
 error_has() { grep -qF "$1" <<<"$(app_error)"; }
 

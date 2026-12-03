@@ -136,8 +136,6 @@ ks_json() { kubectl -n "$APP_NS" get kustomization payments -o json 2>/dev/null;
 ks_source() { ks_json | jq -r '"\(.spec.sourceRef.kind)/\(.spec.sourceRef.name):\(.spec.path)"'; }
 ks_ready() { [ "$(ks_json | jq -r '[.status.conditions[]? | select(.type == "Ready")][0].status')" = True ]; }
 ks_spec() { ks_json | jq -cS '{l: .metadata.labels, a: (.metadata.annotations // {} | with_entries(select(.key | startswith("pacto.trianalab.io/")))), s: .spec}' | openssl dgst -sha256 | awk '{print $NF}'; }
-eventually 90 ks_ready || fail "Flux never applied payments from Git: $(ks_json | jq -c '.status.conditions')"
-pass "Flux applies payments from $GIT_URL/payments.git ./deploy"
 
 section "Pacto with delivery on (profile default), the installation ladder off until payments runs"
 helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
@@ -150,6 +148,10 @@ helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set "delivery.publishers.trustedRootNamespaces={$APP_NS}" \
   --wait --timeout 300s >/dev/null || fail "the pacto-operator chart did not roll out"
+# deploy/ carries a Pacto, and Flux dry-runs the whole set: it applies once
+# the chart has served the Pacto CRD.
+eventually 90 ks_ready || fail "Flux never applied payments from Git: $(ks_json | jq -c '.status.conditions')"
+pass "Flux applies payments from $GIT_URL/payments.git ./deploy"
 pacto_reads() { [ "$(kubectl -n "$APP_NS" get pacto payments -o jsonpath='{.status.contract.version}' 2>/dev/null)" = 1.4.0 ]; }
 eventually 60 pacto_reads || fail "the Pacto payments never read its 1.4.0 contract: $(kubectl -n "$APP_NS" get pacto payments -o jsonpath='{.status}')"
 helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values --set delivery.environments.enabled=true --wait --timeout 300s >/dev/null \
