@@ -54,7 +54,11 @@
 #   9. upgrade: A's 1.1.0 moves sizeGi from tunable to contract and pacto
 #      block test fails check 7 with VersionBumpRequired; A publishes 2.0.0
 #      and B's import plan of it grades BREAKING, the classification pacto
-#      diff prints in A.
+#      diff prints in A;
+#  10. federation: the fleet-read token B mints for a parent (pacto-viewer,
+#      dashboard audience only) reads GET /api/fleet/federation with asOf and
+#      completeness; a POST there is 405, a write route asks for a sign-in
+#      and B's /mcp lists that token no write tool.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-share-blocks}"
 LOCAL_REG_PORT=5661
@@ -357,6 +361,21 @@ A_GRADE="$(reg "$PACTO" diff "oci://$REG_HOST/a/offerings/team-cache:1.0.0" "oci
 up="$(plan_b offering/team-cache --start "import:$REG_HOST/a/offerings/team-cache:2.0.0" --registry "$REG_HOST/acme/offerings")"
 [ "$(jq -r '.grade // empty' <<<"$up")" = "$A_GRADE" ] || fail "B's import plan of 2.0.0 grades $(jq -r '.grade // "nothing"' <<<"$up"), A's pacto diff $A_GRADE: $up"
 pass "A's 1.1.0 fails check 7 with VersionBumpRequired; 2.0.0 grades $A_GRADE in A's pacto diff and in B's import plan"
+
+section "STEP 10 (federation): a parent's fleet-read token reads B's federation answer and writes nothing"
+TIMING_PHASE=federation
+FED_TOKEN="$(kubectl -n "$NS" create token pacto-viewer --audience pacto-dashboard --duration 24h)"
+DASH="http://127.0.0.1:${LOCAL_DASH_PORT}"
+fed_answer() { curl -fsS --max-time 30 -H "Authorization: Bearer $FED_TOKEN" "$DASH/api/fleet/federation"; }
+fed_reads() { fed_answer | jq -e 'has("asOf") and has("completeness") and (.services | type == "array")' >/dev/null; }
+eventually 60 fed_reads || fail "the fleet-read token did not read B's federation answer: $(fed_answer 2>&1 | head -c 1000)"
+http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H "Authorization: Bearer $FED_TOKEN" -H 'Content-Type: application/json' -d '{}' "$DASH$1"; }
+[ "$(http_code /api/fleet/federation)" = 405 ] || fail "a POST to /api/fleet/federation with the fleet-read token answered $(http_code /api/fleet/federation), want 405"
+[ "$(http_code /api/block/plan)" = 401 ] || fail "a POST to /api/block/plan with the fleet-read token answered $(http_code /api/block/plan), want 401"
+fed_tools="$(mcp_rpc "$MCP" "$FED_TOKEN" tools/list '{}' | jq -c '[.result.tools[]?.name]')"
+jq -e 'index("pacto_fleet_status") != null and index("pacto_block_publish") == null' <<<"$fed_tools" >/dev/null \
+  || fail "B's /mcp lists the fleet-read token $fed_tools, want the fleet tools and no write tool"
+pass "the fleet-read token reads B's federation answer ($(fed_answer | jq -r .completeness)); a POST there is 405, /api/block/plan asks for a sign-in and /mcp lists it no write tool"
 
 kill "$REG_PF_PID" "$DASH_PF_PID" 2>/dev/null || true
 echo
