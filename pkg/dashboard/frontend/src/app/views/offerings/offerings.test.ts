@@ -7,7 +7,10 @@ const declare = vi.fn();
 const declareAccept = vi.fn();
 const entities = vi.fn();
 const blockCheck = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockGet: async () => ({ setup: [] }) } }));
+const blockPlan = vi.fn();
+const blockPublish = vi.fn();
+const detailRead = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
@@ -26,7 +29,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck]) f.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead]) f.mockReset(); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
@@ -57,7 +60,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.gpcards .tkids')?.textContent).toBe('no services yet');
   });
 
-  it('picks an offering for a service, renders its choices as controls and says the later steps arrive with the platform builder', () => {
+  it('picks an offering for a service, renders its choices as controls and walks every later step to the service\'s evidence', async () => {
     entities.mockResolvedValue({ entities: [] });
     show('#/offerings/postgresql/create?step=0&svc=gifts', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
@@ -70,8 +73,19 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
     expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
     unmount(app!); app = undefined;
-    show('#/offerings/postgresql/create?step=3', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('[data-arrives]')?.textContent).toContain("arrives with the platform builder's plan");
+    show('#/offerings/postgresql/create?step=3&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('[data-arrives]')).toBeNull();
+    expect(document.querySelector('.ci-impact')?.textContent).toContain('gifts\'s owners');
+    expect(document.querySelector('[data-cinext]')?.textContent).toBe('Review the request');
+    unmount(app!); app = undefined;
+    show('#/offerings/postgresql/create?step=4&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('[data-cinext]')?.textContent).toBe('I published it');
+    unmount(app!); app = undefined;
+    detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'gifts', status: 'Compliant' } }] } } });
+    show('#/offerings/postgresql/create?step=6&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    await settle();
+    expect(document.querySelector('.ci-body .gate')?.textContent).toContain('gifts with postgresql is compliant');
+    expect([...document.querySelectorAll('.actions a')].map((a) => a.textContent)).toContain('Open gifts');
     unmount(app!); app = undefined;
     show('#/offerings/nope/create?step=1', { catalog: cat, off: null });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering named nope');
@@ -232,7 +246,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
   });
 
-  it('opens Delete with what uses the offering and hands over the command: deleting from the page arrives with the platform builder', () => {
+  it('opens Delete with what uses the offering, plans it through the kernel and publishes the plan reviewed; a refusal shows its code', async () => {
     show('#/offerings/postgresql', { page: page() });
     document.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     flushSync();

@@ -14,7 +14,7 @@
   import { gpDel } from './del.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import { withQ } from '../../kit/kit.ts';
+  import { withQ, pathOf } from '../../kit/kit.ts';
   import { toast, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type CreateServiceAnswer, type CreateServiceAcceptAnswer } from '../../../lib/api.ts';
@@ -61,7 +61,13 @@
     if (out.refusal?.code === 'PlanStale' && out.plan) { plan = out.plan; error = 'The plan changed since you read it. Read it and publish again'; return; }
     if (out.refusal || out.refusals?.length) { plan = { ...p, refusal: out.refusal, refusals: out.refusals }; return; }
     done = out;
+    // the result has its own address (step=done), so a reload or a shared link still shows what was written
+    location.hash = withQ(pathOf(), { step: 'done', svc: p.plan?.service ?? svc.trim(), ref: out.published || '', draft: out.draft ? '1' : '', signed: '' });
   }
+  // the result read back from the address after a reload: what was written, without the plan's files
+  const fromQ = $derived<CreateServiceAcceptAnswer | null>(route.query.get('step') === 'done' ? { published: route.query.get('ref') || undefined, draft: route.query.get('draft') === '1' } as CreateServiceAcceptAnswer : null);
+  const res = $derived(done ?? fromQ);
+  const resSvc = $derived(plan?.plan?.service ?? (svc.trim() || route.query.get('svc') || ''));
   async function run(f: () => Promise<void>) {
     if (busy) return;
     busy = true;
@@ -117,13 +123,13 @@
 
 {#if !gp || !t}
   <Crumb parts={crumbs} />
-  <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span><a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
-{:else if done}
+  <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
+{:else if res}
   <Crumb parts={crumbs} />
   <PageHeader title="Create a service" {code}>{#snippet actions()}<DelActions items={del} />{/snippet}</PageHeader>
   <BuiltBy />
-  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {plan?.plan?.service ?? svc} 0.1.0 {done.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if done.published}its contract is in <span class="mono">{done.published}</span>{done.signed ? ', signed by you' : ''}{:else if done.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if done.appearsWithin}{' '}The fleet shows it within {done.appearsWithin}.{/if}</p><div class="actions">{#if done.acceptUrl}<a class="btn primary" href={done.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {plan?.plan?.service ?? svc}</a>{/if}{#if done.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
-  <Cli s={done.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
+  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {resSvc} 0.1.0 {res.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if res.published}its contract is in <span class="mono">{res.published}</span>{res.signed ? ', signed by you' : ''}{:else if res.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if res.appearsWithin}{' '}The fleet shows it within {res.appearsWithin}.{/if}</p><div class="actions">{#if res.acceptUrl}<a class="btn primary" href={res.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {resSvc}</a>{/if}{#if res.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
+  <Cli s={res.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
 {:else}
   <Crumb parts={crumbs} />
   <PageHeader title="Create a service" {code}>{#snippet actions()}<DelActions items={del} />{/snippet}</PageHeader>
