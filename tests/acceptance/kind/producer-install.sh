@@ -222,7 +222,8 @@ TIMING_PHASE=hosted
 KC_VALUES="$(jq -nc --arg p "$PROVIDER_KUBERNETES" --arg m "$HUB_UID" \
   '{type: "hosted", hosted: {base: "composition"}, provider: $p, kinds: ["kubernetes.m.crossplane.io/v1alpha1/Object"], install: [{member: $m}]}')"
 starter="$(plan_producer kube-config "$KC_VALUES" --version 1.0.0)" || fail "the starter generator did not draft kube-config: $starter $(cat "$WORK/plan-kube-config.err")"
-jq -e '.declarations | contains("CompositeResourceDefinition") and contains("Composition")' <<<"$starter" >/dev/null \
+# The declaration lists the hosted files; their content is in .files.
+jq -e '[.files // {} | .[]] | any(test("(?m)^kind: CompositeResourceDefinition$")) and any(test("(?m)^kind: Composition$"))' <<<"$starter" >/dev/null \
   || fail "the kube-config starter drafts no XRD and Composition: $starter"
 KC_DIGEST="$(publish_producer kube-config "$KC_VALUES" --version 1.0.0)"
 hosted_in() {

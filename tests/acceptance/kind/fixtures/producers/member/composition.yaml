@@ -18,6 +18,8 @@ spec:
             base:
               apiVersion: kubernetes.m.crossplane.io/v1alpha1
               kind: Object
+              metadata:
+                labels: {app.kubernetes.io/managed-by: pacto, pacto.trianalab.io/block: kube-secret}
               spec:
                 forProvider:
                   manifest:
