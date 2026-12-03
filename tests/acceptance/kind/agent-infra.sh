@@ -499,7 +499,7 @@ phase_refusals() {
   section "PHASE refusals: every way around the offering path is refused with its code and next step, and nothing changes"
   TIMING_PHASE=refusals
   ! phase_wanted happy || fail "refusals runs on its own cluster: the happy path provisions invoices, and the battery plans from nothing provisioned"
-  local v at op
+  local v at op want
   eventually 60 kubectl get validatingadmissionpolicy "$IDP_RELEASE-delivery-offering-only" >/dev/null 2>&1 \
     || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile idp"
   flux invoices advise
@@ -511,16 +511,17 @@ phase_refusals() {
   while read -r v at; do
     [ "$at" = provision ] || continue
     op="$(request "OP-$v")"
-    # The battery's revision carries the configurations its provision
-    # refuses, so its Pacto judges the contract Invalid and evaluates no
+    # A battery revision whose refused configurations reach the staging
+    # environment makes its Pacto judge the contract Invalid and evaluate no
     # workload: verify cannot judge it, holds it VerifyUnknown and a person
-    # accepts the unknown. It is never Failed: a Pacto any namespace member
-    # can write must not fail someone else's promote.
+    # accepts the unknown. A revision whose refused values do not apply in
+    # staging is valid and verifies Pass. It is never Failed: a Pacto any
+    # namespace member can write must not fail someone else's promote.
     approved "${op#*/}" 'Succeeded/*'
-    [ "$VERIFY_UNKNOWN" = 1 ] || fail "the promote of invoices $v was never held VerifyUnknown for a person"
+    want=Pass; [ "$VERIFY_UNKNOWN" = 1 ] && want=Unknown
     kubectl -n "$APP_NS" get operation "${op#*/}" -o json |
-      jq -e '.status.verdicts | any(.gate == "pacto.contract" and .phase == "verify" and .result == "Unknown")' >/dev/null ||
-      fail "the promote of invoices $v concluded without an Unknown pacto.contract verdict: $(field "$APP_NS" "${op#*/}" verdicts)"
+      jq -e --arg w "$want" '.status.verdicts | any(.gate == "pacto.contract" and .phase == "verify" and .result == $w)' >/dev/null ||
+      fail "the promote of invoices $v concluded with a pacto.contract verify verdict other than $want (held VerifyUnknown: ${VERIFY_UNKNOWN:-no}): $(field "$APP_NS" "${op#*/}" verdicts)"
     runs "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \
       || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE") after the promote of invoices $v"
     touch "$HS/APPROVED-$v"
