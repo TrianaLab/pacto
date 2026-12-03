@@ -154,10 +154,10 @@ const (
 	memberBaseline = "apiVersion: apiextensions.crossplane.io/v1beta1\nkind: EnvironmentConfig\nmetadata: {name: pacto-member-baseline}\n" +
 		"data: {hubURL: 'https://hub.acme.io', registry: reg.acme.io/pacto, caConfigMap: hub-ca, chartVersion: 7.1.0, registryPullSecret: pull, " +
 		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: 'ghcr.io/acme/policy:current', policySigners: 'keys: []'}, " +
-		"trustedRootRef: {secret: pacto-trusted-root}}"
+		"trustedRootRef: {secret: member-trusted-root}}"
 	// trustedRootSecret is the Secret the baseline names, as the organization
 	// provisions it in the XR's namespace: trusted_root.json is {"mediaType":"root"}.
-	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: pacto-trusted-root, namespace: pacto-environments}\n" +
+	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-trusted-root, namespace: pacto-environments}\n" +
 		"data: {trusted_root.json: eyJtZWRpYVR5cGUiOiJyb290In0=}"
 	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-environments}\ndata: {config: a3ViZWNvbmZpZw==}"
 	memberUID       = "0b6f2c1e-1111-4222-8333-444455556666"
@@ -257,8 +257,8 @@ func TestVClusterProducesCluster(t *testing.T) {
 // namespace is created with the vcluster, so the synced key and the member
 // chart never race for it. Without either, the member gets neither.
 func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
-	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: pacto-trusted-root}",
-		"trustedRootRef: {secret: pacto-trusted-root}, recorderKeyRef: {secret: member-recorder-key}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
+	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
 	for _, c := range []string{"vcluster-small", "vcluster-standard"} {
 		xr := strings.Replace(envXR, "vcluster-small", c, 1)
 		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: xr,
@@ -284,8 +284,8 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 		}
 	}
 	// Only one of the two named: nothing is synced and the member gets neither.
-	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: pacto-trusted-root}",
-		"trustedRootRef: {secret: pacto-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
+	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
 	for _, b := range []string{memberBaseline, half} {
 		r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
 			required: []string{member(""), b, trustedRootSecret, adminKubeconfig}})

@@ -263,7 +263,7 @@ ci_sign() {
 # names this build's member chart and its environment settings.
 trust() {
   kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$ENVNS" create secret generic pacto-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
+  kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \

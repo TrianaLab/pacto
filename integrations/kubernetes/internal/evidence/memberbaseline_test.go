@@ -113,7 +113,7 @@ func TestMemberBaselineCarriesPublisherTrust(t *testing.T) {
 	pubs, _ := data["publisherIdentities"].(map[string]any)
 	root, _ := data["trustedRootRef"].(map[string]any)
 	if pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "main" || pubs["policy"] != "ghcr.io/acme/pacto-policy:current" ||
-		pubs["policySigners"] != "keys: []\n" || root["secret"] != pdelivery.TrustedRootSecretName {
+		pubs["policySigners"] != "keys: []\n" || root["secret"] != MemberTrustedRootSecretName {
 		t.Fatalf("publishers %v, trusted root %v", pubs, root)
 	}
 	// With no private root the reference is empty.
