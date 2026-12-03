@@ -413,10 +413,24 @@
           var dlg = document.createElement("dialog");
           dlg.id = "pacto-signin";
           dlg.setAttribute("aria-labelledby", "pacto-signin-title");
-          dlg.innerHTML = '<form method="dialog"><h2 id="pacto-signin-title">Simulated sign-in</h2>' +
-            "<p>A real install sends you to your company login, and Pacto signs with the identity it returns.</p>" +
-            '<p><button type="submit" class="btn primary" value="' + as + '">Sign in again as ' + as + "</button></p>" +
-            '<p><button type="submit" class="btn" value="">Cancel</button></p></form>';
+          // ?as= is untrusted URL input: it only ever reaches the dialog as text and an attribute, never as markup.
+          var el = function (tag, parent, text, cls) {
+            var n = document.createElement(tag);
+            if (text) { n.textContent = text; }
+            if (cls) { n.className = cls; }
+            parent.appendChild(n);
+            return n;
+          };
+          var form = el("form", dlg);
+          form.setAttribute("method", "dialog");
+          el("h2", form, "Simulated sign-in").id = "pacto-signin-title";
+          el("p", form, "A real install sends you to your company login, and Pacto signs with the identity it returns.");
+          var again = el("button", el("p", form), "Sign in again as " + as, "btn primary");
+          again.type = "submit";
+          again.value = as;
+          var cancel = el("button", el("p", form), "Cancel", "btn");
+          cancel.type = "submit";
+          cancel.value = "";
           dlg.addEventListener("close", function () {
             var go = function () { if (hash && window.location.hash !== hash) { window.location.hash = hash; } };
             if (dlg.returnValue) { Promise.resolve(call("persona", [dlg.returnValue, true])).then(go, go); }
