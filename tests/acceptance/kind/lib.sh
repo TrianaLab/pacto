@@ -54,6 +54,10 @@
 #   helm_teardown NS               uninstall the release, drop the namespace
 
 _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# macOS tar adds an AppleDouble ._NAME entry for every file with extended
+# attributes; Kustomize then fails to decode ._deployment.yaml. GNU tar
+# ignores it.
+export COPYFILE_DISABLE=1
 # The chart under test, always from the working tree.
 # shellcheck disable=SC2034  # read by the scenarios that source this file
 PACTO_CHART="$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator"
