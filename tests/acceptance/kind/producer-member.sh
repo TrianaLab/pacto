@@ -267,6 +267,18 @@ metadata: {name: invoices-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
 subjects: [{kind: ServiceAccount, name: invoices-deployer}]
 ---
+# admin aggregates no pactos: the deployer applies the contract's Pacto too.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: invoices-deployer-pacto, namespace: $APP_NS}
+rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: invoices-deployer-pacto, namespace: $APP_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: invoices-deployer-pacto}
+subjects: [{kind: ServiceAccount, name: invoices-deployer}]
+---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: invoices, namespace: $APP_NS, labels: {delivery.pacto.trianalab.io/apply-ref: invoices-staging}}
