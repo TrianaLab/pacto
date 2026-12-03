@@ -1,6 +1,6 @@
 <script lang="ts">
   // The mockup's ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone
-  // in this view, the repositories (the repository kind arrives with 508-S9) and the outside systems and who owns them.
+  // in this view, the repositories (the repository kind, 508-S9) and the outside systems and who owns them.
   // ?fold=externals|repos|needs|list opens its fold, as the old list addresses land here. The List fold is the fine
   // search: the services page by page from fleet-entities, then the teams, clusters or links of the grouping.
   import ProbRows from '../../kit/ProbRows.svelte';
@@ -10,10 +10,15 @@
   import Tv from '../../kit/Tv.svelte';
   import St from '../../kit/St.svelte';
   import Pv from '../../kit/Pv.svelte';
+  import Fsegs from '../entity/Fsegs.svelte';
+  import Filt from '../entity/Filt.svelte';
+  import PagedList from '../entity/PagedList.svelte';
+  import Sw from '../entity/Sw.svelte';
+  import { callerWord, planWord } from '../../data/api/arrives.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import { SCOPE, scopeLabel } from '../../kit/scope.ts';
-  import { problemsOf, teamRows, listPage, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
+  import { problemsOf, teamRows, listPage, reposOf, type ReposAnswer, type HomeExtra, type ListPage, type ListRow, type TeamRow } from '../../data/api/home.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; clusters?: HomeExtra['clusters'] };
@@ -37,6 +42,16 @@
   const listOpen = $derived(toggled ?? (fo === 'list' || !!p.get('table') || !!p.get('q')));
   const qt = $derived(p.get('q') ?? '');
   const go = (o: Record<string, string>) => (location.hash = withQ(pathOf(), o));
+  // the Repositories fold reads its count with the page, and its filtered list from the address
+  let repos = $state<ReposAnswer | null>(null);
+  let reposErr = $state(false);
+  $effect(() => {
+    const t = p.get('rq') ?? '', rf = p.get('rf') ?? '';
+    let gone = false;
+    reposOf(t, rf).then((r) => { if (!gone) { repos = r; reposErr = false; } }, () => { if (!gone) reposErr = true; });
+    return () => { gone = true; };
+  });
+  const reposAns = $derived.by(() => { const t = repos?.tally; if (!repos || !t) return ''; return `${plural(repos.all, 'repository', 'repositories')}: ${fmt(t.byCaller.workflow)} run Pacto in CI from their own workflow, ${fmt(t.byCaller.old)} use the retired pacto-actions, ${fmt(t.gaps)} have a pacto.yaml but no CI run (an adoption gap)${t.byCaller.unknown ? `, and for ${fmt(t.byCaller.unknown)} Pacto cannot tell` : ''}.`; });
   let list = $state<ListPage | null>(null);
   let listErr = $state(false);
   $effect(() => {
@@ -97,7 +112,9 @@
 {#snippet fromCell(r: Lk)}<a href={detailHref('dom', r.a)}>{r.a}</a>{/snippet}
 <div id="ov-folds"><p class="more ov-scope">{(void hash, scopeLabel())}{#if (void hash, SCOPE.get()) !== 'fleet'} · <button type="button" class="ov-all" data-scopeto="fleet" onclick={() => go({ show: 'all' })}>show the whole fleet</button>{/if}</p>
   <details class="fold" id="ov-needs" use:opens={needsOpen}><summary><b>Needs someone</b><span class="more">{fmt(probs.length)} services in this view</span></summary><div class="fold-b"><ProbRows list={probs} opts={{ max: 7, label: 'Services that need someone', moreHref: withQ(pathOf(), { lens: 'problems', table: '1' }), empty: 'Nothing in this view needs someone.' }} /><p class="more">Lenses: {#each Object.entries(LENS_L) as [k, l], i (k)}{i ? ' · ' : ''}<a href={withQ(pathOf(), { lens: p.get('lens') === k ? '' : k })} aria-current={p.get('lens') === k ? 'true' : undefined}>{l}</a>{/each}</p></div></details>
-  <details class="fold" id="ov-repos" use:opens={reposOpen}><summary><b>Repositories</b><span class="more">arrive with 508-S9</span></summary><div class="fold-b"><Fig question="Which repositories publish contracts, and is their CI connected?" answer="Repositories arrive with the repository kind (508-S9)." key={false}><p class="empty">Pacto does not read repositories as their own kind yet, so which repositories publish contracts and run Pacto in CI is unknown.</p></Fig></div></details>
+  <details class="fold" id="ov-repos" use:opens={reposOpen}><summary><b>Repositories</b><span class="more">{#if repos}{fmt(repos.all)} publish contracts; CI status{:else if reposErr}unknown{:else}CI status{/if}</span></summary><div class="fold-b">{#if reposErr}<p class="empty">Pacto could not read the repositories, so which repositories publish contracts and run Pacto in CI is unknown.</p>{:else if repos}{@const t = repos.tally}<Fig question="Which repositories publish contracts, and is their CI connected?" answer={reposAns} key={false}><Fsegs key="rf" opts={[['workflow', 'CI from its own workflow', t?.byCaller.workflow], ['old', 'CI on an old version (pacto-actions) · move to v5', t?.byCaller.old], ['gap', '▲ No CI run', t?.gaps], ['blocked', '✕ last plan blocked', t?.byPlan.blocked], ['unverified', '? unverified', t?.byPlan.unverified]]} /><div class="bar"><Filt key="rq" ph="Search {fmt(repos.all)} repositories" /></div>
+    {#if repos.rows.length}<PagedList items={repos.rows} key="rpp" per={25} label="repositories">{#snippet row(r)}<li><span class="k"><a href="#/repositories/{r.k}" title={r.k}>{r.k}</a></span><span>{#if r.caller === 'none'}<span class="g g-warn">▲</span> No CI run{:else}{callerWord(r.caller)}{/if}</span><span>{#if r.plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={r.plan === 'clear' ? 'ok' : r.plan === 'blocked' ? 'err' : 'unknown'} word={planWord(r.plan)} />{/if}</span><span>{plural(r.n, 'service')}{r.owners.length ? ' · ' + r.owners.slice(0, 2).map((o) => o.replace(/^team:/, '')).join(', ') : ''}</span></li>{/snippet}</PagedList>{#if repos.total > repos.rows.length}<p class="more">The first {fmt(repos.rows.length)} of {fmt(repos.total)} repositories; search to narrow them.</p>{/if}
+    {:else}<p class="empty">No repository in this view matches.</p>{/if}{#if repos.partial}<p class="more">Pacto read part of the fleet: a repository it does not list is unknown.</p>{/if}</Fig>{/if}</div></details>
   <details class="fold" id="ov-ext" use:opens={extOpen}><summary><b>External systems</b><span class="more">{#if externals}{plural(externals.total, 'outside system')} and who owns them{:else}unknown{/if}</span></summary><div class="fold-b"><Fig question="Which outside systems do the services depend on, and who owns them?" answer={externals ? `${fmt(externals.total)} external systems; disc size is the number of consumers. ${fmt(unclaimed)} of these have no owner.` : 'Pacto could not read the external systems, so they are unknown.'} long>{#if ext.length}<div class="constel"><section class="cgrp"><div class="cdots">{#each ext as e (e.key)}<a class="cdot{e.unclaimed ? ' unc' : ''}" data-ent="ext:{e.label}" href={e.href} style="--s:{Math.round(56 + (e.consumers / maxC) * 48)}px" title="{e.label}: {plural(e.consumers, 'consumer')}, {e.unclaimed ? 'unclaimed' : `owned by ${e.owner}`}"><span class="disc"><span>{fmt(e.consumers)}</span></span><span class="cn"><bdi>{e.label}</bdi></span>{#if e.unclaimed}<span class="cu">Unclaimed</span>{/if}</a>{/each}</div></section></div>{#if externals && externals.total > ext.length}<p class="more">{fmt(externals.total - ext.length)} more, with fewer consumers.</p>{/if}<Tv n={plural(ext.length, 'row')}><Table cols={extCols} rows={ext} label="External systems" /></Tv>{:else if externals}<p class="calm">No service depends on an outside system Pacto knows.</p>{/if}</Fig><Cli s="pacto fleet search --kind external" mcp="pacto_fleet_search" /></div></details>
   <details class="fold" id="ov-list" use:opens={listOpen} ontoggle={(e) => (toggled = e.currentTarget.open)}><summary><span class="tv-ic" aria-hidden="true">⌕</span><b>List</b><span class="more">fine search over {plural(map.totals?.services ?? 0, 'service')}</span></summary><div class="fold-b">
     <div class="filters"><label class="grow">Search services, teams and domains<input type="search" data-f="q" value={qt} placeholder="Service, team or domain" onchange={(e) => go({ q: e.currentTarget.value, page: '' })} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go({ q: e.currentTarget.value, page: '' }); } }}></label></div>

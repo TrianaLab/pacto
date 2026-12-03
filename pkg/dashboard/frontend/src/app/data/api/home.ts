@@ -9,6 +9,7 @@ import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ } from '../../kit/kit.ts';
+import type { components } from '../../../lib/generated/schema';
 
 // The entity pages of the mockup scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 export const hrefOf = (h?: string) => (!h ? '' : '#' + h.replace(/^#/, '').replace(/^\/fleet\/(services|externals|owners|domains|offerings|sources|changes)\//, '/$1/'));
@@ -143,6 +144,27 @@ export async function listPage(text: string, page: number): Promise<ListPage> {
   return {
     total: r.total,
     rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: ST_OF[e.status ?? ''] ?? 'unknown', inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.domain ?? '' })),
+  };
+}
+
+// The Repositories fold (the mockup's reposFacet, 508-S9): the repositories of the address's scope with the CI that
+// calls Pacto in each and its last plan, filtered by a segment (?rf) and a search (?rq), and the tally the segments count.
+export type RepoRow = { _muted?: boolean; k: string; caller: string; plan: string; n: number; owners: string[] };
+export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean; asOf: string };
+const RF: Record<string, { caller?: 'workflow' | 'old'; noCi?: boolean; plan?: 'blocked' | 'unverified' }> = { workflow: { caller: 'workflow' }, old: { caller: 'old' }, gap: { noCi: true }, blocked: { plan: 'blocked' }, unverified: { plan: 'unverified' } };
+// ponytail: one read of at most 200 repositories, paged in the page; a larger fleet says it shows the first 200
+export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
+  const sq = scopeQuery(), base = { kinds: ['repository' as const], viewScope: sq.scope, teams: sq.teams };
+  const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
+  const [all, r] = await Promise.all([
+    cached(`home:repos:${sk}`, () => api.fleetEntities({ ...base, limit: 200 })),
+    text || RF[rf] ? cached(`home:repos:${sk}:${text}:${rf}`, () => api.fleetEntities({ ...base, ...RF[rf], text: text || undefined, limit: 200 })) : null,
+  ]);
+  const l = r ?? all;
+  return {
+    rows: (l.entities ?? []).map((e) => ({ k: e.label || e.key, caller: e.repositoryFacts?.caller ?? 'unknown', plan: e.repositoryFacts?.plan.state ?? 'unknown', n: e.repositoryFacts?.servicesTotal ?? 0, owners: e.repositoryFacts?.owners ?? [] })),
+    total: l.total, tally: all.aggregate?.repositories ?? null, all: all.total,
+    partial: [all, l].some((x) => x.truncated || x.meta?.completeness === 'partial'), asOf: all.meta?.asOf ?? '',
   };
 }
 

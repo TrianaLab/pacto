@@ -10,10 +10,11 @@ const api = vi.hoisted(() => ({
   capabilities: vi.fn(),
   blockPlan: vi.fn(),
   blockPublish: vi.fn(),
+  fleetEntityDetail: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, factsOf, ARRIVES, STARTER, cfStarters, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, type PlatformMap } from './arrives.ts';
+import { load, factsOf, ARRIVES, STARTER, cfStarters, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -88,7 +89,7 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('reads the registries, the installation and what Pacto found; vulnerabilities and repositories read nothing', async () => {
+  it('reads the registries, the installation and what Pacto found; vulnerabilities read nothing', async () => {
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/o', state: 'unknown', events: 0 }], facets: { kinds: [{ value: 'contract', count: 3 }] }, total: 3, hidden: 1, ...meta });
     const reg = await load(at('#/build/registry'));
     expect(reg.registry).toMatchObject({ total: 3, hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
@@ -101,7 +102,22 @@ describe('the arrives-with routes (M10)', () => {
     expect(w.found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
     expect(w.breaks).toBeNull();
     expect(await load(at('#/vulnerabilities/CVE-1'))).toEqual({});
-    expect(await load(at('#/repositories/github.com/o/r'))).toEqual({});
+  });
+
+  it('reads a repository by the key the address writes out, and says null for one Pacto does not know', async () => {
+    const d = { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, repository: { facts: {}, services: [], owners: [], publishes: [], runs: [] }, meta };
+    api.fleetEntities.mockResolvedValue({ entities: [{ kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }], meta });
+    api.fleetEntityDetail.mockResolvedValue(d);
+    expect(await load(at('#/repositories/github.com/o/r'))).toEqual({ repo: d });
+    expect(api.fleetEntityDetail).toHaveBeenCalledWith('repository', 'github.com/o/r');
+    expect(await load(at('#/repositories/github.com/o/nope'))).toEqual({ repo: null });
+  });
+
+  it('lists a repository\'s CI runs and publishes newest first, and never reads an unread plan as checked', () => {
+    const rows = repoRows({ runs: [{ kind: 'publish', service: 'pay', ref: 'main', state: 'unknown', at: '2026-11-01T00:00:00Z' }], publishes: [{ service: 'pay', version: '1.2.0', signature: 'verified', revision: { label: 'pay@1.2.0' }, at: '2026-11-02T00:00:00Z' }] } as never);
+    expect(rows.map((r) => [r.kind, r.href, r.tone, r.word])).toEqual([['published', '#/services/pay/v/1.2.0', 'ok', 'signature verified'], ['publish', '#/metrics/runs?svc=pay', 'unknown', 'unknown']]);
+    expect([planWord('clear'), planWord(undefined), callerWord('nope')]).toEqual(['checked', 'unknown', 'CI unknown']);
+    expect(badgeLine('https://p.io/', 'pay[x]', 'github.com/o/r')).toBe('[![Pacto ci-plan for pay\\[x\\]](https://p.io/badge/pay%5Bx%5D/ci-plan.svg)](https://p.io/#/repositories/github.com/o/r)');
   });
 
   it('says unknown for an installation fact the host has not read, never a default', () => {
@@ -121,7 +137,12 @@ describe('the arrives-with routes (M10)', () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(Page, { target: document.body, props: { route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
     expect(draw('#/settings')).toContain('data-arrives="511-S9"');
     expect(draw('#/vulnerabilities/CVE-1')).toContain('data-arrives="515-S15"');
-    expect(draw('#/repositories/github.com/o/r')).toContain('data-arrives="508-S9"');
+    expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository github.com/o/r');
+    const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
+    expect(repo).toContain('What does r publish, and for whom?');
+    expect(repo).toContain('Move to trianalab/pacto@v5');
+    expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(repo).not.toContain('data-arrives');
     expect(draw('#/build/new?goal=gate&step=2')).toContain('data-arrives="511-S9"');
     const h = draw('#/build?list=1', { map: mapOf({ ...ENV, ladders: [{ ...ENV.ladders[0], name: '<img src=x>' }], ...meta } as never), cat: null });
     expect(h).toContain('&lt;img src=x&gt;');

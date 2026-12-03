@@ -26,5 +26,5 @@
 {:else if a === 'welcome'}<ViewWelcome found={data.found} breaks={data.breaks} cat={data.cat} />
 {:else if a === 'settings'}<ViewSettings facts={data.facts} />
 {:else if a === 'vulnerabilities'}<ViewVuln id={b ?? ''} />
-{:else if a === 'repositories'}<ViewRepo path={route.seg.slice(1).join('/')} />
+{:else if a === 'repositories'}<ViewRepo path={route.seg.slice(1).join('/')} repo={data.repo} />
 {/if}

@@ -8,6 +8,8 @@ import { cached } from '../core.ts';
 import { graphOf, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
+import { resolve, detail } from './entity.ts';
+import type { RepositoryEntityDetail } from '../../../lib/api.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
@@ -23,7 +25,6 @@ export const ARRIVES = {
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
   security: { story: '515-S15', text: 'Vulnerability answers arrive with the security lens', hint: 'Until then, Pacto does not match advisories to the images that run.' },
-  repositories: { story: '508-S9', text: 'Repository pages arrive with the repository catalog', hint: 'Until then, each service page names the repository its contract comes from.' },
 } as const satisfies Record<string, Arrival>;
 export type ArrivalKey = keyof typeof ARRIVES;
 
@@ -301,7 +302,38 @@ export function factsOf(i: Installation | null | undefined): Fact[] {
 }
 export const readInstallation = (): Promise<Fact[] | null> => cached('arr:install', () => soft(api.capabilities().then((c) => factsOf(c.installation))));
 
-// The page's read, by address. Vulnerabilities and repositories read nothing yet: their answers arrive with their stories.
+// A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
+const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
+export const callerWord = (c?: string) => CALLER[c ?? ''] ?? 'CI unknown';
+const PLAN: Record<string, string> = { clear: 'checked', blocked: 'blocked', unverified: 'unverified', none: 'no CI run' };
+export const planWord = (s?: string) => PLAN[s ?? ''] ?? 'unknown';
+export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
+type RepoDetail = RepositoryEntityDetail['repository'];
+export type RepoRow = { kind: string; svc: string; rev: string; href: string; tone: string; word: string; outcome: string; url?: string; at?: string };
+const SIG: Record<string, [string, string]> = { verified: ['ok', 'signature verified'], unverified: ['err', 'signature not verified'], unsigned: ['unknown', 'unsigned'], unknown: ['unknown', 'signature unknown'], 'not-checked': ['unknown', 'signature not checked'] };
+// The Publish and CI runs list: each CI run its run records name (opening the service's runs in Metrics) and each version
+// published from the repository (opening the revision), newest first.
+export function repoRows(r: RepoDetail): RepoRow[] {
+  const runs = (r.runs ?? []).map((x): RepoRow => ({ kind: x.kind ?? 'run', svc: x.service ?? '', rev: x.ref ?? '', href: x.service ? `#/metrics/runs?svc=${encodeURIComponent(x.service)}` : '#/metrics/runs',
+    tone: x.state === 'clear' ? 'ok' : x.state === 'blocked' ? 'err' : 'unknown', word: planWord(x.state), outcome: x.joinedBy === 'service' ? "placed by its service's repository" : '', url: x.runUrl, at: x.at }));
+  const pubs = (r.publishes ?? []).map((p): RepoRow => ({ kind: 'published', svc: p.service, rev: p.version ?? p.revision.label, href: p.version ? `#/services/${encodeURIComponent(p.service)}/v/${encodeURIComponent(p.version)}` : `#/services/${encodeURIComponent(p.service)}`,
+    tone: (SIG[p.signature] ?? SIG.unknown)[0], word: (SIG[p.signature] ?? SIG.unknown)[1], outcome: p.ref ?? '', at: p.at }));
+  return [...runs, ...pubs].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+}
+// The README Markdown of one service's plan badge, served by this dashboard at /badge/<service>/ci-plan.svg and linked to
+// the repository page.
+export const badgeLine = (base: string, svc: string, repo: string) => `[![Pacto ci-plan for ${svc.replace(/([[\]\\])/g, '\\$1')}](${base}badge/${encodeURIComponent(svc)}/ci-plan.svg)](${base}#/repositories/${repo})`;
+
+// One repository's answer (508-S9): its detail by the key the address writes out, or null when Pacto knows no repository
+// by that name. A read that fails is the page's error.
+export async function readRepository(path: string): Promise<RepositoryEntityDetail | null> {
+  const r = await resolve('repository', path);
+  const key = r && 'key' in r ? r.key : null;
+  const d = key ? await detail('repository', key) : null;
+  return d?.entity.kind === 'repository' ? (d as RepositoryEntityDetail) : null;
+}
+
+// The page's read, by address. Vulnerabilities read nothing yet: their answers arrive with their story.
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) { const [map, cat] = await Promise.all([readMap(), readCatalog()]); return { map, cat }; }
@@ -319,5 +351,6 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
   if (a === 'settings') return { facts: await readInstallation() };
+  if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
   return {};
 }
