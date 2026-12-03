@@ -99,13 +99,29 @@ func childReleaseNotes(s block.Source) []block.Note {
 	ref, _ := s.Doc["token"].(map[string]any)
 	sec, _ := ref["secretKeyRef"].(map[string]any)
 	name, _ := sec["name"].(string)
+	catalogs := "the catalogs it published (this source names none under catalogs)"
+	if names := stringsOf(s.Doc["catalogs"]); len(names) > 0 {
+		catalogs = strings.Join(names, ", ")
+	}
 	return []block.Note{
 		{Code: refusal.DestructiveNeedsPerson, Path: "token", Message: "this installation stops reading child " + s.Name +
-			", but the fleet-read token in Secret " + name + " reads its fleet until the child revokes it or it expires",
-			Next: "revoke it in the child (recreate the ServiceAccount it was minted for), then delete Secret " + name},
+			", but the fleet-read token in Secret " + name + " reads its fleet until it expires, at most 24 hours after the child last renewed it",
+			Next: "in the child, unset dashboard.auth.tokenSignIn.fleetReadSecret so it renews the token no more, then delete Secret " + name},
 		{Code: refusal.DestructiveNeedsPerson, Path: "catalogs", Message: "the catalogs this installation imported from child " + s.Name +
-			" stay in blocks.catalogs and their blocks stay accepted", Next: "remove the catalogs it published from blocks.catalogs"},
+			" stay in blocks.catalogs and their blocks stay accepted", Next: "remove " + catalogs + " from blocks.catalogs"},
 	}
+}
+
+// stringsOf is the strings of a decoded JSON array; anything else is none.
+func stringsOf(v any) []string {
+	var out []string
+	items, _ := v.([]any)
+	for _, i := range items {
+		if s, ok := i.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Publish writes the planned instance as its next version, signed, and

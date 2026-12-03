@@ -219,10 +219,16 @@ Two delivery appliers that claim the same cluster and namespace show
 
 A parent installation reads each child that a `pacto-installation` data
 source names under its registry, with the child's fleet-read token from
-`PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child.
+`PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child. List
+the catalogs this installation reads from the child under the source's
+`catalogs`: deleting the source names them to remove from `blocks.catalogs`.
 
-The child mints it with the dashboard audience only, so it reads the fleet
-and writes nothing:
+The token is a `pacto-viewer` token for the dashboard audience only, so it
+reads the fleet and writes nothing. Set the child's chart value
+`dashboard.auth.tokenSignIn.fleetReadSecret` and its operator mints one into
+that Secret, 24 hours long and renewed at half its life. Sync the Secret to
+the parent with the tool that syncs your other Secrets. A token expires
+within 24 hours of its last renewal. Without the value, mint one by hand:
 
 ```bash
 kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 24h
@@ -231,7 +237,12 @@ kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dash
 `pacto_fleet_status` lists each child under `installations` with its `asOf`
 and completeness. A child Pacto could not read is listed with its error and
 the answer is `partial`. With `installation`, it pages one child's services
-by domain, as `GET /api/fleet/installations` does.
+by domain, as `GET /api/fleet/installations` does. `pacto_fleet_search`,
+`pacto_fleet_get`, `pacto_fleet_graph` and `pacto_fleet_explain` take
+`installation` too, as does `--installation` on the matching `pacto fleet`
+commands. Search matches a child service's name or domain. A graph or an
+explain of a child service is `partial`, because the parent reads only its
+status.
 
 Each read names the installations it went through by installation key. A
 child already on that path answers `FederationCycle`, and a read past four
@@ -266,7 +277,7 @@ the note says where that answer lives instead.
 | Where does each flow start? | `pacto fleet attention`, `pacto delivery environments`, `pacto fleet entities --consumable` | `pacto://flows/attention`, `pacto://flows/stages`, `pacto://flows/offerings` | `GET /api/fleet/attention`, `GET /api/delivery/environments`, `GET /api/fleet/entities` | MCP resources: the first page that fits the answer cap, with `rest` naming the call that pages the whole list. `pacto://flows/stages` needs the delivery reads |
 | How do I hand a problem, a whole scope or a decision to an agent? | `pacto fleet status --agent-prompt`, `pacto fleet explain --agent-prompt` | prompts `fix_problem`, `fix_all_in_scope` and `prepare_decision` | `GET /api/agent-prompt` | One copy-ready prompt with the task alone. A code only a person clears becomes a decision the agent prepares and never takes |
 | What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
-| Which child installations does this one read, and what runs there? | - | `pacto_fleet_status` (`installations`, `installation`) | `GET /api/fleet/status`, `GET /api/fleet/installations` | Read with each [child's](#child-installations) fleet-read token |
+| Which child installations does this one read, and what runs there? | `pacto fleet search --installation` | `pacto_fleet_status` (`installations`, `installation`), `installation` on search, get, graph and explain | `GET /api/fleet/status`, `GET /api/fleet/installations` | Read with each [child's](#child-installations) fleet-read token |
 | What do services, owners, offerings and environments spend? | `pacto fleet cost` | `pacto_fleet_cost` | `GET /api/fleet/cost` | Read from the [OpenCost](#actual-spend) sources; each currency apart |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |

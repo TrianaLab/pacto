@@ -357,6 +357,14 @@ func TestSourceDeleteChildPlansRelease(t *testing.T) {
 		p.Notes[0].Path != "token" || !strings.Contains(p.Notes[0].Message, "Secret retail-fleet-read") || p.Notes[1].Path != "catalogs" {
 		t.Fatalf("%+v %v", p, err)
 	}
+	if !strings.Contains(p.Notes[0].Next, "fleetReadSecret") || !strings.Contains(p.Notes[1].Next, "names none") {
+		t.Fatalf("the release names the child's setting and no catalog: %+v", p.Notes)
+	}
+	// E88: a source that names the catalogs read from the child releases those.
+	named := childReleaseNotes(block.Source{Name: "retail", Doc: map[string]any{"type": "pacto-installation", "catalogs": []any{"retail-blocks", "retail-data"}}})
+	if named[1].Next != "remove retail-blocks, retail-data from blocks.catalogs" {
+		t.Fatalf("named catalogs: %+v", named[1])
+	}
 	if n := childReleaseNotes(block.Source{Name: "k8s", Doc: map[string]any{"type": "kubernetes"}}); n != nil {
 		t.Fatalf("a plain source releases nothing: %v", n)
 	}
