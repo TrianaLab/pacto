@@ -56,6 +56,16 @@ describe('FleetSourcesView Clusters block', () => {
     done();
   });
 
+  it('names the environment a produced cluster was made for, linking to it', async () => {
+    const { target, done } = await render([
+      { id: 'uid-eu', name: 'eu-prod', status: 'available', targets: 2 },
+      { id: 'uid-pr', name: 'pr-482', status: 'available', targets: 2, producedBy: { name: 'pr-482', offering: 'environment-vcluster' } },
+    ]);
+    const marks = [...target.querySelectorAll('[data-testid="cluster-produced-for"]')];
+    expect(marks.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['produced for environment pr-482', '#/fleet/environments/pr-482']]);
+    done();
+  });
+
   it('carries the reason in the HelpTip', async () => {
     const { target, done } = await render([{ id: 'uid-us', name: 'us-prod', status: 'available', access: 'no-access', targets: 0 }]);
     const tip = target.querySelector('[data-testid="source-cluster"] [role="note"]');

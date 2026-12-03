@@ -8,6 +8,7 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/registry"
@@ -104,6 +105,21 @@ func (s *Service) readStats(ctx context.Context, req StatsRequest) (stats.Record
 		scope.OperationVisible, scope.Clusters = access.Visible, access.Clusters
 	}
 	return set, scope, now, nil
+}
+
+// RepositoryRuns reads the CI run records of registry that sc lets the
+// caller see, for the fleet to join to repositories (fleet.Query.WithCIRuns).
+// No registry reads nothing and returns nil: every plan is then unknown. It
+// writes nothing.
+func (s *Service) RepositoryRuns(ctx context.Context, registry string, sc stats.Scope) (*fleet.CIRuns, error) {
+	if registry == "" {
+		return nil, nil
+	}
+	set, scope, now, err := s.readStats(ctx, StatsRequest{Registry: registry, Scope: sc})
+	if err != nil {
+		return nil, err
+	}
+	return stats.CIRunsOf(set, scope, now), nil
 }
 
 // ReadRunRecords reads, within bounds and the read timeout, the run records

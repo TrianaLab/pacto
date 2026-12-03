@@ -109,6 +109,10 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			if err := checkSourceURLs(miraURLs, backstageURL, backstageToken); err != nil {
 				return err
 			}
+			openCost, err := parseOpenCost(v.GetStringSlice("dashboard.opencost"))
+			if err != nil {
+				return err
+			}
 			externalCatalog := v.GetString("dashboard.external-catalog")
 			portal := dashboard.Portal{Name: v.GetString("dashboard.portal-name"), EntityURL: v.GetString("dashboard.portal-entity-url")}
 			svc.OwnerPolicyPath = v.GetString("dashboard.owner-policy")
@@ -118,8 +122,10 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			includeCurrent, clusterCfg, signInErr := signInCluster(v, contexts, d)
 			receiver, receiverErr := startReceiver(cmd.Context(), v.GetString("dashboard.otlp-receiver"))
 			registry, registryErr := dashboardRegistry(v.GetString("dashboard.registry"))
+			badges := splitList(v.GetStringSlice("dashboard.badges"))
+			_, badgesErr := dashboard.ParseBadgeOptIn(badges)
 			if err := errors.Join(app.CheckExternalCatalogRef(externalCatalog), app.CheckDetectedRef(v.GetString("dashboard.detected")), dashboardIndexErr(v.GetString("dashboard.index")),
-				registryErr, signInErr, receiverErr, dashboard.CheckPortal(portal)); err != nil {
+				registryErr, signInErr, receiverErr, dashboard.CheckPortal(portal), badgesErr); err != nil {
 				return err
 			}
 
@@ -146,6 +152,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				miraURLs:        miraURLs,
 				backstageURL:    backstageURL,
 				backstageToken:  backstageToken,
+				openCost:        withOpenCostToken(openCost),
 				externalCatalog: externalCatalog,
 				detected:        v.GetString("dashboard.detected"),
 				fingerprints:    v.GetString("dashboard.fingerprints"),
@@ -217,6 +224,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				OwnerPolicy:        dashboardOwnerPolicy(svc.OwnerPolicyPath),
 
 				DeliveryNamespace: deliveryNarrowing(namespaces),
+				Badges:            badges,
 			}
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
 			checkpoints, err := auditCheckpoints(v)
@@ -271,6 +279,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
 	cmd.Flags().String("backstage-url", "", "base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from "+
 		backstageTokenEnv+" (also PACTO_DASHBOARD_BACKSTAGE_URL)")
+	cmd.Flags().StringArray("opencost", nil, "an OpenCost API whose actual spend the cost answers read, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+
+		openCostTokenEnv+"; the cost data sources published under --registry join without this flag (repeatable; also PACTO_DASHBOARD_OPENCOST)")
 	cmd.Flags().String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_DASHBOARD_EXTERNAL_CATALOG)")
 	cmd.Flags().String("owner-policy", "", "the mounted owner policy (the chart's declare block as policy.json) that decides who may set a service owner (also PACTO_DASHBOARD_OWNER_POLICY)")
 	cmd.Flags().String("oidc-issuer-url", "", "OpenID Connect issuer people sign in with before the dashboard shows anything; every view then shows what the signed-in person's Kubernetes RBAC lets them read, and every action runs as them (also PACTO_DASHBOARD_OIDC_ISSUER_URL; the client secret comes from PACTO_DASHBOARD_OIDC_CLIENT_SECRET)")
@@ -296,6 +306,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().String("mcp-url", "", "the /mcp URL as agents reach it, the RFC 9728 resource: absolute http(s), path exactly /mcp (no path prefix); empty: the request's own address, token sign-in only (also PACTO_DASHBOARD_MCP_URL)")
 	cmd.Flags().String("mcp-exchange-audience", "", "the audience asked for when exchanging an issuer token, one the API server accepts; "+
 		"with it, every token from the dashboard's issuer must name the MCP URL as its audience; without it every token is checked as a Kubernetes token (also PACTO_DASHBOARD_MCP_EXCHANGE_AUDIENCE)")
+	cmd.Flags().StringSlice("badges", nil, "who may show README badges of their services at /badge/<service>/<metric>.svg (ci-plan, match or completeness), comma-separated team:<name>, dri:<name> or service:<name>; "+
+		"an owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only with --allow-anonymous (also PACTO_DASHBOARD_BADGES)")
 	cmd.Flags().Bool("allow-anonymous", false, "serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)")
 	cmd.Flags().String("review", reviewCluster, reviewUsage+" (also PACTO_DASHBOARD_REVIEW)")
 	cmd.Flags().String("mira-url", "", "Mira's address, to link health-check citations and open a service in Mira")
@@ -327,6 +339,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.trace-sources", cmd.Flags().Lookup("trace-source"))
 	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("mira-source"))
 	_ = v.BindPFlag("dashboard.backstage-url", cmd.Flags().Lookup("backstage-url"))
+	_ = v.BindPFlag("dashboard.opencost", cmd.Flags().Lookup("opencost"))
 	_ = v.BindPFlag("dashboard.external-catalog", cmd.Flags().Lookup("external-catalog"))
 	_ = v.BindPFlag("dashboard.owner-policy", cmd.Flags().Lookup("owner-policy"))
 	_ = v.BindPFlag("dashboard.registry", cmd.Flags().Lookup("registry"))
@@ -337,7 +350,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.index", cmd.Flags().Lookup("index"))
 	for _, f := range []string{"oidc-issuer-url", "oidc-client-id", "oidc-redirect-url", "oidc-display-name", "oidc-extra-scopes", "oidc-ca-file", "oidc-internal-issuer-url",
 		"oidc-username-claim", "oidc-username-prefix", "oidc-groups-claim", "oidc-groups-prefix",
-		"session-idle-timeout", "session-max-age", "token-login", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "review", "mira-url", "portal-name", "portal-entity-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
+		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "review", "mira-url", "portal-name", "portal-entity-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
 		_ = v.BindPFlag("dashboard."+f, cmd.Flags().Lookup(f))
 	}
 	// A secret never goes on a command line, where any process can read it.
@@ -490,6 +503,9 @@ type dashboardSources struct {
 	// PACTO_DASHBOARD_BACKSTAGE_URL) and backstageToken its reader token
 	// (PACTO_BACKSTAGE_TOKEN), already checked by fleetsrc.CheckBackstageConfig.
 	backstageURL, backstageToken string
+	// openCost are the OpenCost cost sources (--opencost,
+	// PACTO_DASHBOARD_OPENCOST), already checked, each with its token.
+	openCost []fleetsrc.OpenCostSpec
 	// externalCatalog is the organization external catalog (--external-catalog,
 	// PACTO_DASHBOARD_EXTERNAL_CATALOG), already checked by
 	// app.CheckExternalCatalogRef.
@@ -975,6 +991,7 @@ func dashboardFleetOptions(dir string, repos []string, namespaces []string, obse
 	}
 	fopts.MiraURLs = det.miraURLs
 	fopts.BackstageURL, fopts.BackstageToken = det.backstageURL, det.backstageToken
+	fopts.OpenCost = det.openCost
 	fopts.ExternalCatalogRef = det.externalCatalog
 	fopts.Detected = det.detected
 	fopts.Fingerprints = det.fingerprints

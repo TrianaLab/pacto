@@ -246,7 +246,7 @@ const (
 // isMember reports whether signer belongs to owner: a team rule of the
 // policy, or a person's email login equal to the DRI or an email contact.
 func isMember(signer PublisherIdentity, owner contract.Owner, policy *OwnerPolicy) bool {
-	if policy != nil && owner.Team != "" && slices.ContainsFunc(policy.Teams[owner.Team], func(r SignerRule) bool { return ruleMatches(r, signer) }) {
+	if policy != nil && owner.Team != "" && slices.ContainsFunc(policy.Teams[owner.Team], func(r SignerRule) bool { return r.Matches(signer) }) {
 		return true
 	}
 	if !emailIssuerAllowed(signer.Issuer, policy) || !strings.Contains(signer.Subject, "@") {
@@ -268,7 +268,7 @@ func (p *OwnerPolicy) TeamsOf(signer PublisherIdentity) []string {
 		return out
 	}
 	for team, rules := range p.Teams {
-		if slices.ContainsFunc(rules, func(r SignerRule) bool { return ruleMatches(r, signer) }) {
+		if slices.ContainsFunc(rules, func(r SignerRule) bool { return r.Matches(signer) }) {
 			out = append(out, team)
 		}
 	}
@@ -290,15 +290,15 @@ func emailIssuerAllowed(issuer string, policy *OwnerPolicy) bool {
 // rule signer matches, "" for none.
 func approverRule(signer PublisherIdentity, policy *OwnerPolicy) string {
 	for _, r := range policy.DefaultApprovers {
-		if ruleMatches(r, signer) {
+		if r.Matches(signer) {
 			return cmp.Or(r.Name, r.Subject)
 		}
 	}
 	return ""
 }
 
-// ruleMatches reports whether signer has r's issuer and a subject r pins.
-func ruleMatches(r SignerRule, signer PublisherIdentity) bool {
+// Matches reports whether signer has r's issuer and a subject r pins.
+func (r SignerRule) Matches(signer PublisherIdentity) bool {
 	return r.Issuer == signer.Issuer && anchoredMatch(r.Subject, signer.Subject)
 }
 

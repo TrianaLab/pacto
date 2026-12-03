@@ -50,6 +50,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/dashboard/...",
 	"github.com/trianalab/pacto/v4/pkg/delivery/...",
 	"github.com/trianalab/pacto/v4/pkg/detect/...",
+	"github.com/trianalab/pacto/v4/pkg/envoffering/...",
 	"github.com/trianalab/pacto/v4/pkg/evidence/...",
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope/...",
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest/...",
@@ -67,6 +68,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/refusal/...",
 	"github.com/trianalab/pacto/v4/pkg/otelobserver/...",
 	"github.com/trianalab/pacto/v4/pkg/probe/...",
+	"github.com/trianalab/pacto/v4/pkg/producer/...",
 	"github.com/trianalab/pacto/v4/pkg/readiness/...",
 	"github.com/trianalab/pacto/v4/pkg/reconcile/...",
 	"github.com/trianalab/pacto/v4/pkg/runrecord",       // exact: its registry subpackage needs oras

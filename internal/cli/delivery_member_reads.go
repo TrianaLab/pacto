@@ -44,7 +44,7 @@ func (m *memberDelivery) options(ctx context.Context) (app.MemberPlanOptions, er
 	if o.Repository == "" {
 		return app.MemberPlanOptions{}, errNoMemberRegistry
 	}
-	return app.MemberPlanOptions{Repository: o.Repository, Hub: o.Hub, Delivery: o.Delivery, Authorize: o.Authorize}, nil
+	return app.MemberPlanOptions{Repository: o.Repository, Hub: o.Hub, Delivery: o.Delivery, Authorize: o.Authorize, Provisioned: o.Provisioned}, nil
 }
 
 // errNoMembers refuses a member request on a host that reads no members.

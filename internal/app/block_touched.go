@@ -17,11 +17,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// AnnotationRelation says an object's ownership moved to Pacto: adopted or
-// wrapped. The planner that moves it writes it; an object Pacto only
-// observes never carries it, nor any other Pacto label.
-const AnnotationRelation = "pacto.trianalab.io/relation"
-
 // touchedResources are the resources the touched inventory reads: the
 // objects the promoter writes.
 var touchedResources = []schema.GroupVersionResource{gvrOCIRepository, gvrKustomization, gvrHelmRelease}
@@ -104,15 +99,18 @@ func touchedPage(objs []block.TouchedObject, q block.ListQuery, partial string) 
 }
 
 // touchedOf is the touched object an object Pacto wrote reads as: adopted
-// or wrapped when its relation annotation says so, else managed; legacy
-// while it still carries the old managed-by value.
+// or wrapped when its relation annotation says so, wrapped when it carries
+// a wrap phase, else managed; legacy while it still carries the old
+// managed-by value.
 func touchedOf(apiVersion, kind, ns, name string, labels, annotations map[string]string) block.TouchedObject {
 	gv, _ := schema.ParseGroupVersion(apiVersion)
 	t := block.TouchedObject{GVK: block.GVK{Group: gv.Group, Version: gv.Version, Kind: kind}, Namespace: ns, Name: name,
 		Relation: block.RelationManaged, Block: labels[block.LabelBlock], Service: labels[block.LabelService],
 		Environment: labels[block.LabelEnvironment], Legacy: slices.Contains(block.LegacyManagedBy, labels[block.LabelManagedBy])}
-	if r := block.Relation(annotations[AnnotationRelation]); r == block.RelationAdopted || r == block.RelationWrapped {
+	if r := block.Relation(annotations[block.AnnotationRelation]); r == block.RelationAdopted || r == block.RelationWrapped {
 		t.Relation = r
+	} else if _, wrapped := annotations[block.AnnotationWrapPhase]; wrapped {
+		t.Relation = block.RelationWrapped
 	}
 	return t
 }

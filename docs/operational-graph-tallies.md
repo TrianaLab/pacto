@@ -187,6 +187,7 @@ sidebar badge counts only items above `info`.
 | `provisioning` | `PROVISIONING_FAILED`, a provider reports a resource Failed | error |
 | `provisioning` | `PROVISIONING_STALE`, the last report about the current revision is stale | warning |
 | `provisioning` | `PROVISIONING_EXPIRING`, the provider says the resource expires within 14 days, or it expired | warning within 14 days, error once past |
+| `provisioning` | `PROVISIONING_NOT_READY`, a current report says the resource is `Requested` or `Provisioning` and gives the provider's reason, such as a composition's `Composed` `False` reason; the item names it | warning |
 | `unknown` | the cause: `COLLECTION_FAILED`, `HEALTH_FAILING`, `EVIDENCE_STALE`, `OBSERVATION_UNSUPPORTED`, `EVIDENCE_INSUFFICIENT` or `EVIDENCE_MISSING`, else `UNKNOWN` | warning |
 | `stale` | `STALE_EVIDENCE` | warning |
 | `unknown`, `stale` | `EXTENSION_UNREPORTED`, no fresh producer report on an extension capability of a revision in use | warning |

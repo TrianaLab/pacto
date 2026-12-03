@@ -61,6 +61,9 @@ type FleetOptions struct {
 	// BackstageToken is the catalog reader token, from PACTO_BACKSTAGE_TOKEN;
 	// never echoed, sent only to BackstageURL and never to a detected endpoint.
 	BackstageToken string
+	// OpenCost are the OpenCost cost sources whose actual spend joins the
+	// snapshot (see [fleet.Query.Cost]); operator configuration only.
+	OpenCost []fleetsrc.OpenCostSpec
 	// ObservationSources are offline OTLP/JSON trace files supplying
 	// runtime-observed dependency edges; each becomes an observation source whose
 	// edges Build folds into the snapshot as domain-qualified observed
@@ -286,6 +289,7 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 	}
 	sources = append(sources, s.indexFleetSources(opts)...)
 	sources = append(sources, s.registrySources(opts)...)
+	sources = append(sources, s.installedSources(ctx, opts)...)
 	if opts.IncludeK8s || len(opts.K8sContexts) > 0 {
 		sources = append(sources, s.k8sSources(ctx, opts, fp.Promoters)...)
 	}
@@ -320,6 +324,9 @@ func (s *Service) fileSources(opts FleetOptions, cat *externalcatalog.Catalog) [
 	}
 	for i, path := range opts.TerraformStates {
 		out = append(out, fleetsrc.NewTerraformStateSource(sourceID("tf-state", i, len(opts.TerraformStates)), path, cat, s.env().now))
+	}
+	for _, spec := range opts.OpenCost {
+		out = append(out, fleetsrc.NewOpenCostSource(spec, nil, s.env().now))
 	}
 	return out
 }

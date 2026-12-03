@@ -503,6 +503,10 @@ describe('centralized fleet navigation builders', () => {
   it('builds product URLs from (kind, key)', () => {
     expect(fleetOverviewUrl()).toBe('#/fleet');
     expect(fleetEntityUrl('target', 'prod/k8s/app')).toBe('#/fleet/targets/prod%2Fk8s%2Fapp');
+    // An environment opens at #/fleet/environments/<name> and parses back to its kind.
+    expect(fleetEntityUrl('environment', 'pr-482')).toBe('#/fleet/environments/pr-482');
+    expect(parseHash('#/fleet/environments/pr-482')).toEqual({ view: 'fleet-entity', params: { kind: 'environment', key: 'pr-482' } });
+    expect(hashForHref('/fleet/environments/pr-482')).toBe('#/fleet/environments/pr-482');
     expect(fleetGraphFocusUrl('service', 'a/b')).toBe('#/fleet/graph/service/a%2Fb');
     expect(fleetAttentionUrl()).toBe('#/fleet/attention');
     expect(fleetAttentionUrl({ category: 'non-compliant' })).toBe('#/fleet/attention?category=non-compliant');
@@ -963,6 +967,20 @@ describe('external-system routes', () => {
   });
 });
 
+describe('repository routes (508-S9)', () => {
+  it('round-trips a three-segment key as one escaped segment', () => {
+    const key = 'github.com/acme/x';
+    const url = fleetEntityUrl('repository', key);
+    expect(url).toBe('#/fleet/repositories/github.com%2Facme%2Fx');
+    expect(parseHash(url)).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key } });
+    expect(parseHash('#/fleet/repositories/github.com%2Facme%2Fx').params.key).toBe('github.com/acme/x');
+  });
+
+  it('opens the same page from the key written out under #/repositories', () => {
+    expect(parseHash('#/repositories/github.com/acme/x')).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key: 'github.com/acme/x' } });
+  });
+});
+
 describe('fleetServicesUrl group (509-S3)', () => {
   it('carries the group key and parses it back', () => {
     const url = fleetServicesUrl({ declaration: 'inferred', group: 'argocd/shop/shop' });
@@ -1035,7 +1053,7 @@ describe('the #600 frame routes (P10)', () => {
     [fleetPersonUrl('oidc#a/b'), { view: 'fleet-person', params: { id: 'oidc#a/b' } }],
     [fleetClusterUrl('us west'), { view: 'fleet-cluster', params: { name: 'us west' } }],
     [deliveryStageUrl('billing', 'production'), { view: 'delivery-stage', params: { namespace: 'billing', name: 'production' } }],
-    [repositoryUrl('github.com', 'acme/invoices'), { view: 'repository', params: { host: 'github.com', path: 'acme/invoices' } }],
+    [repositoryUrl('github.com', 'acme/invoices'), { view: 'fleet-entity', params: { kind: 'repository', key: 'github.com/acme/invoices' } }],
   ])('%s', (hash, want) => {
     expect(parseHash(hash)).toEqual(want);
   });
@@ -1046,7 +1064,7 @@ describe('the #600 frame routes (P10)', () => {
 
   it('opens the closest existing page for a page a later phase draws', () => {
     expect(interimTarget(parseHash(fleetPersonUrl('ana')))).toBeNull();
-    expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBe('#/fleet');
+    expect(interimTarget(parseHash(repositoryUrl('github.com', 'a/b')))).toBeNull();
     // P22 draws the cluster and Stage pages: they open in place.
     expect(interimTarget(parseHash(fleetClusterUrl('us-west')))).toBeNull();
     expect(interimTarget(parseHash(deliveryStageUrl('billing', 'production')))).toBeNull();

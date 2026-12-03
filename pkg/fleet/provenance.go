@@ -40,9 +40,11 @@ type BundleSignature struct {
 	// Signer and Issuer are who signed, read from the verified certificate.
 	Signer string `json:"signer,omitempty"`
 	Issuer string `json:"issuer,omitempty"`
-	// SignerRepository and SignerCommit are the source repository and commit
-	// an accepted, verified CI certificate was issued for; empty otherwise.
+	// SignerRepository, SignerRef and SignerCommit are the source repository,
+	// ref and commit an accepted, verified CI certificate was issued for;
+	// empty otherwise.
 	SignerRepository string `json:"signerRepository,omitempty" doc:"The source repository an accepted, verified CI signer's certificate attests"`
+	SignerRef        string `json:"signerRef,omitempty" doc:"The ref an accepted, verified CI signer's certificate attests"`
 	SignerCommit     string `json:"signerCommit,omitempty" doc:"The commit an accepted, verified CI signer's certificate was issued for"`
 	// ExpectedSigner and ExpectedIssuer are the rule or pin the signature was
 	// judged against when Status is unverified.
@@ -92,6 +94,10 @@ type BundleProvenance struct {
 	// bundle signed by anyone but an accepted CI identity that changes the
 	// owner, nil when no check ran.
 	OwnerRight *OwnerRightCheck `json:"ownerRight,omitempty" doc:"The owner rule's verdict on the owner this revision sets; absent when no check ran"`
+	// Import is the newest accepted import record attached to the digest:
+	// the bundle is a building block this installation imported from
+	// another one. Nil when none is attached or it could not be read.
+	Import *BlockImport `json:"import,omitempty" doc:"The newest accepted import record attached to the digest; absent when the bundle was not imported or the record could not be read"`
 	// Acceptances are the signed acceptance records attached to the digest,
 	// as the registry source read and judged them; nil when no source read
 	// them, so nil is unknown, never none.
@@ -139,6 +145,28 @@ func cloneAcceptanceList(in []RevisionAcceptance) []RevisionAcceptance {
 		out[i].SignedAt, out[i].Fields = copyTime(out[i].SignedAt), slices.Clone(out[i].Fields)
 	}
 	return out
+}
+
+// BlockImport is where an imported building block came from and the two
+// suite verdicts its import record names: the publisher's, shown and never
+// used, and the one this installation reached when it imported the block.
+type BlockImport struct {
+	// Catalog is the catalog the block was imported from, empty when it
+	// was imported by its ref; Source is the publisher's repository and the
+	// digest the copy keeps.
+	Catalog          string    `json:"catalog,omitempty" doc:"The catalog the block was imported from; empty when it was imported by its ref"`
+	Source           string    `json:"source" doc:"The publisher's repository and the digest the copy keeps"`
+	PublisherVerdict string    `json:"publisherVerdict" enum:"passed,failed,incomplete,none,unknown" doc:"The publisher's signed suite verdict, shown beside the local one and never used for it"`
+	LocalVerdict     string    `json:"localVerdict" enum:"passed,failed,incomplete,unknown" doc:"The suite verdict this installation reached when it imported the block"`
+	AsOf             time.Time `json:"asOf" doc:"When the import was accepted, with the local verdict it names"`
+}
+
+// From is where b came from: its catalog, else its source ref.
+func (b *BlockImport) From() string {
+	if b.Catalog != "" {
+		return b.Catalog
+	}
+	return b.Source
 }
 
 // OwnerRightCheck is the owner rule's verdict on a published revision's

@@ -379,3 +379,23 @@ func TestReferenceClosure_IdenticalDeclarationReachedTwiceIsNotAmbiguous(t *test
 		t.Fatalf("one bundle reached twice is not an ambiguity: %v", err)
 	}
 }
+
+// TestLockPinsEnvironmentOffering: pacto lock pins the offering an
+// environment names, under kind environment-offering and the environment's
+// name, apart from a configuration of the same name.
+func TestLockPinsEnvironmentOffering(t *testing.T) {
+	root := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "app", Version: "1.0.0"},
+		Configurations: []contract.Configuration{{Name: "db", Ref: "oci://r/pg"}},
+		Environments:   []contract.Environment{{Name: "db", Offering: &contract.EnvironmentOffering{Ref: "oci://r/vcluster", Compatibility: "^1.0.0"}}}}
+	leaf := func(name string) *contract.Contract {
+		return &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: name, Version: "1.0.0"}}
+	}
+	refs, err := NewService(refStore(map[string]*contract.Contract{"pg": leaf("pg"), "vcluster": leaf("vcluster")}), nil).buildReferenceClosure(context.Background(), root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byOcc := occurrences(t, refs)
+	if len(byOcc) != 2 || byOcc[lock.Occurrence{Kind: contract.ReferenceKindEnvironmentOffering, Name: "db"}].Ref != "oci://r/vcluster" {
+		t.Fatalf("%+v", refs)
+	}
+}

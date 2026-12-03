@@ -193,6 +193,10 @@ a.lane-count:hover b, .lane-more:hover { text-decoration: underline; }
 .rl-slot { display: grid; place-items: end center; width: 48px; height: 44px; }
 .rl-l { display: grid; gap: 2px; justify-items: center; min-width: 0; max-width: 100%; font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .rl-l .t-meta { overflow-wrap: anywhere; }
+/* A station that opens its entity or a drill: the name is the control, 44px tall to touch. */
+.rl-a { min-block-size: 44px; display: inline-flex; align-items: center; max-width: 100%; }
+button.rl-a { padding: 0; border: 0; background: none; font: inherit; color: var(--c-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+button.rl-a[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .rl-off > .nd { opacity: 0.75; }
 /* A sentence ("<version> is here"): .badge.wrap (C10), so a long version wraps inside its station. */
 .badge.here { font-weight: 600; }
@@ -444,6 +448,27 @@ a.tl-n:hover { text-decoration: underline; }
 .evfig-hl { display: grid; gap: 2px; min-width: 0; font-size: var(--text-sm); line-height: 1.4; }
 .fig[data-w="col"] .evfig { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-6); }
 .fig[data-w="col"] .evfig-h { grid-column: 1; justify-self: end; flex-direction: row-reverse; text-align: right; }
+
+/* Repository (508-S9): owners wire into the repository, the repository into the
+   services it publishes. Vertical in the narrowest class, with no wires. */
+.repofig {
+  display: grid; min-width: 0; align-items: center; gap: var(--sp-3) 0;
+  grid-template-columns: minmax(0, 1fr) 56px minmax(7rem, max-content) 56px minmax(0, 1fr);
+  grid-template-areas: "own . hub . svc";
+}
+.repofig-side { display: grid; gap: var(--sp-2); min-width: 0; font-size: var(--text-sm); }
+.repofig-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); min-width: 0; justify-items: inherit; }
+.repofig-own { grid-area: own; justify-items: end; text-align: right; }
+.repofig-svc { grid-area: svc; justify-items: start; }
+.repofig-side li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 100%; }
+.repofig-own li { flex-direction: row-reverse; }
+.repofig-side .id, .repofig-side .t-meta { min-width: 0; }
+.repofig-h { grid-area: hub; display: grid; justify-items: center; gap: var(--sp-3); min-width: 0; padding-inline: var(--sp-2); text-align: center; font-size: var(--text-sm); line-height: 1.4; }
+.repofig-lt { margin: 0; color: var(--c-text-3); }
+.fig[data-w="col"] .repofig { grid-template-columns: minmax(0, 1fr); grid-template-areas: "own" "hub" "svc"; row-gap: var(--sp-4); }
+.fig[data-w="col"] .repofig-own { justify-items: start; text-align: left; }
+.fig[data-w="col"] .repofig-own li { flex-direction: row; }
+.fig[data-w="col"] .repofig-h { justify-items: start; text-align: left; }
 
 /* Offering: providers fan into the hub, the hub leads the phase track (Failed under
    Provisioning, Not reported under the track). Vertical under rowMin. */

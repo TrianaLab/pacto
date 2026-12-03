@@ -52,7 +52,7 @@ Declared ↔ observed match: 72% of what Pacto can observe · 100% observed cove
 Contract completeness: 92% · 18 of 36 judged services fully described · most missing: readiness 18, dependencies 1
 Grouped by domain: 3 groups · services 40 (4 inferred) · external systems 1
 GROUP       KIND      SERVICES  INFERRED  EXTERNAL  MATCH  COMPLETE  ERRORS  WARNINGS  WORST
-platform    domain    36        0         0         76%    92%       11      22        non-compliant 9, cross-environment 3, health 7
+platform    domain    36        0         0         76%    92%       11      25        non-compliant 9, cross-environment 3, health 7
 (unknown)   unknown   4         4         0         0%     -         0       0         -
 (external)  external  0         0         1         -      -         0       0         -
 `

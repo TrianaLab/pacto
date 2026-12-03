@@ -41,6 +41,7 @@
   const loadFleetOverview = once(() => import('./views/FleetOverview.svelte'));
   const loadMyWorkView = once(() => import('./views/MyWorkView.svelte'));
   const loadFeedView = once(() => import('./views/FeedView.svelte'));
+  const loadRepositoryLensView = once(() => import('./views/RepositoryLensView.svelte'));
   const loadFleetEntityView = once(() => import('./views/FleetEntityView.svelte'));
   const loadChangeAnalysisView = once(() => import('./views/ChangeAnalysisView.svelte'));
   const loadOwnerDetailView = once(() => import('./views/OwnerDetailView.svelte'));
@@ -521,6 +522,9 @@
     <LazyView load={loadSettingsView} />
   {:else if route.view === 'not-found'}
     <LazyView load={loadNotFoundView} path={route.params.path || ''} />
+  {:else if route.view === 'repository'}
+    <LazyView load={loadRepositoryLensView} rf={route.params.rf || ''} text={route.params.text || ''} ownerKey={route.params.ownerKey || ''}
+      declaration={route.params.declaration || ''} offset={route.params.offset || ''} limit={route.params.limit || ''} {refreshTick} />
   {:else if route.view === 'fleet-overview'}
     <!-- Home: the Showing filter decides between what needs a team and the whole fleet (amendment 26g). -->
     {#if !route.params.showing && !scope.loaded}

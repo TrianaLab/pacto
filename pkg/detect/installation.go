@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -102,6 +104,15 @@ type Installation struct {
 	// SnapshotKeyID is its signing hint.
 	SnapshotKey   string `json:"snapshotKey,omitempty"`
 	SnapshotKeyID string `json:"snapshotKeyID,omitempty"`
+	// ProviderConfigs are the ProviderConfigs the operator read for the
+	// targets of the environment offerings in its cluster, at most
+	// envoffering.MaxProviderConfigs, with their credential source and never
+	// a credential; ProviderConfigKinds are the kinds
+	// (envoffering.KindOf) it listed in full. A target of any other kind
+	// reads unknown, so an operator that read none, or could not list a
+	// kind, never makes a target read missing.
+	ProviderConfigs     []envoffering.ProviderConfigRow `json:"providerConfigs,omitempty"`
+	ProviderConfigKinds []string                        `json:"providerConfigKinds,omitempty"`
 	// Pushes is every prefix a cluster-side process may push under.
 	Pushes   []string    `json:"pushes,omitempty"`
 	LastPush *PushResult `json:"lastPush,omitempty"`
@@ -120,6 +131,11 @@ type Installation struct {
 	// Allowed is the installation's allowed lists; nil from an operator
 	// that does not advertise them, which leaves every list unread.
 	Allowed *AllowedAd `json:"allowed,omitempty"`
+	// Blocks is the publishers and catalogs the installation trusts (chart
+	// values blocks.publishers and blocks.catalogs): empty when it lists
+	// none, nil from an operator that does not advertise them or with a
+	// list that does not validate, which leaves the trust list unread.
+	Blocks *block.Trust `json:"blocks,omitempty"`
 }
 
 // Declared is the Installation block as the capability answer reads it, with
@@ -130,9 +146,12 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 		return nil
 	}
 	d := &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
-		Source: "the operator's installation block in " + source}
+		Source: "the operator's installation block in " + source, Identity: inst.SnapshotKeyID}
 	if a := inst.Allowed; a != nil {
 		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models)}
+	}
+	if b := inst.Blocks; b != nil {
+		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs)}
 	}
 	return d
 }
@@ -179,10 +198,24 @@ func sanitizeInstallation(inst *Installation) {
 		o.Producer, o.Repository, o.Partial = clean(o.Producer), clean(o.Repository), clean(o.Partial)
 		o.Observed = cleanAll(o.Observed, MaxObservedOfferings)
 	}
+	if len(inst.ProviderConfigs) > envoffering.MaxProviderConfigs {
+		// A cut list may lack a ProviderConfig that exists: no kind reads
+		// whole, so every target reads unknown, never missing.
+		inst.ProviderConfigs, inst.ProviderConfigKinds = inst.ProviderConfigs[:envoffering.MaxProviderConfigs], nil
+	}
+	for i := range inst.ProviderConfigs {
+		r := &inst.ProviderConfigs[i]
+		r.APIVersion, r.Kind, r.Name, r.Source = clean(r.APIVersion), clean(r.Kind), clean(r.Name), clean(r.Source)
+		r.Federation = envoffering.FederationOf(r.Source) // the reader judges, never the writer's word
+	}
+	inst.ProviderConfigKinds = cleanAll(inst.ProviderConfigKinds, envoffering.MaxProviderConfigs)
 	if a := inst.Allowed; a != nil {
 		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders, &a.Models} {
 			*l = cleanAll(slices.Sorted(slices.Values(*l)), MaxAllowed)
 		}
+	}
+	if b := inst.Blocks; b != nil && b.Validate() != nil {
+		inst.Blocks = nil // a list nobody could judge by is unread, never trusted
 	}
 }
 

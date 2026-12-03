@@ -294,7 +294,7 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	case c.Owner == "" && declared == "":
 		return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is accepted for the first time")
 	}
-	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", c.Name, c.Version, c.Name, x.summary)
+	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
 		text += "  owner:\n    team: " + c.Owner + "\n"
 	}
@@ -303,7 +303,7 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	record := offeringRecord(contract.OfferingInferredFrom(producer, c.Name, c.Start.Inferred.Digest))
 	// The producer is the installation the detection observed, as the app's
 	// planner names it; the kernel refuses an offering with none.
-	producers := fmt.Appendf(nil, "producers:\n  - name: %q\n    observed: %q\n", c.Name, c.Start.Inferred.String())
+	producers := fmt.Appendf(nil, "observed:\n  name: %q\n  detection: %q\n", c.Name, c.Start.Inferred.String())
 	return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf(text + string(record)),
 		Files: map[string][]byte{block.ProducersFile: producers}}, nil
 }
@@ -397,4 +397,14 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	}
 	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
 	return ref, true, err
+}
+
+// Test runs the conformance suite on the draft plan p would publish,
+// planned again in the tab as Plan plans it; it writes nothing.
+func (w demoBlockWriter) Test(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Report, error) {
+	now, _, err := w.Plan(r, s, p.Change)
+	if err != nil {
+		return block.Report{}, err
+	}
+	return w.k.TestPlan(reqContext(r), now, block.TestOptions{}), nil
 }

@@ -14,7 +14,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -142,7 +142,10 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege \
 	test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review \
 	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
-	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend
+	test-acceptance-kind-producer-install test-acceptance-kind-producer-member \
+	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks \
+	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
+	test-acceptance-kind-environment-offerings
 
 test-acceptance-kind-dashboard:
 	bash tests/acceptance/kind/dashboard-modes.sh
@@ -189,6 +192,24 @@ test-acceptance-kind-managed-resources:
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh
 
+# Producers on a real API server (515-S5b): at profile idp the producer
+# installer installs a provider a person published by digest, with
+# dependency resolution off, under the guarded identity its runtime config
+# names; an unsigned producer and an uninstall while an offering uses it are
+# refused; the installer writes only its six resources and a ClusterRole
+# wrapped in an Object composes nothing; at the govern level the installer is
+# gone, every package stays and --detail install returns the manifests.
+test-acceptance-kind-producer-install:
+	bash tests/acceptance/kind/producer-install.sh
+
+# Producers on a member (515-S5b): a producer naming a joined member installs
+# there by digest and not on the hub, an offering available in the member's
+# environment reads ProducerNotInstalled until it lands, the claim renders on
+# the member, its connection Secret stays in the member's service namespace
+# and the workload reads it through Pacto's one envFrom patch.
+test-acceptance-kind-producer-member:
+	bash tests/acceptance/kind/producer-member.sh
+
 # The starter catalog's vcluster environment composition on a real API server:
 # a VCluster XR in a consumer namespace runs vcluster through Flux with no
 # cloud account, exposes its kubeconfig Secret and token issuer, installs the
@@ -213,10 +234,72 @@ test-acceptance-kind-idp-starter:
 # offerings (an inferred XRD it accepts, one it pushes) are listed and
 # consumed like the copied starter ones; a starter offering is replaced and
 # another removed with registry and cluster operations, a second copy keeps
-# the replacement; NGINX Gateway Fabric replaces Envoy Gateway with the same
-# contract. The operator image and the chart keep their digests throughout.
+# the replacement; one contract consumes the organization's own offering
+# beside the starter exposure offerings on Envoy Gateway and serves HTTPS.
+# The operator image and the chart keep their digests throughout.
 test-acceptance-kind-idp-starter-extend:
 	bash tests/acceptance/kind/idp-starter-extend.sh
+
+# Environments as offerings on a real API server, one phase per CI leg
+# (ENV_OFFERINGS_PHASES): create, where a preview environment payments
+# declares on the starter vcluster offering is provisioned with no person,
+# its virtual cluster joins the hub as a member with no manual step and the
+# member verifies what it applies against the hub's trusted root; retire,
+# where a member request for payments is held until the environment is
+# ready, its route answers over HTTPS through the member's gateway and the
+# environment is retired with no person once it expires; refusals, where a
+# missing ProviderConfig, a static one, a target outside the list, a target
+# outside unattendedTargets and the drop of a persistent environment are
+# each refused or wait for a person with the cluster unchanged; ci, where
+# pacto ci --publish --environment refuses an undeclared name, publishes a
+# pull request into its declared preview and waits until it is ready.
+test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-offerings-create \
+	test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals \
+	test-acceptance-kind-environment-offerings-ci
+
+test-acceptance-kind-environment-offerings-create:
+	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=pacto-env-offerings-create bash tests/acceptance/kind/environment-offerings.sh
+
+test-acceptance-kind-environment-offerings-retire:
+	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=pacto-env-offerings-retire bash tests/acceptance/kind/environment-offerings.sh
+
+test-acceptance-kind-environment-offerings-refusals:
+	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=pacto-env-offerings-refusals bash tests/acceptance/kind/environment-offerings.sh
+
+test-acceptance-kind-environment-offerings-ci:
+	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=pacto-env-offerings-ci bash tests/acceptance/kind/environment-offerings.sh
+
+# Sharing a building block between two installations: A publishes a block
+# and a signed catalog; B lists it trusted with A's verdict, imports it
+# narrowed (a person publishes, the copy keeps A's digest), holds a block an
+# untrusted publisher signed, refuses the import over /mcp, gives the
+# same codes as A, provisions it into the guarded namespace once its setup
+# ran and grades A's breaking upgrade the way A does.
+test-acceptance-kind-idp-share-blocks:
+	bash tests/acceptance/kind/idp-share-blocks.sh
+
+# An agent builds a service with infrastructure through offerings alone: on
+# the dashboard's /mcp with its own ServiceAccount token, it reads the
+# consumable postgresql offering, plans and proposes the promote of the
+# revision CI published on behalf of a person, reads the provision plan the
+# promoter raises and, after a second person approves, the database Ready and
+# signed. Then, with the Stage's autonomy raised, a shrink of that database
+# waits for a person, and override and unfreeze stay out of the agent's reach.
+# Last, the agent adopts a running Helm release and a plain Deployment through
+# wrapped offerings: observe-only, then managed, with no pod restarted, and a
+# wrap whose values would change the workload stays observe-only.
+# Every call and answer size is recorded against pkg/fleet/budgets.json.
+# AGENT_INFRA_PHASES narrows the phases (comma separated).
+test-acceptance-kind-agent-infra:
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap} bash tests/acceptance/kind/agent-infra.sh
+
+# The same agent tries every way around the offering path on its own
+# cluster: each row of pkg/block/testdata/conformance.yaml with a kind cell is
+# refused with its code and next step at every layer the agent or the cluster
+# reaches, and the Crossplane inventory and the provision intents stay
+# unchanged around it.
+test-acceptance-kind-agent-infra-refusals:
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-refusals} bash tests/acceptance/kind/agent-infra.sh
 
 # Multi-cluster reads on two real API servers: one dashboard started with
 # --context on the runner reads two kind clusters (an alias context of the

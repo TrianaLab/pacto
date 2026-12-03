@@ -41,8 +41,8 @@ func TestComposeRefusesNamesAndCycles(t *testing.T) {
 	}
 }
 
-// suiteBlock is a block every suite check passes but 7 and 9, which do
-// not run.
+// suiteBlock is a first version every suite check passes but 9, which
+// does not run.
 func suiteBlock(t *testing.T) Block {
 	t.Helper()
 	var doc schemax.Doc
@@ -73,11 +73,11 @@ func verdicts(rep Report) []string {
 }
 
 // TestKernelTestChecks: one fixture per suite check fails exactly that
-// check; checks 7 and 9 report not run, so a block nothing fails is
+// check; check 9 reports not run, so a block nothing fails is
 // incomplete, never passed.
 func TestKernelTestChecks(t *testing.T) {
 	trusted := func(context.Context) Facts { return Facts{Trust: &Trust{Signers: []string{"ci@acme"}}} }
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
 	run := func(b Block, facts func(context.Context) Facts) Report {
 		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref, TestOptions{})
 	}
@@ -118,6 +118,9 @@ func TestKernelTestChecks(t *testing.T) {
 		rep := run(b, tc.facts)
 		want := slices.Clone(base)
 		want[tc.check-1] = "failed"
+		if b.Version == "latest" {
+			want[6] = "not run" // no semver to grade the upgrade against
+		}
 		c := rep.Checks[tc.check-1]
 		if rep.Verdict != VerdictFailed || !slices.Equal(verdicts(rep), want) || c.Refusals[0].Code != tc.code {
 			t.Errorf("check %d (%s): %s %v %+v", tc.check, tc.code, rep.Verdict, verdicts(rep), c.Refusals)
@@ -141,7 +144,7 @@ func TestKernelTestChecks(t *testing.T) {
 // not run, never failed or passed.
 func TestKernelTestUnknown(t *testing.T) {
 	trusted := func(context.Context) Facts { return Facts{Trust: &Trust{Signers: []string{"ci@acme"}}} }
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
 	run := func(b Block, facts func(context.Context) Facts) Report {
 		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref, TestOptions{})
 	}
@@ -178,7 +181,7 @@ func TestKernelTestUnknown(t *testing.T) {
 	b = suiteBlock(t)
 	b.Params, b.ParamsUnread = nil, "configuration db takes its schema from oci://x, which is not read here"
 	rep := run(b, trusted)
-	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "not run", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}; !slices.Equal(verdicts(rep), want) ||
+	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}; !slices.Equal(verdicts(rep), want) ||
 		rep.Checks[1].Refusals[0].Code != refusal.OfferingSchemaOpen || len(rep.Checks[2].Refusals) != 0 {
 		t.Errorf("unread params: %v %+v", verdicts(rep), rep.Checks[1])
 	}

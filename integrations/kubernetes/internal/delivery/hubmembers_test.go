@@ -14,6 +14,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"reflect"
@@ -25,7 +26,9 @@ import (
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -466,4 +469,45 @@ func joinsOf(ctx context.Context, r *peerReader) delivery.ClusterJoinList {
 	defer r.mu.Unlock()
 	l, _ := r.joinsLocked(ctx)
 	return l
+}
+
+// TestMemberHandoffPublishesApprovedMembers: the hub's promoter writes the
+// recorder key of each member it approved, scoped to its hand-off stream,
+// into the recorder's ConfigMap until its context ends.
+func TestMemberHandoffPublishesApprovedMembers(t *testing.T) {
+	e := newPeerEnv(t)
+	eu, us := newPeer(peerEU, "eu-prod"), newPeer(peerUS, "us-prod")
+	der, _ := x509.MarshalPKIXPublicKey(eu.key.Public())
+	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	s := delivery.TargetSnapshot{Cluster: eu.uid, AsOf: e.now.Format(time.RFC3339), Completeness: fleet.CompletenessComplete,
+		Publisher: "pacto-system/pacto-operator-delivery-recorder", Join: eu.join()}
+	s.Join.RecorderKey = &delivery.TrustedKey{PublicKey: pemKey}
+	kp, _ := signing.FromPrivateKey(eu.key)
+	b, err := delivery.SignTargetSnapshot(t.Context(), signing.Keyed(kp, ""), delivery.NewTargetSnapshotStatement(s))
+	must(t, err)
+	repo, _ := ocireferrer.Open(e.path, ocireferrer.Options{})
+	_, err = deliveryrecord.PushTargetSnapshot(t.Context(), repo, eu.uid, b)
+	must(t, err)
+	e.publish(t, us, e.now)
+	e.decide(t, eu, delivery.JoinApprove, "alice@acme.com")
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: "identity"}}
+	c := fake.NewClientBuilder().WithObjects(cm).Build()
+	m := &MemberHandoff{Peers: e.options(false), Client: c, Namespace: "pacto-delivery", Name: "identity"}
+	must(t, m.publish(t.Context()))
+	must(t, c.Get(t.Context(), client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	tc, err := delivery.ParseTrust([]byte(cm.Data[ProvisionHandoffTrustFile]))
+	if err != nil || len(tc.Keys) != 1 || tc.Keys[0].Name != "member-recorder:eu-prod" ||
+		!slices.Equal(tc.Keys[0].Streams, []string{delivery.ProvisionHandoffStream(peerHub, peerEU)}) {
+		t.Fatalf("published %v (%v)", cm.Data, err)
+	}
+	// A list read in part keeps what was published; Start logs and stops
+	// with its context.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	m = &MemberHandoff{Peers: e.options(false), Client: c, Namespace: "pacto-delivery", Name: "identity"}
+	must(t, m.Start(ctx))
+	must(t, c.Get(t.Context(), client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	if cm.Data[ProvisionHandoffTrustFile] == "" {
+		t.Fatal("an unread join list removed the members' keys")
+	}
 }

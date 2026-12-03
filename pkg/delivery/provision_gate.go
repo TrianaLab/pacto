@@ -100,7 +100,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -173,11 +173,18 @@ func planned(in PlanInput, plan ProvisionPlan) []validation.ResolvedConfigRef {
 // offeringGate admits each offering a change renders only when the
 // reference pins a digest, the offering is declared rather than inferred,
 // the installation accepts it, its version is inside the dependency's range
-// and it meets what the dependency requires.
+// and it meets what the dependency requires; and, for an offering that names
+// its producers, only once the cluster it renders on holds the producer for
+// the Stage's environment (producerNotes).
 func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, r := range planned(in, plan) {
 		notes = append(notes, offeringNotes(in, r)...)
+	}
+	for _, c := range plan.Changes {
+		if c.Action != ProvisionDelete && c.RendersOn != "" {
+			notes = append(notes, producerNotes(in, c, in.To.ConfigRefs[c.Configuration].OfferingFS)...)
+		}
 	}
 	return gateVerdict(GateOffering, "every offering is pinned, accepted and in range", notes)
 }
@@ -190,20 +197,13 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 			msg: "configuration " + r.Name + " names offering " + slug + " by " + r.Ref + ", which pins no digest; run pacto lock"}}
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
-		if inferredBundle(fsys) {
+		if validation.UnacceptedOffering(fsys) {
 			return []note{{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>",
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
 	out := acceptanceNotes(in, r, slug)
 	return append(out, dependencyNotes(in, r, slug)...)
-}
-
-// inferredBundle reports whether fsys holds an inferred record, or one Pacto
-// cannot read: an accepted offering ships none (the declare engine drops it).
-func inferredBundle(fsys fs.FS) bool {
-	rec, err := contract.ReadInferredRecord(fsys)
-	return rec != nil || err != nil
 }
 
 // acceptanceNotes judges the signature check of the offering r names with
@@ -279,12 +279,15 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 	refs := planned(in, plan)
 	var notes []note
 	if len(refs) > 0 {
-		given, _ := environmentValues(in.To, in.Stage.Environment) // read by PlanProvision already: an error left it no change
+		claims, _ := contract.ClaimsOf(in.To.Bundle.Contract, in.To.Bundle.FS) // read by PlanProvision already: an error left it no change
 		for _, r := range refs {
-			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
-			defaults := in.To.Bundle.Contract.Configurations[i].Values
-			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, defaults, given[r.Name], in.Stage.Environment, in.Allowed)...)
-			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(defaults, given[r.Name]))...)
+			c := claims[slices.IndexFunc(claims, func(c contract.Claim) bool { return c.Configuration == r.Name })]
+			var given any
+			if v, ok := c.Environments[in.Stage.Environment]; ok {
+				given = v
+			}
+			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, c.Values, given, in.Stage.Environment, in.Allowed)...)
+			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(c.Values, given))...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
@@ -346,7 +349,7 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 	unread := map[fleet.ServiceKey]bool{}
 	for _, rep := range holderReports(in, r) {
 		held, ok := holderValues(in, rep)
-		if !ok {
+		if !ok || hidesHost(hosts, held) {
 			unread[rep.ServiceKey] = true
 			continue
 		}
@@ -376,7 +379,21 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 // service's configuration of r's offering in the Stage's environment.
 func holderReports(in PlanInput, r validation.ResolvedConfigRef) []fleet.ProvisioningRecord {
 	repo, _, _ := contract.SplitOCIRef(r.Ref)
-	return slices.DeleteFunc(observedReports(in.Snapshot, ""), func(rep fleet.ProvisioningRecord) bool {
+	reps := observedReports(in.Snapshot, "")
+	// The snapshot keeps only reports of the revisions it holds; a resource
+	// an earlier revision provisioned, and no later provision changed, is
+	// reported under that earlier revision and still holds its host.
+	for _, raw := range in.Provisioned {
+		rep := fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKeyDomain(raw.Domain, raw.Service), Service: raw.Service, Domain: raw.Domain,
+			Digest: raw.Digest, Kind: raw.Kind, Name: raw.Name, Environment: raw.Environment, Provider: raw.Provider,
+			ExternalRef: raw.ExternalRef, Outcome: raw.Outcome, ObservedAt: raw.ObservedAt, Verified: raw.Verified}
+		if rep.Verified && rep.Outcome == string(evidence.Observed) && !slices.ContainsFunc(reps, func(o fleet.ProvisioningRecord) bool {
+			return o.ServiceKey == rep.ServiceKey && o.Digest == rep.Digest && o.Kind == rep.Kind && o.Name == rep.Name && o.Environment == rep.Environment
+		}) {
+			reps = append(reps, rep)
+		}
+	}
+	return slices.DeleteFunc(reps, func(rep fleet.ProvisioningRecord) bool {
 		return rep.Environment != in.Stage.Environment || rep.Kind != "configuration" || ownReport(in, rep) ||
 			rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering
 	})
@@ -415,8 +432,38 @@ func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, b
 	if vals, ok := in.StatusValues[rep.Digest][rep.Name]; ok {
 		return vals, true
 	}
+	if vals, ok := revisionValues(in, rep, rep.Digest); ok {
+		return vals, true
+	}
+	// A report of a revision the snapshot does not hold is of a resource no
+	// later provision changed: the service's revision here sets its values.
 	for _, rev := range in.Snapshot.Revisions {
-		if rev.ServiceKey != rep.ServiceKey || rev.Digest != rep.Digest || rev.Contract == nil {
+		if rev.ServiceKey == rep.ServiceKey && rev.Digest != rep.Digest {
+			if vals, ok := in.StatusValues[rev.Digest][rep.Name]; ok {
+				return vals, true
+			}
+			if vals, ok := revisionValues(in, rep, rev.Digest); ok {
+				return vals, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// hidesHost reports whether held omits an object one of hosts lies in: the
+// host the holder sets there is unknown.
+func hidesHost(hosts []validation.AllowedValue, held map[string]any) bool {
+	return slices.ContainsFunc(hosts, func(h validation.AllowedValue) bool {
+		_, hidden := held[h.Path[0]].(omittedObject)
+		return len(h.Path) > 1 && hidden
+	})
+}
+
+// revisionValues is the values rep's configuration sets in the snapshot's
+// revision digest of rep's service; false when the snapshot holds none.
+func revisionValues(in PlanInput, rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
+	for _, rev := range in.Snapshot.Revisions {
+		if rev.ServiceKey != rep.ServiceKey || rev.Digest != digest || rev.Contract == nil {
 			continue
 		}
 		for _, c := range rev.Contract.Configurations {

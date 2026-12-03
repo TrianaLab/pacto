@@ -432,6 +432,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 	}
 	d.watchRegistry()
 	d.raiseRamp()
+	d.heldEnvironmentDelete()
 	return nil
 }
 

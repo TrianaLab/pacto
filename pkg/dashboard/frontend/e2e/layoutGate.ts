@@ -50,7 +50,7 @@ export function installScaleFixture(): void {
     memo.set(s, out);
     return out;
   };
-  const ENTITY_KINDS = new Set(['service', 'revision', 'target', 'owner', 'domain', 'source', 'offering', 'external']);
+  const ENTITY_KINDS = new Set(['service', 'revision', 'target', 'owner', 'domain', 'source', 'offering', 'external', 'environment']);
   // Every entity reference carries its display label beside its key: lengthen the label,
   // keep the key. Owner names printed beside a service are lengthened the same way, and
   // so are the context bits a reference shows beside its name (its domain, its parent
@@ -217,6 +217,8 @@ export function installScaleFixture(): void {
         if (i % 2) { r.hiddenConsumers = 1234; r.hiddenProviders = 12; r.targetsUnknown = true; r.targets = 0; }
         // 515-S8: three long publishers and more than the row lists.
         r.publishers = [longName('publisher-a'), longName('publisher-b'), longName('publisher-c')]; r.publishersMore = 7;
+        // 515-S14: three long catalogs its providers were imported from.
+        r.importedFrom = [longName('catalog-a'), longName('catalog-b'), longName('catalog-c')];
       });
       const ag = doc.aggregate as Record<string, unknown> | undefined;
       // Only the bare failed list is the figure's: a failed list narrowed further keeps the engine's answer.
@@ -650,6 +652,45 @@ export function installScaleFixture(): void {
         });
       }
     }
+    // 508-S9: the repository page at its longest: 200-character owners and services
+    // past the figure's five a side, 60 publishes with 300-character refs, every run
+    // state and badges for two services.
+    if (route === '/api/fleet/entities/repository') {
+      const r = doc.repository as Record<string, unknown> | undefined;
+      if (r) {
+        const ref0 = { kind: 'service', status: 'Compliant' };
+        r.services = Array.from({ length: 8 }, (_, i) => ({ ...ref0, key: `ghcr.io/acme/${longName(`service-${i}`)}`, label: longName(`service-${i}`), href: `/fleet/services/svc-${i}` }));
+        r.servicesTotal = 240;
+        r.owners = Array.from({ length: 7 }, (_, i) => ({ kind: 'owner', key: `team:${longName(`team-${i}`)}`, label: longName(`team-${i}`), href: `/fleet/owners/team-${i}` }));
+        const longRef = `refs/heads/${longName('release')}`.padEnd(300, 'r').slice(0, 300);
+        r.publishes = Array.from({ length: 60 }, (_, i) => ({ revision: { kind: 'revision', key: `ghcr.io/acme/svc@sha256:${String(i).padStart(64, '0')}`, label: `${longName('service')} 1.0.${i}`, href: `/fleet/revisions/r-${i}` },
+          service: 'ghcr.io/acme/svc', version: `1.0.${i}`, signature: 'verified', ref: longRef, commit: 'f'.repeat(40), at: '2026-11-24T09:00:00Z' }));
+        r.publishesTotal = 1200;
+        r.runs = ['clear', 'blocked', 'unverified'].map((state, i) => ({ state, kind: 'impact', service: longName(`service-${i}`), ref: longRef, at: '2026-11-24T09:00:00Z', runUrl: `https://ci.example/${longName('run')}`, joinedBy: 'repository' }));
+        r.badges = [longName('service-0'), longName('service-1')];
+      }
+    }
+    // 508-S9: repository lists at their longest: 200-character names and owners, a
+    // tally of thousands, and every caller and plan. __pactoRepoCalm answers no gap.
+    if (route === '/api/fleet/entities' && q.get('kinds') === 'repository') {
+      const calm = (window as unknown as { __pactoRepoCalm?: boolean }).__pactoRepoCalm;
+      const noCi = q.get('noCi') === 'true';
+      const total = noCi ? (calm ? 0 : 1240) : 4800;
+      const off = Number(q.get('offset') || 0), lim = Number(q.get('limit') || 25);
+      const callers = ['workflow', 'old', 'none', 'unknown'], plans = ['clear', 'blocked', 'unverified', 'none', 'unknown'];
+      doc.entities = Array.from({ length: Math.max(0, Math.min(lim, total - off)) }, (_, k) => {
+        const i = off + k, name = longName(`repository-${i}`), key = `github.com/${longName('organization')}/${name}`;
+        const caller = noCi ? 'none' : callers[i % 4], inferred = noCi || i % 5 === 4;
+        return { kind: 'repository', key, label: name, secondary: key.slice(0, key.lastIndexOf('/')), href: `/fleet/repositories/${encodeURIComponent(key)}`, status: plans[i % 5], services: 1200 + i,
+          ...(inferred ? { declaration: 'inferred' } : {}),
+          repositoryFacts: { caller, callerReason: 'synthetic', plan: { state: noCi ? 'unknown' : plans[i % 5] }, services: ['s'], servicesTotal: 1200 + i,
+            owners: [`team:${longName(`team-${i}`)}`, `team:${longName(`team-${i + 1}`)}`], provenance: inferred ? 'inferred' : 'attested', rungs: inferred ? ['image-label', 'repository-map'] : [], gap: caller === 'none' } };
+      });
+      doc.total = total; doc.count = (doc.entities as unknown[]).length; doc.offset = off; doc.limit = lim; doc.truncated = off + lim < total;
+      doc.aggregate = { ...(doc.aggregate as object ?? {}), repositories: noCi
+        ? { byCaller: { workflow: 0, old: 0, none: total, unknown: 0 }, byPlan: { clear: 0, blocked: 0, unverified: 0, none: 0, unknown: total }, gaps: total, attested: 0, inferred: total, servicesWithoutRepository: 3150 }
+        : { byCaller: { workflow: 1200, old: 1200, none: 1200, unknown: 1200 }, byPlan: { clear: 960, blocked: 960, unverified: 960, none: 960, unknown: 960 }, gaps: 1240, attested: 3840, inferred: 960, servicesWithoutRepository: 3150 } };
+    }
     // The external list's hidden line: systems only services you cannot see declare.
     if (route === '/api/fleet/entities' && q.get('kinds') === 'external' && !narrowed) doc.hidden = 12;
     // 'external entity name only, hidden, folded and truncated': the states a demo
@@ -748,6 +789,9 @@ export function installScaleFixture(): void {
       if (prov && prov.items.length) {
         const base = prov.items[0];
         const svc = base.service as Record<string, unknown>;
+        // 515-S14: every provider is an imported block with a long catalog and source.
+        base.import = { catalog: longName('acme-platform-catalog'), source: `registry.acme-platform.example/${longName('blocks')}@sha256:${'4c1e5a'.repeat(11)}`,
+          publisherVerdict: 'passed', localVerdict: 'incomplete', asOf: '2026-11-25T09:00:00Z' };
         prov.items = Array.from({ length: Math.min(10, 25) }, (_, i) => i === 0 ? base : ({
           ...base, service: { ...svc, key: `${svc.key}-p${i}`, label: `${svc.label}-provider-${i}`, href: `${svc.href}-p${i}` },
         }));
@@ -3549,6 +3593,16 @@ function openGenerated(n: number): (page: Page) => Promise<void> {
   };
 }
 
+// 515-S13: the environment page of the generated fleet's first preview, pr-1, which
+// names the generator's environment offering.
+function openGeneratedEnvironment(n: number): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto(`/?fleet=${n}#/fleet/environments/pr-1`);
+    await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
+    await expect(page.getByTestId('environment-status')).toBeVisible({ timeout: 300_000 });
+  };
+}
+
 // 509-S12: the full map at a level of detail with what a pointer opens there (a
 // selected service or a group's tooltip), through the map's test hooks.
 type MapStateHooks = { idle: () => Promise<void>; select: () => boolean; pin: () => boolean };
@@ -4088,9 +4142,80 @@ export const ROUTES: Route[] = [
     },
   },
   { name: 'offering entity', hash: '#/fleet/offerings/messaging' },
+  // 508-S9: the repository page with every section open.
+  {
+    name: 'repositories: detail',
+    open: async (page) => {
+      await page.goto(`/#/fleet/repositories/${encodeURIComponent('github.com/trianalab/pacto-demo')}`);
+      const body = page.locator('.repository-entity');
+      await expect(body).toBeVisible({ timeout: 30_000 });
+      await body.locator('details').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+    },
+  },
+  { name: 'repositories: services lens', list: true, hash: '#/fleet/services?tab=repos' },
+  {
+    name: 'repositories: services lens table', list: true,
+    open: async (page) => {
+      await page.goto('/#/fleet/services?tab=repos&rf=gap');
+      const t = page.locator('[data-testid="repository-lens-table"]');
+      await expect(t).toBeVisible({ timeout: 30_000 });
+      await t.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+    },
+  },
+  {
+    name: 'repositories: data sources figure', list: true,
+    open: async (page) => {
+      await page.goto('/#/fleet/sources');
+      const f = page.locator('[data-testid="repository-ci-figure"]');
+      await expect(f).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  {
+    name: 'repositories: my work with gaps',
+    open: async (page) => {
+      await page.goto('/#/fleet/owners/team:catalog-team');
+      await expect(page.locator('[data-testid="repositories-without-ci"] li').first()).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  {
+    name: 'repositories: my work calm',
+    open: async (page) => {
+      await page.evaluate(() => { (window as unknown as { __pactoRepoCalm?: boolean }).__pactoRepoCalm = true; });
+      await page.goto('/#/fleet/owners/team:catalog-team');
+      await expect(page.locator('[data-testid="repositories-without-ci-calm"]')).toBeVisible({ timeout: 30_000 });
+    },
+  },
   { name: 'offering entity postgresql unsigned provisioning', hash: '#/fleet/offerings/postgresql' },
   { name: 'offering entity adapters', hash: '#/fleet/offerings/security-scanning' },
   { name: 'offering entity unresolved uses', hash: '#/fleet/offerings/shared-config' },
+  // 515-S13: the environment page, its table view, an environment offering's Targets
+  // expanded, the cluster a preview produced and the page over a generated fleet.
+  { name: 'environment entity', hash: '#/fleet/environments/pr-482' },
+  {
+    name: 'environment entity, table view',
+    open: async (page) => {
+      await page.goto('/#/fleet/environments/pr-482');
+      const table = page.locator('[data-testid=environment-table]');
+      await expect(table).toBeAttached({ timeout: 30_000 });
+      await table.getByRole('button').click();
+    },
+  },
+  {
+    // environment-vcluster's in-cluster target needs no ProviderConfig, so the block is
+    // environment-cloud's: prod-eu unavailable, dev-eu available.
+    name: 'offering entity, environment targets expanded',
+    open: async (page) => {
+      await page.goto('/#/fleet/offerings/environment-cloud');
+      const block = page.locator('[data-testid=offering-targets] details');
+      await expect(block).toBeAttached({ timeout: 30_000 });
+      await block.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await expect(page.locator('[data-testid=offering-target]').first()).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'cluster page, produced for environment', list: true, hash: '#/fleet/sources' },
+  { name: 'environment entity 3000', full: true, fleet: 3000, open: openGeneratedEnvironment(3000) },
+  { name: 'environment entity 10000', full: true, fleet: 10000, open: openGeneratedEnvironment(10000) },
   { name: 'change analysis offering event', hash: '#/fleet/changes?offering=postgresql&event=unavailable' },
   { name: 'change analysis external changed', hash: '#/fleet/changes?external=stripe&event=changed' },
   { name: 'change analysis external unavailable', hash: '#/fleet/changes?external=stripe&event=unavailable' },
@@ -4114,6 +4239,23 @@ export const ROUTES: Route[] = [
       await input.fill('^16.0.0');
       await expect(page.locator('[data-testid="versions-successor"]').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the fill scrolled the input into view; the gate reads from the top
+    },
+  },
+  {
+    // 515-S14: an imported block's publisher tip carries its import lines; it is checked to stay inside the viewport,
+    // then closed before the matrix measures (an open tip overlays the page by design).
+    name: 'offerings imported tooltip',
+    open: async (page) => {
+      await page.goto('/#/fleet/offerings/postgresql');
+      // The scale fixture makes every provider an imported block with long values.
+      const line = page.getByTestId('offering-provider').first().getByTestId('provider-publisher');
+      await line.getByRole('button').focus();
+      const tip = line.locator('.help-body');
+      await expect(tip).toContainText('Tested here: incomplete', { timeout: 30_000 });
+      expect(await tip.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; })).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   // The external list folded into Home as its External systems fold (#600 P24).

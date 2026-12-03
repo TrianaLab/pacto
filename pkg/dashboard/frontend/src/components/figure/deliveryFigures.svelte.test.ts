@@ -120,6 +120,14 @@ describe('EnvFleetFigure', () => {
     unmount(c);
   });
 
+  it('marks an environment an offering produces with a link to its page', async () => {
+    const { target, c } = render(EnvFleetFigure, { byEnvironment, href, fromOffering: new Set(['test']) }, false);
+    await settle();
+    const marks = [...target.querySelectorAll('[data-testid="ladder-from-offering"]')];
+    expect(marks.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['from offering', '#/fleet/environments/test']]);
+    unmount(c);
+  });
+
   it('ends every share bar in an open cap when the listing is partial (S5a)', async () => {
     const { target, c } = render(EnvFleetFigure, { byEnvironment, href, partial: true }, false);
     await settle();

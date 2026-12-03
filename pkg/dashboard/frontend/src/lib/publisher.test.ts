@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { publishersLine, publisherTip, rowPublisherTip } from './publisher.ts';
+import { importLines, publishersLine, publisherTip, rowPublisherTip } from './publisher.ts';
 
 describe('publisher mark words', () => {
   it('lists the labels and counts the rest', () => {
@@ -25,5 +25,25 @@ describe('publisher mark words', () => {
     expect(rowPublisherTip(['acme', 'not checked'], 0, 'unknown')).toMatch(/^Signed by acme; some providers not checked\. Signature unknown: /);
     expect(rowPublisherTip(['acme', 'signature invalid'], 0, 'unverified')).toMatch(/^Signed by acme; some providers signature invalid\. Signature unverified: checked against /);
     expect(publisherTip({ status: 'unknown' })).toMatch(/^No signer read\. Signature unknown: no source checked/);
+  });
+
+  it('adds where an imported block came from and both verdicts, on their own lines', () => {
+    const imp = { catalog: 'acme-platform', source: 'a.example/pg@sha256:1', publisherVerdict: 'passed', localVerdict: 'passed', asOf: '2026-11-25T09:00:00Z' };
+    expect(importLines(imp)).toBe('Imported from acme-platform.\nTested here: passed (2026-11-25), publisher: passed.');
+    expect(publisherTip({ status: 'verified', signer: 'me@x' }, imp)).toMatch(/you may use it\.\nImported from acme-platform\.\nTested here: passed/);
+    expect(publisherTip({ status: 'verified', signer: 'me@x' })).not.toContain('\n');
+    expect(importLines(null)).toBe('');
+  });
+
+  it('reads an incomplete local suite as incomplete, never passed, and a ref without a catalog by its ref', () => {
+    const tip = importLines({ source: 'a.example/pg@sha256:1', publisherVerdict: 'none', localVerdict: 'incomplete', asOf: '2026-11-25T09:00:00Z' });
+    expect(tip).toBe('Imported from a.example/pg@sha256:1.\nTested here: incomplete (2026-11-25, a check did not run), publisher: no verdict.');
+    expect(tip).not.toContain('passed');
+    expect(importLines({ source: 's', asOf: '0001-01-01T00:00:00Z' })).toBe('Imported from s.\nTested here: unknown, publisher: unknown.');
+  });
+
+  it('names where a row\'s providers were imported from', () => {
+    expect(rowPublisherTip(['acme'], 0, 'verified', ['acme-platform', 'b'])).toMatch(/you may use it\.\nImported from acme-platform, b\.$/);
+    expect(rowPublisherTip(['acme'], 0, 'verified', [])).not.toContain('Imported');
   });
 });

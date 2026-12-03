@@ -175,6 +175,20 @@ func driftState(snap *FleetSnapshot, head *ContractRevision, obs OfferingObserva
 	return "", ""
 }
 
+// unobservedOffering reports whether s, a contributed offering, is one its
+// producer no longer observes: its last run read every source object, is
+// fresh and lists no source object of s (an XRD deleted, say). Its records
+// stay in the registry, but it is no offering any more; an observation that
+// is partial, stale or missing proves nothing, so s stays listed.
+func (snap *FleetSnapshot) unobservedOffering(s *ServiceRecord) bool {
+	if s.Contribution == nil {
+		return false
+	}
+	obs, observed := snap.offeringObs[s.Contribution.Producer]
+	return observed && readShort(obs, observed) == "" && obs.AsOf != nil &&
+		snap.GeneratedAt.Sub(*obs.AsOf) <= cmp.Or(snap.provisioningWindow, RecentEvidenceWindow) && !slices.Contains(obs.Observed, s.Offering)
+}
+
 // readShort is why the producer's observation proves nothing: its records
 // were not all read or its last run stopped short; "" otherwise.
 func readShort(obs OfferingObservation, observed bool) string {

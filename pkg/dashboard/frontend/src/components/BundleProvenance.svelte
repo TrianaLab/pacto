@@ -7,6 +7,8 @@
   import { formatCount } from '../lib/format.ts';
   import { formatDate } from '../lib/dateFormat.ts';
   import { signatureState } from '../lib/distributions.ts';
+  import { fleetEntityUrl } from '../lib/router.ts';
+  import { repositoryKeyOf } from '../lib/repositories.ts';
 
   // The bundle signature check and the OCI referrers of one revision, as the source
   // that read it from a registry reported them. `bundle` is null when no source that
@@ -32,6 +34,8 @@
       <IdentityBadge label={st.label} tone={st.tone} />
       {#if st.value === 'verified'}<span class="bp-v">Signed by <bdi>{sig.signer}</bdi></span>{/if}
     </div>
+    <!-- The repository a verified CI certificate attests opens its page (508-S9). -->
+    {#if sig?.signerRepository}<div class="bp-row" data-testid="bundle-repository"><span class="bp-k">Repository</span><a class="bp-v" href={fleetEntityUrl('repository', repositoryKeyOf(sig.signerRepository))} title={sig.signerRepository}><bdi>{repositoryKeyOf(sig.signerRepository)}</bdi></a>{#if sig.signerRef}<span class="bp-note"><bdi title={sig.signerRef}>{sig.signerRef}</bdi></span>{/if}</div>{/if}
     {#if sig}<div class="bp-row" class:bp-muted={sig.source === 'inferred'} data-testid="bundle-checked-against"><span class="bp-k">Checked against</span><span>{checked}</span><ProvenanceMark label="Why this check" text={checkedTip} /></div>{/if}
     <!-- A verified signature names its signer on the Signature row already. -->
     {#if sig?.signer && st.value !== 'verified'}<div class="bp-row"><span class="bp-k">Signer</span><span class="bp-v">{sig.signer}</span></div>{/if}

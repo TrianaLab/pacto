@@ -272,7 +272,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible)
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!offeringSourceHidden(s, visible) && !hidesResources(s, visible) {
+		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) {
 		if !providersNarrowed(s, visible, workloadVisible, clusters) {
 			return q
 		}
@@ -327,8 +327,12 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	// service never shows as the holder of a name.
 	markTemplates(&out)
 	restrictExternals(&out, s, visible)
+	out.hiddenRepositoryServices, out.hiddenRepositoryCount = hiddenRepositories(s, &out, hiddenSvc)
 	restrictOfferingDrift(&out, s, hiddenSvc, visible)
+	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
+	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
 	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
+	out.hiddenEnvironmentTargets, out.hiddenEnvironmentServices = hiddenByEnvironment(&out, s)
 	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)
 	out.hiddenProviderMatch = hiddenProviderMatch(s, out.hiddenProviders, hiddenSvc)
 	restrictReports(&out, s)
@@ -491,6 +495,12 @@ func restrictReports(out, s *FleetSnapshot) {
 	out.Usage = slices.DeleteFunc(slices.Clone(s.Usage), func(rec UsageRecord) bool {
 		return out.Services[rec.ServiceKey] == nil || hiddenUse[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}]
 	})
+	// A restricted reader sees the spend of the services it may see only:
+	// unattributed and idle spend may be a hidden namespace's.
+	out.Spend = slices.DeleteFunc(slices.Clone(s.Spend), func(rec SpendRecord) bool { return out.Services[rec.ServiceKey] == nil })
+	// A child's services are the child's, read with its credential, never
+	// this view's: a restricted reader sees each child as hidden.
+	out.Installations = nil
 }
 
 // hiddenUseKeys is every entry a visible consumer's report may name on a
@@ -646,6 +656,34 @@ func targetsHidden(out *FleetSnapshot, services map[ServiceKey]*ServiceRecord, o
 		}
 	}
 	return offeringOnly
+}
+
+// hiddenByEnvironment counts, per environment, the targets of s the view out
+// dropped and the services that run there with no target out shows there.
+func hiddenByEnvironment(out, s *FleetSnapshot) (targets, services map[string]int) {
+	targets, services = map[string]int{}, map[string]int{}
+	shown := map[string]map[ServiceKey]bool{}
+	for _, t := range out.Targets {
+		if shown[t.Environment] == nil {
+			shown[t.Environment] = map[ServiceKey]bool{}
+		}
+		shown[t.Environment][t.ServiceKey] = true
+	}
+	counted := map[string]map[ServiceKey]bool{}
+	for k, t := range s.Targets {
+		if t.Environment == "" || out.Targets[k] != nil {
+			continue
+		}
+		targets[t.Environment]++
+		if counted[t.Environment] == nil {
+			counted[t.Environment] = map[ServiceKey]bool{}
+		}
+		if !shown[t.Environment][t.ServiceKey] && !counted[t.Environment][t.ServiceKey] {
+			counted[t.Environment][t.ServiceKey] = true
+			services[t.Environment]++
+		}
+	}
+	return targets, services
 }
 
 // keepsEveryName reports whether a caller restricted or not may see every
@@ -1570,6 +1608,12 @@ func restrictOfferingDrift(out, s *FleetSnapshot, hiddenSvc map[ServiceKey]bool,
 	}
 }
 
+// providerConfigsUnreadable reports whether a ProviderConfig observation of
+// s comes from a cluster the caller may read nothing in.
+func providerConfigsUnreadable(s *FleetSnapshot, readable map[string]bool, visible func(cluster, namespace string) bool) bool {
+	return slices.ContainsFunc(s.providerConfigs, func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
+}
+
 // offeringFromHidden reports whether the caller may not see the producer's
 // newest record of from (<producer>/<service>), or the cluster that
 // advertised it or the producer's observation, whether or not a record was
@@ -1587,6 +1631,12 @@ func offeringFromHidden(s *FleetSnapshot, from string, hiddenSvc map[ServiceKey]
 // one the caller may not read the scope of.
 func headHidden(head *ContractRevision, visible func(cluster, namespace string) bool) bool {
 	return head.contributor.Cluster != "" && !visible(head.contributor.Cluster, "")
+}
+
+// hidesSourceRows reports whether the view hides an offering source, a
+// managed resource or, for a restricted reader, a child installation.
+func hidesSourceRows(s *FleetSnapshot, visible func(cluster, namespace string) bool, restricted bool) bool {
+	return offeringSourceHidden(s, visible) || hidesResources(s, visible) || restricted && len(s.Installations) > 0
 }
 
 // offeringSourceHidden reports whether some declared offering of s was

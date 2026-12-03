@@ -411,6 +411,11 @@ func TestAdapterWritesBlockLabels(t *testing.T) {
 	if why := labelBlock(render(t, c, "staging", 1), c, svc, "staging", ""); !strings.Contains(why, "ObjectNotLabeled") && !strings.Contains(why, "block-version") {
 		t.Errorf("why = %q", why)
 	}
+	// A Stage-less environment intent names no service: its object is
+	// labelled whole without one.
+	if why := labelBlock(render(t, c, "pr-482", 1), c, delivery.ServiceRef{}, "pr-482", "1.2.0"); why != "" {
+		t.Errorf("an environment's object was refused: %s", why)
+	}
 }
 
 // TestRenderResolvesAnnotatedOffering pins that the adapter and the mapper

@@ -70,6 +70,12 @@ describe('fleetEntityBreadcrumbs (H) — entity-relationship trails from canonic
     expect(t[1].href).toBe('#/fleet?showing=all&fold=externals');
   });
 
+  it('environment: Overview > Environments > pr-482 (the Delivery Environments view lists it)', () => {
+    const t = fleetEntityBreadcrumbs({ entity: { kind: 'environment', key: 'pr-482', label: 'pr-482' } });
+    expect(t.map((c) => c.label)).toEqual(['Overview', 'Environments', 'pr-482']);
+    expect(t[1].href).toBe('#/delivery/environments');
+  });
+
   it('source: Overview > Data sources > kubernetes', () => {
     const t = fleetEntityBreadcrumbs({ entity: { kind: 'source', key: 'kubernetes', label: 'kubernetes' } });
     expect(t.map((c) => c.label)).toEqual(['Overview', 'Data sources', 'kubernetes']);

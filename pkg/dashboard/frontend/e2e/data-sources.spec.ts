@@ -13,14 +13,14 @@ const FLUX_INSTALL_HINT = 'Set idp.flux.install=true on this Pacto release, at t
  * and honest about the two different things a source page counts.
  *
  * The demo fleet is the fixture and it is adversarial on purpose (examples/demo/
- * source_fleet.go): fifteen sources in three health states, of which `local` is Available
+ * source_fleet.go): twenty-two sources in three health states, of which `local` is Available
  * and `edge-cluster` is Unavailable. That combination is the whole point -- it means
  * the snapshot is partial WHILE the source you are looking at is fine, which is the
  * state that used to print "Source unavailable" above a page badged Available.
  *
  * None of these can be proven off the components. The unit tests prove each piece draws
  * what it is handed; only the built browser proves the overview, the inventory and the
- * source page are describing the same fifteen sources, that the links between them land,
+ * source page are describing the same twenty-two sources, that the links between them land,
  * and that a number computed over the complete population did not quietly become a
  * number computed over the page.
  */
@@ -28,15 +28,17 @@ const FLUX_INSTALL_HINT = 'Set idp.flux.install=true on this Pacto release, at t
 const flat = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 /**
- * The demo fleet: 13 available (the service-graph trace backend, the linked
- * workloads, the hub's two members, the Backstage catalog and the Evidence Server
- * among them), 1 partial
+ * The demo fleet: 17 available (the service-graph trace backend, the linked
+ * workloads, the hub's two members, the preview member pr-482 produced, the
+ * Backstage catalog, the Evidence Server, the two OpenCost cost sources and the
+ * retail child installation among them),
+ * 1 partial
  * (registry-mirror), 1 unavailable (edge-cluster), all tallied, plus three advisory
  * partial sources: the mesh (k8s-production-mesh), Jaeger (detected-jaeger) and the
  * OTLP receiver (otlp-receiver). The inventory lists them, and the tallies leave them
  * out: an advisory source that is not available never counts against the fleet.
  */
-const DEMO_SOURCES_TALLIED = 15;
+const DEMO_SOURCES_TALLIED = 19;
 const DEMO_UNTALLIED = ['detected-jaeger', 'k8s-production-mesh', 'otlp-receiver'];
 const DEMO_SOURCES_LISTED = DEMO_SOURCES_TALLIED + DEMO_UNTALLIED.length;
 
@@ -44,12 +46,13 @@ const DEMO_SOURCES_LISTED = DEMO_SOURCES_TALLIED + DEMO_UNTALLIED.length;
  * The pills the legacy navbar's sources popover lists: the /api/sources rows that are
  * data sources, one per source kind. The demo's four egress readers come back as rows
  * of their own with `egress` set, so they never add a pill. The hub's two members
- * share one target-snapshot pill, the Evidence Server adds an evidence-http pill and
- * the Backstage catalog a backstage-catalog pill. The inferred offerings the cluster's
+ * and the preview member share one target-snapshot pill, the Evidence Server adds an evidence-http pill and
+ * the Backstage catalog a backstage-catalog pill, the two OpenCost sources share one
+ * cost pill and the retail child adds a pacto-installation pill. The inferred offerings the cluster's
  * operator contributes (515-S4) and the golden paths the catalog holds (515-S7) come
  * through the existing detection and catalog pills.
  */
-const NAV_PILLS = 13;
+const NAV_PILLS = 15;
 const EGRESS_ROWS = { 'kernel-egress': 'partial', 'istio-egress': 'complete', 'cilium-fqdn': 'unavailable', 'egress-gateway': 'partial' };
 
 async function overviewSources(page: Page) {
@@ -90,7 +93,7 @@ test.describe('the overview leads to the data sources', () => {
     // The trust figure counts the sources by state (one carrier per fact, L3), so the
     // section states no second tally; its chips name the sources and agree with the
     // inventory. Each source that needs a look keeps its own chip; more than three
-    // healthy ones fold into one "13 available" chip. The advisory mesh, Jaeger and OTLP
+    // healthy ones fold into one "17 available" chip. The advisory mesh, Jaeger and OTLP
     // receiver sources are partial and not tallied, so they get no warning chip beside
     // the figure that leaves them out; the inventory lists them.
     await expect(band.locator('.ov-tally')).toHaveCount(0);
@@ -99,7 +102,7 @@ test.describe('the overview leads to the data sources', () => {
     const chips = band.locator('a.sh-chip');
     await expect(chips).toHaveCount(3);
     for (const id of DEMO_UNTALLIED) await expect(band.locator('a.sh-chip', { hasText: id })).toHaveCount(0);
-    await expect(band.getByTestId('sources-healthy')).toHaveText(/13 available/);
+    await expect(band.getByTestId('sources-healthy')).toHaveText(/17 available/);
     await expect(band.getByTestId('sources-healthy')).toHaveAttribute('href', /#\/fleet\/sources\?.*sourceHealth=available/);
     // Least healthy first, so the source that costs you data is the first one read.
     expect(flat(await chips.first().textContent())).toContain('Unavailable');
@@ -213,11 +216,12 @@ test.describe('the inventory says what Pacto detected', () => {
     const block = page.getByTestId('detected-providers');
     await expect(block.getByRole('heading', { level: 2, name: 'Detected providers' })).toBeVisible();
     const rows = block.getByTestId('provider-row');
-    // Nineteen reported rows (the Pacto CRD, the kernel-egress row,
+    // Twenty reported rows (the Pacto CRD, the kernel-egress row,
     // Kubernetes workloads, the Argo CD, Flux and Helm rows that group the
     // inferred services, the Kargo promotion row, the Istio row of the mesh
-    // source, the demo and partner registries and seven reporting adapter
-    // rows, signed reports apart from unsigned ones, acme-idp's producer row
+    // source, the demo and partner registries and eight reporting adapter
+    // rows, signed reports apart from unsigned ones and the environment
+    // adapter of pr-482 among them, acme-idp's producer row
     // from the Evidence Server and the producer row of the inferred offerings
     // the cluster's operator contributes), the operator's
     // declared Installation row, the sixteen the cluster's operator detected
@@ -234,8 +238,8 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(istio).toContainText('observed edges');
     await istio.getByText('Why partial').click();
     await expect(istio.locator('.dp-why li')).toHaveText(['1 namespace without sidecars']);
-    await block.getByRole('button', { name: 'Show all 39 providers' }).click();
-    await expect(rows).toHaveCount(39);
+    await block.getByRole('button', { name: 'Show all 40 providers' }).click();
+    await expect(rows).toHaveCount(40);
     await expect(block).toContainText('Pacto CRD');
     await expect(block).toContainText('reports provisioning');
     await expect(block).toContainText('Kubernetes workloads');
@@ -245,8 +249,8 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(block).toContainText('Registry demo.pacto.local');
     await expect(block).toContainText('Registry partners.demo.pacto.local');
     await expect(block).toContainText('no Referrers, no _catalog');
-    await expect(rows.nth(19)).not.toHaveClass(/dp-inferred/);
-    await expect(rows.nth(20)).toHaveClass(/dp-inferred/);
+    await expect(rows.nth(20)).not.toHaveClass(/dp-inferred/);
+    await expect(rows.nth(21)).toHaveClass(/dp-inferred/);
     // The running Crossplane is one more inferred row in the same block: its
     // version, what it serves and one provenance mark, never a block of its own.
     const crossplane = rows.filter({ has: page.locator('.dp-name bdi[title="Crossplane"]') });

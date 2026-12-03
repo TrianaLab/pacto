@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -69,6 +70,13 @@ type InstallationDeclared struct {
 	// Allowed is the installation's allowed lists; nil when the operator
 	// does not advertise them, which leaves every list unread.
 	Allowed *validation.AllowedLists
+	// Trust is the publishers and catalogs the installation trusts; nil
+	// when the operator does not advertise them, which leaves it unread.
+	Trust *block.Trust
+	// Identity is the installation key id the operator advertises (its
+	// snapshot key), the identity a federated read checks cycles by; empty
+	// when it advertises none.
+	Identity string
 }
 
 // InstallationInput is what a host knows when it answers: the declared block

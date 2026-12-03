@@ -204,13 +204,25 @@ var impactOutcomes = map[string]string{
 	runrecord.VerdictUnverified: runrecord.OutcomeUnverified,
 }
 
+// CIRef is the ref every story CI run checked: the story's repositories
+// plan and publish from main.
+const CIRef = "refs/heads/main"
+
+// CIRepository is the GitHub repository a story service's CI runs in, as
+// GITHUB_REPOSITORY names it; its certificate attests
+// https://github.com/<CIRepository>.
+func CIRepository(service string) string { return "trianalab/" + service }
+
 // ciRecord is a diff, impact or publish record as the CLI writes it with
-// --stats-context repository: diff and impact name bundle digests, publish
-// names versions.
+// --stats-context repository,ref: diff and impact name bundle digests,
+// publish names versions, and impact and publish name the ref they ran on.
 func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevision) runrecord.Record {
 	at := now.Add(-ev.At).UTC().Truncate(time.Second)
 	r := runrecord.Record{Version: runrecord.Version, Kind: ev.Kind, Service: s.Name, OldRevision: from.Digest, NewRevision: to.Digest,
-		Classification: ev.Classification, Outcome: runrecord.OutcomePassed, PactoVersion: "dev", RecordedAt: at, Repository: "story/" + s.Name}
+		Classification: ev.Classification, Outcome: runrecord.OutcomePassed, PactoVersion: "dev", RecordedAt: at, Repository: CIRepository(s.Name)}
+	if ev.Kind == runrecord.KindImpact || ev.Kind == runrecord.KindPublish {
+		r.Ref = CIRef
+	}
 	switch ev.Kind {
 	case runrecord.KindDiff:
 		if ev.Classification == "BREAKING" {

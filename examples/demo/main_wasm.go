@@ -68,7 +68,7 @@ func main() {
 
 	// nil UI fs: the static host serves the UI, and every answer comes from the
 	// fleet snapshot built below out of the embedded contracts — no OCI, no server.
-	opts := dashboard.Options{Version: version} // version is surfaced via /health → shown in the navbar
+	opts := dashboard.Options{Version: version, Badges: demoBadges} // version is surfaced via /health → shown in the navbar
 
 	// Wire the operational graph (fleet) and impact provider from the embedded
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
@@ -140,9 +140,11 @@ func main() {
 	declarer.claimed = refold(src, partners, byRef, &cur, refresh)
 	declarer.seedDrafts()
 	opts.Declare = declarer
-	// Plan and publish building blocks from Build (source_offering.go): the
-	// offering kind plans in the tab; a publish is refused, nobody signs.
-	opts.Blocks = demoBlocks(byRef)
+	// Plan and publish building blocks from Build (source_offering.go) over
+	// an in-tab registry of two producers, one missing on eu-prod where
+	// postgresql's prod needs it (source_producers.go): the offering kind
+	// plans in the tab; a publish is refused, nobody signs.
+	opts.Blocks = demoBlockKernel(byRef)
 	opts.BlockWrites = demoBlockWriter{opts.Blocks}
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):

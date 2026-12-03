@@ -308,6 +308,7 @@ func (p *planner) finish(ctx context.Context) error {
 		p.deliveryStep()
 	}
 	p.ignore()
+	p.agents()
 	if err := p.conflicts(); err != nil || p.r.Mode != modeTemplate {
 		return err
 	}

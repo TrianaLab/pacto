@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
 // dashboardMCPSource is installation.mcp's source on a dashboard that serves
@@ -43,7 +44,7 @@ func mountDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos [
 	if !v.GetBool("dashboard.mcp") {
 		return "", nil
 	}
-	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, d, opts.Audit)
+	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, dashboardRuns(opts.Stats), d, opts.Audit)
 	if err != nil {
 		return "", err
 	}
@@ -74,7 +75,7 @@ func dashboardMCPSourceFor(v *viper.Viper, id *dashboardIdentity) string {
 // request carries a bearer the handlers verify themselves, so they mount
 // outside the session guard (dashboard.Options.Outside).
 func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []string, id *dashboardIdentity, src pactomcp.FleetQuerySource,
-	prov *app.ProvenanceChecker, d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
+	prov *app.ProvenanceChecker, runs pactomcp.RunsReader, d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
 	issuer, resource, exchange := v.GetString("dashboard.oidc-issuer-url"), v.GetString("dashboard.mcp-url"), v.GetString("dashboard.mcp-exchange-audience")
 	if err := checkDashboardMCP(id, issuer, resource, exchange); err != nil {
 		return nil, err
@@ -91,7 +92,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// pushing a report with the dashboard's credential would lend every
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
-		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit}}}
+		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit, Runs: runs}}}
 	rm.modes.Blocks = remoteBlocks(d.blockKernel(svc), rm.modes.Fleet)
 	rm.authoring = remoteAuthoring(svc)
 	// Delivery follows the dashboard: served with a cluster, with its trust
@@ -109,6 +110,34 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	}
 	h := mcpHandler(s)
 	return map[string]http.Handler{"/mcp": h, "/.well-known/oauth-protected-resource": h, "/.well-known/oauth-protected-resource/mcp": h}, nil
+}
+
+// errRunRecordsRead is what /mcp says when the dashboard's stats repository
+// cannot be read: the caller learns nothing about the registry.
+var errRunRecordsRead = errors.New("reading run records from the dashboard's stats repository failed")
+
+// dashboardRuns is /mcp's Runs hook over read, the cached reader the
+// dashboard's own pages use, so /mcp and the dashboard give one answer; nil
+// without a stats repository.
+func dashboardRuns(read func(context.Context, []string) (stats.RecordSet, error)) pactomcp.RunsReader {
+	if read == nil {
+		return nil
+	}
+	return mcpRuns(func(ctx context.Context, sc stats.Scope) (*fleet.CIRuns, error) {
+		var set stats.RecordSet
+		var err error
+		switch {
+		case sc.Restricted && len(sc.Names) == 0: // nothing in view to read
+		case sc.Restricted:
+			set, err = read(ctx, sc.Names)
+		default:
+			set, err = read(ctx, nil)
+		}
+		if err != nil {
+			return nil, errRunRecordsRead
+		}
+		return stats.CIRunsOf(set, sc, statsNow()), nil
+	})
 }
 
 // checkDashboardMCP refuses, at startup, a dashboard that would serve /mcp

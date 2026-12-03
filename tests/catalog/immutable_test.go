@@ -85,7 +85,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reports, err := built.Test(t.Context())
+	reports, err := built.Test(t.Context(), nil)
 	if err != nil || len(reports) != 18 {
 		t.Fatalf("%d reports: %v", len(reports), err)
 	}
@@ -112,7 +112,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 		built.Bundles[e.Path()] = changed
 		built.Pack.Entries[i].Ref = e.Repo() + "@" + d
 	}
-	if _, err := built.Test(t.Context()); err == nil || !strings.Contains(err.Error(), "bucket: check 5 (sensitive) [ParameterSensitive] docs/leak.md") {
+	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 5 (sensitive) [ParameterSensitive] docs/leak.md") {
 		t.Fatalf("a credential in bucket's files: %v", err)
 	}
 }

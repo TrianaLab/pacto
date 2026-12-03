@@ -41,8 +41,9 @@ func TestDemoConsumableOfferings(t *testing.T) {
 			unknown = l.Message
 		}
 	}
-	if !strings.Contains(unknown, "6 providers") {
-		t.Fatalf("OFFERING_ACCEPTANCE_UNKNOWN = %q, want 6 providers", unknown)
+	// The six of the story plus the two environment offerings (source_environments.go).
+	if !strings.Contains(unknown, "8 providers") {
+		t.Fatalf("OFFERING_ACCEPTANCE_UNKNOWN = %q, want 8 providers", unknown)
 	}
 }
 

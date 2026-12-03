@@ -18,6 +18,8 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
 // EnvironmentStage checks the values each environment declares against the
@@ -60,6 +62,7 @@ func environmentStage(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs, off
 	var r ValidationResult
 	var unverified []string
 	for i, env := range c.Environments {
+		checkEnvironmentOffering(i, env, refs, offeringsApart, &r)
 		unverified = append(unverified, checkEnvironment(c, i, env, bundleFS, refs, offeringsApart, &r)...)
 	}
 	st := RanStage("environments", r)
@@ -74,20 +77,48 @@ func environmentStage(c *contract.Contract, bundleFS fs.FS, refs ConfigRefs, off
 // not RFC 3339 is left to the cross-field check. It is time-dependent, so it
 // is not part of the validation layers: those also run inside the fleet build
 // and the delivery gate, which must stay deterministic. Only `pacto validate`
-// and pacto_check add it, with the clock of the run. Nothing is deleted for an
-// expired environment.
+// and pacto_check add it, with the clock of the run. Validation deletes
+// nothing: an environment built from an offering has its retirement planned
+// instead, one with none is only reported.
 func ExpiredEnvironmentWarnings(c *contract.Contract, now time.Time) []contract.ValidationWarning {
 	var out []contract.ValidationWarning
 	for i, env := range c.Environments {
-		if env.ExpiredAt(now) {
-			out = append(out, contract.ValidationWarning{
-				Path:    fmt.Sprintf("environments[%d].expires", i),
-				Code:    "ENVIRONMENT_EXPIRED",
-				Message: "environment " + env.Name + " expired at " + env.Expires + "; nothing was deleted: remove it with pacto_edit remove_environments or move expires",
-			})
+		if !env.ExpiredAt(now) {
+			continue
 		}
+		msg := "environment " + env.Name + " expired at " + env.Expires + "; nothing was deleted: remove it with pacto_edit remove_environments or move expires"
+		if env.Offering != nil {
+			msg = "environment " + env.Name + " expired at " + env.Expires + "; its retirement through offering " + env.Offering.Ref + " is planned: move expires to keep it"
+		}
+		out = append(out, contract.ValidationWarning{Path: fmt.Sprintf("environments[%d].expires", i), Code: "ENVIRONMENT_EXPIRED", Message: msg})
 	}
 	return out
+}
+
+// checkEnvironmentOffering checks the offering environment i names, as
+// refs resolved it (the configuration-refs stage reports one that did not):
+// it must produce a cluster (ENVIRONMENT_OFFERING_NOT_CLUSTER), and the
+// values the environment sets must fit its parameters, unless
+// offeringsApart leaves them to the caller's block.Check.
+func checkEnvironmentOffering(i int, env contract.Environment, refs ConfigRefs, offeringsApart bool, r *ValidationResult) {
+	if env.Offering == nil {
+		return
+	}
+	resolved := refs[EnvironmentOfferingKey(env.Name)]
+	if resolved.Provider == nil {
+		return
+	}
+	if !envoffering.Produces(resolved.Provider) {
+		r.AddError(fmt.Sprintf("environments[%d].offering.ref", i), string(finding.CodeEnvironmentOfferingNotCluster),
+			fmt.Sprintf("environment %s: offering %s@%s does not declare capability %s, so it produces no cluster", env.Name,
+				resolved.Provider.Service.Name, resolved.Provider.Service.Version, envoffering.Capability))
+		return
+	}
+	if resolved.Schema == nil || offeringsApart {
+		return
+	}
+	checkRefValues(r, fmt.Sprintf("environments[%d].offering.values", i), i, "environment "+env.Name+" offering",
+		contract.Configuration{Name: env.Name, Values: env.Offering.Values}, resolved, refs)
 }
 
 // checkEnvironment checks one environment's values file into r and returns

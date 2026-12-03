@@ -31,3 +31,29 @@ tests:
           path: data["policy.json"]
           pattern: '"productionEnvironments":\["production","live"\]'
         documentIndex: 0
+
+  - it: the environment floor publishes the unattended targets and the owner cap
+    set:
+      delivery.enabled: true
+      profile: idp
+      idp.environments.unattendedTargets: [in-cluster]
+      idp.environments.maxUnattendedPerOwner: 5
+    asserts:
+      - matchRegex:
+          path: data["policy.json"]
+          pattern: '"environmentMaxUnattendedPerOwner":5,"environmentUnattendedTargets":\["in-cluster"\]'
+        documentIndex: 0
+
+  - it: under profile idp by default no target is unattended and an owner holds three
+    set:
+      delivery.enabled: true
+      profile: idp
+    asserts:
+      - matchRegex:
+          path: data["policy.json"]
+          pattern: '"environmentMaxUnattendedPerOwner":3'
+        documentIndex: 0
+      - notMatchRegex:
+          path: data["policy.json"]
+          pattern: 'environmentUnattendedTargets'
+        documentIndex: 0

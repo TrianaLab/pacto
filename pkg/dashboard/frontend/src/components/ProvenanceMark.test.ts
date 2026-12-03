@@ -12,9 +12,9 @@ afterEach(() => { cleanup?.(); cleanup = null; });
 
 const FROM = 'spec.template.spec.containers[name=cart].image';
 
-function render() {
+function render(text = `Inferred from k8s-workloads: ${FROM}`) {
   const target = document.createElement('div'); document.body.appendChild(target);
-  const c = mount(ProvenanceMark, { target, props: { label: 'Inferred service: from k8s-workloads', text: `Inferred from k8s-workloads: ${FROM}` } });
+  const c = mount(ProvenanceMark, { target, props: { label: 'Inferred service: from k8s-workloads', text } });
   cleanup = () => { unmount(c); target.remove(); };
   return target;
 }
@@ -55,5 +55,17 @@ describe('ProvenanceMark', () => {
     at(350, 368); // the end of a full line
     expect(mark.classList.contains('prov-right')).toBe(false);
     expect(mark.style.getPropertyValue('--prov-room')).toBe('356px');
+  });
+
+  it('keeps an imported block\'s lines, a passed and an incomplete local verdict each on its own line', () => {
+    for (const text of ['Signed by me@x.\nImported from acme-platform.\nTested here: passed (2026-11-25), publisher: passed.',
+      'Signed by me@x.\nImported from acme-platform.\nTested here: incomplete (2026-11-25, a check did not run), publisher: passed.']) {
+      const t = render(text);
+      (t.querySelector('button') as HTMLButtonElement).focus(); flushSync();
+      const tip = t.querySelector('.prov-tip') as HTMLElement;
+      expect(tip.textContent?.split('\n')).toHaveLength(3);
+      expect(tip.textContent).toContain('Imported from acme-platform');
+      cleanup?.(); cleanup = null;
+    }
   });
 });

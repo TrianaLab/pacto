@@ -161,6 +161,21 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 	av := x.offeringAvailability(ref.Key, f.providers)
 	ref.Availability, ref.AvailabilityProvenance = av.State, rowProvenance(av)
 	ref.Publishers, ref.PublishersMore, ref.Signature = q.offeringPublishers(f.providers)
+	ref.ImportedFrom = q.offeringImports(f.providers)
+}
+
+// offeringImports are where providers' current revisions (their newest
+// readable ones) were imported from, distinct and sorted, at most
+// MaxRowPublishers.
+func (q *Query) offeringImports(providers []*ServiceRecord) []string {
+	var from []string
+	for _, p := range providers {
+		if r := newestReadable(q.revisionsOf(p)); r != nil && r.Provenance != nil && r.Provenance.Import != nil && !slices.Contains(from, r.Provenance.Import.From()) {
+			from = append(from, r.Provenance.Import.From())
+		}
+	}
+	slices.Sort(from)
+	return from[:min(len(from), MaxRowPublishers)]
 }
 
 // MaxRowPublishers bounds EntityRef.Publishers.

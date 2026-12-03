@@ -2,6 +2,7 @@ package architecture
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"gopkg.in/yaml.v3"
 )
 
@@ -37,6 +39,8 @@ var upstreamValues = []string{
 	"0 2 * * *",
 	// The upstream project a starter offering names as its producer.
 	"external-dns",
+	// Crossplane provider API groups the chart refuses as a member grant.
+	"secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io",
 }
 
 // releasedValues shipped in a released pactoVersion (2.4 or older) before
@@ -49,19 +53,28 @@ var releasedValues = []string{
 
 // identifierRoots are the files that hold values a user writes in YAML or
 // JSON: every block kind's contract schema, the chart's values schema and
-// the starter catalog (offering parameter spaces, XRDs, catalog.yaml).
-var identifierRoots = []string{"pkg/validation/schema", "catalog/starter", "integrations/kubernetes/charts/pacto-operator/values.schema.json"}
+// the starter catalog (offering parameter spaces, XRDs, catalog.yaml) and
+// the kernel's own block kind schemas.
+// ponytail: pkg/block/schema lands with 511-S9; a root not yet in the tree is skipped.
+var identifierRoots = []string{"pkg/validation/schema", "pkg/block/schema", "catalog/starter", "integrations/kubernetes/charts/pacto-operator/values.schema.json"}
 
-// TestYAMLValuesAreIdentifiers: every enum value a user writes is an
-// identifier (lowerCamelCase, no space) unless it mirrors an upstream API or
+// TestYAMLValuesAreIdentifiers: every property key and enum value a user
+// writes is an identifier (lowerCamelCase, no space) unless it mirrors an upstream API or
 // shipped in a released contract, and no default string holds a space:
 // human wording lives in a display label, never in the value.
 func TestYAMLValuesAreIdentifiers(t *testing.T) {
 	root := repoRoot(t)
 	allowed := slices.Concat(upstreamValues, releasedValues)
+	// Block kind names are the CLI's own tokens (pacto block plan golden-path).
+	for _, k := range block.Kinds() {
+		allowed = append(allowed, string(k.Kind))
+	}
 	checked := 0
 	for _, r := range identifierRoots {
 		err := filepath.WalkDir(filepath.Join(root, r), func(p string, d fs.DirEntry, err error) error {
+			if errors.Is(err, fs.ErrNotExist) && p == filepath.Join(root, r) {
+				return nil
+			}
 			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") && !strings.HasSuffix(p, ".yaml") && !strings.HasSuffix(p, ".yml") {
 				return err
 			}
@@ -108,8 +121,8 @@ func decodeAll(t *testing.T, name string, data []byte) []any {
 	}
 }
 
-// nonIdentifiers names each enum value of node that is no identifier and is
-// not allowed, and each default string that holds a space.
+// nonIdentifiers names each property key and enum value of node that is no
+// identifier and is not allowed, and each default string that holds a space.
 func nonIdentifiers(node any, allowed []string) []string {
 	var out []string
 	switch n := node.(type) {
@@ -118,6 +131,13 @@ func nonIdentifiers(node any, allowed []string) []string {
 			for _, v := range enum {
 				if s, ok := v.(string); ok && !identifier.MatchString(s) && !versionLike.MatchString(s) && !slices.Contains(allowed, s) {
 					out = append(out, "enum value "+strconvQuote(s)+" is no lowerCamelCase identifier")
+				}
+			}
+		}
+		if props, ok := n["properties"].(map[string]any); ok {
+			for k := range props {
+				if !identifier.MatchString(k) && !slices.Contains(allowed, k) {
+					out = append(out, "key "+strconvQuote(k)+" is no lowerCamelCase identifier")
 				}
 			}
 		}
@@ -137,15 +157,16 @@ func nonIdentifiers(node any, allowed []string) []string {
 
 func strconvQuote(s string) string { data, _ := json.Marshal(s); return string(data) }
 
-// TestNonIdentifiersFlagsProse: the walker flags an enum value with a space
-// or another shape and a default with a space, and passes identifiers,
-// versions and allowed upstream values.
+// TestNonIdentifiersFlagsProse: the walker flags a property key or an enum
+// value with a space or another shape and a default with a space, and passes
+// identifiers, versions and allowed upstream values.
 func TestNonIdentifiersFlagsProse(t *testing.T) {
 	doc := map[string]any{"properties": map[string]any{
-		"scope": map[string]any{"enum": []any{"wholeCluster", "one namespace", "One", "16", "IfNotPresent", 3}, "default": "whole cluster"},
+		"scope":     map[string]any{"enum": []any{"wholeCluster", "one namespace", "One", "16", "IfNotPresent", 3}, "default": "whole cluster"},
+		"on-change": map[string]any{"enum": []any{"hold", "hold-and-notify"}},
 	}}
 	got := nonIdentifiers(doc, upstreamValues)
-	if len(got) != 3 {
+	if len(got) != 5 {
 		t.Fatalf("%q", got)
 	}
 }

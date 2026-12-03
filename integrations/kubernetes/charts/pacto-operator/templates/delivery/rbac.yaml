@@ -110,10 +110,11 @@ rules:
     resources: [gitrepositories]
     verbs: [get, list, watch]
   {{- end }}
-  {{- if include "pacto-operator.delivery.createNamespaces" . }}
-  # It creates the namespace a service is placed in, labelled
-  # managed-by=pacto (the promoter-managed policy holds it to that). It never
-  # deletes one.
+  {{- if or (include "pacto-operator.delivery.createNamespaces" .) (include "pacto-operator.idp" .) }}
+  # It creates the namespace a service is placed in and, under profile idp,
+  # pacto-environments, where the adapter writes the composites of
+  # environments, labelled managed-by=pacto (the promoter-managed policy holds
+  # it to that). It never deletes one.
   - apiGroups: [""]
     resources: [namespaces]
     verbs: [create]
@@ -286,7 +287,9 @@ rules:
 # Whoever may edit a namespace (the built-in edit and admin roles, which also
 # update its workloads) may approve and propose there. The promoter counts an
 # approval only when a SubjectAccessReview says its author may update the
-# Stage's workload, so the two agree for the common case.
+# Stage's workload, so the two agree for the common case. A Stage-less
+# environment operation has no workload: its approver needs update on the
+# virtual resource environments/<name>, which no CRD serves.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -302,4 +305,7 @@ rules:
   - apiGroups: [delivery.pacto.trianalab.io]
     resources: [operations]
     verbs: [create, delete]
+  - apiGroups: [delivery.pacto.trianalab.io]
+    resources: [environments]
+    verbs: [update]
 {{- end }}

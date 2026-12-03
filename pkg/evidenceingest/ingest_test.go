@@ -781,7 +781,8 @@ func ordersContract() contract.Contract {
 			{Name: "app", Schema: "configuration/schema.json"},
 		},
 		Dependencies: []contract.Dependency{{Name: "postgresql", Ref: "oci://ghcr.io/platform/postgresql"}},
-		Environments: []contract.Environment{{Name: "production", File: "environments/production.yaml"}},
+		Environments: []contract.Environment{{Name: "production", File: "environments/production.yaml"},
+			{Name: "pr-482", Offering: &contract.EnvironmentOffering{Ref: "oci://ghcr.io/platform/environment-vcluster:1.0.0@sha256:" + strings.Repeat("d", 64)}}},
 	}
 }
 
@@ -850,6 +851,8 @@ func TestAcceptProvisioning(t *testing.T) {
 		{"unknown configuration", grant, provisionedSet("ghcr.io/a/orders/production/cache", before, provisioned("configuration", "cache", "production")), ErrInvalidEvidence},
 		{"local-schema configuration", grant, provisionedSet("ghcr.io/a/orders/production/app", before, provisioned("configuration", "app", "production")), ErrInvalidEvidence},
 		{"unknown dependency", grant, provisionedSet("ghcr.io/a/orders/default/redis", before, provisioned("dependency", "redis", "")), ErrInvalidEvidence},
+		{"environment declared on an offering", grant, provisionedSet("ghcr.io/a/orders/pr-482/configuration/environment", before, provisioned("configuration", "environment", "pr-482")), nil},
+		{"environment declared on no offering", grant, provisionedSet("ghcr.io/a/orders/production/configuration/environment", before, provisioned("configuration", "environment", "production")), ErrInvalidEvidence},
 		{"unknown environment", grant, provisionedSet("ghcr.io/a/orders/staging/db", before, provisioned("configuration", "db", "staging")), ErrInvalidEvidence},
 		{"mixed with WorkloadObserved", nil, provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"), workload), evidenceenvelope.ErrKindNotAllowed},
 		{"mixed, both kinds granted", append([]string{string(evidence.WorkloadObserved)}, grant...), provisionedSet("ghcr.io/a/orders/production/db", before, provisioned("configuration", "db", "production"), workload), ErrInvalidEvidence},

@@ -196,6 +196,11 @@ type ProvisionedObservation struct {
 	// (Mismatches holds the paths) or has matched fewer times than the
 	// provider needs, WrapReadyToManage once it matched every time.
 	Wrap string `json:"wrap,omitempty"`
+	// ConnectionSecret is the name of the Secret the provider writes the
+	// resource's connection keys to in the consumer's namespace, set only when
+	// the offering gives its keys to the workload. The fleet reads from it
+	// whether the workload references that Secret. A name, never a value.
+	ConnectionSecret string `json:"connectionSecret,omitempty"`
 	// ExpiresAt is when the provider says the resource stops being usable
 	// unless renewed, such as a certificate's end of validity.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
@@ -203,6 +208,48 @@ type ProvisionedObservation struct {
 	// most [MaxProvisionReasonBytes] printable bytes, never a URL with
 	// credentials.
 	Reason string `json:"reason,omitempty"`
+	// Cluster is, on the report of an environment whose offering produces a
+	// cluster, the identity that cluster exposes once Ready; nil until the
+	// provider read every field.
+	Cluster *ProducedCluster `json:"cluster,omitempty"`
+}
+
+// ProducedCluster is the identity of a cluster an environment offering
+// produced, as its provider read it: the cluster's uid, the OIDC issuer of
+// its service account tokens, the id of the key its member Pacto signs with
+// and the namespace/name of the Secret holding its kubeconfig, which Pacto
+// names and never reads. Each field is at most [MaxProducedClusterBytes]
+// printable bytes, never a URL with credentials.
+type ProducedCluster struct {
+	UID              string `json:"uid"`
+	OIDCIssuer       string `json:"oidcIssuer"`
+	MemberKeyID      string `json:"memberKeyID"`
+	KubeconfigSecret string `json:"kubeconfigSecret"`
+}
+
+// MaxProducedClusterBytes bounds each field of a produced cluster.
+const MaxProducedClusterBytes = 253
+
+// Validate checks every field of c is set, bounded, printable and free of
+// URL credentials, and that the kubeconfig Secret is namespace/name.
+func (c ProducedCluster) Validate() error {
+	for _, f := range []struct{ name, v string }{{"uid", c.UID}, {"oidcIssuer", c.OIDCIssuer},
+		{"memberKeyID", c.MemberKeyID}, {"kubeconfigSecret", c.KubeconfigSecret}} {
+		switch {
+		case f.v == "":
+			return fmt.Errorf("cluster.%s is empty", f.name)
+		case len(f.v) > MaxProducedClusterBytes:
+			return fmt.Errorf("cluster.%s exceeds %d bytes", f.name, MaxProducedClusterBytes)
+		case strings.ContainsFunc(f.v, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }):
+			return fmt.Errorf("cluster.%s must be printable text with no space", f.name)
+		case credentialURL.MatchString(f.v):
+			return fmt.Errorf("cluster.%s must not carry URL credentials", f.name)
+		}
+	}
+	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !validSlug(ns) || name == "" || strings.Contains(name, "/") {
+		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
+	}
+	return nil
 }
 
 // The wrap states of a provisioning report about a wrapped workload.
@@ -258,6 +305,13 @@ const (
 
 func validSlug(s string) bool { return len(s) <= maxSlugBytes && slugPattern.MatchString(s) }
 
+// secretNamePattern is the DNS subdomain rule a Kubernetes Secret name follows.
+var secretNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+
+func validSecretName(s string) bool {
+	return len(s) <= maxExternalRefBytes && secretNamePattern.MatchString(s)
+}
+
 // ValidEnvironment reports whether s is a valid environment name in a provisioning report.
 func ValidEnvironment(s string) bool { return validSlug(s) }
 
@@ -291,19 +345,37 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
 	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
-	case len(p.Reason) > MaxProvisionReasonBytes:
-		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
-	case strings.ContainsFunc(p.Reason, func(r rune) bool { return !unicode.IsPrint(r) }):
-		return errors.New("reason must be printable text")
-	case credentialURL.MatchString(p.Reason):
-		return errors.New("reason must not carry URL credentials")
+	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
+		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
+	}
+	if err := validProvisionReason(p.Reason); err != nil {
+		return err
 	}
 	for _, m := range p.Mismatches {
 		if len(m) > 253 || !mismatchPath.MatchString(m) {
 			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
 		}
 	}
+	if p.Cluster != nil {
+		if err := p.Cluster.Validate(); err != nil {
+			return err
+		}
+	}
 	return validResourceRef(p.ExternalRef, p.Environment)
+}
+
+// validProvisionReason bounds a provisioning report's reason: printable text
+// with no URL credentials.
+func validProvisionReason(reason string) error {
+	switch {
+	case len(reason) > MaxProvisionReasonBytes:
+		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
+	case strings.ContainsFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return errors.New("reason must be printable text")
+	case credentialURL.MatchString(reason):
+		return errors.New("reason must not carry URL credentials")
+	}
+	return nil
 }
 
 // validResourceRef applies the rules a provisioning and a usage report share to

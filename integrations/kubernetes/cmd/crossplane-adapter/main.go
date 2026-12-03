@@ -88,7 +88,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	verify, err := crossplaneadapter.LoadVerifier(*trust, cluster)
+	verify, handoffs, err := crossplaneadapter.LoadVerifier(*trust, cluster)
 	if err != nil {
 		return err
 	}
@@ -106,8 +106,9 @@ func run(args []string) error {
 	reg := oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(hosts...))
 	log := ctrl.Log.WithName("crossplane-adapter")
 	log.Info("starting the Pacto Crossplane adapter", "version", version, "cluster", cluster, "keyId", keyID,
-		"evidence", *evidenceURL != "")
-	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Cluster: cluster, Dynamic: dyn, Client: kube,
+		"evidence", *evidenceURL != "", "handoffs", len(handoffs))
+	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Handoffs: handoffs, Cluster: cluster, Dynamic: dyn,
+		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
 		Interval: *interval, Log: log}
 	return r.Start(ctx)

@@ -41,6 +41,9 @@ var clusterClientFiles = []string{
 	"internal/cli/mcp_remote.go",
 	"internal/cli/root.go",
 	"internal/k8sclient/client.go",
+	// 515-S5b: lists the CustomResourceDefinitions of the kubeconfig context a producer schema read names, to read the
+	// exact schema a member serves and the versions it stores; it never writes.
+	"internal/producerpkg/schema.go",
 }
 
 // memberFrames are the live-channel frame types: two handshake frames and

@@ -50,6 +50,12 @@ type Query struct {
 	declaredDeps func() map[RevisionKey][]*Relationship
 	// content memoizes base.ContentID.
 	content func() string
+	// repos memoizes buildRepositoryIndex over snap.
+	repos func() map[string]*repositoryEntry
+	// runs are the CI run records WithCIRuns joined, nil for none, and
+	// joined memoizes joinRuns over them.
+	runs   *CIRuns
+	joined func() runJoin
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
@@ -74,6 +80,8 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.overview = sync.OnceValue(q.buildOverview)
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
 	q.content = sync.OnceValue(s.ContentID)
+	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
+	q.joined = sync.OnceValue(q.joinRuns)
 	return q
 }
 
@@ -1317,6 +1325,9 @@ type StatusQuery struct {
 	Limit              int
 	// Offset is where the page starts in the ordered list.
 	Offset int
+	// ProvidersLimit, when positive, pages the provider rows at the same
+	// Offset, ProvidersLimit at a time, instead of the first MaxProviders.
+	ProvidersLimit int
 }
 
 // StatusItem is one attention-worthy finding.
@@ -1342,6 +1353,9 @@ type StatusResult struct {
 	// ContractCompleteness is the contract completeness of every visible
 	// service that is no golden path and no inferred service.
 	ContractCompleteness FleetCompleteness `json:"contractCompleteness"`
+	// Installations are the child installations this one reads, each with
+	// its asOf and completeness; an unread child is listed, never left out.
+	Installations []InstallationGroup `json:"installations,omitempty" doc:"The child installations this installation reads, each with its asOf and completeness; an unread child is listed with its error"`
 }
 
 // Status reports the entities needing attention in the selected categories. It is
@@ -1373,6 +1387,7 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 		// Nor cross-environment calls.
 		categoryCrossEnvironment: false,
 		categoryCluster:          false,
+		categoryAdoption:         false,
 	}
 	// No category selected means every category: an empty query from the CLI, an
 	// MCP client or the dashboard asks "what needs attention", never "nothing".
@@ -1422,8 +1437,12 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 	end := min(max(sq.Offset, 0)+limit, total)
 	items = items[min(max(sq.Offset, 0), end):end]
 	providers, providersTruncated := boundProviders(q.snap.Providers)
+	if sq.ProvidersLimit > 0 {
+		providers, providersTruncated = pageProviders(q.snap.Providers, sq.Offset, sq.ProvidersLimit)
+	}
+	children, _ := q.Installations(InstallationQuery{}) // no filter: never refused
 	return &StatusResult{Meta: q.meta(), Total: total, Truncated: end < total, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
-		ContractCompleteness: q.fleetCompleteness()}
+		ContractCompleteness: q.fleetCompleteness(), Installations: children.Items}
 }
 
 // AssertionRef identifies the declared assertion a reason is about.
@@ -1456,6 +1475,8 @@ type ExplainResult struct {
 	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
 	// Readiness is set for a service.
 	Readiness *ExplainReadiness `json:"readiness,omitempty" doc:"The service's readiness: score, minScore, each claim with its evidence, what is missing and the production promotions it would refuse"`
+	// Environment is set for an environment, its services in Related.
+	Environment *EnvironmentDetailData `json:"environment,omitempty" doc:"The environment: its declarations, offering, provisioning, produced cluster, join and readiness for deliveries; its services are in related"`
 }
 
 // ReasonReplacesInferred is the reason a service gives for each inferred
@@ -1512,6 +1533,10 @@ func (q *Query) explainAs(subject string, kind EntityKind) (*ExplainResult, erro
 		return q.explainTarget(tv.Target), nil
 	case KindExternal:
 		return q.explainExternal(subject)
+	case KindRepository:
+		return q.explainRepository(subject)
+	case KindEnvironment:
+		return q.explainEnvironment(subject)
 	}
 	return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "explain answers " + strings.Join(relatedKinds(), ", ")}
 }
@@ -1546,6 +1571,9 @@ func (q *Query) explainSubject(subject string) (*ExplainResult, error) {
 	}
 	if _, amb := serr.(*AmbiguousError); amb {
 		return nil, serr
+	}
+	if name, ok := strings.CutPrefix(subject, EnvironmentSubjectPrefix); ok {
+		return q.explainEnvironment(name)
 	}
 	tv, err := q.GetTarget(subject)
 	if err != nil {
@@ -1653,4 +1681,21 @@ func sortReasons(rs []Reason) {
 		}
 		return rs[i].Message < rs[j].Message
 	})
+}
+
+// EnvironmentSubjectPrefix starts the explain subject of an environment,
+// environment/<name>, when no service resolves the subject.
+const EnvironmentSubjectPrefix = "environment/"
+
+// explainEnvironment explains environment name with its detail: whether
+// deliveries into it proceed and why (the host adds the readiness code its
+// reason carries); its services come in Related.
+func (q *Query) explainEnvironment(name string) (*ExplainResult, error) {
+	d, err := q.environmentDetail(name)
+	if err != nil {
+		return nil, err
+	}
+	e := d.Environment
+	e.Services = nil
+	return &ExplainResult{Meta: q.meta(), Subject: name, Kind: string(KindEnvironment), Status: cmp.Or(e.Ready, StatusUnknown), Reasons: []Reason{}, Environment: e}, nil
 }

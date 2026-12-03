@@ -102,19 +102,6 @@ func TestDeriveRuleAlwaysPinned(t *testing.T) {
 	}
 }
 
-func TestNormalizeRepo(t *testing.T) {
-	for in, want := range map[string]string{
-		"https://GitHub.com/Acme/payments.git/": "github.com/Acme/payments",
-		"http://github.com/acme/payments":       "github.com/acme/payments",
-		"github.com":                            "github.com",
-		"GITHUB.COM":                            "github.com",
-	} {
-		if got := NormalizeRepo(in); got != want {
-			t.Errorf("%s: %s, want %s", in, got, want)
-		}
-	}
-}
-
 func TestJudgeRuleAccepts(t *testing.T) {
 	v := JudgePublisher(payments, ciAcme, "https://github.com/acme/payments.git", []PublisherRule{acmeRule(t)}, PublisherSourcePolicy, nil, nil)
 	if v.Verdict != VerdictAccepted || v.Source != PublisherSourcePolicy || v.Identity == nil || v.Identity.Subject != ciAcme.Subject ||

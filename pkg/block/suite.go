@@ -3,7 +3,6 @@ package block
 import (
 	"context"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -50,10 +49,10 @@ type Report struct {
 	Sandbox *SandboxResult `json:",omitempty"`
 }
 
-// SuiteCheck is one numbered check of the suite; a nil run and judge is not
-// run yet. unknown, when set and run refused nothing, says the check could
-// not be judged on what was read: it is then not run, with the refusals
-// that say why, never passed. judge, for a check that needs a port, answers
+// SuiteCheck is one numbered check of the suite: run, or judge for a check
+// that needs a port. unknown, when set and run refused nothing, says the
+// check could not be judged on what was read: it is then not run, with the
+// refusals that say why, never passed. judge, for a check that needs a port, answers
 // its own verdict and why when it did not run or does not apply ("" when
 // the refusals decide).
 type SuiteCheck struct {
@@ -64,10 +63,10 @@ type SuiteCheck struct {
 	judge   func(context.Context, *Kernel, Block) (verdict, why string, out []refusal.Refusal)
 }
 
-// suite is the block conformance suite, in order. Checks 7 (upgrade
-// grading) and 9 (adapter render) are not run yet. Check 10 checks the
-// block's own suite files are in the bundle; Pacto never runs them. Checks
-// 11 to 14 render, re-apply, roll back and label-check through the
+// suite is the block conformance suite, in order. Check 9 renders the
+// block's fixtures against its committed golden, not run without a
+// renderer. Check 10 checks the block's own suite files are
+// in the bundle; Pacto never runs them. Checks 11 to 14 render, re-apply, roll back and label-check through the
 // kernel's ports, not run without them.
 var suite = []SuiteCheck{
 	{n: 1, name: "identity and signature", run: identityCheck, unknown: signerUnknown},
@@ -76,9 +75,9 @@ var suite = []SuiteCheck{
 	{n: 4, name: "defaults", run: defaultsCheck, unknown: paramsUnread(false)},
 	{n: 5, name: "sensitive", run: sensitiveCheck, unknown: paramsUnread(false)},
 	{n: 6, name: "outputs and requirements", run: outputsCheck},
-	{n: 7, name: "upgrade"},
+	{n: 7, name: "upgrade", judge: upgradeCheck},
 	{n: 8, name: "composition", run: compositionCheck},
-	{n: 9, name: "render"},
+	{n: 9, name: "render", judge: goldenCheck},
 	{n: 10, name: "own suite files", run: ownSuiteCheck},
 	{n: 11, name: "parameters render", judge: renderCheck},
 	{n: 12, name: "re-apply", judge: reapplyCheck},
@@ -99,7 +98,7 @@ func (k *Kernel) Test(ctx context.Context, r Ref, opts TestOptions) Report {
 // about the plan a person reviewed. A plan with no intent digest, refused,
 // or moved since fails check 1 and runs no other.
 func (k *Kernel) TestPlan(ctx context.Context, p Plan, opts TestOptions) Report {
-	r := Ref{Repo: path.Join(p.Change.Registry, p.Name)}
+	r := Ref{Repo: repoOf(p.Kind, p.Change.Registry, p.Name)}
 	if p.IntentDigest == "" {
 		return k.test(ctx, r, Block{}, refusal.New(refusal.IntentRequired, "plan", "testing a plan takes its intent digest: plan the change first"), opts)
 	}
@@ -156,7 +155,7 @@ func (k *Kernel) runCheck(ctx context.Context, c SuiteCheck, b Block, err *refus
 			res.Verdict = verdict
 			return res
 		}
-	case c.run != nil:
+	default:
 		res.Refusals = c.run(ctx, k, b)
 		if len(res.Refusals) == 0 && c.unknown != nil {
 			if why, unknown := c.unknown(ctx, k, b); unknown {
@@ -164,8 +163,6 @@ func (k *Kernel) runCheck(ctx context.Context, c SuiteCheck, b Block, err *refus
 				return res
 			}
 		}
-	default:
-		return res
 	}
 	res.Verdict = VerdictPassed
 	if len(res.Refusals) > 0 {

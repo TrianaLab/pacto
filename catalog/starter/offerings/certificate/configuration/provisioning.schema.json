@@ -28,12 +28,21 @@
       "x-pacto-allowed": "issuers",
       "x-pacto-tier": "contract"
     },
+    "durationDays": {
+      "type": "integer",
+      "description": "How many days the certificate is valid for once issued.",
+      "minimum": 2,
+      "maximum": 397,
+      "default": 90,
+      "x-pacto-tier": "tunable"
+    },
     "renewBeforeDays": {
       "type": "integer",
-      "description": "How many days before it expires the certificate is renewed.",
+      "description": "How many days before it expires the certificate is renewed, below durationDays.",
       "minimum": 1,
       "maximum": 60,
       "default": 30,
+      "x-pacto-below": "durationDays",
       "x-pacto-tier": "tunable"
     }
   }

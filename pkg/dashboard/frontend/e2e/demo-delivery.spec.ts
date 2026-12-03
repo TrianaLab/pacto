@@ -155,6 +155,12 @@ async function playTour(page: Page, reload: boolean) {
   await expect(caught).toContainText('2');
   await expect.poll(() => lit(page, '[data-testid="metrics-tiles"] .mx-tile:first-child'), { timeout: T }).toBe(true);
   await next.click();
+  // Which repositories run Pacto in CI: the same run records, read per repository.
+  await expect(page.getByTestId('demo-tour-title')).toHaveText('Which repositories run Pacto in CI?');
+  await expect(page).toHaveURL(/#\/fleet\/services\?tab=repos/);
+  await expect(page.getByTestId('repository-segments')).toContainText('No CI run', { timeout: T });
+  await expect.poll(() => lit(page, '[data-testid="repository-segments"]'), { timeout: T }).toBe(true);
+  await next.click();
   await expect(page.getByTestId('demo-tour-explore').getByRole('link')).toHaveCount(4);
   await expect(page.getByTestId('demo-tour-more')).toHaveAttribute('href', '../examples/kubernetes-demo/');
   await next.click();

@@ -18,15 +18,19 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	cevent "sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -120,12 +124,12 @@ type Recorder struct {
 	// read once is never fetched again.
 	refusals deliveryrecord.Reader
 	// intentMu holds one provision intent push at a time, so each takes the
-	// next seq of the cluster's intent stream: intentSeq is the newest seq
-	// read or pushed, intentRecords the operation records an intent cites,
-	// and intents reads the stream, each intent once.
+	// next seq of its stream: intentSeq is the newest seq read or pushed per
+	// stream, intentRecords the operation records an intent of each stream
+	// cites, and intents reads the streams, each intent once.
 	intentMu      sync.Mutex
-	intentSeq     int64
-	intentRecords map[string]bool
+	intentSeq     map[string]int64
+	intentRecords map[string]map[string]bool
 	intents       deliveryrecord.Reader
 }
 
@@ -178,7 +182,10 @@ func (r *Recorder) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&dv1.Operation{}, handler.EnqueueRequestsFromMapFunc(operationToStage)).
 		Watches(&dv1.Stage{}, handler.Funcs{UpdateFunc: r.stageStreamSeeded, DeleteFunc: r.stageGone}).
 		Complete(r)
-	return errors.Join(err, (&ApprovalRecorder{Recorder: r}).SetupWithManager(mgr))
+	envErr := ctrl.NewControllerManagedBy(mgr).Named("delivery-environment-recorder").
+		For(&dv1.Operation{}, builder.WithPredicates(predicate.NewPredicateFuncs(isEnvironmentOperation))).
+		Complete(&environmentRecorder{Recorder: r})
+	return errors.Join(err, envErr, (&ApprovalRecorder{Recorder: r}).SetupWithManager(mgr))
 }
 
 // stageStreamSeeded posts environment.created when the promoter first gives a
@@ -323,8 +330,8 @@ func owedOps(ops []dv1.Operation, stage *dv1.Stage) (items []item, held map[int6
 	held, exists = map[int64]bool{}, map[string]bool{}
 	for i := range ops {
 		op := &ops[i]
-		if op.Spec.Stage != stage.Name {
-			continue
+		if op.Spec.Environment != "" || op.Spec.Stage != stage.Name {
+			continue // an environment operation is recorded on its environment's stream
 		}
 		exists[string(op.UID)] = true
 		if op.Status.Phase != delivery.PhaseConcluded || op.Status.Seq < 1 {
@@ -737,23 +744,21 @@ func (w *writer) provision(ctx context.Context, op *dv1.Operation, rec *stored) 
 	return w.provisionRefusal(ctx, r, rec)
 }
 
-// provisionIntent pushes the intent of the succeeded provision op once, at
-// the next seq of the cluster's intent stream. Its changes are the approved
-// plan's and its values what the running revision renders for them now. A
-// revision the registry does not answer for is an error, retried. When it no
-// longer matches the plan its approval covered, no intent is pushed: the
-// adapter is never asked for what nobody approved. The operation is then
-// marked NoIntentAnnotation, so the next provision plans from what was
-// handed off before, and a signed refusal says why.
+// provisionIntent pushes the intent of the succeeded provision op once to
+// each cluster a change of it renders on, at the next seq of the stream that
+// cluster's adapter reads: this cluster's intent stream, or its hand-off
+// stream of the hub a control-plane change renders on. Its changes are the
+// approved plan's and its values what the running revision renders for them
+// now. A revision the registry does not answer for is an error, retried.
+// When it no longer matches the plan its approval covered, no intent is
+// pushed: the adapter is never asked for what nobody approved. The operation
+// is then marked NoIntentAnnotation, so the next provision plans from what
+// was handed off before, and a signed refusal says why.
 func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored) error {
 	w.intentMu.Lock()
 	defer w.intentMu.Unlock()
-	stream := delivery.ProvisionIntentStream(w.ClusterID)
-	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
-	if err != nil {
-		return err
-	}
-	if err := w.readIntents(ctx, at); err != nil || w.intentRecords[rec.ID] {
+	at, done, err := w.handedOff(ctx, op, rec)
+	if done || err != nil {
 		return err
 	}
 	var to delivery.Revision
@@ -769,24 +774,106 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)
 		}
 	}
-	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to)
+	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to, workloadServiceAccount(ctx, w.Cluster.Client, w.stage))
 	if err != nil {
-		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
+		return w.noIntent(ctx, live, op, rec, err)
+	}
+	for _, dest := range p.Destinations() {
+		if p.Hub = ""; dest != w.ClusterID {
+			p.Hub = dest
+		}
+		if err := w.pushIntent(ctx, p, at[p.Stream()], rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pushBuiltIntent pushes the intent build gives for the operation live
+// once, at the next seq of this cluster's intent stream, citing its record
+// rec. A failed read in build is an error, retried. When build says why no
+// intent is owed, the operation is marked NoIntentAnnotation, so the next
+// plan reads what was handed off before, and noIntent says what else it
+// owes.
+func (w *writer) pushBuiltIntent(ctx context.Context, live *dv1.Operation, rec *stored, build func() (delivery.ProvisionIntent, error, error), noIntent func(error) error) error {
+	w.intentMu.Lock()
+	defer w.intentMu.Unlock()
+	stream := delivery.ProvisionIntentStream(w.ClusterID)
+	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
+	if err == nil {
+		err = w.readIntents(ctx, at, stream)
+	}
+	if err != nil || w.intentRecords[stream][rec.ID] {
+		return err
+	}
+	p, why, err := build()
+	if err != nil {
+		return err
+	}
+	if why != nil {
+		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", live.Name, "why", why.Error())
 		if live.Annotations[delivery.NoIntentAnnotation] == "" {
 			if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
-				"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
+				"annotations": map[string]any{delivery.NoIntentAnnotation: why.Error()}}}); err != nil {
 				return err
 			}
 		}
-		r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
-			Revision: op.Spec.Params.To, Codes: []refusal.Code{refusal.PlanStale}, Refused: []string{err.Error()},
-			Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
-		if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
-			r.Environment = op.Status.Plan.Provision.Environment
-		}
-		return w.provisionRefusal(ctx, r, rec)
+		return noIntent(why)
 	}
-	p.Seq, p.Record = w.intentSeq+1, rec.ID
+	return w.pushIntent(ctx, p, at, rec)
+}
+
+// workloadServiceAccount is the ServiceAccount the pod template of the
+// Stage's workload runs as, default when it names none, and "" when the
+// workload cannot be read: an identity output then binds nothing.
+func workloadServiceAccount(ctx context.Context, c client.Reader, stage *dv1.Stage) string {
+	ref := stage.Spec.WorkloadOf()
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: ref.Kind})
+	if err := c.Get(ctx, client.ObjectKey{Namespace: stage.Namespace, Name: ref.Name}, u); err != nil {
+		return ""
+	}
+	sa, _, _ := unstructured.NestedString(u.Object, "spec", "template", "spec", "serviceAccountName")
+	return cmp.Or(sa, "default")
+}
+
+// handedOff reports whether every stream the approved plan of op renders a
+// change on already holds an intent citing rec, read before the revision is
+// (a retried or restarted push asks the registry nothing it already
+// answered), and the place of each of those streams, read up to its newest.
+func (w *writer) handedOff(ctx context.Context, op delivery.OperationObject, rec *stored) (map[string]*place, bool, error) {
+	p := delivery.ProvisionIntent{Cluster: w.ClusterID}
+	if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
+		for _, c := range op.Status.Plan.Provision.Changes {
+			p.Changes = append(p.Changes, delivery.ProvisionIntentChange{ProvisionChange: c})
+		}
+	}
+	at, done := map[string]*place{}, len(p.Changes) > 0
+	for _, dest := range p.Destinations() {
+		if p.Hub = ""; dest != w.ClusterID {
+			p.Hub = dest
+		}
+		stream := p.Stream()
+		a, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
+		if err == nil {
+			err = w.readIntents(ctx, a, stream)
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		at[stream], done = a, done && w.intentRecords[stream][rec.ID]
+	}
+	return at, done, nil
+}
+
+// pushIntent pushes p, citing rec, at the next seq of its stream, read up to
+// its newest at at, unless an intent on that stream already cites rec.
+func (w *writer) pushIntent(ctx context.Context, p delivery.ProvisionIntent, at *place, rec *stored) error {
+	stream := p.Stream()
+	if w.intentRecords[stream][rec.ID] {
+		return nil
+	}
+	p.Seq, p.Record = w.intentSeq[stream]+1, rec.ID
 	bundle, _, err := delivery.SignProvisionIntent(ctx, w.Signer, delivery.NewProvisionIntentStatement(p))
 	if err != nil {
 		return fmt.Errorf("%w: %w", errSigner, err)
@@ -794,31 +881,56 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 	if _, err := deliveryrecord.PushProvisionIntent(ctx, at.repo, at.mode, bundle); err != nil {
 		return err
 	}
-	w.intentSeq, w.intentRecords[rec.ID] = p.Seq, true
+	w.intentSeq[stream], w.intentRecords[stream][rec.ID] = p.Seq, true
 	return nil
 }
 
-// readIntents reads the intents pushed past intentSeq, so intentSeq is the
-// stream's newest and intentRecords holds every record they cite.
-// ponytail: a process reads the whole stream once, then only what is new; a
-// stream of many thousand intents makes a restart slow to its first push.
-func (w *writer) readIntents(ctx context.Context, at *place) error {
+// noIntent marks the provision op NoIntentAnnotation with why no intent was
+// pushed, and pushes the signed refusal that says it.
+func (w *writer) noIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored, err error) error {
+	ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
+	if live.Annotations[delivery.NoIntentAnnotation] == "" {
+		if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
+			"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
+			return err
+		}
+	}
+	r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
+		Revision: op.Spec.Params.To, Codes: []refusal.Code{refusal.PlanStale}, Refused: []string{err.Error()},
+		Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+	if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
+		r.Environment = op.Status.Plan.Provision.Environment
+	}
+	return w.provisionRefusal(ctx, r, rec)
+}
+
+// readIntents reads the intents of stream pushed past its intentSeq, so
+// intentSeq[stream] is the stream's newest and intentRecords[stream] holds
+// every record they cite. IntentVerify verifies this cluster's own stream;
+// a hand-off stream, which only this recorder writes, is read with
+// Store.Verify like every stream without one.
+// ponytail: a process reads each whole stream once, then only what is new;
+// a stream of many thousand intents makes a restart slow to its first push.
+func (w *writer) readIntents(ctx context.Context, at *place, stream string) error {
 	if w.intentRecords == nil {
-		w.intentRecords = map[string]bool{}
+		w.intentSeq, w.intentRecords = map[string]int64{}, map[string]map[string]bool{}
+	}
+	if w.intentRecords[stream] == nil {
+		w.intentRecords[stream] = map[string]bool{}
 	}
 	verify := w.IntentVerify
-	if verify == nil {
+	if verify == nil || stream != delivery.ProvisionIntentStream(w.ClusterID) {
 		verify = w.Store.Verify
 	}
 	for {
-		l, _, err := w.intents.ListProvisionIntents(ctx, at.repo, w.ClusterID, verify, w.intentSeq)
+		l, _, err := w.intents.ListProvisionIntents(ctx, at.repo, stream, verify, w.intentSeq[stream])
 		if err != nil || len(l) == 0 {
 			return err
 		}
 		for _, i := range l {
-			w.intentRecords[i.Intent.Record] = true
+			w.intentRecords[stream][i.Intent.Record] = true
 		}
-		w.intentSeq = l[len(l)-1].Intent.Seq
+		w.intentSeq[stream] = l[len(l)-1].Intent.Seq
 	}
 }
 
@@ -874,26 +986,34 @@ func (w *writer) input(ctx context.Context, op *dv1.Operation) (delivery.RecordI
 			UID: cmp.Or(op.Status.StageUID, string(w.stage.UID))}, Spec: *cmp.Or(op.Status.Policy, &w.stage.Spec)},
 		Operation: delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: op.Name, Namespace: op.Namespace,
 			UID: string(op.UID)}, Spec: op.Spec, Status: op.Status},
-		Approvals: map[string]delivery.ApprovalSpec{},
-		Trust:     w.Trust,
+		Trust: w.Trust,
 		Chain: delivery.Chain{Stream: w.stage.Status.Stream.ID, Seq: h.Statement.Predicate.Chain.Seq + 1, Parent: h.ID,
 			Undoes: w.recordOf(op.Spec.Params.Undoes)},
 	}
 	if op.Spec.Cause != nil {
 		in.Chain.Cause = w.recordOf(op.Spec.Cause.Operation)
 	}
+	var err error
+	in.Approvals, err = w.approvalSpecs(ctx, op)
+	return in, err
+}
+
+// approvalSpecs are the Approval objects op's status.approvals name, by
+// name; a gone one is left out.
+func (w *writer) approvalSpecs(ctx context.Context, op *dv1.Operation) (map[string]delivery.ApprovalSpec, error) {
+	out := map[string]delivery.ApprovalSpec{}
 	for _, a := range op.Status.Approvals {
 		obj := &dv1.Approval{}
 		err := w.APIReader.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: a.Name}, obj)
 		switch {
 		case apierrors.IsNotFound(err):
 		case err != nil:
-			return in, err
+			return out, err
 		default:
-			in.Approvals[a.Name] = obj.Spec
+			out[a.Name] = obj.Spec
 		}
 	}
-	return in, nil
+	return out, nil
 }
 
 // gap records a local seq no operation holds, once its grace has passed.

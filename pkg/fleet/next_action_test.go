@@ -148,6 +148,7 @@ var preAdoptionCodes = map[string]string{
 	codeProvisioningFailed:                      "the provider fixes the resource",
 	codeProvisioningStale:                       "the provider reports again",
 	codeProvisioningExpiring:                    "the provider renews the resource; no contract edit answers it",
+	codeProvisioningNotReady:                    "the provider or its composition makes the resource ready; no contract edit answers it",
 	codeProvisioningNonconformant:               "the provider's adapter reconciles the resource to the request; no contract edit answers it",
 	string(finding.CodeWrapWouldChangeWorkload): "the wrapped offering's render is fixed until it matches what runs; no contract edit answers it",
 	codeCrossEnvironmentCall:                    "a person finds out why the workload calls across environments; no contract edit stops the call",
@@ -157,6 +158,7 @@ var preAdoptionCodes = map[string]string{
 	codeExtensionUnreported:                     "the producer reports again; no contract edit answers it",
 	AttentionExternalChanged:                    "a person reviews the consumers with pacto impact; no contract edit changes the vendor",
 	codeManagedGroupUnread:                      "a person runs the row's helm upgrade; no Pacto command grants the operator a read",
+	CodeRepositoryNoCI:                          "a person runs pacto ci init in the repository; no contract edit connects CI",
 }
 
 // dynamicCodeProducers are the functions that set a computed code, each with

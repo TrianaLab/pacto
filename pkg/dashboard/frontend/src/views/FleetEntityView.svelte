@@ -30,8 +30,11 @@
   import DomainEntity from './entity/DomainEntity.svelte';
   import OfferingEntity from './entity/OfferingEntity.svelte';
   import ExternalEntity from './entity/ExternalEntity.svelte';
+  import EnvironmentEntity from './entity/EnvironmentEntity.svelte';
   import InferredServiceEntity from './entity/InferredServiceEntity.svelte';
   import AuditSection from '../components/AuditSection.svelte';
+  import RepositoryEntity from './entity/RepositoryEntity.svelte';
+  import { repositoryKeyOf } from '../lib/repositories.ts';
   import { auditScope } from '../lib/audit.ts';
   import { portalHref } from '../lib/portal.ts';
 
@@ -194,6 +197,12 @@
     const href = portalHref(portal, { kind: e.kind, key: e.key, name: e.parentService || (e.kind === 'service' ? e.key : e.label),
       namespace: e.scope, owner: (detail.service ?? detail.target)?.ownership?.owner });
     if (href) out.push({ label: `Open in ${portal.name}`, href, external: true });
+    // The repositories a verified CI certificate attests for a service's revisions open
+    // their page from the header (508-S9), at most two.
+    if (e.kind === 'service') {
+      const repos = new Set((detail.service?.signatures?.items ?? []).map((i) => i.signature?.status === 'verified' ? i.signature.signerRepository : '').filter(Boolean).map(repositoryKeyOf));
+      for (const k of [...repos].slice(0, 2)) out.push({ label: `Repository ${k.slice(k.lastIndexOf('/') + 1)}`, href: fleetEntityUrl('repository', k) });
+    }
     return out;
   });
 </script>
@@ -217,6 +226,7 @@
     titlePrefix={kindLabel(kind)}
     {kind}
     status={detail?.status || ''}
+    showStatus={!detail?.repository}
     {actions}
     asOf={detail?.meta?.asOf}
     {revalidating}
@@ -293,6 +303,10 @@
           <OfferingEntity {detail} />
         {:else if detail.external}
           <ExternalEntity {detail} {canDeclare} {declareQuery} />
+        {:else if detail.repository}
+          <RepositoryEntity {detail} />
+        {:else if detail.environment}
+          <EnvironmentEntity {detail} />
         {/if}
         {#snippet failed(err, reset)}
           <EmptyState error title={`Couldn’t show this ${kindLabel(kind).toLowerCase()}`} message="Part of its record could not be drawn. Refresh to try again." onRetry={reset} />

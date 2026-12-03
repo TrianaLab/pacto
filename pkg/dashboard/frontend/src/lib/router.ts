@@ -34,7 +34,7 @@ export interface Route {
     | 'fleet-cluster'         // /fleet/clusters/:name
     | 'delivery-stage'        // /delivery/stages/:namespace/:name
     | 'metrics-runs'          // /metrics/runs[?window=&metric=&environment=&since=&until=&offset=&limit=&showing=]
-    | 'repository'            // /repositories/:host/:path
+    | 'repository'            // /fleet/services?tab=repos[&rf=&text=&ownerKey=&declaration=&offset=&limit=]: the By repository lens (508-S9)
     | 'build'                 // /build
     | 'settings'              // /settings (its page arrives with 511-S9, #632)
     | 'not-found'             // any address no page answers (#600 P37-0: never a silent Home)
@@ -46,10 +46,10 @@ export interface Route {
 // plural segment; the product entity-detail facade takes the singular kind. These
 // two maps are the ONE place the frontend translates between them.
 const KIND_PLURAL: Record<string, string> = {
-  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals',
+  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals', repository: 'repositories', environment: 'environments',
 };
 const PLURAL_KIND: Record<string, string> = {
-  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external',
+  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external', repositories: 'repository', environments: 'environment',
 };
 
 export function parseHash(hash: string | null | undefined): Route {
@@ -119,9 +119,6 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/audit: the Audit log; every filter, the time range, Stream or Chain and the zoomed
   // digest live in the URL.
   if (path === 'audit') return { view: 'audit', params: pick(query, AUDIT_QUERY) };
-  // #/repositories/<host>/<path>: the host is one segment, the path the rest.
-  const repo = path.match(/^repositories\/([^/]+)\/(.+)$/);
-  if (repo) return { view: 'repository', params: { host: decodeURIComponent(repo[1]), path: decodeURIComponent(repo[2]) } };
 
   // Operational-graph (fleet) product IA. The backend route builder
   // (fleetroute.go) emits exactly these paths as authoritative hrefs; parseFleet is
@@ -130,6 +127,12 @@ export function parseHash(hash: string | null | undefined): Route {
   if (path === 'fleet' || path.startsWith('fleet/')) {
     return parseFleet(path, query);
   }
+
+  // #/repositories/<host>/<path>: a repository page by its key written out, as a
+  // README link or the issue's address names it. The same page as
+  // #/fleet/repositories/<escaped key>.
+  const repoMatch = path.match(/^repositories\/(.+)$/);
+  if (repoMatch) return { view: 'fleet-entity', params: { kind: 'repository', key: decodeURIComponent(repoMatch[1]) } };
 
   if (path === 'delivery' || path.startsWith('delivery/')) {
     return parseDelivery(path, query);
@@ -269,6 +272,10 @@ function parseFleet(path: string, query: string): Route {
   // The Services list folded into Home grouped by domain (amendment 2026-11-25i): the
   // old URL opens it there with its filters, and App canonicalizes the hash.
   // The old list was the whole fleet, so Home shows everything (showing=all).
+  // tab=repos is the By repository lens of the services (508-S9), where rf is its segment.
+  if (rest === 'services' && new URLSearchParams(query).get('tab') === 'repos') {
+    return { view: 'repository', params: pick(query, ['tab', 'rf', 'text', 'ownerKey', 'declaration', 'offset', 'limit']) };
+  }
   if (rest === 'services') {
     const qs = new URLSearchParams(query);
     for (const k of ['offset', 'limit', 'sort']) if (qs.get(k)) qs.set(`s${k}`, qs.get(k)!);
@@ -341,7 +348,7 @@ function parseFleet(path: string, query: string): Route {
     return { view: views[rest], params };
   }
 
-  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals)\/(.+)$/);
+  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals|repositories|environments)\/(.+)$/);
   if (ent) {
     // correlationID is the ticket or incident id an investigation carries into the
     // operations its page plans (the same key the delivery history filters by).
@@ -608,7 +615,7 @@ export const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap',
 // target-only Entities filter and source was never wired into the Services list, so
 // carrying them would be an inert URL filter.
 export function fleetServicesUrl(opts: {
-  text?: string; owner?: string; ownerKey?: string; ownership?: string; gap?: string; status?: string; domain?: string;
+  tab?: string; rf?: string; text?: string; owner?: string; ownerKey?: string; ownership?: string; gap?: string; status?: string; domain?: string;
   businessDomain?: string; capability?: string; offering?: string; consumes?: string; phase?: string; createdFrom?: string; declaration?: string; group?: string; cluster?: string; offset?: number;
 } & ListPaging = {}): string {
   const qs = new URLSearchParams();
@@ -626,6 +633,12 @@ export function fleetServicesUrl(opts: {
   // lists both); group keeps the inferred services the cluster groups under one key;
   // cluster keeps the services with a target in that cluster (by its UID).
   const o = opts as Record<string, unknown>;
+  if (opts.tab === 'repos') {
+    const rq = new URLSearchParams({ tab: 'repos' });
+    for (const k of ['text', 'ownerKey', 'declaration', 'rf']) if (o[k]) rq.set(k, String(o[k]));
+    setPaging(rq, opts);
+    return `#/fleet/services?${rq}`;
+  }
   for (const k of SERVICE_FILTERS) {
     if (o[k] && (k !== 'phase' || opts.consumes)) qs.set(k, String(o[k]));
   }
@@ -933,8 +946,6 @@ export function repositoryUrl(host: string, path: string): string {
  */
 export function interimTarget(route: Route): string | null {
   switch (route.view) {
-    case 'repository': // P33
-      return fleetOverviewUrl();
     default:
       return null;
   }

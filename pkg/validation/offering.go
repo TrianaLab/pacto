@@ -30,7 +30,7 @@ func offeringDoc(r ResolvedConfigRef) (doc any, ok bool, unverified string) {
 		return nil, false, ""
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} { // the offering, and the contract holding its schema
-		if rec, err := contract.ReadInferredRecord(fsys); rec != nil || err != nil {
+		if UnacceptedOffering(fsys) {
 			return nil, false, "the offering " + p.Service.Name + " is inferred, so its parameters are not accepted"
 		}
 	}

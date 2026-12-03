@@ -9,7 +9,15 @@
  */
 export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
   datalist: {},
+  rawSearchInput: {
+    'views/RepositoryLensView.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
+    'views/entity/EnvironmentEntity.svelte': 2, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
+    'views/entity/RepositoryEntity.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
+  },
   buttonLookalike: {
+    'views/RepositoryLensView.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
+    'views/entity/EnvironmentEntity.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
+    'views/entity/RepositoryEntity.svelte': 2, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
     'App.svelte': 1,
     'GraphPanel.svelte': 3,
     'components/AcceptProposedRanges.svelte': 3,
@@ -72,6 +80,8 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
     'views/GraphPageView.svelte': 1,
   },
   adHocSvg: {
+    'views/entity/EnvironmentEntity.svelte': 2, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
+    'views/entity/OfferingEntity.svelte': 1, // ponytail: 508-S9 Svelte views, removed with the Svelte frontend (M12)
     'App.svelte': 1,
     'CollapsibleSection.svelte': 1,
     'CommandPalette.svelte': 1,

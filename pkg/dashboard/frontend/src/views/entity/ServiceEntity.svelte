@@ -481,7 +481,7 @@
         {/snippet}
       </CreateServicePanel>
 
-      <div class="se-fact" data-testid="golden-path-signature" data-field={df(GT, 'signatureNote', ...['bundles', 'expectedIssuer', 'expectedSigner', 'issuer', 'reason', 'signer', 'signerCommit', 'signerRepository', 'source', 'status'].map((f) => `signature.${f}`))}>
+      <div class="se-fact" data-testid="golden-path-signature" data-field={df(GT, 'signatureNote', ...['bundles', 'expectedIssuer', 'expectedSigner', 'issuer', 'reason', 'signer', 'signerCommit', 'signerRef', 'signerRepository', 'source', 'status'].map((f) => `signature.${f}`))}>
         <span class="se-k">Signature</span>
         <IdentityBadge label={gpSig.label} tone={gpSig.value === 'verified' ? 'neutral' : gpSig.tone} title={gp.signature?.reason ?? ''} describe />
         {#if gpSig.value === 'verified' && gp.signature?.signer}<span class="se-sig-signer">Signer {gp.signature.signer}</span>{/if}

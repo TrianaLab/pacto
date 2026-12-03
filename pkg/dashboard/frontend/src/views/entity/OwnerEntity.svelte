@@ -20,6 +20,7 @@
   import TableToggle from '../../components/TableToggle.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import PactoDid from '../../components/PactoDid.svelte';
+  import RepositoriesWithoutCI from '../../components/RepositoriesWithoutCI.svelte';
   import ServiceAttention from '../../components/ServiceAttention.svelte';
 
   // The owner page (#600 P23, problem 17): the team first. Its status strip, the Team
@@ -117,13 +118,14 @@
   </div>
 
   <PactoDid {stats} {refreshTick} query={{ scope: 'teams', teams: owner }} across={name} />
+  {#if owner}<RepositoriesWithoutCI ownerKey={owner} />{/if}
 
   <div data-field={df(O, 'attention.actionable', 'attention.count', 'attention.items', 'attention.total', 'attention.truncated')}>
     <!-- The same compact rows as a service page (#600 P37c), over the team's services. -->
     <ServiceAttention query={{ ownerKey: owner }} preview={d.attention ?? { items: [], total: 0 }} asOfMeta={detail.meta ?? null} subject={name} contacts={team?.contacts ?? null} {refreshTick} />
   </div>
 
-  <section class="oe-sec" data-landmark="waiting-team" aria-labelledby="oe-wait-h" data-testid="owner-waiting" data-field={df(T, 'pending[].namespace', 'pending[].name', 'pending[].stage', 'pending[].decision')}>
+  <section class="oe-sec" data-landmark="waiting-team" aria-labelledby="oe-wait-h" data-testid="owner-waiting" data-field={df(T, 'pending[].namespace', 'pending[].name', 'pending[].stage', 'pending[].decision', 'pending[].type')}>
     <h2 id="oe-wait-h" class="t-section-title">Waiting on this team {#if team}<span class="t-meta" data-nofilter>{formatCount(pending.length)}</span>{/if}</h2>
     {#if !team}
       <p class="t-meta">{teamError ? 'Pacto could not read what waits on this team, so it is unknown.' : 'Reading what waits on this team…'}</p>

@@ -332,7 +332,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
   const mv = env.moving?.find((m) => m.namespace === ns && m.name === name);
-  const svc = row?.service || mv?.service || op.spec.stage, where0 = A.environment || row?.environment || mv?.environment || op.spec.stage;
+  // an environment operation runs on no Stage (its environment names it)
+  const stage = op.spec.stage ?? '';
+  const svc = row?.service || mv?.service || stage, where0 = A.environment || row?.environment || mv?.environment || stage;
   const ver = plan?.toVersion || mv?.version || '';
   const what = `${svc}${ver ? ' ' + ver : ''}`;
   const may = new Set(A.actions ?? []);
@@ -361,7 +363,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
   const key = `${ns}/${name}`;
-  if (waiting) remember({ namespace: ns, name, service: svc, stage: op.spec.stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers: plan?.floor?.consumers, owners: plan?.floor?.owners });
+  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers: plan?.floor?.consumers, owners: plan?.floor?.owners });
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, approveVerb(op.spec.type)]);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
@@ -370,7 +372,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (st === 'done' && !A.undoneBy) acts.push([`undo:${key}`, 'Undo']);
   const from = plan?.from && A.versions?.[plan.from];
   return {
-    ns, name, title, svc, ver, env: where0, stage: op.spec.stage, asOf: env.asOf, st, status, why: A.explanation?.summary || s.message || s.question || mv?.reason || '', where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, st, status, why: A.explanation?.summary || s.message || s.question || mv?.reason || '', where,
     plan: waiting ? [`${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])] : [], impact: plan?.floor?.consumers?.length ? `${plan.floor.consumers.length} consumers move with it.` : 'No consumer is listed as moving with it.',
     facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
@@ -403,7 +405,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   if (!at) return null;
   const A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
   if (!A?.operation) return null;
-  const [blame, trust] = await Promise.all([api.deliveryBlame(at.ns, A.operation.spec.stage).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
+  const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
   return decisionOf(A, model, env, blame, { caller, trust });
 }
 

@@ -117,7 +117,7 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 	}
 	tiers := map[string]map[string]string{
 		"http-route":  {"host": schemax.TierContract, "visibility": schemax.TierContract, "tls": schemax.TierContract, "auth": schemax.TierContract, "path": schemax.TierTunable, "rewrite": schemax.TierTunable, "timeoutSeconds": schemax.TierTunable},
-		"certificate": {"host": schemax.TierContract, "issuer": schemax.TierContract, "renewBeforeDays": schemax.TierTunable},
+		"certificate": {"host": schemax.TierContract, "issuer": schemax.TierContract, "durationDays": schemax.TierTunable, "renewBeforeDays": schemax.TierTunable},
 		"oidc-auth":   {"identityProvider": schemax.TierContract, "route": schemax.TierContract, "claims": schemax.TierContract},
 	}
 	for name, want := range tiers {
@@ -365,8 +365,60 @@ func TestCertificatePublishesExpiry(t *testing.T) {
 		t.Errorf("Issued %v", c)
 	}
 	cert := r.composed["Certificate"]["spec"].(map[string]any)
-	if cert["renewBefore"] != "720h" || cert["issuerRef"].(map[string]any)["name"] != "e2e-ca" {
+	if cert["duration"] != "2160h" || cert["renewBefore"] != "720h" || cert["issuerRef"].(map[string]any)["name"] != "e2e-ca" {
 		t.Errorf("certificate %v", cert)
+	}
+}
+
+// TestCertificateDurationRendered: durationDays and renewBeforeDays become
+// the Certificate's duration and renewBefore, and a raw XR whose
+// renewBeforeDays is not below its durationDays composes nothing and reads
+// Composed False with ParameterNotBelow, as cert-manager would refuse it.
+func TestCertificateDurationRendered(t *testing.T) {
+	t.Parallel()
+	xr := func(days string) string {
+		return strings.Replace(certificateXR("invoices.apps.acme.io", "e2e-ca"), "crossplane:", days+", crossplane:", 1)
+	}
+	r := render(t, renderCase{pkg: "certificate", composition: "issued", xr: xr("durationDays: 7, renewBeforeDays: 2"), required: []string{acmeLists}})
+	if cert := r.composed["Certificate"]["spec"].(map[string]any); cert["duration"] != "168h" || cert["renewBefore"] != "48h" {
+		t.Errorf("certificate %v", cert)
+	}
+	render(t, renderCase{pkg: "certificate", composition: "issued", xr: xr("durationDays: 7, renewBeforeDays: 7"), required: []string{acmeLists}}).refused(t, "ParameterNotBelow")
+	render(t, renderCase{pkg: "certificate", composition: "issued", xr: xr("durationDays: 20"), required: []string{acmeLists}}).refused(t, "ParameterNotBelow")
+}
+
+// TestCertificateDurationValidated: durationDays is bounded like every
+// parameter, and renewBeforeDays must stay below it with both defaults
+// read, on values alone and merged with an environment's.
+func TestCertificateDurationValidated(t *testing.T) {
+	doc := offeringSchema(t, offering(t, "certificate"))
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"e2e-ca"}}
+	codes := func(values map[string]any, perEnv map[string]map[string]any) []string {
+		base := map[string]any{"class": "issued", "host": "invoices.apps.acme.io", "issuer": "e2e-ca"}
+		maps.Copy(base, values)
+		var out []string
+		for _, f := range validation.BlockFindings(doc, base, perEnv, nil, lists) {
+			out = append(out, string(f.Code)+" "+f.Field)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		values map[string]any
+		perEnv map[string]map[string]any
+		want   []string
+	}{
+		"defaults":                  {nil, nil, nil},
+		"short with its renewal":    {map[string]any{"durationDays": 7, "renewBeforeDays": 2}, nil, nil},
+		"too short":                 {map[string]any{"durationDays": 1}, nil, []string{"ParameterOutOfRange values.durationDays"}},
+		"too long":                  {map[string]any{"durationDays": 398}, nil, []string{"ParameterOutOfRange values.durationDays"}},
+		"short under the default":   {map[string]any{"durationDays": 20}, nil, []string{"ParameterNotBelow values.durationDays"}},
+		"renewal equal to duration": {map[string]any{"durationDays": 7, "renewBeforeDays": 7}, nil, []string{"ParameterNotBelow values.renewBeforeDays"}},
+		"split across environment":  {map[string]any{"renewBeforeDays": 1}, map[string]map[string]any{"staging": {"durationDays": 3}}, nil},
+		"environment too short":     {nil, map[string]map[string]any{"staging": {"durationDays": 3}}, []string{"ParameterNotBelow environments[staging].values.durationDays"}},
+	} {
+		if got := codes(tc.values, tc.perEnv); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
 

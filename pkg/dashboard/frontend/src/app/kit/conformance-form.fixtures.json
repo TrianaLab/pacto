@@ -63,6 +63,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -113,6 +125,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -151,6 +169,167 @@
         "message": "values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
         "closest": "500",
         "cli": "set a value inside the offering's parameter space",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "parameter not below its sibling",
+    "form": "ParameterNotBelow",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu",
+      "storageGi": 20,
+      "walGi": 20
+    },
+    "refusals": [
+      {
+        "code": "ParameterNotBelow",
+        "path": "values.walGi",
+        "message": "values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi",
+        "cli": "set the parameter below the one the message names, or raise that one",
         "mcp": "pacto_check"
       }
     ]
@@ -219,6 +398,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -269,6 +460,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -362,6 +559,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -412,6 +621,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -506,6 +721,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -556,6 +783,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -652,6 +885,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -702,6 +947,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -794,6 +1045,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -844,6 +1107,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -935,6 +1204,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -985,6 +1266,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -1080,6 +1367,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -1130,6 +1429,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -1221,6 +1526,18 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
         "tls": {
           "additionalProperties": false,
           "properties": {
@@ -1271,6 +1588,12 @@
             "internal"
           ],
           "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
         }
       },
       "required": [
@@ -1295,6 +1618,167 @@
         "message": "Pacto could not confirm postgresql is consumable: the offerings list is partial",
         "cli": "pacto fleet offerings",
         "mcp": "pacto_fleet_search"
+      }
+    ]
+  },
+  {
+    "name": "target not allowed",
+    "form": "TargetNotAllowed",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "target": {
+          "enum": [
+            "in-cluster",
+            "prod-eu"
+          ],
+          "type": "string",
+          "x-pacto-provider-config": {
+            "apiVersion": "aws.upbound.io/v1beta1",
+            "kind": "ProviderConfig"
+          },
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
+        "walGi": {
+          "minimum": 1,
+          "type": "integer",
+          "x-pacto-below": "storageGi",
+          "x-pacto-tier": "tunable"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu",
+      "target": "prod-us"
+    },
+    "refusals": [
+      {
+        "code": "TargetNotAllowed",
+        "path": "values.target",
+        "message": "values.target names a target this offering does not list: use one of in-cluster, prod-eu",
+        "closest": "in-cluster",
+        "cli": "pick a target the offering lists: pacto block get \u003coffering\u003e --detail schema shows them",
+        "mcp": "pacto_block_check"
       }
     ]
   }

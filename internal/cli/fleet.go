@@ -47,6 +47,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	cmd.AddCommand(newFleetExplainCommand(svc, v))
 	cmd.AddCommand(newFleetReconcileCommand(svc, v))
 	cmd.AddCommand(newFleetEntitiesCommand(svc, v))
+	cmd.AddCommand(newFleetRepositoriesCommand(svc, v))
 	cmd.AddCommand(newFleetOfferingsCommand(svc, v))
 	cmd.AddCommand(newFleetEntityCommand(svc, v, d))
 	cmd.AddCommand(newFleetAttentionCommand(svc, v))
@@ -54,6 +55,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	cmd.AddCommand(newFleetMapCommand(svc, v))
 	cmd.AddCommand(newFleetVersionsCommand(svc, v))
 	cmd.AddCommand(newFleetOverviewCommand(svc, v))
+	cmd.AddCommand(newFleetCostCommand(svc, v))
 	cmd.AddCommand(newFleetPublishInferredCommand(svc, v))
 	cmd.AddCommand(newFleetAuditCommand(v))
 	return cmd
@@ -77,6 +79,7 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.StringArray("evidence-url", nil, "base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)")
 	shared.StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable)")
 	shared.String("backstage-url", "", "base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from "+backstageTokenEnv)
+	shared.Var(new(openCostFlag), "opencost", "an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+openCostTokenEnv+" (repeatable)")
 	shared.StringArray("traces", nil, "OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)")
 	shared.StringArray("oci", nil, "registry reference to include as a published-baseline revision (repeatable)")
 	shared.Bool("cache", false, "include every bundle in the local OCI cache as an offline baseline revision")
@@ -108,7 +111,7 @@ const backstageTokenEnv = "PACTO_BACKSTAGE_TOKEN"
 // command copies from when it wants the same source surface.
 func fleetFlagNames() []string {
 	return []string{
-		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "traces", "oci",
+		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci",
 		"cache", "k8s", "context", "namespace", "freshness", "external-catalog", "detected", "fingerprints",
 		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root",
 	}
@@ -243,6 +246,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 		MiraURLs:           miraURLs,
 		BackstageURL:       backstageURL,
 		BackstageToken:     os.Getenv(backstageTokenEnv),
+		OpenCost:           openCostSpecs(cmd),
 		ObservationSources: app.TraceFileSources(traceFiles),
 		OCIRefs:            ociRefs,
 		IncludeCache:       includeCache && !noCache,
@@ -709,7 +713,9 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Long: "Explain the deterministic reasons for a service or target state, with everything related to it: " +
 			"owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
 			"each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). " +
-			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it.",
+			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it, " +
+			"--kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners, " +
+			"or environment/<name> for an environment: what declares it, its offering, provisioning, produced cluster, join and readiness for deliveries.",
 		Args: cobra.ExactArgs(1),
 		// Same as `fleet get`: the subject resolves to a service or a target, both
 		// of which only a snapshot knows, and neither of which is ever a path.
@@ -745,12 +751,12 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering or external")
+	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering, external, repository or environment")
 	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
 	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
 	addPageFlags(cmd)
 	addAgentPromptFlag(cmd)
-	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external"))
+	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external", "repository", "environment"))
 	_ = cmd.RegisterFlagCompletionFunc("detail", staticCompletions("summary", "full"))
 	return cmd
 }

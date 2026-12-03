@@ -253,3 +253,51 @@ export function useDetailModel(req: UseRequest, when: string) {
     alt: `${where ? `${where}: ` : ''}${cur < 0 ? 'unknown' : `${phase}, reported ${when}`}.`,
   };
 }
+
+// ── Environment: where does this environment come from? ────────────────────────────
+
+/** The environment parts the origin figure reads (Fleet.EnvironmentDetailData). */
+export interface EnvOrigin {
+  declarations?: { service?: Ref; revision?: Ref & { kind?: string }; lifetime?: string }[];
+  offering?: Ref & { kind?: string };
+  provisioning?: { phase: string; verified: boolean; reason?: string };
+  cluster?: { name?: string; id?: string };
+  join?: string;
+}
+
+/**
+ * environmentModel is the environment's origin Rail: its declaration → the offering
+ * revision it names → the composite the provider reports → the member cluster it
+ * produced. A part the record does not assert is drawn hatched and not reached, and
+ * the wire into it is projected, never observed. The declaration, offering and cluster
+ * name what they open; the composite has no fleet kind, so the caller makes it open the
+ * provisioning report.
+ */
+export function environmentModel(d: EnvOrigin) {
+  const decl = d.declarations?.[0];
+  const more = (d.declarations?.length ?? 0) - 1;
+  const p = d.provisioning;
+  const phaseKnown = !!p && p.phase !== 'Unknown';
+  const joined = d.join === 'joined' && !!d.cluster;
+  const stations: (RailStation & { ref?: Ref & { kind?: string } })[] = [
+    decl
+      ? { key: 'declaration', label: decl.service?.label ?? 'declaration', sub: `declares it${decl.lifetime === 'temporary' ? ', temporary' : ''}${more > 0 ? `, and ${more} more` : ''}`, tone: 'neutral', glyph: '', reached: true, ref: decl.revision }
+      : { key: 'declaration', label: 'No declaration', sub: 'only observed running', tone: 'neutral', hatch: true, glyph: 'unknown', reached: false },
+    d.offering
+      ? { key: 'offering', label: d.offering.label ?? d.offering.key ?? 'offering', sub: 'the offering revision it names', tone: 'neutral', glyph: '', reached: true, ref: d.offering }
+      : { key: 'offering', label: 'No offering', sub: decl ? 'none resolves in this snapshot' : 'no declaration names one', tone: 'neutral', hatch: true, glyph: 'unknown', reached: false },
+    phaseKnown
+      ? { key: 'composite', label: 'Composite', sub: `${p!.phase}${p!.verified ? '' : ' (unsigned)'}, as the provider reports`, tone: phaseTone(p!.phase, p!.verified), glyph: phaseGlyph(p!.phase, p!.verified), reached: true }
+      : { key: 'composite', label: 'Composite', sub: p?.reason || 'no provider reported it', tone: 'neutral', hatch: true, glyph: 'unknown', reached: false },
+    joined
+      ? { key: 'cluster', label: d.cluster!.name || d.cluster!.id || 'cluster', sub: 'joined as a member', tone: 'ok', glyph: 'ok', reached: true }
+      : { key: 'cluster', label: 'Member cluster', sub: d.join === 'waiting' ? 'Ready, waiting to join' : 'not joined', tone: 'neutral', hatch: true, glyph: d.join === 'waiting' ? 'progress' : 'unknown', reached: false },
+  ];
+  const wires = stations.slice(1).map((s, k) => chainWire(k, s.reached && stations[k].reached ? 'obs' : 'proj'));
+  const last = stations.reduce((n, s, i) => (s.reached ? i : n), -1);
+  const summary = joined
+    ? `${decl?.service?.label ?? 'A service'} declares it, ${d.offering?.label ?? 'its offering'} produced it and its cluster ${d.cluster!.name || d.cluster!.id} joined as a member.`
+    : last < 0 ? 'Nothing Pacto reads tells where this environment comes from.'
+      : `It stops at ${stations[last].label}: ${stations[last + 1]?.sub ?? ''}.`;
+  return { stations, wires, summary, alt: stations.map((s) => `${s.label}: ${s.sub}`).join('; ') + '.' };
+}

@@ -3,14 +3,17 @@
 //
 //	gencatalogpack validate [--dir d]
 //	gencatalogpack build --out <dir> [--dir d] [--base b] [--version v]
-//	gencatalogpack check [--dir d] [--base b] [--digest-only]
+//	gencatalogpack check [--dir d] [--base b] [--digest-only] [--update-golden]
 //	gencatalogpack push [--dir d] [--base b] --version v [--sign-key file]
 //
 // validate runs pacto check on every bundle with a resolver over the tree.
 // build validates, pins each golden path's references to the digests of the
 // entries it builds, builds each package with the crossplane CLI and writes
 // pack.json and the xpkg files to --out. check runs the block conformance
-// suite on every bundle entry (a failed check exits 1), then compares every
+// suite on every bundle entry (a failed check exits 1; check 9 renders each
+// offering's Compositions with the crossplane CLI against the goldens under
+// render/<offering> of the tree, written by --update-golden, and a missing
+// golden or CLI leaves it not run), then compares every
 // entry with what is published at its version: absent and identical pass,
 // a conflict fails (exit 1) and an unreadable registry exits 75. push builds and
 // pushes every entry, then the pack (refused under ghcr.io/trianalab unless
@@ -43,7 +46,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
-const usage = "usage: gencatalogpack validate|build|check|push [--dir d] [--base b] [--version v] [--out dir] [--digest-only] [--sign-key file]"
+const usage = "usage: gencatalogpack validate|build|check|push [--dir d] [--base b] [--version v] [--out dir] [--digest-only] [--update-golden] [--sign-key file]"
 
 // exitUnread is the exit code of a check that could not read the registry:
 // confirm in CI, never a pass.
@@ -64,7 +67,7 @@ func main() {
 
 type opts struct {
 	dir, base, version, out, signKey string
-	digestOnly                       bool
+	digestOnly, updateGolden         bool
 }
 
 func run(ctx context.Context, args []string) error {
@@ -79,6 +82,7 @@ func run(ctx context.Context, args []string) error {
 	fs.StringVar(&o.out, "out", "", "where build writes pack.json and the packages")
 	fs.StringVar(&o.signKey, "sign-key", "", "a cosign key push signs every entry and the pack with")
 	fs.BoolVar(&o.digestOnly, "digest-only", false, "check prints only the pack digest")
+	fs.BoolVar(&o.updateGolden, "update-golden", false, "check writes each offering's golden renders instead of comparing them")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -151,7 +155,7 @@ func check(ctx context.Context, src *catalogsrc.Source, o opts) error {
 		fmt.Println(packArtifact(raw).ManifestDesc.Digest)
 		return nil
 	}
-	reports, err := b.Test(ctx)
+	reports, err := b.Test(ctx, src.Render(catalogsrc.CrossplaneCLI, o.updateGolden))
 	for _, r := range reports {
 		fmt.Printf("suite %-10s %s\n", r.Verdict, r.Ref)
 	}

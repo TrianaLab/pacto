@@ -18,6 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -65,6 +66,9 @@ func (r *OperationReconciler) newerPromote(ctx context.Context, op *dv1.Operatio
 // apiserver: a refused plan reads the Stage uncached and, if it moved, plans
 // again on it, updating stage in place.
 func (r *OperationReconciler) plan(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (delivery.Plan, error) {
+	if op.Spec.Environment != "" {
+		return r.planEnvironment(ctx, op)
+	}
 	p, err := r.planOn(ctx, op, stage)
 	if err != nil || p.Predicted != delivery.PredictRejected {
 		return p, err
@@ -195,6 +199,36 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 		return delivery.Members{}
 	}
 	return p.c.Members(ctx, environment, known)
+}
+
+// Place is where this cluster's Stages render (Cluster.Place); with none
+// configured nothing can be told, so every producer check reads Unknown.
+func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.c.Place == nil {
+		return delivery.RenderPlace{}
+	}
+	return p.c.Place(ctx)
+}
+
+// OwnPlace is Cluster.Place for the cluster clusterID: its Stages render
+// on it, and it is its own hub unless it is a member, whose hub's uid it
+// does not know. Its producer inventory is read live through c on every
+// plan (InstalledProducers); one that cannot be read leaves every
+// producer's presence Unknown. A nil c reads none.
+func OwnPlace(clusterID string, member bool, c client.Reader) func(context.Context) delivery.RenderPlace {
+	return func(ctx context.Context) delivery.RenderPlace {
+		p := delivery.RenderPlace{Cluster: clusterID, Hub: clusterID}
+		if member {
+			p.Hub = ""
+		}
+		if c == nil {
+			return p
+		}
+		if held, err := InstalledProducers(ctx, c); err == nil {
+			p.Producers = map[string][]block.InstalledProducer{clusterID: held}
+		}
+		return p
+	}
 }
 
 // Namespace reads a restore's target namespace live, with the promoter's

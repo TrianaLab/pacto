@@ -125,5 +125,27 @@ rules:
     verbs: [get, patch]
     resourceNames: [{{ $adapter }}-state, {{ $adapter }}-trust]
   {{- end }}
+  {{- if include "pacto-operator.producerInstaller" . }}
+  {{- $installer := include "pacto-operator.producerInstaller.serviceAccountName" . }}
+  # The producer installer (profile idp): the operator reads the trusted
+  # publishers the chart renders and writes the accepted ConfigMap (this
+  # cluster's identity and the packages of verified producers naming it), so
+  # the installer never writes what bounds it; and it applies and removes the
+  # installer Deployment. create stays unnamed: Kubernetes cannot scope it.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+    resourceNames: [{{ $installer }}-accepted, {{ $installer }}-publishers]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, patch, delete]
+    resourceNames: [{{ $installer }}]
+  {{- end }}
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-manager" (include "pacto-operator.fullname" .)) "namespace" .Release.Namespace "labels" (include "pacto-operator.labels" .) "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}

@@ -20,6 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -80,6 +81,7 @@ const (
 	xrdFile         = "xrd.yaml"
 	compositionFile = "composition.yaml"
 	docsFile        = "docs/wrap.md"
+	producersFile   = producer.OfferingFile
 )
 
 // Bounds, charged before any work.
@@ -145,6 +147,58 @@ func Generate(src Source, choices []Choice) (Draft, []Finding) {
 	files := w.files()
 	slices.Sort(w.refs)
 	return Draft{Files: files, SecretRefs: w.refs, Source: w.src}, w.findings
+}
+
+// Redacted is src with every value Generate would replace by a Secret
+// reference set to RedactedValue, so a plan can print the source it drafted
+// from without the secrets: drafting from it again replaces the same
+// paths, so the draft is the same. A source Generate refuses keeps no
+// values at all.
+func Redacted(src Source, choices []Choice) Source {
+	w, ok := start(src, choices)
+	clean, _ := start(src, choices)
+	if !ok {
+		clean.src.Values, clean.src.Objects = nil, nil
+		return clean.src
+	}
+	w.markSensitive(choices)
+	w.scrubAll()
+	for p := range w.hidden {
+		setLeaf(clean.tree, strings.Split(p, "."))
+	}
+	return clean.src
+}
+
+// RedactedValue stands in for a replaced value: a URL holding a credential,
+// so it reads sensitive under any key.
+const RedactedValue = "https://redacted:redacted@redacted.invalid"
+
+// setLeaf sets the value at segs (map keys and [i] list indexes) to
+// RedactedValue.
+func setLeaf(node any, segs []string) {
+	for i, s := range segs {
+		last := i == len(segs)-1
+		switch n := node.(type) {
+		case map[string]any:
+			if last {
+				n[s] = RedactedValue
+				return
+			}
+			node = n[s]
+		case []any:
+			j, err := strconv.Atoi(strings.Trim(s, "[]"))
+			if err != nil || j >= len(n) {
+				return
+			}
+			if last {
+				n[j] = RedactedValue
+				return
+			}
+			node = n[j]
+		default:
+			return
+		}
+	}
 }
 
 // start charges the bounds, copies the source as plain JSON values and
@@ -698,13 +752,30 @@ func (w *wrap) files() map[string][]byte {
 			Message: "this value has no single type, so its parameter space cannot be closed"})
 	}
 	schemaJSON, _ := json.MarshalIndent(schema, "", "  ") // JSON values always marshal
-	return map[string][]byte{
+	files := map[string][]byte{
 		pactoFile:       marshal(w.pacto()),
 		schemaFile:      append(schemaJSON, '\n'),
 		xrdFile:         marshal(w.xrd(schema)),
 		compositionFile: marshal(w.composition()),
 		docsFile:        w.docs(),
 	}
+	files[producersFile] = w.producers(files)
+	return files
+}
+
+// producers is the draft's producers file: the kinds the draft's other
+// files render, read the way the kernel inventories them, as its creates list.
+// A kind no offering may create is left out, so the kernel refuses it once.
+func (w *wrap) producers(files map[string][]byte) []byte {
+	found, _ := producer.Inventory(files, nil) // a wrap's Release names no chart URL, so none is read
+	var b producer.Binding
+	for _, f := range found {
+		g := producer.GVK{Group: f.Group, Kind: f.Kind}
+		if producer.Denied(g) == "" && !slices.Contains(b.Creates, g) {
+			b.Creates = append(b.Creates, g)
+		}
+	}
+	return marshal(b)
 }
 
 // marshal is v as YAML; plain JSON values always marshal.
@@ -739,13 +810,16 @@ func (w *wrap) xrd(schema map[string]any) map[string]any {
 					"properties": map[string]any{"spec": spec}}}}}}}
 }
 
-// crdSchema copies a schema without x-pacto-tier and writeOnly.
+// crdSchema copies a schema without x-pacto-tier and writeOnly, and without
+// additionalProperties beside properties: a CRD refuses the two together,
+// and a structural schema prunes unknown fields anyway.
 func crdSchema(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := map[string]any{}
 		for k, e := range x {
-			if k != schemax.TierKeyword && k != "writeOnly" {
+			_, props := x["properties"]
+			if k != schemax.TierKeyword && k != "writeOnly" && (k != "additionalProperties" || !props) {
 				out[k] = crdSchema(e)
 			}
 		}

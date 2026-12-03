@@ -8,7 +8,8 @@ against the provider's published schema, and an adapter provisions the
 resource. Pacto then shows what the adapter reports back.
 
 This guide follows the PostgreSQL offering of the [demo](examples/demo-tour.md)
-from both sides.
+from both sides. An offering can also produce a whole cluster for an
+environment: see [Environment compositions](environment-compositions.md).
 
 ## Publish an infrastructure contract
 
@@ -206,10 +207,8 @@ as a dependency instead
 
 The dashboard's Offerings page, `pacto fleet entity offering postgresql` and
 `pacto_fleet_entity` show each consumer's provisioning status per environment,
-with its producer, source and report time. Every environment the consumer
-declares has a status, and a consumer that points two entries at one provider
-gets a status for each. Unknown means Pacto cannot say;
-it is neither failure nor success. The status is Unknown when:
+with its producer, source and report time: one per declared environment and
+per entry pointing at the provider. Unknown means Pacto cannot say. The status is Unknown when:
 
 - no provider has reported for that use;
 - the newest report is older than the freshness window, 24 hours by default;
@@ -260,11 +259,11 @@ untrusted report's figures sit under `reported`, disagreeing producers under
 [Mira](investigate-a-problem.md) once configured.
 
 A resource's phase is its lifecycle, never the service's health: a Failed
-resource leaves the service's compliance unchanged. It raises an item in the
-`provisioning` attention category instead: `PROVISIONING_FAILED`,
-`PROVISIONING_STALE` (the last report on the current revision is past the
-freshness window) or `PROVISIONING_EXPIRING` (it expires within 14
-days). A resource no provider reported on stays Unknown and raises nothing.
+resource leaves compliance unchanged and raises a `provisioning` attention
+item instead: `PROVISIONING_FAILED`, `PROVISIONING_STALE` (a stale last
+report), `PROVISIONING_EXPIRING` (it expires within 14 days) or
+`PROVISIONING_NOT_READY` (the provider says why it is not ready). A resource
+no provider reported on stays Unknown and raises nothing.
 
 A restricted viewer never sees a provider it may not read. The service's
 `hiddenProviders` says at least that many resources come from such providers,

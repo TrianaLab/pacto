@@ -95,7 +95,11 @@ var httpBudgets = []httpBudget{
 
 // notPageReads are the GET operations no fleet page reads, each with why.
 var notPageReads = map[string]string{
-	"health":                     "liveness probe",
+	"health":              "liveness probe",
+	"fleet-federation":    "what a parent installation reads from this one with its fleet-read token: this installation's own summary by domain, no page read",
+	"fleet-installations": "the child installations a parent reads: sized by installations, never by services",
+	// ponytail: the scale fixture has no OpenCost source, so the cost read answers unknown there; a budget row arrives with a cost fixture.
+	"fleet-cost":                 "the OpenCost read (508-S9 cost): one page of services by cost, unknown on the scale fixture, which has no cost source",
 	"metrics":                    "Prometheus scrape",
 	"fleet-snapshot":             "the whole snapshot as a download, sized by the fleet by design",
 	"get-fleet-clusters-install": "an install manifest for one cluster, no fleet volume",

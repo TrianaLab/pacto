@@ -203,6 +203,10 @@ schema:
   "checks[].file": {today: "none", home: {page: revision, section: validation}}
   "metadata": {today: "RevisionEntity / Contract metadata", home: {page: revision, section: metadata}}
   "extensions": {today: "none", home: {page: revision, section: metadata}}
+  "environments[].offering": {container: its fields have their own entries}
+  "environments[].offering.ref": {today: "EnvironmentList", home: {page: revision, section: environments}}
+  "environments[].offering.compatibility": {today: "EnvironmentList", home: {page: revision, section: environments}}
+  "environments[].offering.values": {today: "EnvironmentList", home: {page: revision, section: environments}}
 api:
   ProductServiceDetail:
     "activeRevisions": {container: its fields have their own entries}
@@ -574,6 +578,10 @@ api:
     "workload.repositories": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "workload.repositoryUnknown": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "workload.source": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
+    "currentRevision.importedFrom": {today: "none", home: {page: service, section: header}}
+    "currentRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.importedFrom": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
   ProductRevisionDetail:
     "breaks": {container: its fields have their own entries}
     "breaks.count": {today: "RevisionEntity / Announced breaks", home: {page: revision, section: breaks}}
@@ -1024,6 +1032,14 @@ api:
     "validation.truncated": {today: "RevisionEntity / Validation findings", home: {page: revision, section: validation}}
     "version": {today: "RevisionEntity", home: {page: revision, section: header}}
     "workload": {today: "RevisionEntity / Capabilities", home: {page: revision, section: workload}}
+    "currentRevision.importedFrom": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.repositoryFacts": {today: "none", home: {page: revision, section: header}}
+    "next.importedFrom": {today: "none", home: {page: revision, section: history}}
+    "next.repositoryFacts": {today: "none", home: {page: revision, section: history}}
+    "previous.importedFrom": {today: "none", home: {page: revision, section: history}}
+    "previous.repositoryFacts": {today: "none", home: {page: revision, section: history}}
+    "service.importedFrom": {today: "none", home: {page: revision, section: header}}
+    "service.repositoryFacts": {today: "none", home: {page: revision, section: header}}
   ProductTargetDetail:
     "cluster": {container: its fields have their own entries}
     "cluster.id": {today: "TargetEntity", home: {page: target, section: header}}
@@ -1227,6 +1243,11 @@ api:
     "sources.total": {today: "TargetEntity", home: {page: target, section: provenance}}
     "sources.truncated": {today: "TargetEntity", home: {page: target, section: provenance}}
     "stale": {today: "TargetEntity", home: {page: target, section: header}}
+    "cluster.producedBy": {today: "none", home: {page: target, section: header}}
+    "revision.importedFrom": {today: "none", home: {page: target, section: header}}
+    "revision.repositoryFacts": {today: "none", home: {page: target, section: header}}
+    "service.importedFrom": {today: "none", home: {page: target, section: header}}
+    "service.repositoryFacts": {today: "none", home: {page: target, section: header}}
   ProductOwnerDetail:
     "attention": {container: its fields have their own entries}
     "attention.actionable": {today: "parent: OwnerEntity / Needs attention", home: {page: owner, section: attention}}
@@ -1351,6 +1372,10 @@ api:
     "unresolvedUses.count": {today: "OfferingEntity", home: {page: offering, section: consumers}}
     "unresolvedUses.provenance": {today: "parent: OfferingEntity", home: {page: offering, section: consumers}}
     "unresolvedUses.reason": {today: "OfferingEntity / Consumers", home: {page: offering, section: consumers}}
+    "targets": {container: its fields have their own entries}
+    "targets.asOf": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
+    "targets.completeness": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
+    "targets.items": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
   ProductSourceDetail:
     "contributed": {container: its fields have their own entries}
     "contributed.revisions": {today: "SourceEntity / Product entities contributed", home: {page: source, section: entities}}
@@ -1428,6 +1453,7 @@ api:
     "unresolvedRequirements.items": {today: "ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
     "unresolvedRequirements.total": {today: "parent: ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
     "unresolvedRequirements.truncated": {today: "parent: ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
+    "signature.signerRef": {today: "none", home: {page: golden-path, section: provenance}}
   Fleet.ExternalDetailData:
     "catalog": {container: its fields have their own entries}
     "catalog.copy": {today: "ExternalEntity / Provenance", home: {page: external, section: header}}
@@ -1605,6 +1631,10 @@ api:
     "severity": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "source": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}
+    "caller.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "caller.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
+    "entity.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "entity.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
   StageHistory:
     "asOf": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
     "cluster": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
@@ -1932,6 +1962,10 @@ api:
     "nameSource": {today: "none", home: {page: cluster, section: header}}
     "status": {today: "FleetSourcesView / Clusters", home: {page: cluster, section: header}}
     "targets": {today: "none", home: {page: cluster, section: targets}}
+    "producedBy": {container: its fields have their own entries}
+    "producedBy.name": {today: "none", home: {page: cluster, section: header}}
+    "producedBy.offering": {today: "none", home: {page: cluster, section: header}}
+    "producedBy.revision": {today: "none", home: {page: cluster, section: header}}
   Fleet.EntityStatus:
     "parts": {container: its fields have their own entries}
     "parts[].checks": {today: "none", home: {page: service, section: status}}
@@ -2044,6 +2078,8 @@ api:
     "relations.callees": {today: "none", home: {page: owner, section: relations}}
     "relations.callers": {today: "none", home: {page: owner, section: relations}}
     "relations.offerings": {today: "none", home: {page: owner, section: offerings}}
+    "owner.importedFrom": {today: "none", home: {page: owner, section: team}}
+    "owner.repositoryFacts": {today: "none", home: {page: owner, section: team}}
   PersonAnswer:
     "decisions": {container: its fields have their own entries}
     "decisions[].at": {today: "none", home: {page: person, section: decisions}}

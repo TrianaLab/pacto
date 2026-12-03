@@ -41,7 +41,7 @@ func consumableFleet(t *testing.T) *fleet.Query {
 func TestMCPFleetEntitiesConsumable(t *testing.T) {
 	q := consumableFleet(t)
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"consumable": true}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"consumable": true}), &out)
 	want, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true})
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestMCPFleetEntitiesConsumableRefusesOtherKind(t *testing.T) {
 			"consumable lists accepted offerings and declaration inferred lists inferred ones; ask for one"},
 	} {
 		// The reason names the MCP arguments, never a CLI flag.
-		if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), c.args); !res.IsError || !strings.Contains(resultText(t, res), c.reason) {
+		if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), c.args); !res.IsError || !strings.Contains(resultText(t, res), c.reason) {
 			t.Errorf("%v = %s, want %q", c.args, resultText(t, res), c.reason)
 		}
 	}
@@ -107,7 +107,7 @@ func TestFleetEntitiesConsumableCarriesAllowed(t *testing.T) {
 	}
 	host := func(cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) fleet.OfferingParameter {
 		var out fleet.EntityList
-		decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, cfg), map[string]any{"consumable": true}), &out)
+		decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, cfg, nil), map[string]any{"consumable": true}), &out)
 		if len(out.Entities) != 1 {
 			t.Fatalf("entities = %+v", out.Entities)
 		}
@@ -125,7 +125,7 @@ func TestFleetEntitiesConsumableCarriesAllowed(t *testing.T) {
 // signed its providers through the same fleet type the dashboard reads.
 func TestFleetEntitiesOfferingPublishers(t *testing.T) {
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(consumableFleet(t), false, nil), map[string]any{"kind": "offering"}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(consumableFleet(t), false, nil, nil), map[string]any{"kind": "offering"}), &out)
 	got := map[string][]string{}
 	for _, e := range out.Entities {
 		got[e.Key] = e.Publishers

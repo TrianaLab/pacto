@@ -181,7 +181,7 @@
     {#if d.reportedBy}<div class="te-fact" data-testid="target-reported-by" data-field={df(P, 'reportedBy')}><span class="te-k">Reported by</span><bdi class="te-long">{d.reportedBy}</bdi></div>
     {:else if d.scope}<div class="te-fact" data-field={df(P, 'scope')}><span class="te-k">Scope</span><span>{d.scope}</span></div>{/if}
     {#if cluster}
-      <div class="te-fact" data-testid="target-cluster" data-field={df(P, 'cluster.id', 'cluster.name', 'cluster.nameSource', 'cluster.reportedBy', 'clusterRelation')}>
+      <div class="te-fact" data-testid="target-cluster" data-field={df(P, 'cluster.id', 'cluster.name', 'cluster.nameSource', 'cluster.reportedBy', 'cluster.producedBy', 'clusterRelation')}>
         <span class="te-k">{d.clusterRelation === 'runs-in' ? 'Runs in cluster' : 'Reported through cluster'}</span>
         <a href={fleetClusterUrl(cluster.id || cluster.name)}><bdi class="te-long">{cluster.name || cluster.id.slice(0, 8)}</bdi></a>
         <span class="te-note">{clusterHow}</span>

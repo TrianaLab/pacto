@@ -86,7 +86,7 @@ export function navGroups(capabilities: any): NavGroup[] {
     {
       label: '',
       items: [
-        item('overview', 'Home', fleetOverviewUrl(), 'overview', ['service', 'revision', 'target', 'owner', 'domain', 'external']),
+        item('overview', 'Home', fleetOverviewUrl(), 'overview', ['service', 'revision', 'target', 'owner', 'domain', 'external', 'repository']),
         item('build', 'Build', buildUrl(), 'build'),
         // A golden path's entity page is a service page, lit here like its breadcrumb.
         item('offerings', 'Offerings', fleetOfferingsUrl(), 'offering', ['offering', 'golden-path']),

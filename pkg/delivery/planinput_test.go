@@ -41,9 +41,13 @@ type fakeSources struct {
 	lastProvisioned string
 	lastErr         error
 	read            []string
+	// place is what Place answers.
+	place RenderPlace
 	// namespace is what Namespace answers.
 	namespace NamespaceView
 }
+
+func (f *fakeSources) Place(context.Context) RenderPlace { return f.place }
 
 func (f *fakeSources) LastProvisioned(context.Context, StageObject) (string, error) {
 	return f.lastProvisioned, f.lastErr

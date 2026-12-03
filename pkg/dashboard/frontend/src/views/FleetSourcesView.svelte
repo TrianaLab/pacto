@@ -23,6 +23,7 @@
   import { flip } from 'svelte/animate';
   import { MOTION, dur } from '../lib/motion.ts';
   import DetectedProviders from '../components/DetectedProviders.svelte';
+  import RepositoryCIFigure from '../components/RepositoryCIFigure.svelte';
   import ConnectAgent from '../components/ConnectAgent.svelte';
   import SourceMap from '../components/figure/SourceMap.svelte';
   import TableToggle from '../components/TableToggle.svelte';
@@ -174,6 +175,7 @@
             <a class="sc-name" href={fleetClusterUrl(c.id || c.name)} title={c.name || c.id} data-testid="source-cluster-link"><bdi title={c.name || c.id}>{c.name || c.id}</bdi></a>
             <span class="sc-word">{clusterWord(c)}</span>
             {#if link}<span class="sc-link" title={link}>{link}</span>{/if}
+            {#if c.producedBy}<a class="sc-link" href={fleetEntityUrl('environment', c.producedBy.name)} data-testid="cluster-produced-for" title={`Produced for environment ${c.producedBy.name}${c.producedBy.offering ? ` by offering ${c.producedBy.offering}` : ''}`}>produced for environment <bdi>{c.producedBy.name}</bdi></a>{/if}
             <HelpTip label={`cluster ${c.name || c.id}`} text={clusterReason(c) + approvedWords(approved.get(c.id)) + linkTip(c, approved.has(c.id))} />
           </li>
         {/each}
@@ -221,6 +223,7 @@
   {/if}
 
   <DetectedProviders {refreshTick} />
+  <RepositoryCIFigure {refreshTick} />
   <!-- installation.mcp from App's capabilities: where an agent connects. -->
   <ConnectAgent {mcp} />
 

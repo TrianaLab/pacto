@@ -126,6 +126,10 @@ type Config struct {
 	// catalog reader token (default key token). The kubelet resolves it into
 	// PACTO_BACKSTAGE_TOKEN; the operator never reads it.
 	BackstageToken KeyRef
+	// Badges are the owners (team:NAME, dri:NAME) and services (service:NAME)
+	// whose README badges the dashboard serves (PACTO_DASHBOARD_BADGES); empty
+	// serves none.
+	Badges []string
 
 	// DeliveryTrust names the ConfigMap, in the operator namespace, holding the
 	// trust config the dashboard verifies delivery records with, so History

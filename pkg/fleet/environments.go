@@ -75,6 +75,7 @@ type EnvironmentResult struct {
 	Expires  string                 `json:"expires,omitempty" doc:"Declared RFC 3339 time a temporary environment is meant to end"`
 	Owner    *contract.Owner        `json:"owner,omitempty" doc:"Declared owner of this environment"`
 	Expired  bool                   `json:"expired,omitempty" doc:"Inferred: expires is at or before this answer's asOf. Nothing is deleted"`
+	Offering string                 `json:"offering,omitempty" doc:"The declared reference of the offering that produces this environment's cluster; empty when no offering produces it"`
 	// Sets and SetsUnread are read from the values file on a revision page
 	// request only (see [withEnvironmentSets]); every other answer leaves them out.
 	Sets       []EnvironmentSet `json:"sets,omitempty" doc:"Declared: each configuration value path this environment's values file sets, never the value; at most 200"`
@@ -182,6 +183,9 @@ func EnvironmentResults(envs []contract.Environment, stages []validation.Stage) 
 		}
 		r := EnvironmentResult{Name: env.Name, File: env.File, Status: EnvironmentPass,
 			Lifetime: cmp.Or(env.Lifetime, LifetimeNotDeclared), Expires: env.Expires, Owner: cloneOwnerPtr(env.Owner)}
+		if env.Offering != nil {
+			r.Offering = env.Offering.Ref
+		}
 		switch {
 		case failed:
 			r.Status = EnvironmentFail

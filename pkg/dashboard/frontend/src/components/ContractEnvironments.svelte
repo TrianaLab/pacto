@@ -32,7 +32,7 @@
   const KEY_WORDS = { file: "Set by the environment's values file", default: 'The schema default applies', unset: 'Not set, and the schema has no default', secret: 'A secret: its value is never read or shown', unknown: 'Unknown: the values file could not be read' };
   const KEY = Object.entries(KEY_WORDS).map(([k, label]) => ({ glyph: CELL[k].glyph, label }));
   const summary = $derived(`${countOf(rows.length, 'key')} across ${countOf(cols.columns.length, 'environment')}${cols.temporary ? `; ${countOf(cols.temporary, 'temporary environment')} counted apart` : ''}.`);
-  const ENV_FIELDS = ['name', 'file', 'lifetime', 'expires', 'owner.team', 'owner.dri', 'owner.contacts[].type', 'owner.contacts[].value', 'owner.contacts[].purpose'].map((x) => `environments[].${x}`).join(' ');
+  const ENV_FIELDS = ['name', 'file', 'offering.ref', 'offering.compatibility', 'offering.values', 'lifetime', 'expires', 'owner.team', 'owner.dri', 'owner.contacts[].type', 'owner.contacts[].value', 'owner.contacts[].purpose'].map((x) => `environments[].${x}`).join(' ');
 </script>
 
 <div class="ce" data-field="{ENV_FIELDS} ProductRevisionDetail:environments.count ProductRevisionDetail:environments.items ProductRevisionDetail:environments.total ProductRevisionDetail:environments.truncated ProductRevisionDetail:environments.failed ProductRevisionDetail:environments.skipped ProductRevisionDetail:environments.unverified">

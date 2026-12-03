@@ -14,7 +14,8 @@ import (
 )
 
 // Provision intents live on one stream per cluster
-// ([delivery.ProvisionIntentStream]) and provision refusals on one stream
+// ([delivery.ProvisionIntentStream]), what a member hands a hub on one stream
+// per member ([delivery.ProvisionHandoffStream]) and provision refusals on one stream
 // per service ([delivery.ProvisionRefusalStream]), in the recorder's streams
 // repository, written like apply refusals.
 
@@ -27,14 +28,14 @@ const MaxProvisionIntents = 50
 const MaxProvisionRefusals = 20
 
 // PushProvisionIntent writes bundle, a signed provision intent
-// (delivery.SignProvisionIntent), on its cluster's stream in repo in mode,
+// (delivery.SignProvisionIntent), on its stream (Stream) in repo in mode,
 // and returns where it is. The stream's anchor must exist.
 func PushProvisionIntent(ctx context.Context, repo *remote.Repository, mode capabilities.ReferrersMode, bundle []byte) (string, error) {
 	st, _, err := delivery.OpenProvisionIntent(bundle, func(string, int64, []byte) error { return nil }) // its own signer made it
 	if err != nil {
 		return "", err
 	}
-	return Push(ctx, repo, delivery.ProvisionIntentStream(st.Predicate.Cluster), mode, delivery.PredicateProvisionIntent, bundle,
+	return Push(ctx, repo, st.Predicate.Stream(), mode, delivery.PredicateProvisionIntent, bundle,
 		map[string]string{AnnUID: st.Predicate.Record})
 }
 
@@ -47,17 +48,16 @@ type SignedProvisionIntent struct {
 	Intent   delivery.ProvisionIntent `json:"intent"`
 }
 
-// ListProvisionIntents reads the provision intents of clusterUID from repo
-// with a seq above afterSeq: oldest first, at most MaxProvisionIntents, and
+// ListProvisionIntents reads the provision intents of stream (an intent
+// stream or a hand-off stream) from repo with a seq above afterSeq: oldest first, at most MaxProvisionIntents, and
 // only the run with no seq missing from the oldest on. An intent is read
-// only when verify accepts it as a record of the cluster's stream at its seq
+// only when verify accepts it as a record of that stream at its seq
 // and its changes hash to its plan digest; any other, and any at or below
 // afterSeq, is rejected and never takes the bound again, so afterSeq must
 // only grow for one Reader. gap is true when the oldest one read is past
 // afterSeq + 1: an intent is missing, or the listing bound hid it. A listing
 // or fetch failure is an error, never no intent.
-func (r *Reader) ListProvisionIntents(ctx context.Context, repo *remote.Repository, clusterUID string, verify delivery.Verifier, afterSeq int64) (intents []SignedProvisionIntent, gap bool, err error) {
-	stream := delivery.ProvisionIntentStream(clusterUID)
+func (r *Reader) ListProvisionIntents(ctx context.Context, repo *remote.Repository, stream string, verify delivery.Verifier, afterSeq int64) (intents []SignedProvisionIntent, gap bool, err error) {
 	for {
 		fetched, cut, err := r.ListPredicate(ctx, repo, stream, delivery.PredicateProvisionIntent, "", MaxProvisionIntents)
 		if err != nil {
@@ -65,7 +65,7 @@ func (r *Reader) ListProvisionIntents(ctx context.Context, repo *remote.Reposito
 		}
 		for _, f := range fetched {
 			st, id, err := delivery.OpenProvisionIntent(f.Bundle, verify)
-			if err != nil || st.Predicate.Cluster != clusterUID || st.Predicate.Seq <= afterSeq {
+			if err != nil || st.Predicate.Stream() != stream || st.Predicate.Seq <= afterSeq {
 				r.Reject(stream, delivery.PredicateProvisionIntent, f.Manifest)
 				continue
 			}

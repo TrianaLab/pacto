@@ -13,10 +13,12 @@
   import { formatCount, countOf } from '../../lib/format.ts';
   import { elidable } from '../../lib/elide.ts';
   import { andList } from '../../lib/delivery.ts';
+  import { fleetEntityUrl } from '../../lib/router.ts';
 
   // No aside: seven stations need the figure's whole width, so their counts keep one line.
-  /** @type {{ byEnvironment: NonNullable<import('../../lib/api.ts').DeliveryEnvironments['counts']['byEnvironment']>, href: (state: string, env: string, except?: string[]) => string, partial?: boolean, asOf?: string }} */
-  let { byEnvironment, href, partial = false, asOf = '' } = $props();
+  // `fromOffering` names the environments an offering produces: each gets a discreet mark to its page.
+  /** @type {{ byEnvironment: NonNullable<import('../../lib/api.ts').DeliveryEnvironments['counts']['byEnvironment']>, href: (state: string, env: string, except?: string[]) => string, partial?: boolean, asOf?: string, fromOffering?: Set<string> }} */
+  let { byEnvironment, href, partial = false, asOf = '', fromOffering = new Set() } = $props();
   const m = $derived(fleetEnvModel(byEnvironment));
   const w = $derived(m.stations.length > 4 ? 80 : 96);
   const KEY = [
@@ -37,6 +39,7 @@
           <Station a="e{i}" m="e{i}" {w} />
           <div class="pst-l">
             {#if s.env}<b class="pst-name id" title={s.label}><bdi class:fit={elidable(s.label)}>{s.label}</bdi></b>{:else}<a class="pst-name" href={href('', '', s.except)}>{s.label}</a>{/if}
+            {#if s.env && fromOffering.has(s.env)}<a class="queue-h" href={fleetEntityUrl('environment', s.env)} data-testid="ladder-from-offering">from offering</a>{/if}
             <span class="queue-h"><a href={href('', s.env, s.except)}>{countOf(s.stages, 'Stage')}</a>{#if s.tier}, named like {s.tier}{/if}</span>
             {#if s.fedBy.length}<span class="queue-h pst-fed">fed by <bdi class="id">{andList(s.fedBy, 3)}</bdi></span>{/if}
             <span class="sbar-row"><span class="sbar" aria-hidden="true">{#each s.counts as c (c.s.key)}<i class="t-{c.s.tone}" class:hatch={c.s.hatch} style:flex-grow={c.n}></i>{/each}</span>{#if partial}{@render cap()}{/if}</span>

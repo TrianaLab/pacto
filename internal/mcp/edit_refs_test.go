@@ -957,3 +957,38 @@ func TestEditNoFileWithFileRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestEditAddEnvironmentsWithOffering: an environment with an offering is
+// written with it and raises to 2.6; one without keeps the 2.4 behaviour.
+func TestEditAddEnvironmentsWithOffering(t *testing.T) {
+	offering := &contract.EnvironmentOffering{Ref: "../vc", Compatibility: "^1.0.0", Values: map[string]any{"target": "in-cluster"}}
+	vc := map[string]string{
+		"../vc/pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: environment-vcluster, version: 1.0.0, offering: environment-vcluster}\n" +
+			"capabilities:\n  - {type: extension, ref: pacto.trianalab.io/cluster}\nconfigurations:\n  - {name: environment, schema: schema.json, required: false}\n",
+		"../vc/schema.json": `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","enum":["in-cluster"]}}}`,
+	}
+	runEditCases(t, []editCase{{
+		name:  "offering raises to 2.6",
+		pacto: orders23,
+		files: vc,
+		input: EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr-482", NoFile: true, Lifetime: contract.EnvironmentTemporary, Expires: "2026-12-01T00:00:00Z", Offering: offering}}},
+		changes: []string{`set pactoVersion to "2.6" (was "2.3")`,
+			`added environment "pr-482" (no values file), temporary until 2026-12-01T00:00:00Z, offering ../vc ^1.0.0`},
+		check: func(t *testing.T, dir string) {
+			c := readContract(t, dir)
+			if o := c.Environments[0].Offering; c.PactoVersion != "2.6" || o == nil || o.Ref != offering.Ref || o.Compatibility != "^1.0.0" || o.Values["target"] != "in-cluster" {
+				t.Errorf("contract %+v", c.Environments)
+			}
+		},
+	}, {
+		name:    "no offering stays below 2.6",
+		pacto:   orders23,
+		input:   EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr-482", Lifetime: contract.EnvironmentTemporary}}},
+		changes: []string{`set pactoVersion to "2.4" (was "2.3")`, `added environment "pr-482" (environments/pr-482.yaml), temporary`},
+		check: func(t *testing.T, dir string) {
+			if c := readContract(t, dir); c.Environments[0].Offering != nil {
+				t.Errorf("offering written: %+v", c.Environments)
+			}
+		},
+	}})
+}

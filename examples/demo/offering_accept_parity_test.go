@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -58,6 +59,10 @@ func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
 	p, _, err := w.Plan(r, nil, c)
 	if err != nil || p.IntentDigest == "" || !strings.Contains(string(p.Declarations), "name: xbucket") {
 		t.Fatalf("plan: %v %+v", err, p)
+	}
+	// the declaration is written at the schema's current pactoVersion, never a literal
+	if want := "pactoVersion: \"" + contract.Current() + "\""; !strings.Contains(string(p.Declarations), want) {
+		t.Errorf("plan declares no %s: %s", want, p.Declarations)
 	}
 	codeOf := func(err error) refusal.Code { x, _ := refusal.As(err); return x.Code }
 	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: "sha256:old"}); codeOf(err) != refusal.PlanStale {

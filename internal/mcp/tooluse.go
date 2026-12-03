@@ -65,6 +65,7 @@ var toolUse = map[string]string{
 		"Use pacto_fleet_entity instead when you need an owner, domain, offering or revision.",
 	"pacto_fleet_graph": "Use it when you walk dependencies or dependents transitively from one service. " +
 		"Use pacto_fleet_neighborhood instead when you need the services around one service with owners and status.",
+	"pacto_fleet_cost":         "Use it when you need what services, owners, offerings or environments actually spend. Use pacto_fleet_overview instead when one summary of the organization is enough.",
 	"pacto_fleet_map":          "Use it when you need the whole fleet grouped by domain, owner or environment. Use pacto_fleet_overview instead when one summary of the organization is enough.",
 	"pacto_fleet_neighborhood": "Use it when you need the services around one service with their owners, status and edge provenance. Use pacto_fleet_graph instead when you walk the whole tree.",
 	"pacto_fleet_overview":     "Use it when you need one summary of the organization. Use pacto_fleet_map instead when you need it grouped by domain, owner or environment.",

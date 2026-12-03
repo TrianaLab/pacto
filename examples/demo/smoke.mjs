@@ -380,5 +380,21 @@ check("the newest coverage point counts the Overview's services",
   typeof ovServices === "number" && st.coverage?.services === ovServices && st.coverageNow?.services === ovServices,
   `coverage=${st.coverage?.services} coverageNow=${st.coverageNow?.services} overview=${ovServices}`);
 
+// ── Environments built from offerings (#633): no new bundle ──
+const pr482 = entity("environment", "pr-482").environment || {};
+check("pr-482 is an environment entity declared on environment-vcluster, Ready and joined",
+  pr482.offering?.key === "environment-vcluster" && pr482.provisioning?.phase === "Ready" && pr482.join === "joined" && pr482.running === 2,
+  `offering=${pr482.offering?.key} phase=${pr482.provisioning?.phase} join=${pr482.join} running=${pr482.running}`);
+const cloudTargets = ((entity("offering", "environment-cloud").offering || {}).targets || {}).items || [];
+const targetOf = (n) => cloudTargets.find((t) => t.name === n) || {};
+check("environment-cloud's prod-eu target is unavailable with ProviderConfigMissing and dev-eu available",
+  targetOf("prod-eu").state === "unavailable" && targetOf("prod-eu").code === "ProviderConfigMissing" && targetOf("dev-eu").state === "available",
+  cloudTargets.map((t) => `${t.name}=${t.state}`).join(","));
+const delRes = call("GET", "/api/delivery/operations/pacto-system/pr-301-provision-7f3c1");
+const del = delRes.status === 200 ? (json(delRes).operation || {}) : {};
+check("the delete of pr-301 waits for a person with EnvironmentDeleteNeedsPerson",
+  del.status?.phase === "Held" && (del.status?.verdicts || []).some((v) => v.citation?.code === "EnvironmentDeleteNeedsPerson"),
+  `status=${delRes.status} phase=${del.status?.phase}`);
+
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

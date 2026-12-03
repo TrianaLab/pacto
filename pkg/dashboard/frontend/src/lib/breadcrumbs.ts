@@ -1,6 +1,6 @@
 /** Breadcrumb trails derived from view state. Pure — unit-testable. */
 import {
-  graphUrl, fleetOverviewUrl, fleetServicesUrl, fleetTeamsUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl, fleetEntityUrl, hashForHref,
+  graphUrl, fleetOverviewUrl, fleetServicesUrl, fleetTeamsUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl, fleetEntityUrl, hashForHref, deliveryEnvironmentsUrl,
 } from './router';
 
 export interface Crumb {
@@ -65,6 +65,12 @@ export function fleetEntityBreadcrumbs(detail: any): Crumb[] {
       return [root, services, refCrumb(detail.target?.service, 'service'), { label: e.label || e.key || 'Operational target' }];
     case 'owner':
       return [root, { label: 'Teams', href: fleetTeamsUrl() }, { label: e.label || e.key || 'owner' }];
+    // The Delivery Environments view lists every environment; the page sits under it.
+    case 'environment':
+      return [root, { label: 'Environments', href: deliveryEnvironmentsUrl() }, { label: e.label || e.key || 'environment' }];
+    case 'repository':
+      // Repositories are a lens of the services, so the trail runs through it.
+      return [root, { label: 'Repositories', href: fleetServicesUrl({ tab: 'repos' }) }, { label: e.label || e.key || 'repository' }];
     case 'source':
       return [root, { label: 'Data sources', href: fleetSourcesUrl() }, { label: e.label || e.key || 'source' }];
     // ponytail: no Externals list page yet, so an external sits under Overview.

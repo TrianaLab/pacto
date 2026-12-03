@@ -72,6 +72,10 @@ func valid(name string, ops ...fcOp) fcCase { return fcCase{name: name, ops: ops
 func invalid(name, code string, ops ...fcOp) fcCase {
 	return fcCase{name: name, ops: ops, code: code}
 }
+
+// resolved is c run with a bundle store, so a local ref resolves.
+func resolved(c fcCase) fcCase { c.resolver = true; return c }
+
 func warns(name, code string, ops ...fcOp) fcCase {
 	return fcCase{name: name, ops: ops, code: code, warning: true}
 }
@@ -286,6 +290,18 @@ var fieldCoverageCases = []fcCase{
 	invalid("environments[].file/unknown-configuration", "ENVIRONMENT_UNKNOWN_CONFIGURATION", set("environments.0.file", "environments/typo.yaml")),
 	valid("environments[].file/absent", del("environments.0.file")),
 	invalid("environments[].file/absent-before-2.6", schemaViolation, set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("environments.0.file")),
+	{name: "environments[].offering/valid", ops: []fcOp{set("environments.0.offering", envOffering())}, resolver: true},
+	invalid("environments[].offering/invalid", parseError, set("environments.0.offering", "environment-vcluster")),
+	invalid("environments[].offering/unknown-key", parseError, set("environments.0.offering", map[string]any{"ref": "env-offering", "compatibility": "^1.0.0", "size": 2})),
+	invalid("environments[].offering/needs-2.6", "NEEDS_PACTO_2_6", set("pactoVersion", "2.5"), set("environments.0.offering", envOffering())),
+	resolved(invalid("environments[].offering/not-cluster", "ENVIRONMENT_OFFERING_NOT_CLUSTER", set("environments.0.offering", envOffering()), set("environments.0.offering.ref", "plain-offering"))),
+	{name: "environments[].offering.ref/valid", ops: []fcOp{set("environments.0.offering", envOffering())}, resolver: true},
+	invalid("environments[].offering.ref/invalid", "CONFIG_REF_UNRESOLVED", set("environments.0.offering", envOffering()), set("environments.0.offering.ref", "oci://ghcr.io/acme/environment-vcluster:1.0.0")),
+	{name: "environments[].offering.compatibility/valid", ops: []fcOp{set("environments.0.offering", envOffering()), set("environments.0.offering.compatibility", "~1.0.0")}, resolver: true},
+	resolved(invalid("environments[].offering.compatibility/invalid", "CONFIG_REF_VERSION_OUTSIDE_RANGE", set("environments.0.offering", envOffering()), set("environments.0.offering.compatibility", "^2.0.0"))),
+	invalid("environments[].offering.compatibility/missing", schemaViolation, set("environments.0.offering", envOffering()), del("environments.0.offering.compatibility")),
+	{name: "environments[].offering.values/valid", ops: []fcOp{set("environments.0.offering", envOffering()), del("environments.0.offering.values")}, resolver: true},
+	resolved(invalid("environments[].offering.values/invalid", "ParameterOutOfRange", set("environments.0.offering", envOffering()), set("environments.0.offering.values.size", 9))),
 	valid("environments[].lifetime/valid", set("environments.0.lifetime", "persistent"), del("environments.0.expires")),
 	invalid("environments[].lifetime/invalid", schemaViolation, set("environments.0.lifetime", "forever")),
 	invalid("environments[].lifetime/needs-2.4", needs24, envNeeds24("lifetime")...),
@@ -601,6 +617,12 @@ var fieldCoverageCases = []fcCase{
 	invalid("extensions/invalid", parseError, set("extensions", "acme")),
 }
 
+// envOffering is an environment offering the bundle's env-offering folder
+// holds: a cluster-producing offering with a closed parameter schema.
+func envOffering() map[string]any {
+	return map[string]any{"ref": "env-offering", "compatibility": "^1.0.0", "values": map[string]any{"target": "in-cluster"}}
+}
+
 // envNeeds24 turns the base contract into 2.3, keeping key alone of the
 // environment fields 2.4 adds.
 func envNeeds24(key string) []fcOp {
@@ -814,6 +836,11 @@ var fieldCoverageFiles = map[string]string{
 	"policy/schema.json":               `{"type":"object","required":["service"]}`,
 	"policy-bundle/pacto.yaml":         "pactoVersion: \"2.0\"\nservice:\n  name: platform-policy\n  version: 1.0.0\n",
 	"policy-bundle/policy/schema.json": `{"type":"object","required":["service"]}`,
+	"env-offering/pacto.yaml": "pactoVersion: \"2.6\"\nservice:\n  name: environment-vcluster\n  version: 1.0.0\n  offering: environment-vcluster\n" +
+		"capabilities:\n  - {type: extension, ref: pacto.trianalab.io/cluster}\nconfigurations:\n  - name: environment\n    schema: configuration/schema.json\n",
+	"env-offering/configuration/schema.json":   `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","enum":["in-cluster"]},"size":{"type":"integer","minimum":1,"maximum":4}}}`,
+	"plain-offering/pacto.yaml":                "pactoVersion: \"2.6\"\nservice:\n  name: postgresql\n  version: 1.0.0\n  offering: postgresql\nconfigurations:\n  - name: db\n    schema: configuration/schema.json\n",
+	"plain-offering/configuration/schema.json": `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string"},"size":{"type":"integer"}}}`,
 	"ledger/pacto.yaml": "pactoVersion: \"2.2\"\nservice:\n  name: ledger\n  version: 1.0.0\ninterfaces:\n  - name: events\n    type: asyncapi\n    ref: events.yaml\n" +
 		"    guarantees: {delivery: at-least-once, ordering: per-key, dedupeWindow: 10m, retention: 168h, idempotent: true, timeout: 2s}\n",
 	"policy/strict.json": `{"type":"object","required":["service"],"properties":{"service":{"required":["owner"],"properties":{"owner":{"required":["oncall"]}}}}}`,

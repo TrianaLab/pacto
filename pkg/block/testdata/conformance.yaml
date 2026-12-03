@@ -30,6 +30,17 @@ rows:
     admission: n/a
     after_apply: ParameterOutOfRange
     kind: ParameterOutOfRange
+  - name: parameter not below its sibling
+    kinds: [service, offering]
+    fixture: not-below
+    input: "walGi: 20 with storageGi: 20; the offering keeps walGi below storageGi (x-pacto-below)"
+    form: ParameterNotBelow
+    mcp: ParameterNotBelow
+    check: ParameterNotBelow
+    plan: ParameterNotBelow
+    admission: n/a
+    after_apply: ParameterNotBelow
+    kind: ParameterNotBelow
   - name: unknown key
     kinds: [service, offering]
     fixture: unknown-key
@@ -185,7 +196,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: offering reference not pinned
-    kinds: [service]
+    kinds: [service, offering]
     fixture: unpinned
     input: "ref: oci://reg.example/offerings/postgresql:16.1.0, a tag with no digest, under the platform profile (a warning under any other)"
     form: n/a
@@ -262,7 +273,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: raw claim applied by hand in a guarded namespace
-    kinds: [offering]
+    kinds: [service, offering]
     fixture: ""
     input: "a claim of an accepted offering's kind applied by a namespace editor into a namespace Pacto manages"
     form: n/a
@@ -273,7 +284,7 @@ rows:
     after_apply: n/a
     kind: NamespaceNotOwned
   - name: offering without producer
-    kinds: [offering]
+    kinds: [offering, producer]
     fixture: ""
     input: "an offering draft that names no producer in producers.yaml and hosts no composition"
     form: n/a
@@ -284,7 +295,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer not found
-    kinds: [offering]
+    kinds: [offering, producer]
     fixture: ""
     input: "producers.yaml names ref reg.io/acme/none@sha256:..., a repository the registry does not hold"
     form: n/a
@@ -295,7 +306,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer version missing
-    kinds: [offering]
+    kinds: [offering, producer]
     fixture: ""
     input: "producers.yaml names a producer at a digest its repository does not hold"
     form: n/a
@@ -339,6 +350,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: render differs from its golden
+    kinds: [offering]
+    fixture: ""
+    input: "an offering whose Composition renders its fixtures unlike the golden committed beside it: RenderDiffers from pacto block test check 9 wherever a renderer runs it (TestRenderDiffFails; gencatalogpack check, TestGencatalogpackRunsRender)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: slot required
     kinds: [service, golden-path]
     fixture: ""
@@ -373,7 +395,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: bundled offering unavailable in a ladder environment
-    kinds: [golden-path]
+    kinds: [golden-path, ladder]
     fixture: ""
     input: "a golden path bundling postgresql while data-staging, an environment of its data ladder, does not offer it (DM-09, at environments.data-staging; the create from the path refuses it too)"
     form: n/a
@@ -394,9 +416,9 @@ rows:
     publish: OfferingInUse
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: OfferingInUse
   - name: version in use
-    kinds: [service]
+    kinds: [service, offering]
     fixture: ""
     input: "retiring pay 1.0.0 while orders accepts only that version (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
@@ -420,7 +442,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: ladder in use
-    kinds: [service]
+    kinds: [ladder]
     fixture: ""
     input: "deleting a ladder a Stage promotes along"
     form: n/a
@@ -432,7 +454,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: placement in use
-    kinds: [service]
+    kinds: [placement]
     fixture: ""
     input: "removing a placement while services run in its environment (DM-27)"
     form: n/a
@@ -444,7 +466,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: catalog in use
-    kinds: [offering, golden-path]
+    kinds: [catalog]
     fixture: ""
     input: "deleting a shared catalog another installation federates"
     form: n/a
@@ -456,14 +478,59 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: block in use
-    kinds: [offering]
+    kinds: [producer]
     fixture: ""
-    input: "deleting a producer an offering names in producers.yaml"
+    input: "deleting a producer an offering names in producers.yaml (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S5b"
-    publish: "pending: 515-S5b"
+    plan: BlockInUse
+    publish: BlockInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: applier overlap
+    kinds: [source]
+    fixture: ""
+    input: "a Flux source over cluster eu-prod namespace payments, which an Argo CD source already claims"
+    form: "pending: #600"
+    mcp: ApplierOverlap
+    check: n/a
+    plan: ApplierOverlap
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 kind step (an agent drafts the overlapping Flux source)"
+  - name: federation cycle
+    kinds: [source]
+    fixture: ""
+    input: "a child installation whose pacto-installation source points back at its parent, read through the parent"
+    form: n/a
+    mcp: FederationCycle
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 federation kind step"
+  - name: federation too deep
+    kinds: [source]
+    fixture: ""
+    input: "a federated read that went through 4 installations already"
+    form: n/a
+    mcp: FederationDepthExceeded
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: source in use
+    kinds: [source]
+    fixture: ""
+    input: "deleting the registry source of the registry the installation publishes to"
+    form: n/a
+    mcp: BlockInUse
+    check: n/a
+    plan: BlockInUse
+    publish: BlockInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -472,7 +539,7 @@ rows:
     fixture: ""
     input: "an offering parameter tier that no Composition patch reads, so it sets no field"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
     publish: ParameterNotDeclared
@@ -484,7 +551,7 @@ rows:
     fixture: ""
     input: "storageGi up to 900 bound to a field whose maximum is 500"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterOutOfRange
     check: n/a
     plan: ParameterOutOfRange
     publish: ParameterOutOfRange
@@ -496,7 +563,7 @@ rows:
     fixture: ""
     input: "a tunable parameter with no enum bound to spec.forProvider.serviceAccountName"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: TierNotTunable
     check: n/a
     plan: TierNotTunable
     publish: TierNotTunable
@@ -508,13 +575,82 @@ rows:
     fixture: ""
     input: "a tunable parameter with an enum bound to spec.forProvider.serviceAccountName, which a person approves"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterPrivileged
     check: n/a
     plan: ParameterPrivileged
     publish: ParameterPrivileged
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: producer package not digest pinned
+    kinds: [producer]
+    fixture: ""
+    input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test; at admission the installer's write of a tag-only package is refused because the accepted list holds only digests of verified producers)"
+    form: "pending: #600"
+    mcp: BlockRefNotPinned
+    check: n/a
+    plan: BlockRefNotPinned
+    admission: BlockSignatureUnverified
+    after_apply: n/a
+    kind: BlockSignatureUnverified
+  - name: producer resource not allowed
+    kinds: [offering]
+    fixture: ""
+    input: "an offering whose Composition composes a provider-kubernetes Object wrapping a ClusterRole, a kind outside its creates list that grants access (Kernel.PlanChange, and again at Kernel.Publish)"
+    form: "pending: #600"
+    mcp: ProducerResourceNotAllowed
+    check: n/a
+    plan: ProducerResourceNotAllowed
+    publish: ProducerResourceNotAllowed
+    admission: ProducerResourceNotAllowed
+    after_apply: ProducerResourceNotAllowed
+    kind: ProducerResourceNotAllowed
+  - name: offering without producer for an environment
+    kinds: [offering]
+    fixture: ""
+    input: "producers.yaml names a producer for production only and the offering is available in staging too (OfferingWithoutProducer at producers.staging)"
+    form: "pending: #600"
+    mcp: OfferingWithoutProducer
+    check: n/a
+    plan: OfferingWithoutProducer
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: producer change on a production member
+    kinds: [producer]
+    fixture: ""
+    input: "a producer plan that installs on, upgrades on or removes from a member advertising an environment named production, or advertising none (ProducerNeedsPerson in the plan's needsPerson)"
+    form: "pending: #600"
+    mcp: ProducerNeedsPerson
+    check: n/a
+    plan: ProducerNeedsPerson
+    publish: ProducerNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: ProducerNeedsPerson
+  - name: producer not installed on a member
+    kinds: [producer]
+    fixture: ""
+    input: "pacto block get <producer> --detail install against a member whose producer inventory was read and lists no package of the producer's digest (TestProducerNotInstalledPerCluster); an unread inventory reads unread, never installed (TestProducerNotInstalledUnreadIsUnknown)"
+    form: "pending: #600"
+    mcp: ProducerNotInstalled
+    check: n/a
+    plan: ProducerNotInstalled
+    publish: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: ProducerNotInstalled
+  - name: producer publisher not trusted
+    kinds: [producer]
+    fixture: ""
+    input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"
+    form: "pending: #600"
+    mcp: BlockPublisherNotTrusted
+    check: n/a
+    plan: BlockPublisherNotTrusted
+    admission: n/a
+    after_apply: n/a
+    kind: BlockPublisherNotTrusted
   - name: golden path upgrade conflict
     kinds: [golden-path]
     fixture: ""
@@ -548,6 +684,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: environment offering before 2.6
+    kinds: [service]
+    fixture: environment-needs-2.6
+    input: "a 2.5 contract whose environment pr-482 names an offering"
+    form: n/a
+    mcp: NEEDS_PACTO_2_6
+    check: NEEDS_PACTO_2_6
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: restore over a non-empty namespace
     kinds: [offering]
     fixture: ""
@@ -570,3 +717,121 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: RestoreNotAllowed
+  - name: environment offering produces no cluster
+    kinds: [service, environment-offering]
+    fixture: environment-not-cluster
+    input: "environment pr-482 names the postgresql offering, which declares no pacto.trianalab.io/cluster capability"
+    form: n/a
+    mcp: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    check: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    plan: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: cluster interface missing
+    kinds: [offering]
+    fixture: cluster-interface-missing
+    input: "an offering that declares capability pacto.trianalab.io/cluster with no cluster/status.schema.json or cluster/connection-keys.json in its bundle"
+    form: n/a
+    mcp: n/a
+    check: ClusterInterfaceMissing
+    plan: ClusterInterfaceMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: provider config missing
+    kinds: [environment-offering]
+    input: "an environment on target prod-eu of an offering whose target parameter maps prod-eu to a ProviderConfig the installation does not have"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ProviderConfigMissing
+    admission: n/a
+    after_apply: n/a
+    kind: ProviderConfigMissing
+  - name: static credentials refused
+    kinds: [environment-offering]
+    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile idp, not listed in idp.environments.allowStaticCredentials"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: StaticCredentialsRefused
+    admission: n/a
+    after_apply: n/a
+    kind: StaticCredentialsRefused
+  - name: target not allowed
+    kinds: [service, environment-offering]
+    fixture: target-not-allowed
+    input: "target: prod-us against a target parameter whose enum, marked x-pacto-provider-config, lists in-cluster and prod-eu"
+    form: TargetNotAllowed
+    mcp: TargetNotAllowed
+    check: TargetNotAllowed
+    plan: TargetNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: TargetNotAllowed
+  - name: environment delete needs a person
+    kinds: [environment-offering]
+    input: "dropping a persistent environment from the newest accepted revision of its service, so its delete is no declared expiry"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EnvironmentDeleteNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: EnvironmentDeleteNeedsPerson
+  - name: overlay adds a property
+    kinds: [offering]
+    fixture: overlay-adds-property
+    input: "an import overlay of postgresql that declares backups, a property the publisher does not have"
+    form: n/a
+    mcp: OverlayWidens
+    check: "pending: 515-S14 P4, the import that loads the overlay"
+    plan: OverlayWidens
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: overlay loosens a tier
+    kinds: [offering]
+    fixture: overlay-loosens-tier
+    input: "an import overlay of postgresql that marks engine tunable, a contract-tier field of the publisher"
+    form: n/a
+    mcp: OverlayWidens
+    check: "pending: 515-S14 P4, the import that loads the overlay"
+    plan: OverlayWidens
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: value inside the publisher range and outside the overlay
+    kinds: [service, offering]
+    fixture: overlay-narrower-range
+    input: "storageGi: 200, inside the publisher's maximum of 500 and outside the overlay's maximum of 100"
+    form: "pending: #600"
+    mcp: ParameterOutOfRange
+    check: "pending: 515-S14 P4, the import that loads the overlay"
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: untrusted publisher
+    kinds: [offering]
+    fixture: ""
+    input: "an import of a block whose keyless signature verifies, by a publisher blocks.publishers does not list"
+    form: n/a
+    mcp: BlockPublisherNotTrusted
+    check: n/a
+    plan: BlockPublisherNotTrusted
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: wrapped workload would change
+    kinds: [offering]
+    fixture: ""
+    input: "a consumer of the wrapped Helm release web sets replicaCount 3 while the release runs 2"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: WrapWouldChangeWorkload

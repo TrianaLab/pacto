@@ -61,6 +61,18 @@
   onDestroy(() => loader.destroy());
 
   const answer = $derived(loader.answer(question, listQuestion));
+  // The environments an offering produces, for the figure's marks. A host that reads no
+  // fleet, or a reader who may not list it, simply gets no marks.
+  // ponytail: the first page of 200 environments; page it if a hub declares more.
+  let fromOffering = $state(new Set());
+  $effect(() => {
+    let live = true;
+    Promise.resolve().then(() => api.fleetEntities({ kinds: ['environment'], limit: 200 })).then(
+      (l) => { if (live) fromOffering = new Set((l.entities ?? []).filter((e) => e.offering).map((e) => e.key)); },
+      () => { if (live) fromOffering = new Set(); },
+    );
+    return () => { live = false; };
+  });
   const data = $derived(answer.data);
   // An answer read from several clusters names each Stage's cluster before it.
   const pre = (r) => clusterPrefix(r.cluster, data?.clusters);
@@ -283,7 +295,7 @@
     {#if service && data.promotion?.nodes?.length}
       <PromotionFigure {service} graph={data.promotion} {rows} moreHref={(ex) => deliveryEnvironmentsUrl({ q, service, domain, except: exceptParam(ex) })} />
     {:else if !service && data.counts?.byEnvironment?.length}
-      <EnvFleetFigure byEnvironment={data.counts.byEnvironment} href={stateHref} partial={data.completeness === 'partial'} asOf={timeLabel(data.asOf)} />
+      <EnvFleetFigure byEnvironment={data.counts.byEnvironment} href={stateHref} partial={data.completeness === 'partial'} asOf={timeLabel(data.asOf)} {fromOffering} />
     {/if}
     <!-- One service on a hub with members: where it runs across them and what each answered (514-S6). -->
     {#if service && data.members?.length}<MemberPlacement plans={data.members} {service} />{/if}

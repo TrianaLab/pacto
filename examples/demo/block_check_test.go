@@ -37,7 +37,7 @@ func TestDemoChecksRequestValues(t *testing.T) {
 	for _, e := range res.Entities {
 		for _, p := range e.Consumable.Providers {
 			for _, c := range p.Snippet.Entries.Configurations {
-				if got := k.CheckValues(context.Background(), block.ParseRef(c.Ref), c.Values, nil); len(got) != 0 {
+				if got, _ := k.CheckValues(context.Background(), block.ParseRef(c.Ref), c.Values, nil); len(got) != 0 {
 					t.Errorf("%s: its own snippet values %v are refused: %+v", c.Ref, c.Values, got)
 				}
 				checked++
@@ -48,12 +48,12 @@ func TestDemoChecksRequestValues(t *testing.T) {
 		t.Fatalf("checked %d configurations, want postgresql's and objectstore's", checked)
 	}
 	pg := "oci://demo.pacto.local/postgresql:17.0.1@sha256:" + src.byName["postgresql"]["17.0.1"].hash
-	if got := k.CheckValues(context.Background(), block.ParseRef(pg), map[string]any{"storageGi": 1 << 20}, nil); !slices.ContainsFunc(got, func(r refusal.Refusal) bool {
+	if got, _ := k.CheckValues(context.Background(), block.ParseRef(pg), map[string]any{"storageGi": 1 << 20}, nil); !slices.ContainsFunc(got, func(r refusal.Refusal) bool {
 		return r.Code == refusal.ParameterOutOfRange && r.Path == "values.storageGi"
 	}) {
 		t.Errorf("storageGi past its maximum answered %+v", got)
 	}
-	if got := k.CheckValues(context.Background(), block.ParseRef("oci://demo.pacto.local/postgresql:17.0.1@sha256:0"), nil, nil); len(got) != 1 || got[0].Code == "" {
+	if got, _ := k.CheckValues(context.Background(), block.ParseRef("oci://demo.pacto.local/postgresql:17.0.1@sha256:0"), nil, nil); len(got) != 1 || got[0].Code == "" {
 		t.Errorf("an unknown digest answered %+v", got)
 	}
 }

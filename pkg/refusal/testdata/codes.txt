@@ -62,6 +62,7 @@ NameInvalid
 NameTaken
 OriginUpgradeConflict
 TemplateFileSensitive
+ClusterInterfaceMissing
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -69,6 +70,7 @@ ArtifactRepositoryShared
 SBOMNotProduced
 RevisionMissing
 ContractInvalid
+NEEDS_PACTO_2_6
 LocalReference
 LockMismatch
 BuildOutputNotIgnored
@@ -83,6 +85,7 @@ ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
 ObjectNotLabeled
+RenderDiffers
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy
@@ -91,8 +94,14 @@ ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
+ProducerResourceNotAllowed
+ProducerNeedsPerson
+ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
+ProviderConfigMissing
+StaticCredentialsRefused
+EnvironmentDeleteNeedsPerson
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
@@ -101,6 +110,7 @@ TierNotTunable
 OfferingAcceptanceUnknown
 ParameterRequired
 BlockSignatureUnverified
+BlockPublisherNotTrusted
 OfferingWithoutProducer
 ProducerNotFound
 ProducerVersionMissing
@@ -115,6 +125,11 @@ PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
 UIExposedWithoutLogin
+ParameterNotBelow
+ENVIRONMENT_OFFERING_NOT_CLUSTER
+TargetNotAllowed
+OverlayWidens
+ApplierOverlap
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -212,6 +227,8 @@ CallFailed
 CursorExpired
 CursorInvalid
 FeedbackRateLimited
+FederationCycle
+FederationDepthExceeded
 ALLOWED_LIST_UNCHECKED
 DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED

@@ -106,7 +106,7 @@
   {#snippet headline()}
     {#if summary || join}
       <p class="cv-head" data-testid="cluster-headline" data-state={state} data-field={df(C, 'status', 'access')}><span aria-hidden="true">{STATE_GLYPH[state]}</span> {STATE_WORD[state]}: {word}. {summary ? clusterReason(summary) : join?.reason || ''}</p>
-      <p class="cv-facts t-body-2" data-testid="cluster-facts" data-field={df(C, 'id', 'name', 'nameSource', 'asOf')}>
+      <p class="cv-facts t-body-2" data-testid="cluster-facts" data-field={df(C, 'id', 'name', 'nameSource', 'asOf', 'producedBy.name', 'producedBy.offering', 'producedBy.revision')}>
         {#if summary?.nameSource}Name from {CLUSTER_NAME_SOURCES[summary.nameSource] ?? summary.nameSource}. {/if}
         uid <code title={uid}>{uid || 'not stated'}</code>{join ? `. ${approvedWords(join.state === 'approved' ? join : undefined).trim()}` : ''}
         {#if summary?.asOf}{' '}Last read <time datetime={summary.asOf}>{formatDateTime(summary.asOf)}</time>.{/if}

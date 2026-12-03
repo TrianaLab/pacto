@@ -1,0 +1,11 @@
+pactoVersion: "2.6"
+service:
+  name: payments
+  version: 0.9.0
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2099-01-01T00:00:00Z"
+    offering:
+      ref: oci://reg.example/offerings/postgresql:16.1.0@sha256:pg
+      compatibility: ^16.0.0
