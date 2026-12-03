@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
@@ -156,12 +157,38 @@ func TestRecorderPushesNoIntentForUnapprovedPlan(t *testing.T) {
 func TestRecorderRetriesAnUnmarkedUnapprovedPlan(t *testing.T) {
 	re := provisionRecEnv(t)
 	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Class = "large" })
-	re.rec.Client = interceptor.NewClient(re.c, interceptor.Funcs{Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
-		return errors.New("conflict")
+	re.rec.Client = interceptor.NewClient(re.c, interceptor.Funcs{Update: func(context.Context, client.WithWatch, client.Object, ...client.UpdateOption) error {
+		return errors.New("the apiserver is down")
 	}})
 	w := &writer{Recorder: re.rec, stage: re.getStage()}
 	if err := w.provision(context.Background(), v1, &stored{ID: "rec"}); err == nil || len(re.provisionRefusals()) != 0 {
 		t.Fatalf("an unwritten mark was no error: %v", err)
+	}
+}
+
+// TestRecorderMarksNoIntentByUpdate: the recorder's Role grants update on
+// operations and never patch, so the mark is an update of a fresh read, and
+// a conflict with the promoter is retried, not lost.
+func TestRecorderMarksNoIntentByUpdate(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan.Provision.Changes[0].Class = "large" })
+	conflicts := 1
+	re.rec.Client = interceptor.NewClient(re.c, interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			return apierrors.NewForbidden(dv1.GroupVersion.WithResource("operations").GroupResource(), "v1", errors.New("the recorder may not patch operations"))
+		},
+		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			if conflicts > 0 {
+				conflicts--
+				return apierrors.NewConflict(dv1.GroupVersion.WithResource("operations").GroupResource(), obj.GetName(), errors.New("the promoter wrote first"))
+			}
+			return c.Update(ctx, obj, opts...)
+		},
+	})
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	must(t, w.provision(context.Background(), v1, &stored{ID: "rec"}))
+	if re.getOp("v1").Annotations[delivery.NoIntentAnnotation] == "" || conflicts != 0 || len(re.provisionRefusals()) != 1 {
+		t.Fatalf("the mark was not written by update after the conflict: %+v", re.getOp("v1").ObjectMeta)
 	}
 }
 
