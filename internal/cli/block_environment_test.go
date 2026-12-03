@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -16,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -140,5 +143,20 @@ func TestEnvironmentCallerCarriesDelivery(t *testing.T) {
 	}
 	if bc, _ := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindService}, app.RunTrust{}, io.Discard); bc.Delivery != nil {
 		t.Fatal("a service caller carries delivery")
+	}
+}
+
+// TestBlockPlanEnvironmentAtScopeNamespace: pacto block plan of an
+// environment offering against an installation that advertises scope
+// namespace answers EnvironmentNeedsPlatform and its next step, from the
+// planner pacto_block_plan and POST /api/block/plan share.
+func TestBlockPlanEnvironmentAtScopeNamespace(t *testing.T) {
+	noKube(t)
+	b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: "c1",
+		Installation: &detect.Installation{Profile: []string{"platform", "namespace"}, Registry: "reg.example/acme"}})
+	file := writeFile(t, "detected.json", string(b))
+	out, stderr, err := runRoot(t, defaultDeps(), nil, "block", "plan", "environment-offering/pr-482", "--registry", "reg.example/acme", "--detected", file, "-o", "json")
+	if err == nil || !strings.Contains(out, string(refusal.EnvironmentNeedsPlatform)) || !strings.Contains(out, "need profile platform") {
+		t.Fatalf("%v\n%s%s", err, out, stderr)
 	}
 }

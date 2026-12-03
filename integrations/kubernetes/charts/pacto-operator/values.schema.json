@@ -1056,7 +1056,7 @@
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                 "maxLength": 63
               },
-              "description": "Namespaces, besides pacto-environments, where the chart renders the ServiceAccount pacto-composition-installer, its Role and RoleBinding. Needs profile platform."
+              "description": "Namespaces, besides pacto-environments, where the chart renders the ServiceAccount pacto-composition-installer, its Role and RoleBinding. Needs profile platform; under scope namespace the chart renders no installer, so this does nothing."
             }
           }
         },

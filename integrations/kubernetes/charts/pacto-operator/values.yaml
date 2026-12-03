@@ -187,7 +187,8 @@ platform:
     # the account the HelmReleases of the vcluster, cache and
     # pacto-installation starter compositions run as. List each namespace a
     # Cache or PactoInstallation composite is written in; each must exist.
-    # Needs profile platform.
+    # Needs profile platform; under scope namespace the chart renders no
+    # installer, so this does nothing.
     namespaces: []
 
 crossplane:

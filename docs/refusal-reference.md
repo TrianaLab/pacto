@@ -134,6 +134,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ProviderConfigMissing` | Pacto checked the ProviderConfig an environment target maps to and the installation does not have it | ask a platform admin to create ProviderConfig '&lt;name&gt;' with federated identity | `pacto_fleet_get` |
 | `StaticCredentialsRefused` | Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile platform refuses unless an admin allows them | switch ProviderConfig '&lt;name&gt;' to federated identity, or list it in platform.environments.allowStaticCredentials | `pacto_fleet_get` |
 | `EnvironmentDeleteNeedsPerson` | Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary | approve the delete as a person | `pacto_delivery_inbox` |
+| `EnvironmentNeedsPlatform` | Pacto checked the profile the installation advertises and it runs at scope namespace, where no promoter, Crossplane adapter or composition installer runs, so no environment can be provisioned | environment offerings need profile platform: plan the environment against an installation that runs profile platform at scope cluster (helm upgrade &lt;release&gt; --set profile=platform --set scope=cluster) | `pacto_capabilities` |
 
 ## Offering parameters
 

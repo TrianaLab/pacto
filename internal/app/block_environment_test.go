@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -16,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -328,5 +331,29 @@ func TestTargetLineStatesAndAgentPublish(t *testing.T) {
 	var who *PrincipalError
 	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); !errors.As(err, &who) {
 		t.Fatalf("%v", err)
+	}
+}
+
+// TestEnvironmentRefusedAtScopeNamespace: an installation that advertises
+// scope namespace (or the older hardened) runs no promoter, so the plan is
+// EnvironmentNeedsPlatform with its next step; at scope cluster it plans.
+func TestEnvironmentRefusedAtScopeNamespace(t *testing.T) {
+	_, k := envKernel(t)
+	for profile, refused := range map[string]bool{"platform,namespace": true, "hardened,idp": true, "platform": false} {
+		b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: time.Now(), Cluster: "c1",
+			Installation: &detect.Installation{Profile: strings.Split(profile, ","), Registry: "r"}})
+		file := filepath.Join(t.TempDir(), "detected.json")
+		if err := os.WriteFile(file, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: envSnapshot(nil, farFuture), Detected: file}, Seen: &BlockSeen{}})
+		_, err := k.PlanChange(ctx, block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"})
+		r, ok := refusal.As(err)
+		switch {
+		case refused && (!ok || r.Code != refusal.EnvironmentNeedsPlatform || !strings.Contains(r.CLI, "need profile platform")):
+			t.Errorf("%s: %v", profile, err)
+		case !refused && err != nil:
+			t.Errorf("%s: %v", profile, err)
+		}
 	}
 }

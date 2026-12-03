@@ -26,9 +26,11 @@
 #      be a hub: it renders no delivery, so no approver signers.
 #   3. hardened_refuses_delivery: delivery.enabled=true fails and the release
 #      revision stays.
-#   4. hardened_idp: profile {hardened,platform} turns probing and metrics
-#      observation on, still renders no ClusterRole or promoter, and the
-#      detected profile reads [hardened, platform].
+#   4. hardened_idp: profile platform at scope namespace turns probing and
+#      metrics observation on, still renders no ClusterRole, promoter or
+#      composition installer, the detected profile reads [platform,
+#      namespace] and pacto block plan environment-offering against that
+#      detection is refused EnvironmentNeedsPlatform.
 #   5. idp_to_hardened_keeps_delivery_ns: release pacto-kd on platform, then
 #      {hardened,platform}: the delivery namespace and a trust ConfigMap in it
 #      survive and NOTES say so.
@@ -225,6 +227,17 @@ no_cluster_rbac "$HD"
 pass "probing and metrics observation on, no ClusterRole and no promoter"
 eventually 30 detected_profile '["platform","namespace"]' || fail "the detected profile never read [platform, namespace]: $(detected_json | jq -c .installation.profile)"
 pass "the operator advertises profile [platform, namespace]"
+if kubectl get serviceaccount,role,rolebinding -A -l app.kubernetes.io/instance="$HD" -o name | grep -q pacto-composition-installer; then
+  fail "scope namespace rendered the composition installer"
+fi
+HD_DETECTED="$(mktemp)"
+detected_json > "$HD_DETECTED"
+PACTO_CLI="$(build_pacto)"
+plan="$(KUBECONFIG=/dev/null "$PACTO_CLI" block plan environment-offering/pr-482 --registry "$REG_HOST/acme" --detected "$HD_DETECTED" -o json 2>/dev/null || true)"
+if ! grep -q EnvironmentNeedsPlatform <<<"$plan" || ! grep -q 'need profile platform' <<<"$plan"; then
+  fail "an environment-offering plan under scope namespace is not refused EnvironmentNeedsPlatform: $plan"
+fi
+pass "scope namespace renders no composition installer and an environment-offering plan is refused EnvironmentNeedsPlatform"
 kubectl -n hd-a delete pacto hd-watched --wait >/dev/null
 
 section "SCENARIO 5 (idp_to_hardened_keeps_delivery_ns): dropping delivery keeps its namespace"
@@ -245,7 +258,7 @@ pass "the hardened operator warns that it may not remove the platform install's 
 helm uninstall "$KD" -n "$KD" --wait >/dev/null
 kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null
 assert_release_gone "$KD"
-# The idp release kept its pacto-environments Namespace; the next idp release must own it afresh.
+# The platform release kept its pacto-environments Namespace; the next platform release must own it afresh.
 kubectl delete ns "$DNS" "$KD" pacto-environments --ignore-not-found --wait --timeout=120s >/dev/null
 
 section "SCENARIO 6 (hardened_gone): uninstalling the hardened release leaves nothing"

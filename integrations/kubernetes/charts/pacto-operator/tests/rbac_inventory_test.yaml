@@ -9349,13 +9349,11 @@ tests:
     template: templates/idp/composition-installer.yaml
     asserts:
     - hasDocuments: {count: 0}
-  - it: 'platform under scope namespace: idp/composition-installer.yaml creates no namespace'
+  - it: 'platform under scope namespace: idp/composition-installer.yaml renders nothing, compositionInstaller.namespaces included'
     template: templates/idp/composition-installer.yaml
     set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], platform.compositionInstaller.namespaces: [payments]}
     asserts:
-    - hasDocuments: {count: 6}
-    - equal: {path: metadata.namespace, value: payments}
-      documentIndex: 3
+    - hasDocuments: {count: 0}
   - it: 'platform: every rule, roleRef and subject of idp/installer.yaml is pinned'
     template: templates/idp/installer.yaml
     set: {profile: platform}

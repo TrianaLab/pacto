@@ -778,6 +778,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: EnvironmentDeleteNeedsPerson
+  - name: environment offering at scope namespace
+    kinds: [environment-offering]
+    input: "pacto block plan environment-offering/pr-482 --detected naming an installation that advertises profile [platform, namespace]"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EnvironmentNeedsPlatform
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: overlay adds a property
     kinds: [offering]
     fixture: overlay-adds-property

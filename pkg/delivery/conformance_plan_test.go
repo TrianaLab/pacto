@@ -61,6 +61,7 @@ var planElsewhere = map[string]string{
 	"provider config missing":                                  "TestProviderConfigMissingRefusesAtParameters",
 	"static credentials refused":                               "TestProviderConfigMissingRefusesAtParameters",
 	"environment delete needs a person":                        "TestEnvironmentDeleteNeedsPersonUnlessExpired",
+	"environment offering at scope namespace":                  "internal/app TestEnvironmentRefusedAtScopeNamespace",
 	"applier overlap":                                          "internal/app TestSourcePlanApplierOverlap",
 	"source in use":                                            "internal/app TestSourceDeleteInUse",
 	"overlay adds a property":                                  "pkg/block TestKernelPlanOverlay",
