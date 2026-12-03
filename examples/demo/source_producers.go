@@ -118,7 +118,7 @@ func demoBlockKernel(byRef map[string]*contract.Bundle) *block.Kernel {
 		return block.InstalledProducer{Name: name, Digest: makerDigest(name + " " + version), Health: "Healthy"}
 	}
 	inventory := map[string][]block.InstalledProducer{"production": {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
-	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}},
+	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}, block.KindSource: demoSourcePlanner{}},
 		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory} }})
 }
 
