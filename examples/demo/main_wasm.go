@@ -256,3 +256,13 @@ func dispatch(event string) {
 		g.Call("dispatchEvent", g.Get("Event").New(event))
 	}
 }
+
+// live runs tick every period, calling refresh after each so the views read again.
+// Only the browser demo ticks, so it lives here, beside its one caller.
+func (w *orgWorld) live(period time.Duration, refresh func()) {
+	time.AfterFunc(period, func() {
+		w.tick(time.Now())
+		refresh()
+		w.live(period, refresh)
+	})
+}

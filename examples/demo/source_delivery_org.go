@@ -239,15 +239,6 @@ func (w *orgWorld) tick(now time.Time) {
 	}
 }
 
-// live runs tick every period, calling refresh after each so the views read again.
-func (w *orgWorld) live(period time.Duration, refresh func()) {
-	time.AfterFunc(period, func() {
-		w.tick(time.Now())
-		refresh()
-		w.live(period, refresh)
-	})
-}
-
 // The demo's organization profiles (#600 M8), picked from the page's ?org=
 // (boot.js hands it to the engine as __pactoOrg): "large" adds Globex's
 // installation ladder and the Stages of its three ladders beside the
