@@ -73,7 +73,7 @@
   const lines = $derived((srcFile?.text ?? '').replace(/\n$/, '').split('\n'));
   const slp = $derived(Math.max(1, +(p.get('slp') || 1))), SL = 120;
   // the delete menu belongs to the service's current contract; an earlier revision is history
-  const dels = $derived(m.current ? svcDelItems(m.name, m.version, m.consumers, m.deps.filter((d) => d.offering && !d.unresolved).map((d) => d.offering!)) : []);
+  const dels = $derived(m.current ? svcDelItems(m.name, m.version, m.consumers, m.deps.filter((d) => d.offering && !d.unresolved).map((d) => ({ offering: d.offering!, dep: d.name }))) : []);
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />

@@ -1,17 +1,17 @@
 <script module lang="ts">
-  // The mockup's delItems for a service page and its contract: retire the current version, deprecate the service, delete
-  // each claim. Pacto cannot tell which offering is stateful, so a claim's impact names the default deletionPolicy Orphan.
+  // The mockup's delItems for a service page and its contract: retire the current version, deprecate the service (its
+  // next version sets service.lifecycle.deprecated), delete each claim (its next version drops the dependency). Pacto cannot tell which offering is stateful, so a claim's impact names the default deletionPolicy Orphan.
   // change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes); an item
   // with none removes through its own call (act).
   import type { BlockChangeBody } from '../../../lib/api.ts';
   export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; sensitive?: boolean; change?: BlockChangeBody; act?: () => Promise<string> };
-  export function svcDelItems(name: string, version: string, consumers: number, claims: string[]): DelItem[] {
+  export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10)): DelItem[] {
     const it: DelItem[] = [];
     // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
     // version), never a count of every consumer
     if (version) it.push({ key: `retire:${name}@${version}`, label: `Retire version ${version}`, verb: 'Retire', kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version } });
-    it.push({ key: `deprecate:${name}`, label: 'Deprecate service', verb: 'Deprecate', kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, action: 'retire' } });
-    for (const o of claims) it.push({ key: `claim:${name}:${o}`, label: `Delete claim ${o}`, verb: 'Delete', kind: 'claim', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, action: 'edit', edit: { [`dependencies.${o}`]: null } } });
+    it.push({ key: `deprecate:${name}`, label: 'Deprecate service', verb: 'Deprecate', kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
+    for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}`, label: `Delete claim ${o}`, verb: 'Delete', kind: 'claim', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
     return it;
   }
 </script>
@@ -58,8 +58,10 @@
     } catch (e) { refused = why(e); } finally { busy = false; }
   }
   const btnLabel = (i: DelItem) => (i.sensitive ? `Request: ${i.kind === 'claim' ? 'remove' : i.verb.toLowerCase()}` : i.label);
-  const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? `pacto block plan ${i.change.kind}/${i.change.name} --${i.change.action ?? 'edit'}` : ''}`;
-  const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused ? [refused.code] : [], cmd: i.change ? `pacto block plan ${i.change.kind}/${i.change.name} --${i.change.action ?? 'edit'}` : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused ? `Resolve ${refused.code} first: ${refused.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
+  // the same change as pacto block plan takes it (--action, --version, --set path=value with null dropping a path)
+  const cli = (c: BlockChangeBody) => `pacto block plan ${c.kind}/${c.name}${c.action && c.action !== 'edit' ? ` --action ${c.action}` : ''}${c.version ? ` --version ${c.version}` : ''}${Object.entries(c.edit ?? {}).map(([k, v]) => ` --set ${k}=${v === null ? 'null' : String(v)}`).join('')}`;
+  const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cli(i.change) : ''}`;
+  const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused ? [refused.code] : [], cmd: i.change ? cli(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused ? `Resolve ${refused.code} first: ${refused.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
 </script>
 
 {#snippet dlg()}{#if x}

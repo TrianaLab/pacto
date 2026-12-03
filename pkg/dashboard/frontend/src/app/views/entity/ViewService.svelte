@@ -56,7 +56,7 @@
     right: m.deps.map(depNode),
   });
   const useHref = $derived(m.claims[0] ? `#/offerings/${encodeURIComponent(m.claims[0].offering)}/create?step=0&svc=${encodeURIComponent(m.name)}` : withQ('#/offerings', { svc: m.name }));
-  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => c.offering)));
+  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
