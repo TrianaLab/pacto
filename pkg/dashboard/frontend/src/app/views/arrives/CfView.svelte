@@ -142,7 +142,7 @@
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
     {#if k === 'offer'}<p class="more">{nm} is available wherever its producer runs, to the teams you name below. <a href="#/build">See where producers run</a></p>{/if}
-    <label class="fld"><span>Owner</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} placeholder="Type a team" autocomplete="off"><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? 'The team that owns it; empty keeps the owner Pacto read.' : 'Pacto could not read the teams: type one.'}</small></label>
+    <label class="fld"><span>Owner</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} placeholder="Type a team" autocomplete="off"><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? 'The team that owns it. A block published for the first time needs one; a new version keeps the owner Pacto read.' : 'Pacto could not read the teams: type one.'}</small></label>
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
     <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to your registry. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
