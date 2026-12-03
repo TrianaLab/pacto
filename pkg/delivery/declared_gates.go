@@ -140,7 +140,8 @@ func windowVerdict(values map[string]any, now time.Time) Verdict {
 	closed := func(why string) Verdict {
 		return Verdict{Result: Unknown, Message: why + ": the change waits until the window opens", Citation: map[string]string{"window": "closed"}}
 	}
-	for _, f := range anyList(values["freezes"]) {
+	freezes, _ := values["freezes"].([]any)
+	for _, f := range freezes {
 		m, _ := f.(map[string]any)
 		from, to := instant(m["from"]), instant(m["to"])
 		if !now.Before(from) && now.Before(to) {
@@ -173,27 +174,13 @@ func windowVerdict(values map[string]any, now time.Time) Verdict {
 // stringList is v as a list of strings, nil when it is not one.
 func stringList(v any) []string {
 	var out []string
-	for _, x := range anyList(v) {
+	l, _ := v.([]any) // decoded values: YAML and JSON lists are []any
+	for _, x := range l {
 		if s, ok := x.(string); ok {
 			out = append(out, s)
 		}
 	}
 	return out
-}
-
-// anyList is v as a list, nil when it is not one.
-func anyList(v any) []any {
-	switch l := v.(type) {
-	case []any:
-		return l
-	case []string:
-		out := make([]any, len(l))
-		for i, s := range l {
-			out[i] = s
-		}
-		return out
-	}
-	return nil
 }
 
 // number is v as an int: YAML decodes integers as int, JSON as float64.
