@@ -14,7 +14,8 @@
   import BuiltBy from './BuiltBy.svelte';
   import AudSection from './AudSection.svelte';
   import { fmt, plural, q, withQ, detailHref, navTo } from '../../kit/kit.ts';
-  import { fleetGoldenPathsUrl } from '../../../lib/router.ts';
+  import { api } from '../../../lib/api.ts';
+  import { forget } from '../../data/core.ts';
   import type { AuditPage } from '../../../lib/api.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { catalogObjects, type Catalog, type Gp } from '../../data/api/offerings.ts';
@@ -26,8 +27,25 @@
   const O = $derived(catalog.offerings);
   const G = $derived(catalog.golden);
   const page = $derived(+(q().get('page') ?? '') || 1);
-  // a catalog template Pacto may accept, for a person who may accept it: accepting runs on the current dashboard for now
-  const acceptHref = (g: Gp) => (g.acceptable && frame.caps?.declareTemplate ? './' + fleetGoldenPathsUrl({ declare: g.key }) : '');
+  // a catalog template Pacto may accept, for a person who may accept it: the drawer plans the declaration (fleet-declare,
+  // serviceKey template:<namespace>/<name>) and publishes it signed by the person, or saves a draft where the host cannot sign
+  const acceptHref = (g: Gp) => (g.acceptable && frame.caps?.declareTemplate ? withQ('#/offerings', { tab: 'golden-paths', accept: g.key }) : '');
+  const accepting = $derived(gp ? G.find((g) => g.key === route.query.get('accept') && g.prov === 'inferred') : undefined);
+  let busy = $state(false);
+  let result = $state<{ ok: boolean; text: string; code?: string } | null>(null);
+  async function acceptGp(g: Gp) {
+    busy = true; result = null;
+    try {
+      const p = await api.fleetDeclare({ serviceKey: g.key });
+      if (p.refusal || !p.plan) { result = { ok: false, code: p.refusal?.code, text: p.refusal?.message || 'Pacto has no plan to accept it' }; return; }
+      const sign = p.signing.mode === 'fresh-login';
+      if (!sign && !p.write.available) { result = { ok: false, text: p.write.reason || p.noDraft || 'This dashboard cannot write the declaration' }; return; }
+      const r = await api.fleetDeclareAccept({ serviceKey: g.key, intentDigest: p.plan.intentDigest, mode: sign ? 'sign' : 'draft' });
+      if (r.refusal) { result = { ok: false, code: r.refusal.code, text: r.refusal.message || 'Pacto refused it' }; return; }
+      forget();
+      result = { ok: true, text: r.draft ? `Saved as ${r.tag || 'a draft'}: a person signs it before ${g.n} is a golden path` : `${g.n} is a declared golden path${r.published ? `: ${r.published}` : ''}` };
+    } catch (e) { result = { ok: false, text: (e as Error).message || 'Pacto did not answer' }; } finally { busy = false; }
+  }
   const portalOf = (g: Gp) => g.pub.split(' (')[0] || 'its catalog';
 </script>
 
@@ -54,9 +72,16 @@
     {#if O.length === 0}<div class="empty"><b>No offerings yet</b><span>An offering is something teams request, with closed parameters.</span> <a class="btn primary" href="#/build/new?goal=offer&step=1">New offering</a></div>
     {:else}<div class="cards offcards">{#each O as o (o.prov + o.key)}<article class="dcard {o.prov === 'inferred' ? 'muted' : ''}" data-ent="off:{o.n}"><h3><a href={detailHref('off', o.n)}>{o.n}</a> <span class="more">{o.v}</span>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3><p><PubChip {o} /> <span class="more">{#if o.xrd}<Term k="xrd" /> <span class="mono">{o.src}</span>{:else}{o.src}{/if}</span></p><Shape {o} />
       <div class="users"><span class="more">{#if o.prov === 'inferred'}not consumable until accepted{:else}{plural(o.consumers, 'service')} {o.consumers === 1 ? 'uses' : 'use'} it{#if o.hidden}, {fmt(o.hidden)} more you cannot see{/if}{/if}</span><span class="tkids">{#each o.cs ?? [] as v (v.n)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><span class="sq s-{v.st}" data-href={detailHref('svc', v.n)} data-ent="svc:{v.n}" title={v.n} aria-hidden="true" onclick={() => navTo(detailHref('svc', v.n))}></span>{/each}{#if o.cs && o.consumers > o.cs.length}<span class="more">+{fmt(o.consumers - o.cs.length)}</span>{/if}</span></div>
-      <div class="actions"><a class="btn" href="#/offerings/{encodeURIComponent(o.n)}" aria-label="Details of {o.n}">Details</a>{#if o.prov === 'inferred'}<a class="btn primary" href="#/offerings/{encodeURIComponent(o.n)}?accept=1">Review and accept</a>{:else if o.requestable}<a class="btn" href="#/offerings/{encodeURIComponent(o.n)}/create?step=1">Request (preview)</a>{/if}</div></article>{/each}</div>{/if}
+      <div class="actions"><a class="btn" href="#/offerings/{encodeURIComponent(o.n)}" aria-label="Details of {o.n}">Details</a>{#if o.prov === 'inferred'}<a class="btn primary" href="#/offerings/{encodeURIComponent(o.n)}?accept=1">Review and accept</a>{:else}<a class="btn" href="#/offerings/{encodeURIComponent(o.n)}/create?step=1" title={o.requestable ? undefined : 'You cannot consume it yet: the request page says why'}>Request (preview)</a>{/if}</div></article>{/each}</div>{/if}
   </Fig>
   <Tv n="{O.length} rows"><Table label="Offerings" {page} rows={O} cols={[{ l: 'Offering', w: '25%', v: (o) => o.n }, { l: 'Publisher', w: '20%', v: (o) => o.pub || 'inferred' }, { l: 'Source', w: '35%', v: (o) => o.src }, { l: 'Consumers', w: '9rem', num: true, v: (o) => fmt(o.consumers) }]} /></Tv>
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
 <AudSection page={audit} objs={catalogObjects(catalog)} label="the catalog" ref="catalog/platform" />
+{#if accepting}{@const close = withQ('#/offerings', { tab: 'golden-paths', accept: '' })}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="drawer-bg" data-close={close} onclick={() => (location.hash = close)}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Accept {accepting.n} as a golden path"><header><h2>Accept {accepting.n} as a golden path</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header>
+    <div class="body"><p class="lede">Accepting declares the template {portalOf(accepting)} holds as a golden path: one signed contract, published to the registry. Create service then offers it.</p>
+      {#if result}<p class="callout {result.ok ? 'ok' : 'warn'}" role={result.ok ? 'status' : 'alert'}>{#if result.code}<b class="mono">{result.code}</b> {/if}{result.text}.</p>{/if}</div>
+    <footer><div class="actions"><button class="btn primary" type="button" disabled={busy || !!result?.ok} onclick={() => acceptGp(accepting)}>Accept and sign</button><a class="btn" href={close}>Cancel</a></div></footer></div>
+{/if}

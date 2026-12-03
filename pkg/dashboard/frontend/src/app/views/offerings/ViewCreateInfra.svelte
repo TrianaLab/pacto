@@ -81,6 +81,8 @@
   const mine = $derived(users?.find((u) => u.n === svc));
   const already = $derived(!!off?.cs?.some((u) => u.n === svc));
   const team = $derived(svcs.find((c) => c.n === svc)?.team || '');
+  // forward is refused until the request can pass: a service named, no value refused, an offering you may consume
+  const blocked = $derived(s >= 1 && (!off?.requestable || (s <= 3 && (!svc || !!refused))));
   const STW: Record<string, string> = { ok: 'compliant', err: 'not compliant', warn: 'warning', unknown: 'Unknown', reference: 'not evaluated' };
 </script>
 
@@ -96,6 +98,8 @@
     <ol class="pipe" aria-label="Steps">{#each CI2 as l, i (i)}<li class={i < s ? 'done' : i === s ? 'cur' : ''} aria-current={i === s ? 'step' : undefined}>{#if i <= s}<a href={stepHref(i)}><span class="pn">{i < s ? '✓' : i + 1}</span><span>{l}</span></a>{:else}<span class="locked" aria-disabled="true"><span class="pn">{i + 1}</span><span>{l}</span></span>{/if}</li>{/each}</ol>
     <div class="ci-body">
       {#if s === 0}<OffPicker {offerings} {svc} />
+      {:else if s >= 1 && off && !off.requestable}
+        <div class="callout warn" role="alert"><b>You cannot request {off.n}.</b> {off.prov === 'inferred' ? 'It was found running and is not accepted yet: the platform team reviews it first.' : 'It is not accepted for you, or its providers declare no closed parameters.'} <a href="#/offerings/{encodeURIComponent(off.n)}">Open {off.n}</a></div>
       {:else if s === 1 && off}
         <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label><p class="more">The values below apply wherever the service runs.</p>{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
       {:else if s === 2 && off}
@@ -123,6 +127,6 @@
       {/if}
     </div>
   </Fig>
-  <div class="actions">{#if s > 0}<a class="btn" href={stepHref(s - 1)}>Back</a>{/if}{#if NEXT[s]}<a class="btn primary big" href={stepHref(s + 1)} data-cinext="1" onclick={(e) => { if (s >= 1 && s <= 3 && (!svc || refused)) e.preventDefault(); }} aria-disabled={s >= 1 && s <= 3 && (!svc || refused) ? 'true' : undefined}>{NEXT[s]}</a>{:else if s === 6 && svc}<a class="btn primary big" href={detailHref('svc', svc)}>Open {svc}</a>{/if}</div>
+  <div class="actions">{#if s > 0}<a class="btn" href={stepHref(s - 1)}>Back</a>{/if}{#if NEXT[s]}<a class="btn primary big" href={stepHref(s + 1)} data-cinext="1" onclick={(e) => { if (blocked) e.preventDefault(); }} aria-disabled={blocked ? 'true' : undefined}>{NEXT[s]}</a>{:else if s === 6 && svc}<a class="btn primary big" href={detailHref('svc', svc)}>Open {svc}</a>{/if}</div>
   <Cli s="pacto fleet offerings --consumable" mcp="pacto_fleet_entities" />
 {/if}
