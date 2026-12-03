@@ -4050,6 +4050,8 @@ export interface components {
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            /** @description The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log */
+            unplannedChange?: components["schemas"]["Delivery.UnplannedChange"];
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
             upstream?: components["schemas"]["Delivery.Upstream"];
             /** @description The running digest passed its verify gates here */
