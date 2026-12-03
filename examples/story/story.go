@@ -83,7 +83,7 @@ func (p Persona) Class() delivery.ActorClass {
 type Beat struct {
 	ID string
 	// Moment is the step of the five-moment guided path this beat is (1
-	// pactify, 2 a safe change ships on its own, 3 a breaking change asks only
+	// pactify, 2 a safe change waits for a person in prod, 3 a breaking change asks only
 	// the affected team, 4 a bad release is caught and rolled back, 5 every
 	// step is a signed record), or 0 for "explore more". Demos play beats in
 	// table order, guided or not, because each beat starts where the last one
@@ -200,12 +200,17 @@ var Beats = []Beat{
 		Service: "fraud", Environment: Test, Type: delivery.TypeAutonomy, Actor: PayAgent, From: "observe", To: "advise", Version: "1.0.0",
 		Expect: Outcome{Predicted: delivery.PredictHeld, Decision: delivery.Approve, Asked: []string{"risk"}},
 	},
+	// B1: prod's health check reads Mira, which signs no verdict, so its pass
+	// never clears a version in production: 2.3.0 runs there on an accepted
+	// unknown, a rollback to it is an unknown too, and once 2.4.0 ships its
+	// own check after release waits for a person again.
 	{
 		ID: "B1", Moment: 2,
-		Says:    "payments 2.4.0 adds an endpoint and ships to prod with nobody involved.",
-		Why:     "checkout and orders declared they accept payments ^2, and 2.4.0 is inside that range.",
-		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.3.0", To: "2.4.0", Running: before3,
-		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictProceeds},
+		Says:    "payments 2.4.0 adds an endpoint that breaks nobody, and in prod it waits for a person on team payments to accept what Pacto cannot confirm.",
+		Why:     "checkout and orders accept payments ^2, and prod's health check signs no verdict, so agents propose and a person decides in prod.",
+		Service: "payments", Environment: Prod, Actor: PayAgent, From: "2.3.0", To: "2.4.0", Running: before3, Accepted: true,
+		Expect: Outcome{Classification: "NON_BREAKING", RequiredBump: diff.BumpPatch, Predicted: delivery.PredictHeld,
+			Decision: delivery.AcceptUnknown, Asked: []string{"payments"}},
 	},
 	// B2: the story proves the rollback is bound to the promote it undoes and
 	// that a digest already in FailedDigests is refused (the test sets Failed
