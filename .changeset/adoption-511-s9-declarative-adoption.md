@@ -61,6 +61,6 @@ The platform map holds several named ladders over one set of environments.
 Only a person publishes either. The promoter verifies the newest map and
 promotes each service along its own ladder. The first rule that matches
 picks it, in the order origin, domain, team, label, default; with none, a map
-with one ladder uses it, then the ladder `default`. The chart ladder reads
-as `default`. A step holds at most one gate of each type (GateAlreadyOnStep),
+with one ladder uses it, then the ladder `default`. The chart ladder only
+seeds the installation until a map is published. A step holds at most one gate of each type (GateAlreadyOnStep),
 the same answer from the CLI, MCP and the dashboard.

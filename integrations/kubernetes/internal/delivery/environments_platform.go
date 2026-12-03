@@ -13,9 +13,9 @@ import (
 )
 
 // readPlatform is the newest platform map a person published, verified
-// under the approver signers, with the chart ladder (Ladder) as its ladder
-// "default" when the map holds none; nil when none is published or none
-// is read (Platform nil). unread says why a published map is not used: an
+// under the approver signers; nil when none is published or none is read
+// (Platform nil). The chart ladder (Ladder) only seeds the installation
+// until a map is published: the map is then the one store of the ladders. unread says why a published map is not used: an
 // unread map plans no service, since its path is unknown.
 func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (m *block.PlatformMap, unread string) {
 	if r.Platform == nil {
@@ -47,9 +47,6 @@ func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (m *block.Plat
 	}
 	if rs := pm.Check(); len(rs) > 0 {
 		return nil, "the platform map " + dgst + " does not check: " + string(rs[0].Code) + ": " + rs[0].Message
-	}
-	if len(r.Ladder) > 0 && !slices.ContainsFunc(pm.Ladders, func(l block.MapLadder) bool { return l.Name == "default" }) {
-		pm.Ladders = append(pm.Ladders, block.MapLadder{Name: "default", Path: r.Ladder})
 	}
 	return &pm, ""
 }
