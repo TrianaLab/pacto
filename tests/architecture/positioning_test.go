@@ -150,7 +150,7 @@ func TestHeadlineOnTheLanding(t *testing.T) {
 // bannedOutsideDocs mirrors .vale/styles/Pacto/Absolute.yml and Internal.yml
 // and the retired headline (Positioning.yml) for the copy Vale cannot see:
 // Go strings and Chart.yaml.
-var bannedOutsideDocs = regexp.MustCompile(`(?i)\b(?:prove[sn]|prove that|proof that|impossible|safe by construction|GitlessOps|organi[sz]ational context)\b`)
+var bannedOutsideDocs = regexp.MustCompile(`(?i)\b(?:prove[sn]|prove that|proof that|impossible|safe by construction|GitlessOps|organi[sz]ational context|context graph|knowledge plane|blast radius)\b`)
 
 // TestBannedWordsOutsideDocs applies the absolute-claim and retired-name
 // tokens to the CLI help, the MCP instructions and tool descriptions, and the
@@ -192,7 +192,7 @@ func TestBannedWordsOutsideDocs(t *testing.T) {
 
 // TestBannedWordsPatternBites keeps the scan from failing open.
 func TestBannedWordsPatternBites(t *testing.T) {
-	for _, s := range []string{"this proves it", "Impossible", "safe by construction", "GitlessOps", "Organizational context"} {
+	for _, s := range []string{"this proves it", "Impossible", "safe by construction", "GitlessOps", "Organizational context", "blast radius", "Context graph", "knowledge plane"} {
 		if !bannedOutsideDocs.MatchString(s) {
 			t.Errorf("pattern misses %q", s)
 		}
