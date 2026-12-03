@@ -208,3 +208,22 @@ the journeys in `journeys/audit.spec.ts`.
 | D-204 | sources | Data sources and each connect flow: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-20, catalog-22, catalog-23, catalog-24] | crawl; asym |
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
 | D-206 | metrics | Metrics, its runs and the cost lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-06, metrics-09, metrics-08] | crawl; asym |
+| D-207 | delivery | A change waiting in Needs you (payments-ledger 1.6.0 → test, chargebacks-service 1.6.0 → prod) also shows as shipped in Just now or History [delivery-07]. | invariants UC-FEED edge |
+| D-208 | delivery | The History environment filter applies to the current page only: `?env=test` shows "Nothing in this environment yet" although test has rows on later pages [delivery-08]. | invariants UC-FEED edge |
+| D-209 | delivery | The History pager range ("1–25 of 58 Stages") does not match the rows on the page (16) and counts Stages, not changes [delivery-09]. | invariants UC-FEED edge |
+| D-210 | delivery | The Showing scope is lost on the History and Published tabs [delivery-19]. | invariants UC-FEED happy |
+| D-211 | delivery | A waiting chip's preview has no Impact, Readiness or Waiting for, and says "As far as it goes" for a change that waits [delivery-11]. | invariants UC-FEED happy |
+| D-212 | delivery | Delivery names its ladder rule as the raw path "the chart value delivery.environments.ladder" [delivery-18]. | invariants UC-FEED edge |
+| D-213 | contracts | A version the Audit log names (audit-log@1.4.0) does not open: its revision page says "Service not found" [contracts-05]. | invariants UC-CONTRACT edge |
+| D-214 | contracts | The dependency filter counts (in range, out of range, unknown, unresolved) add up to 1 of payments-service's 3 dependencies [contracts-20]. | invariants UC-CONTRACT edge |
+| D-215 | contracts | The contract page says "no target observed" where the service page says "Deployment observed" (payments-ledger) [contracts-31]. | invariants UC-CONTRACT edge |
+| D-216 | contracts | The version picker's "running in production" option opens no compare [contracts-04]. | invariants UC-CONTRACT happy |
+| D-217 | home | The inferred lens (`?lens=inferred`) adds its banner but leaves everything Home lists unchanged [contracts-14]. | invariants UC-HOME edge |
+| D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
+| D-219 | contracts | An infrastructure claim names no digest it is pinned to and shows "phase unknown" [contracts-30]. | invariants UC-CONTRACT happy |
+| D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
+| D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
+| D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |
+| D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
+| D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
+| D-225 | build | The Owner hint says an empty owner keeps the one Pacto read, yet Review and publish refuses it with OwnerRequired [build-24]. | invariants UC-BUILD-WRITE happy |
