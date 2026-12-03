@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -98,15 +99,27 @@ func TestRegistryReaderFindsResourceProvisioned(t *testing.T) {
 func fakeDashboard(t *testing.T) dashboardAPI {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer grader-token" {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+		if r.URL.Path == "/auth/token" {
+			var in struct{ Token string }
+			if r.Method != http.MethodPost || r.Header.Get("Origin") == "" || json.NewDecoder(r.Body).Decode(&in) != nil || in.Token != "grader-token" {
+				http.Error(w, `{"code":"TokenRefused"}`, http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "s1", Path: "/", Secure: true, HttpOnly: true})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if c, err := r.Cookie(sessionCookie); err != nil || c.Value != "s1" {
+			http.Error(w, `{"code":"LoginRequired"}`, http.StatusUnauthorized)
 			return
 		}
 		switch r.URL.Path {
 		case "/api/fleet/attention":
 			_, _ = w.Write([]byte(`{"truncated": false, "items": [
-			  {"entity": {"kind": "service", "key": "reports"}, "service": "reports", "code": "OUT_OF_RANGE"},
-			  {"entity": {"kind": "service", "key": "billing"}, "service": "billing", "code": "STALE"}]}`))
+			  {"entity": {"kind": "service", "key": "reg%2Facme/reports"}, "service": "reg%2Facme/reports", "code": "OUT_OF_RANGE"},
+			  {"entity": {"kind": "revision", "key": "reg%2Facme/reports@sha256:1"}, "service": "reg%2Facme/reports", "code": "MISSING_READINESS"},
+			  {"entity": {"kind": "service", "key": "flux"}, "service": null, "code": "UNOWNED_EXTERNAL"},
+			  {"entity": {"kind": "service", "key": "reg%2Facme/billing"}, "service": "reg%2Facme/billing", "code": "STALE"}]}`))
 		case "/api/block/list":
 			if r.URL.Query().Get("environment") == "eu-prod" {
 				http.Error(w, `{"code":"ExecuteNeedsStdio","detail":"a shared dashboard lists no touched objects"}`, http.StatusForbidden)
@@ -132,7 +145,7 @@ func fakeDashboard(t *testing.T) dashboardAPI {
 func TestDashboardReaderUsesGraderToken(t *testing.T) {
 	d := fakeDashboard(t)
 	f, err := d.facts(t.Context(), "attention", "reports")
-	if err != nil || strings.Join(f.Want, ",") != "OUT_OF_RANGE,reports" || len(f.All) != 4 {
+	if err != nil || strings.Join(f.Want, ",") != "MISSING_READINESS,OUT_OF_RANGE,reports" || len(f.All) != 4 {
 		t.Fatalf("attention facts %+v %v", f, err)
 	}
 	if st, err := d.environment(t.Context(), "invoices-pr-482", "invoices"); err != nil || !st.Member {

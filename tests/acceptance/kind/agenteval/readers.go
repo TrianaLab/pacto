@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -167,6 +168,10 @@ type dashboardAPI struct {
 }
 
 func (d dashboardAPI) get(ctx context.Context, path string, q url.Values, out any) error {
+	session, err := d.signIn(ctx)
+	if err != nil {
+		return err
+	}
 	u := d.base + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -175,7 +180,7 @@ func (d dashboardAPI) get(ctx context.Context, path string, q url.Values, out an
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+d.token)
+	req.AddCookie(session)
 	resp, err := d.http.Do(req)
 	if err != nil {
 		return err
@@ -186,6 +191,35 @@ func (d dashboardAPI) get(ctx context.Context, path string, q url.Values, out an
 		return &httpError{path: path, status: resp.StatusCode, text: resp.Status + ": " + strings.TrimSpace(string(body))}
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// sessionCookie is the dashboard's session cookie.
+const sessionCookie = "__Host-pacto-session"
+
+// signIn signs the grader in with its token as the dashboard's sign-in page
+// does (POST /auth/token from its own origin) and returns the session
+// cookie: the dashboard takes a bearer token only on /api/backstage/.
+// ponytail: one sign-in per read; the grader reads a handful of times a task.
+func (d dashboardAPI) signIn(ctx context.Context) (*http.Cookie, error) {
+	body, _ := json.Marshal(map[string]string{"token": d.token}) // a map of strings always marshals
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.base+"/auth/token", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Origin", d.base)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := d.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	for _, c := range resp.Cookies() {
+		if c.Name == sessionCookie && c.Value != "" {
+			return &http.Cookie{Name: c.Name, Value: c.Value}, nil
+		}
+	}
+	text, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return nil, &httpError{path: "/auth/token", status: resp.StatusCode, text: resp.Status + ": " + strings.TrimSpace(string(text))}
 }
 
 // httpError is a dashboard answer other than 200, with the start of its body
@@ -264,8 +298,11 @@ func (d dashboardAPI) compliance(ctx context.Context, subject string) (factSet, 
 	return factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}, nil
 }
 
-// attention is the dashboard's attention list: the entity and code of each
-// item about subject, out of every entity and code it lists.
+// attention is the dashboard's attention list: the subject and the code of
+// each item about service subject, out of every code it lists. An item is
+// about the service its key names last (a registry-qualified key
+// host%2Forg/reports, or a revision of it), since an answer cannot name such
+// a key as one word.
 func (d dashboardAPI) attention(ctx context.Context, subject string) (factSet, error) {
 	var l struct {
 		Truncated bool `json:"truncated"`
@@ -285,14 +322,20 @@ func (d dashboardAPI) attention(ctx context.Context, subject string) (factSet, e
 	}
 	var f factSet
 	for _, it := range l.Items {
-		f.All = append(f.All, it.Entity.Key, it.Code)
-		if it.Service == subject || it.Entity.Key == subject {
-			f.Want = append(f.Want, it.Entity.Key, it.Code)
+		f.All = append(f.All, it.Code)
+		if serviceName(cmp.Or(it.Service, it.Entity.Key)) == subject {
+			f.Want = append(f.Want, subject, it.Code)
 		}
 	}
 	slices.Sort(f.Want)
 	f.Want = slices.Compact(f.Want)
 	return f, nil
+}
+
+// serviceName is the name a service or revision key ends in.
+func serviceName(key string) string {
+	key, _, _ = strings.Cut(key, "@")
+	return key[strings.LastIndex(key, "/")+1:]
 }
 
 // environment reads whether cluster joined this hub as an approved member.
