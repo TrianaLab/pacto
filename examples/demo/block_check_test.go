@@ -27,7 +27,7 @@ func TestDemoChecksRequestValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k := demoBlocks(byRef)
+	k := demoBlockKernel(byRef) // the kernel the tab serves (main_wasm.go)
 	var res *fleet.EntityList
 	res, err = fleet.NewQuery(snap).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true})
 	if err != nil {
