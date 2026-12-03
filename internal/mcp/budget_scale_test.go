@@ -164,7 +164,12 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			b.Ref.Repo = "reg.io/acme/" + b.Name
 			reg.blocks = append(reg.blocks, b)
 		}
-		k := block.NewKernel(block.Options{Registry: reg, Inventory: touchedInventory(2000)})
+		uses := make([]block.Use, n)
+		for i := range uses {
+			uses[i] = block.Use{Service: l.Entities[i%len(l.Entities)].Key + "-" + strconv.Itoa(i), Environment: "production", Revision: "0.9.0"}
+		}
+		k := block.NewKernel(block.Options{Registry: reg, Inventory: touchedInventory(2000),
+			Uses: func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return uses, nil }})
 		session := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
 		last := fleet.EncodeCursor(strconv.Itoa(n-2), 0, fleet.QueryDigest(blockListArgs{}))
 		lastTouched := fleet.EncodeCursor("1990", 0, fleet.QueryDigest(blockListArgs{Touched: true}))
@@ -181,6 +186,9 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			if c.args["touched"] == true {
 				read += " touched"
 			}
+			if d, _ := c.args["detail"].(string); slices.Contains(blockGetOwnRows, d) {
+				read += " " + d
+			}
 			row := budgetRow(t, "mcp", read)
 			var size int
 			took := medianOf(func() {
@@ -195,6 +203,22 @@ func TestAgentBudgetBlocks(t *testing.T) {
 				t.Errorf("n=%d %s %v: %v and %d bytes, budget %v and %d", n, c.tool, c.args, took, size, limit, row.Bytes)
 			}
 		}
+	}
+}
+
+// blockGetOwnRows are the pacto_block_get details measured by a budgets.json
+// row of their own ("pacto_block_get <detail>"): each reads beyond the block.
+var blockGetOwnRows = []string{"consumers", "history"}
+
+// TestBlockGetDetailsHaveRows (A39): every pacto_block_get detail has the
+// budgets.json row TestAgentBudgetBlocks measures it by.
+func TestBlockGetDetailsHaveRows(t *testing.T) {
+	for _, d := range blockGetDetails {
+		read := "pacto_block_get"
+		if slices.Contains(blockGetOwnRows, d) {
+			read += " " + d
+		}
+		budgetRow(t, "mcp", read)
 	}
 }
 

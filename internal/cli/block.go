@@ -226,9 +226,43 @@ func getInstallDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d de
 	return printInstallDetail(cmd, v, output, in)
 }
 
+// blockGetFlags are the flags of pacto block get that pick and page a
+// detail.
+type blockGetFlags struct {
+	output, detail, field, cursor, cluster string
+	limit                                  int
+}
+
+// readDetail prints the detail g names of the block ref pins, or refuses
+// a flag that narrows another detail; done is false for the block itself.
+func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, ref string) (done bool, err error) {
+	switch {
+	case g.cluster != "" && g.detail != blockDetailInstall:
+		return true, refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
+	case g.detail == blockDetailInstall:
+		return true, getInstallDetail(cmd, v, svc, d, g.output, ref, g.cluster)
+	case g.field != "" && g.detail != blockDetailSchema && g.detail != blockDetailBlock:
+		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path narrows --detail "+blockDetailSchema)
+	case g.detail == blockDetailConsumers || g.detail == blockDetailHistory:
+		return true, getPagedDetail(cmd, v, d.blockKernel(svc), g.output, ref, g.detail, block.Page{Cursor: g.cursor, Limit: g.limit})
+	case g.detail == blockDetailSchema:
+		page, err := d.blockSchema(svc, cmd.Context(), ref, g.field, g.cursor, g.limit)
+		if err != nil {
+			return true, err
+		}
+		return true, printBlockSchema(cmd, v, g.output, page, "--cursor ")
+	case g.detail != blockDetailBlock:
+		return true, refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+g.detail+": use "+strings.Join([]string{blockDetailBlock, blockDetailSchema,
+			blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
+	case g.field != "" || g.cursor != "" || g.limit != 0:
+		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
+	}
+	return false, nil
+}
+
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output, detail, field, cursor, cluster, provider, registry string
-	var limit int
+	var provider, registry string
+	var g blockGetFlags
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest | kind/name>",
 		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
@@ -240,7 +274,9 @@ a parameter binds to and the reference page its schema source declares
 the fields under it. --detail install, for a producer, answers per member it
 installs on (--cluster narrows to one) whether the member holds it, the
 manifests the installer applies there and the cloud identity it runs under,
-never a credential.`,
+never a credential. --detail consumers pages who uses any revision of the
+block, each with the revision it was made from; --detail history pages its
+published versions with their digests, newest first.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
 
@@ -251,21 +287,8 @@ never a credential.`,
   pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			switch {
-			case cluster != "" && detail != blockDetailInstall:
-				return refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
-			case detail == blockDetailInstall:
-				return getInstallDetail(cmd, v, svc, d, output, args[0], cluster)
-			case detail == blockDetailSchema:
-				page, err := d.blockSchema(svc, cmd.Context(), args[0], field, cursor, limit)
-				if err != nil {
-					return err
-				}
-				return printBlockSchema(cmd, v, output, page, "--cursor ")
-			case detail != blockDetailBlock:
-				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+", "+blockDetailSchema+" or "+blockDetailInstall)
-			case field != "" || cursor != "" || limit != 0:
-				return refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page the fields of --detail "+blockDetailSchema)
+			if done, err := g.readDetail(cmd, v, svc, d, args[0]); done || err != nil {
+				return err
 			}
 			k := d.blockKernel(svc)
 			r, err := blockRefArg(cmd.Context(), k, registry, args[0])
@@ -277,14 +300,14 @@ never a credential.`,
 				return err
 			}
 			if provider != "" {
-				return printSetup(cmd, v, output, b, provider)
+				return printSetup(cmd, v, g.output, b, provider)
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
 			if len(b.Params) > 0 {
 				view.InputSchema = block.InputSchema(b)
 			}
-			if blockJSON(v, output) {
+			if blockJSON(v, g.output) {
 				return printJSON(cmd, view)
 			}
 			printBlock(cmd.OutOrStdout(), view)
@@ -292,13 +315,14 @@ never a credential.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
-	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained) or "+
-		blockDetailInstall+" (for a producer, what installing it takes per member)")
-	f.StringVar(&cluster, "cluster", "", "with --detail install, the one member to read")
-	f.StringVar(&field, "path", "", "with --detail schema, the field to explain and the fields under it")
-	f.StringVar(&cursor, "cursor", "", "with --detail schema, the cursor the previous page printed")
-	f.IntVar(&limit, "limit", 0, fmt.Sprintf("with --detail schema, the most fields on one page (at most %d)", block.MaxListPage))
+	f.StringVarP(&g.output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
+	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+
+		blockDetailInstall+" (for a producer, what installing it takes per member), "+blockDetailConsumers+" (who uses any revision of it) or "+
+		blockDetailHistory+" (its published versions)")
+	f.StringVar(&g.cluster, "cluster", "", "with --detail install, the one member to read")
+	f.StringVar(&g.field, "path", "", "with --detail schema, the field to explain and the fields under it")
+	f.StringVar(&g.cursor, "cursor", "", "with --detail schema, consumers or history, the cursor the previous page printed")
+	f.IntVar(&g.limit, "limit", 0, fmt.Sprintf("with --detail schema, consumers or history, the most entries on one page (at most %d)", block.MaxListPage))
 	f.StringVar(&provider, "setup", "", "print the block's setup steps for this provider ("+strings.Join(block.SetupProviders, ", ")+")")
 	f.StringVar(&registry, "registry", "", "the registry whose organization index a kind/name is looked up in, as host/path")
 	return cmd
@@ -306,10 +330,60 @@ never a credential.`,
 
 // The values of pacto block get --detail.
 const (
-	blockDetailBlock   = "block"
-	blockDetailSchema  = "schema"
-	blockDetailInstall = "install"
+	blockDetailBlock     = "block"
+	blockDetailSchema    = "schema"
+	blockDetailInstall   = "install"
+	blockDetailConsumers = "consumers"
+	blockDetailHistory   = "history"
 )
+
+// getPagedDetail prints one page of the consumers or the history of the
+// block ref pins.
+func getPagedDetail(cmd *cobra.Command, v *viper.Viper, k *block.Kernel, output, ref, detail string, p block.Page) error {
+	var page any
+	var rows []string
+	var partial, next string
+	if detail == blockDetailHistory {
+		h, err := k.History(cmd.Context(), block.ParseRef(ref), p, time.Now())
+		if err != nil {
+			return err
+		}
+		for _, x := range h.Versions {
+			rows = append(rows, x.Version+"\t"+x.Digest)
+		}
+		page, partial, next = h, h.Partial, h.Next
+	} else {
+		c, err := k.Consumers(cmd.Context(), block.ParseRef(ref), p, nil, time.Now())
+		if err != nil {
+			return err
+		}
+		for _, x := range c.Consumers {
+			row := cmp.Or(x.Service, x.Place) + "\t" + x.Environment + "\t" + x.Revision
+			if x.Behind {
+				row += "\tbehind"
+			}
+			rows = append(rows, row)
+		}
+		if c.Hidden > 0 {
+			rows = append(rows, fmt.Sprintf("%d you cannot see", c.Hidden))
+		}
+		page, partial, next = c, c.Partial, c.Next
+	}
+	if blockJSON(v, output) {
+		return printJSON(cmd, page)
+	}
+	w := cmd.OutOrStdout()
+	for _, r := range rows {
+		_, _ = fmt.Fprintln(w, r)
+	}
+	if partial != "" {
+		_, _ = fmt.Fprintf(w, "partial: %s\n", partial)
+	}
+	if next != "" {
+		_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", next)
+	}
+	return nil
+}
 
 // printInstallDetail prints a producer's install detail: as JSON, as YAML
 // or, per member, its state and the manifests to apply.

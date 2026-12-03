@@ -152,7 +152,8 @@ func TestBlockUsesCountsObservedCallers(t *testing.T) {
 
 // TestBlockUsesReadsGoldenPathOrigins (KB-S8-3): a golden path is used by
 // every service whose service.origin names a revision of it, resolved or
-// only by its reference, and the services the view hides are counted.
+// only by its reference, each with that revision, and the services the
+// view hides are counted.
 func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
 	path := fleet.NewServiceKeyDomain("reg.io/acme", "http-postgres")
 	orders, billing, other := fleet.NewServiceKey("orders"), fleet.NewServiceKey("billing"), fleet.NewServiceKey("other")
@@ -164,7 +165,8 @@ func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
 	}}
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
 	uses, err := NewService(nil, nil).blockUses(ctx, block.KindGoldenPath, block.Ref{Repo: "reg.io/acme/http-postgres"})
-	if err != nil || len(uses) != 3 || uses[0].Service != "billing" || uses[1].Service != "orders" || !uses[2].Hidden {
+	if err != nil || len(uses) != 3 || uses[0].Service != "billing" || uses[1].Service != "orders" || !uses[2].Hidden ||
+		uses[0].Revision != "0.9.0" || uses[1].Revision != "1.0.0" {
 		t.Fatalf("%+v %v", uses, err)
 	}
 	k := NewService(nil, nil).BlockKernel()

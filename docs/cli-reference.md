@@ -227,7 +227,9 @@ a parameter binds to and the reference page its schema source declares
 the fields under it. --detail install, for a producer, answers per member it
 installs on (--cluster narrows to one) whether the member holds it, the
 manifests the installer applies there and the cloud identity it runs under,
-never a credential.
+never a credential. --detail consumers pages who uses any revision of the
+block, each with the revision it was made from; --detail history pages its
+published versions with their digests, newest first.
 
 ```
 pacto block get <oci://repo:version@digest | kind/name> [flags]
@@ -250,10 +252,10 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
 
 ```
       --cluster string      with --detail install, the one member to read
-      --cursor string       with --detail schema, the cursor the previous page printed
-      --detail string       what to read: block (the block), schema (its fields, explained) or install (for a producer, what installing it takes per member) (default "block")
+      --cursor string       with --detail schema, consumers or history, the cursor the previous page printed
+      --detail string       what to read: block (the block), schema (its fields, explained), install (for a producer, what installing it takes per member), consumers (who uses any revision of it) or history (its published versions) (default "block")
   -h, --help[=true|false]   help for get
-      --limit int           with --detail schema, the most fields on one page (at most 50)
+      --limit int           with --detail schema, consumers or history, the most entries on one page (at most 50)
   -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
       --path string         with --detail schema, the field to explain and the fields under it
       --registry string     the registry whose organization index a kind/name is looked up in, as host/path

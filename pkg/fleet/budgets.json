@@ -180,6 +180,22 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_block_get consumers",
+      "bytes": 16384,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with detail consumers: the first page (50 consumers with long names) of a block used by every service of the fleet; the uses read is the kind's in-use rule, bounded by the fleet read"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_get history",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with detail history: one page of at most 20 versions; each version is one registry tag listing and one manifest read, bounded apart"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_block_plan",
       "bytes": 8192,
       "ms3000": 100,
