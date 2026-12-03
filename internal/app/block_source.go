@@ -112,18 +112,6 @@ func childReleaseNotes(s block.Source) []block.Note {
 	}
 }
 
-// stringsOf is the strings of a decoded JSON array; anything else is none.
-func stringsOf(v any) []string {
-	var out []string
-	items, _ := v.([]any)
-	for _, i := range items {
-		if s, ok := i.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // Publish writes the planned instance as its next version, signed, and
 // answers it pinned by digest. An unsigned source is never written.
 func (pl sourcePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
