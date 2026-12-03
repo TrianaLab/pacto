@@ -2861,6 +2861,45 @@ All three files are required **by the scaffolded contract**, because its `interf
 
 ---
 
+## `pacto key`
+
+Create signing keys Pacto verifies
+
+```
+pacto key [flags]
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for key
+```
+
+### `pacto key generate`
+
+Creates a signing key pair in --out: &lt;name&gt;.key, the PKCS#8 PEM private key (mode 0600), and &lt;name&gt;.pub, the PEM public key a trust config lists as publicKey. Pass the private key to --sign-key or --key. --algorithm ml-dsa-44, ml-dsa-65 or ml-dsa-87 creates a post-quantum ML-DSA key (FIPS 204), which a trust config with requirePostQuantum requires; Flux and cosign verify ML-DSA only experimentally, so sign what Flux verifies with ecdsa-p256 (the default). An existing file is never overwritten.
+
+```
+pacto key generate <name> [flags]
+```
+
+**Examples:**
+
+```
+  # A post-quantum key for records under requirePostQuantum
+  pacto key generate recorder --algorithm ml-dsa-65
+```
+
+**Flags:**
+
+```
+      --algorithm string    key algorithm: ecdsa-p256, ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87 (default "ecdsa-p256")
+  -h, --help[=true|false]   help for generate
+      --out string          directory the key files are written to (default ".")
+```
+
+---
+
 ## `pacto lock`
 
 Resolves the full transitive dependency and reference closure and writes a committed pacto.lock pinning each to its OCI digest. With --check, verifies the existing lock without writing.

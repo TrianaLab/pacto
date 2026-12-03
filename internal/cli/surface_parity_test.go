@@ -811,6 +811,7 @@ var excludedFromSurfaces = map[string]string{
 	"diff":                     "compares two contracts in a pipeline without the fleet; MCP and the dashboard compare revisions with their consumers (pacto_impact, GET /api/fleet/impact)",
 	"doc":                      "renders a contract's documentation to a file or a local site, a build step with no fleet to read",
 	"evidence keygen":          "creates key material, which belongs at a shell prompt",
+	"key generate":             "creates key material, which belongs at a shell prompt",
 	"evidence provisioned":     "an adapter's scripted step that writes provisioning evidence to sign",
 	"evidence send":            "signs with a local key and sends evidence, which belongs at a shell prompt",
 	"evidence serve":           "starts the long-running Evidence Server",
