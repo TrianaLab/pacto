@@ -313,7 +313,7 @@ has_cache_xr() { [ -n "$(cache_xr)" ]; }
 eventually 120 has_cache_xr || fail "$P_ORDERS wrote no TeamCache orders-cache-staging in $APP_NS"
 cache_not_ready() { ! cache_ready; }
 always 10 cache_not_ready || fail "orders-cache-staging read Ready before B created the Secret team-cache-access"
-NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md")"
+NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md" | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g')"
 if out="$(kubectl -n "$APP_NS" apply -f - 2>&1 <<YAML
 apiVersion: cache.a.example/v1
 kind: TeamCache
