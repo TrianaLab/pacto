@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // OwnershipSelectors are the label selectors that name what Pacto installed
@@ -624,4 +625,11 @@ func FindDetection(ctx context.Context, dyn dynamic.Interface, namespaces []stri
 	}
 	slices.Sort(found)
 	return "", fmt.Errorf("the hub holds %d operator detections (%s): name one with --detected", len(found), strings.Join(found, ", "))
+}
+
+// KeyedExportSigning is how pacto export helm --sign-key signs a pushed
+// chart with kp, and the verifier that checks the signature it wrote: the
+// signer is made here, in the engine, never by the command.
+func KeyedExportSigning(kp *signing.Keypair) (publish.Signer, publish.BundleVerifier) {
+	return signing.Keyed(kp, ""), publish.PolicyVerifier(signing.Policy{Key: kp.GetPublicKey()})
 }
