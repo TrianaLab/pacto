@@ -285,8 +285,9 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest == "" {
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
+	// A helm wrap's Release only observes, so its chart is not inventoried.
 	p, err = k.PlanChange(t.Context(), wrapChange(2))
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ProducerResourceNotAllowed || len(p.Files) < 3 {
+	if err != nil || len(p.Refusals) != 0 || len(p.Files) < 3 {
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
 	c := wrapChange(2)
@@ -299,7 +300,7 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 // TestWrapNeverCopiesSecretValues: no file of a wrapped draft holds a
 // running secret, chosen sensitive or a credential in a URL.
 func TestWrapNeverCopiesSecretValues(t *testing.T) {
-	p, _ := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), wrapChange(2)) // refused: its chart is not inventoried
+	p, _ := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), wrapChange(2))
 	if len(p.Files) == 0 {
 		t.Fatal("no files drafted")
 	}
