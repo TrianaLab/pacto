@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"gopkg.in/yaml.v3"
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
+	"gopkg.in/yaml.v3"
 )
 
 const (
