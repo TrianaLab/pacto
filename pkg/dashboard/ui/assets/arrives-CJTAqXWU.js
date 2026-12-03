@@ -1,4 +1,4 @@
-import{n as e}from"./rolldown-runtime-9C0vUP4u.js";import{c as t,u as n}from"./preload-helper-DJpmXvCe.js";import{R as r,Z as i,ft as a,n as o}from"./next-CTT3ciaI.js";import{n as s}from"./offerings-rDWHWX7T.js";var c=`# The source of a catalog pack: its name and its entries. Each entry is a
+import{n as e}from"./rolldown-runtime-9C0vUP4u.js";import{c as t,u as n}from"./preload-helper-DJpmXvCe.js";import{R as r,Z as i,ft as a,n as o}from"./next-CWHhhxC3.js";import{n as s}from"./offerings-CujTw0hL.js";var c=`# The source of a catalog pack: its name and its entries. Each entry is a
 # directory holding a Pacto bundle (an offering or a golden path) or a
 # Crossplane Configuration package, and the version it is published under.
 # A published entry version never changes: change an entry, raise its
