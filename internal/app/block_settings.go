@@ -53,6 +53,10 @@ type DocumentPlan struct {
 	// Drift is, for settings, each key the newest declaration sets
 	// differently from what the release runs with, and its source.
 	Drift *LiveDrift `json:"drift,omitempty"`
+	// AdoptedFrom is, for settings planned from what runs, the source of
+	// the live values the draft adopts. Those values are inferred, so
+	// every key they change needs a person.
+	AdoptedFrom string `json:"adoptedFrom,omitempty"`
 }
 
 // WouldHold is what a gate would hold now: the open operations on the
@@ -371,7 +375,8 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		}
 		was, base = newest, digest
 	}
-	if c.Start != nil {
+	adopted := adoptsLive(c)
+	if c.Start != nil || adopted {
 		c = block.Change{Kind: c.Kind, Edit: &block.Edit{Values: values}}
 	}
 	out, err := p.plan(ctx, c, was)
@@ -380,6 +385,13 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	}
 	d := out.Detail.(DocumentPlan)
 	d.Base, d.RollbackOf = base, rollbackOf
+	if adopted { // inferred from what runs: never clears the settings gate, a person signs it
+		d.AdoptedFrom = BlockCallerOf(ctx).Live.Source
+		d.NeedsPerson = d.Changed
+		if len(d.Changed) > 0 {
+			out.NeedsPerson = append(out.NeedsPerson, refusal.SettingNeedsPerson)
+		}
+	}
 	if was != nil { // no declaration read: the level it moves from is unknown
 		d.Level = levelChange(was, values)
 	}
@@ -399,6 +411,13 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	return out, nil
 }
 
+// adoptsLive says c plans the settings from the values Pacto's release
+// runs with: no values and no start. This is how Pacto declares its own
+// installation on first use, and how a person declares what runs after
+// drift.
+// ponytail: the w8 kernel adds Start.AdoptLive; route it here on merge.
+func adoptsLive(c block.Change) bool { return c.Start == nil && c.Edit == nil }
+
 // gitopsManagers are the managers that apply a release from Git: a change
 // to it is code to commit there, never applied by Pacto.
 var gitopsManagers = map[string]bool{workloadmanager.ArgoCD: true, workloadmanager.FluxHelmRelease: true, workloadmanager.FluxKustomization: true}
@@ -409,8 +428,12 @@ func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change
 	switch {
 	case c.Start == nil && c.Edit != nil:
 		return c.Edit.Values, "", nil
-	case c.Start == nil:
-		return nil, "", nil
+	case adoptsLive(c):
+		live := BlockCallerOf(ctx).Live
+		if live == nil {
+			return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan with no values adopts the values Pacto's release runs with, and none were read: pass --detected k8s:<namespace>/<operator>, or the whole document as values")
+		}
+		return live.Values, "", nil
 	case c.Start.Revision == nil || c.Edit != nil:
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan takes its whole document as values, or a revision:<digest> start to roll back to")
 	case repo == "":

@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/base64"
+	"slices"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // helmSecret is a deployed Helm release record of release at version
@@ -46,5 +51,34 @@ func TestSettingsShowDeclaredVersusLiveDrift(t *testing.T) {
 	}
 	if _, err := ReadLiveValues(t.Context(), dyn, "pacto-system", "other"); err == nil {
 		t.Fatal("a release with no deployed record reads")
+	}
+}
+
+// TestSettingsAdoptTheLiveValues: a settings plan with no values adopts the
+// values Pacto's release runs with and names their source. They are
+// inferred, so an agent's publish is SettingNeedsPerson and a person's
+// signs them as settings-1; with no live values read the plan says how to
+// read them.
+func TestSettingsAdoptTheLiveValues(t *testing.T) {
+	e := newSettingsEnv(t)
+	live := &LiveValues{Values: map[string]any{"profile": "govern", "replicaCount": float64(2)}, Source: "Helm release pacto-system/pacto v3"}
+	person, agent := e.person, e.agent
+	person.Live, agent.Live = live, live
+	p, _, err := e.publish(t, agent, block.Approval{Agent: true, OnBehalfOf: "ana"}, block.Change{})
+	if refusedWith(err) != refusal.SettingNeedsPerson {
+		t.Fatalf("an agent published inferred settings: %v", err)
+	}
+	if d := p.Detail.(DocumentPlan); d.AdoptedFrom != live.Source || len(d.NeedsPerson) != 2 || !slices.Contains(p.NeedsPerson, refusal.SettingNeedsPerson) {
+		t.Fatalf("plan = %+v", p)
+	}
+	_, r, err := e.publish(t, person, block.Approval{}, block.Change{})
+	if err != nil || r.Version != "settings-1" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, d := e.declarationAt(t, "settings-1"); !strings.Contains(d.Values, "replicaCount: 2") || d.Agent {
+		t.Fatalf("declared %+v", d)
+	}
+	if _, _, err := e.publish(t, e.person, block.Approval{}, block.Change{}); refusedWith(err) != refusal.ArgumentInvalid {
+		t.Fatalf("no live values read: %v", err)
 	}
 }
