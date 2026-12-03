@@ -88,7 +88,7 @@ func Kinds() []KindSpec {
 	return []KindSpec{
 		{Kind: KindService, Document: doc, Adapter: "promoter", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: unbound,
-			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
+			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned, EditPaths: ServiceEditPaths,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
@@ -127,6 +127,11 @@ func Kinds() []KindSpec {
 // gates of a named ladder, and the assignment rules.
 var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
 	"ladders.<ladder>.gates.<segment>", "assignments"}
+
+// ServiceEditPaths are the paths of a published service's contract a
+// change sets in its next version: its lifecycle, and a dependency it drops
+// (set to null).
+var ServiceEditPaths = []string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"}
 
 // withEditPaths is s taking Edit.Set at paths.
 func withEditPaths(s KindSpec, paths []string) KindSpec {

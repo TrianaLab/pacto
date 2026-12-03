@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
@@ -105,10 +106,12 @@ func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
 	return block.Ref{}, nil
 }
 
-// demoBlockKernel is the tab's block kernel: demoBlocks' offering planner
-// and fleet bundles behind the producer registry, with the members'
-// producer inventory: the hub holds both producers' packages, eu-prod none.
-func demoBlockKernel(byRef map[string]*contract.Bundle) *block.Kernel {
+// demoBlockKernel is the tab's block kernel: demoBlocks' offering planner,
+// the lifecycle of the services the fleet q shows (demoServicePlanner) and
+// who uses each block in it, and fleet bundles behind the producer
+// registry, with the members' producer inventory: the hub holds both
+// producers' packages, eu-prod none.
+func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *block.Kernel {
 	producers := demoProducerBlocks()
 	reg := tabBlocks{own: append(producerBlocks(producers), demoPostgresOffering(producers))}
 	if byRef != nil {
@@ -118,7 +121,8 @@ func demoBlockKernel(byRef map[string]*contract.Bundle) *block.Kernel {
 		return block.InstalledProducer{Name: name, Digest: makerDigest(name + " " + version), Health: "Healthy"}
 	}
 	inventory := map[string][]block.InstalledProducer{"production": {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
-	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}},
+	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}, block.KindService: demoServicePlanner{q, byRef}},
+		Uses:  demoUses(q),
 		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Producers: inventory} }})
 }
 

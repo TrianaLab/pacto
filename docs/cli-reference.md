@@ -472,7 +472,7 @@ pacto block plan <kind>[/<name>] [flags]
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
-      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
+      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
@@ -572,7 +572,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
-      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
+      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
@@ -690,7 +690,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
       --sandbox[=true|false]             also start a test instance of the offering that expires on its own, on the Stage --stage names
-      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
+      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --stage string                     with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
