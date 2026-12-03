@@ -93,7 +93,7 @@ export type CreateServiceAnswer = JSON200<'fleet-create-service'>;
 /** What accepting a create plan wrote and the person's own handover, or why nothing was. */
 export type CreateServiceAcceptAnswer = JSON200<'fleet-create-service-accept'>;
 type CreateServiceBody = operations['fleet-create-service']['requestBody']['content']['application/json'];
-type BlockChangeBody = operations['block-plan']['requestBody']['content']['application/json'];
+export type BlockChangeBody = operations['block-plan']['requestBody']['content']['application/json'];
 type BlockPublishBody = operations['block-publish']['requestBody']['content']['application/json'];
 export type BlockPlan = components['schemas']['BlockPlan'];
 export type BlockPublished = components['schemas']['BlockPublished'];

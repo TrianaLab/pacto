@@ -39,7 +39,7 @@
 
   // the List fold reads its page only while open; a toggle by hand wins over the address until the page changes
   let toggled = $state<boolean | null>(null);
-  const listOpen = $derived(toggled ?? (fo === 'list' || !!p.get('table') || !!p.get('q')));
+  const listOpen = $derived(toggled ?? (fo === 'list' || !!p.get('table') || !!p.get('q') || p.get('lens') === 'inferred'));
   const qt = $derived(p.get('q') ?? '');
   const go = (o: Record<string, string>) => (location.hash = withQ(pathOf(), o));
   // the Repositories fold reads its count with the page, and its filtered list from the address
@@ -56,9 +56,9 @@
   let listErr = $state(false);
   $effect(() => {
     if (!listOpen) return;
-    const t = qt, pg = +(p.get('page') ?? '') || 1;
+    const t = qt, pg = +(p.get('page') ?? '') || 1, ln = p.get('lens') ?? '';
     let gone = false;
-    listPage(t, pg).then((r) => { if (!gone) { list = r; listErr = false; } }, () => { if (!gone) listErr = true; });
+    listPage(t, pg, ln).then((r) => { if (!gone) { list = r; listErr = false; } }, () => { if (!gone) listErr = true; });
     return () => { gone = true; };
   });
   // attention per service from the attention list; with the list cut short a service it does not name is unknown

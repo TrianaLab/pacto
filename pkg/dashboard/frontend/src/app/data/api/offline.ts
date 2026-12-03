@@ -46,6 +46,7 @@ export function offlineContract(d: Details): ContractModel {
     team: d.owner?.team ?? '', digest: '', pactoVersion: '', completeness: [],
     ifaces: (d.interfaces ?? []).map((i) => ({ name: i.name, type: i.type, ref: i.contractFile ?? '', visibility: i.visibility ?? '', ops: i.endpoints ? i.endpoints.length : null })),
     deps: depsOf(d), hiddenDeps: 0,
+    operations: (d.interfaces ?? []).flatMap((i) => (i.endpoints ?? []).map((e) => ({ iface: i.name, method: e.method.toUpperCase(), path: e.path, summary: e.summary ?? '', mutating: !/^(GET|HEAD|OPTIONS)$/i.test(e.method) }))),
     configs: (d.configurations ?? []).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', schema: c.schema ?? '', required: false })),
     findings: [...(v?.errors ?? []).map((f) => ({ severity: 'error', ...f })), ...(v?.warnings ?? []).map((f) => ({ severity: 'warning', ...f }))].map((f) => ({ severity: f.severity, code: f.code, path: f.path, message: f.message })),
     stages: (d.stages ?? []).map((s) => ({ name: s.name, status: s.status })),

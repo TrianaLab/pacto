@@ -51,7 +51,8 @@ export function apText(s: Spec) {
 export const promptOf = (s: Spec): PromptSpec => ({ goal: s.goal, text: apText(s), person: s.person });
 
 export const apTeam = (v?: Svc) => v?.team || 'no owner';
-const repoOf = (v: Svc) => v.repo || '<repository>';
+// the contract file in the service's repository; with no repository known, the one in the folder the agent works in
+const repoOf = (v: Svc) => (v.repo ? `${v.repo}/` : '');
 const callers = (v: Svc) => (v.consumers == null ? '' : `; ${plural(v.consumers, 'service')} call it`);
 const nextMajor = (v: Svc) => (v.version ? `${parseInt(v.version, 10) + 1}.0.0` : 'the next major version');
 
@@ -69,7 +70,7 @@ export function probSpec(p: Problem): Spec {
   const dim = b || p.dim;
   if (dim === 'runtime') return { ...base, goal: `Make the running ${n} conform to its contract`, cmd: `pacto fleet get service:${n}`, mcp: 'pacto_fleet_get, then pacto_check',
     steps: ['Read each failing check and its target with pacto_fleet_get.', `For each code (${base.codes.join(', ') || 'see the evidence'}), decide whether the workload or the contract is wrong; fix the contract with pacto_edit or draft the workload change.`, 'Verify with pacto_check and the matching target read; a fix counts only once the target reads compliant.'] };
-  if (dim === 'contract') return { ...base, codes: base.codes.length ? base.codes : ['SCHEMA_TYPE'], goal: `Fix the contract of ${n} so it validates`, cmd: `pacto validate ${repoOf(v)}/pacto.yaml`, mcp: 'pacto_check, then pacto_edit',
+  if (dim === 'contract') return { ...base, codes: base.codes.length ? base.codes : ['SCHEMA_TYPE'], goal: `Fix the contract of ${n} so it validates`, cmd: `pacto validate ${repoOf(v)}pacto.yaml`, mcp: 'pacto_check, then pacto_edit',
     steps: ['Run pacto_check and read every error, first one first.', 'Fix each with pacto_edit, then re-run pacto_check until it passes.', `Open a pull request for ${apTeam(v)}.`] };
   if (dim === 'health') return { ...base, scope: 'read-only', goal: `Find out why ${n} fails its health check`, cmd: `pacto fleet get service:${n}`, mcp: 'pacto_fleet_get and pacto_fleet_status',
     steps: ['Read the health capability and the latest evidence.', 'Report the likely cause and who should act; change nothing.'] };
@@ -79,7 +80,7 @@ export function probSpec(p: Problem): Spec {
 export function readinessSpec(v: Svc, R: Readiness | null): Spec {
   const n = v.name; return { kind: 'service', name: n, goal: R ? (R.expired ? `Renew the readiness evidence of ${n}` : `Raise the readiness score of ${n} above ${R.minScore}`) : `Declare readiness for ${n}`,
     ev: [R ? `Score ${R.score} of 100, minimum ${R.minScore}${R.expired ? `, evidence expired on ${R.expires}` : `, expires ${R.expires}`}` : 'The contract declares no readiness section', `Owned by ${apTeam(v)}`], codes: [R ? (R.expired ? 'READINESS_EXPIRED' : 'READINESS_BELOW_MINIMUM') : 'READINESS_MISSING'],
-    cmd: `pacto validate ${repoOf(v)}/pacto.yaml`, mcp: 'pacto_schema (readiness), pacto_edit, pacto_check',
+    cmd: `pacto validate ${repoOf(v)}pacto.yaml`, mcp: 'pacto_schema (readiness), pacto_edit, pacto_check',
     steps: ['Read the readiness schema with pacto_schema.', R ? 'List the claims that are not done or partial, heaviest first, with the evidence each needs.' : 'Draft the readiness claims this service can already back with evidence.', 'Add or update them with pacto_edit, linking real evidence only; never mark a claim done without it.', 'Verify with pacto_check and open a pull request.'] };
 }
 

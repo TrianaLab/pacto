@@ -4,7 +4,7 @@
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table, { type Col } from '../../kit/Table.svelte';
-  import { fmt } from '../../kit/kit.ts';
+  import { plural } from '../../kit/kit.ts';
   import type { RevisionCompare } from '../../../lib/api.ts';
 
   let { name, cmp, page = 1 }: { name: string; cmp: RevisionCompare; page?: number } = $props();
@@ -40,7 +40,7 @@
   const cols: Col<Row>[] = [{ l: 'Introduced in', w: '9rem', v: (r) => r.ver || 'unknown' }, { l: 'Change', w: '70%', v: (r) => r.t }];
 </script>
 
-{#snippet answer()}<b>{fmt(cmp.steps)} revisions</b> between them; overall <b>{verdict}</b>: {of('operations', 'removed').length} removed operations, {of('operations', 'added').length} added, {of('dependencies', 'modified').length} range changes, {all.length - known.length} sections Pacto could not compare{cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}. Each change names the revision that introduced it.{/snippet}
+{#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: {plural(of('operations', 'removed').length, 'removed operation')}, {of('operations', 'added').length} added, {plural(of('dependencies', 'modified').length, 'range change')}, {plural(all.length - known.length, 'section')} Pacto could not compare{cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}. Each change names the revision that introduced it.{/snippet}
 <Fig question="What changed from {a} to {b}?" {answer} long>
   <div class="vdiff">{#each sections as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{text(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<span class="more">{arr.length - 8} more in the table view</span>{/if}{#if !arr.length}<span class="more">none</span>{/if}</section>{/each}</div>
 </Fig>

@@ -401,3 +401,11 @@ describe('the mockup frame on every entity page', () => {
     expect(document.querySelector('[data-act="claim:stripe"]')!.textContent).toBe('Take ownership of stripe');
   });
 });
+
+// contracts-20: the server's range verdict reads in the page's words, so every dependency counts under one filter
+describe('rangeOf', () => {
+  it('maps satisfied and unsatisfied and keeps anything else unknown', async () => {
+    const { rangeOf } = await import('./entity.ts');
+    expect(['satisfied', 'unsatisfied', 'unknown', undefined, 'weird'].map(rangeOf)).toEqual(['in-range', 'out-of-range', 'unknown', 'unknown', 'unknown']);
+  });
+});
