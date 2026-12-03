@@ -458,7 +458,7 @@ export async function loadOwner(name: string) {
   const wins = winsOf(ev, { offerings: (team?.relations?.offerings ?? []).map((o) => ({ offering: o.offering ?? '', services: o.services ?? 0 })) });
   const N = new Set(names), seen = new Set<string>();
   const stages = dlv ? (dlv.environments ?? []).filter((e) => N.has(e.service) && !seen.has(e.service + '/' + e.environment) && seen.add(e.service + '/' + e.environment)).map((e) => ({ svc: e.service, env: e.environment })) : null;
-  return { model: ownerModel(d, team, problems.list, aud, wins, stages, rp ? rp.entities.map((e) => e.label) : null) };
+  return { model: ownerModel(d, team, problems.list, aud, wins, stages, rp ? (rp.entities ?? []).map((e) => e.label) : null) };
 }
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec };
 export async function loadPerson(id: string) {

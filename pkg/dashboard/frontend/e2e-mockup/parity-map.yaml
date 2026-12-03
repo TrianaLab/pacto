@@ -1499,7 +1499,7 @@ routes:
       - Back to Delivery
   - id: stage
     mock: '#/stages/invoices/production'
-    dashboard: '#/stages/checkout/prod-us'
+    dashboard: '#/stages/payments/prod'
     view: delivery-stage
     landmarks:
       - id: title
