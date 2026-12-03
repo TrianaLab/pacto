@@ -20,7 +20,7 @@ function watchConsole(page: Page): string[] {
 test.describe('declare an inferred service', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test('the attention row links to the panel, a checked range changes the command and Save draft lists draft-1', async ({ page }) => {
+  test('the attention row links to the panel, a checked range changes the command and Save draft lists draft-4', async ({ page }) => {
     const errors = watchConsole(page);
     await appReady(page);
     await page.goto('/#/fleet/attention?category=undeclared');
@@ -43,19 +43,20 @@ test.describe('declare an inferred service', () => {
     await expect(command).toContainText('--accept payments-service --intent sha256:', { timeout: T });
     await expect(ranges).toContainText('^2.1.0');
 
+    // legacy-billing opens with three drafts waiting (ci-bot, an agent, bob): this save is draft-4, the newest
     await panel.getByTestId('declare-save-draft').click();
-    await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: T });
-    await expect(panel.getByTestId('declare-accept-command')).toContainText('pacto block plan service --start workload:legacy-billing --registry demo.pacto.local --from-draft draft-1');
+    await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-4', { timeout: T });
+    await expect(panel.getByTestId('declare-accept-command')).toContainText('pacto block plan service --start workload:legacy-billing --registry demo.pacto.local --from-draft draft-4');
     const drafts = panel.getByTestId('declare-drafts');
     await drafts.locator('> summary').click();
-    await expect(drafts.getByTestId('declare-draft')).toHaveCount(1);
-    await expect(drafts.getByTestId('declare-draft').first()).toContainText('draft-1 by an agent for');
+    await expect(drafts.getByTestId('declare-draft')).toHaveCount(4);
+    await expect(drafts.getByTestId('declare-draft').first()).toContainText('draft-4 by an agent for');
     await expect(drafts.getByTestId('declare-draft').first()).toContainText('requests payments-service ^2.1.0');
 
     // Accepting it loads its own plan; nobody signs in the demo, so nothing publishes.
-    await drafts.getByRole('button', { name: 'Accept draft-1' }).click();
-    await expect(panel.getByTestId('declare-draft-plan')).toContainText('Accepting draft-1', { timeout: T });
-    await expect(command).toContainText('--from-draft draft-1');
+    await drafts.getByRole('button', { name: 'Accept draft-4' }).click();
+    await expect(panel.getByTestId('declare-draft-plan')).toContainText('Accepting draft-4', { timeout: T });
+    await expect(command).toContainText('--from-draft draft-4');
     await expect(panel.getByRole('button', { name: /^Publish/ })).toHaveCount(0);
     expect(errors).toEqual([]);
   });

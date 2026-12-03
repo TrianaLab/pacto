@@ -804,11 +804,11 @@ test.describe('WASM dashboard demo — workflows', () => {
     await expect(page.getByTestId('declare-ranges')).toContainText('payments-service', { timeout: 20_000 });
     await expect(stepNo).toHaveText('25 / 28', { timeout: 20_000 });
 
-    // 25 — nobody signs in the demo, so Save draft keeps draft-1 and names the command a
+    // 25 — nobody signs in the demo, so Save draft keeps draft-4 (three wait already) and names the command a
     // person accepts it with. The result is the point, so it holds.
     await expect(page.getByTestId('declare-signer')).toContainText('the demo has no sign-in');
     await page.getByTestId('declare-save-draft').click();
-    await expect(page.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: 20_000 });
+    await expect(page.getByTestId('declare-result')).toContainText('Saved draft-4', { timeout: 20_000 });
     await expect(page.getByTestId('declare-drafts')).toBeVisible();
     await expect(next).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(2500);
