@@ -16,9 +16,15 @@
   import { plural, withQ, detailHref, q } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog, copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { sigOf, toneOf, type GoldenPathPage } from '../../data/api/offerings.ts';
+  import { frame } from '../../data/frame.svelte.ts';
+  import { sigOf, toneOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
 
-  let { gp, name }: { gp: GoldenPathPage | null; name: string } = $props();
+  let { gp: page, name }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string } = $props();
+  const gp = $derived(page && 'd' in page ? page : null);
+  // an inferred golden path is its catalog card: where it was found, Open in its portal and Accept (catalog-19)
+  const inf = $derived(page && 'inferred' in page ? page.inferred : null);
+  const portal = $derived(inf?.pub.split(' (')[0] || 'its catalog');
+  const acceptHref = $derived(inf?.acceptable && frame.caps?.declareTemplate ? withQ('#/offerings', { tab: 'golden-paths', accept: inf.key }) : '');
   const t = $derived(gp?.d.service.template);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   const sig = $derived(sigOf(t?.signature?.status));
@@ -37,7 +43,13 @@
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>
 
-{#if !gp || !t}
+{#if inf && page}
+  <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
+  <div class="ph"><h1>{name}</h1><span class="asof">inferred from {inf.pub}</span><span class="ph-actions">{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref}<a class="btn primary" href={acceptHref}>Accept as golden path</a>{/if}</span></div>
+  <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
+  <div class="folds"><details class="fold"><summary><b>Every service it created</b><span class="more">unknown until it is accepted</span></summary><div class="fold-b"><p class="more">Pacto cannot tell which services came from an inferred template.</p></div></details></div>
+  <AudSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
+{:else if !gp || !t}
   <Crumb parts={[['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], [name]]} />
   <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
 {:else}

@@ -290,6 +290,15 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.drawer .callout.warn b')?.textContent).toBe('OwnerRequired');
   });
 
+  it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', () => {
+    const inferred = { n: 'springboot-service', key: 'template:default/springboot-service', v: '', prov: 'inferred' as const, pub: 'Backstage (backstage.acme.example)', sig: 'signature Unknown', created: 0, url: 'https://backstage.acme.example/t', acceptable: true };
+    show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
+    expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
+    expect(document.querySelector('.ph .asof')?.textContent).toBe('inferred from Backstage (backstage.acme.example)');
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage']);
+    expect(document.body.textContent).not.toContain('No golden path named');
+  });
+
   it('draws a golden path page: what it starts from, what it created, how a developer uses it, Retire and Delete beside its actions', () => {
     const t = { ...gp.d.service.template, createdServices: { total: 1, items: [{ label: 'gift-cards', status: 'Unknown' }] }, unresolvedRequirements: { items: [{ ref: 'database' }] } };
     show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });

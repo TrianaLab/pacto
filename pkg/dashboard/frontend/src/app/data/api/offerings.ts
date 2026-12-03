@@ -288,10 +288,14 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
 }
 
 // A golden path's own page: its detail and contract (goldenPath) with its Audit log, or null when none has the name.
+// An inferred golden path (a portal's template) has no detail: its page is its catalog card (catalog-19).
 export type GoldenPathPage = GoldenPath & { audit: AuditPage | null };
-export async function goldenPathPage(name: string): Promise<GoldenPathPage | null> {
+export type InferredGoldenPath = { inferred: Gp; audit: AuditPage | null };
+export async function goldenPathPage(name: string): Promise<GoldenPathPage | InferredGoldenPath | null> {
   const [g, audit] = await Promise.all([goldenPath(name), auditOf([name])]);
-  return g ? { ...g, audit } : null;
+  if (g) return { ...g, audit };
+  const inferred = (await catalog().catch(() => null))?.golden.find((x) => x.prov === 'inferred' && x.n === name);
+  return inferred ? { inferred, audit } : null;
 }
 
 // A fleet answer's status as the mockup's state word: only Compliant is fine, a contradiction is a problem and anything
