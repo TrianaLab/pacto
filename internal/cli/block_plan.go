@@ -437,14 +437,16 @@ func clusterNeed(c block.Change, req app.DeclareRequest) string {
 		return "reading the detection " + req.Detected
 	case c.Kind == block.KindProducer:
 		return "resolving the producer's members"
+	case c.Kind == block.KindClusterMember:
+		return "reading the hub's members"
 	}
 	return ""
 }
 
-// producerJoins is how a producer change c reads the hub's members through
-// dyn, nil for any other change or with no cluster.
+// producerJoins is how a producer or cluster-member change c reads the
+// hub's members through dyn, nil for any other change or with no cluster.
 func producerJoins(c block.Change, dyn dynamic.Interface, registry string) *app.JoinOptions {
-	if c.Kind != block.KindProducer || dyn == nil {
+	if c.Kind != block.KindProducer && c.Kind != block.KindClusterMember || dyn == nil {
 		return nil
 	}
 	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
