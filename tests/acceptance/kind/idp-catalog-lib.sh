@@ -501,8 +501,8 @@ bundle() {
   echo "$digest"
 }
 # manifests NAME VERSION CONTRACT_REF [EXTRA] — the Deployment of NAME and its
-# Pacto, labelled with the staging environment, plus the file EXTRA, as a
-# tarball; prints its path.
+# Pacto, labelled with the environment $MANIFEST_ENV (default staging), plus
+# the file EXTRA, as a tarball; prints its path.
 manifests() {
   local tree tgz
   tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
@@ -521,7 +521,7 @@ YAML
   cat > "$tree/pacto.yaml" <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
-metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
+metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: ${MANIFEST_ENV:-staging}}}
 spec:
   checkIntervalSeconds: 30
   contractRef: {oci: "$3"}
