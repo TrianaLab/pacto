@@ -76,14 +76,15 @@ describe('Metrics', () => {
   });
 
   // metrics-07, metrics-11, metrics-12, metrics-13
-  it('says what the completeness percent is, plots now when no bucket has coverage, and scales the lead time axis past its slowest dot', () => {
+  it('draws completeness as the share fully described, so the percent agrees with its fraction, plots now when no bucket has coverage, and scales the lead time axis past its slowest dot', () => {
     const cov = { completeness: 'complete', services: 111, uncontracted: 0, snapshotAsOf: '2026-11-30T10:00:00Z', links: {}, match: { servicesMatched: 1, servicesExpectedOnly: 3, servicesObservedOnly: 0, servicesInsufficient: 0, dependenciesMatched: 0, dependenciesExpectedOnly: 0, dependenciesObservedOnly: 0, dependenciesInsufficient: 0 }, contracts: { judged: 111, fullyDescribed: 39, percentComplete: 75, services: 111, unknown: 0 } };
     const env = (environment: string, p50: number, p90: number) => ({ environment, leadTime: { p50Seconds: p50, p90Seconds: p90 } });
     const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(1), bucket(1)], services: [], completeness: 'complete', coverageNow: cov, totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: [env('prod', 13320, 13320)] } };
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics?window=7') } });
     flushSync();
-    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.s')?.textContent).toBe('mean over 111 judged services; 39 fully described');
-    expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 75% to 75%');
+    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.s')?.textContent).toBe('39 of 111 fully described');
+    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.v')?.textContent).toBe('35%');
+    expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 35% to 35%');
     const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
     expect(parseFloat(dot.style.left)).toBeLessThan(90);
     expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5\u00a0h', '5\u00a0h']);

@@ -167,6 +167,9 @@ export function emptySpec(el: { textContent: string | null }): Spec | null {
   return null;
 }
 
+// The mockup's costSpec: read who spends what through Pacto, quoting OpenCost and the as-of time, never estimating.
+export const costSpec = (scope: string, src: string, cmd: string, mcp: string): Spec => ({ kind: 'cost', name: scope, goal: `Read the cost of ${scope} from OpenCost through Pacto`, payoff: 'who spends what, attributed through Pacto labels', ev: [src, 'managed services are Unknown unless Cloud costs is configured'], codes: [], cmd, mcp, scope: 'read-only',
+  steps: [`Read the cost through ${mcp.split(' ')[0]}; quote the source and the as-of time with every figure.`, 'Call Unknown what OpenCost does not price; never estimate it.'] });
 export const ownerPolicySpec = (team: string): Spec => ({ kind: 'owner', name: team, goal: `Review the owner policy of ${team} and propose changes`, ev: ['Default approvers and the rule prod-two-eyes come from the owner policy (OwnerPolicy in namespace pacto)', 'Membership also comes from the IdP group mapping and Backstage (inferred, never used to approve)'], codes: [], cmd: `pacto fleet get owner:${team}`, mcp: 'pacto_fleet_get',
   steps: ['Read the current members, roles and rules.', 'Draft the OwnerPolicy change as a pull request; never widen who may approve without a person agreeing.', 'Stop and ask a person before it is applied: it changes who may approve.'] });
 

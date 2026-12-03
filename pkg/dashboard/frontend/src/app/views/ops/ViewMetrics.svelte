@@ -10,7 +10,7 @@
   import LineChart from './LineChart.svelte';
   import CostLens from './CostLens.svelte';
   import ShowChip from '../home/ShowChip.svelte';
-  import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
+  import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { bucketLabels, hours, type Stats } from './ops.ts';
@@ -44,7 +44,9 @@
   // the newest bucket holds now: without a coverage record of its own it takes the snapshot's coverage the tiles show
   const nowAt = (i: number) => i === B.length - 1;
   const mPts = $derived(B.map((b, i) => matchOfCoverage(b.coverage?.match)?.percent ?? (nowAt(i) ? M?.percent ?? null : null)));
-  const cPts = $derived(B.map((b, i) => b.coverage?.contracts?.percentComplete ?? (nowAt(i) ? C?.percentComplete ?? null : null)));
+  // completeness is the mockup's share of judged services fully described, so the percent agrees with the fraction beside it
+  const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
+  const cPts = $derived(B.map((b, i) => full(b.coverage?.contracts) ?? (nowAt(i) ? full(C) : null)));
   const hasLine = $derived([...mPts, ...cPts].some((x) => x != null));
 
   const envs = $derived((T?.environments ?? []).filter((e) => e.leadTime.p50Seconds != null && e.leadTime.p90Seconds != null));
@@ -78,7 +80,7 @@
       {@render kpi('Consumers protected', T ? fmt(T.consumersProtected.count) : U, T?.consumersProtected.unknown ? `${fmt(T.consumersProtected.unknown)} changes no impact run judged` : undefined)}
       {@render kpi('Pacto cannot judge', T ? fmt(T.gates.unverified) : U, 'unverified, never counted as clear')}
       {@render kpi('Declared ↔ observed match', M?.percent != null ? M.percent + '%' : U, M?.coverage != null ? `${M.coverage}% observed coverage` : 'nothing observed to match')}
-      {@render kpi('Contract completeness', C?.percentComplete != null ? C.percentComplete + '%' : U, C ? `mean over ${plural(C.judged, 'judged service')}; ${fmt(C.fullyDescribed)} fully described` : undefined)}
+      {@render kpi('Contract completeness', full(C) != null ? full(C) + '%' : U, C ? `${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : undefined)}
     </div>
     <div class="grid g2 mgrid">
       <Fig question="Each change by its newest gate verdict" answer={T ? `${fmt(T.gates.blocked)} of ${fmt(T.changes)} changes blocked in the last ${w} days.` : 'No change in this window.'}>

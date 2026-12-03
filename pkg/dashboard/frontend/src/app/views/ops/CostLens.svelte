@@ -4,6 +4,8 @@
   // window, so the window is the sources' and spending over time is unknown.
   import Fig from '../../kit/Fig.svelte';
   import Cli from '../../kit/Cli.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { costSpec, promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, pathOf, asOfText } from '../../kit/kit.ts';
   import { COST_BY, type Cost } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
@@ -51,4 +53,5 @@
     </div>
   {/each}
   <Cli s="pacto fleet cost --by {apiBy}" mcp="pacto_fleet_cost" />
+  <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${by}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy}`, `pacto_fleet_cost {by: ${apiBy}}`))} /></div>
 {/if}

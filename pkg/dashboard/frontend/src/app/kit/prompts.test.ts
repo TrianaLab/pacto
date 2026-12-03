@@ -4,7 +4,7 @@
 // set to the mockup's.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fixtures from './prompts.fixtures.json';
-import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, emptySpec, actSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
+import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
 import { scope, inScope, scopeLabel, showParam } from './scope.ts';
 import { contactLink } from './kit.ts';
 
@@ -44,6 +44,13 @@ describe('Agent prompts match the mockup word for word', () => {
   it('envSpec, renew and delete', () => {
     expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', expires: '2026-12-01', expired: true, owner: { team: 't', dri: 'bob' } }))).toBe(rec('envspec').text);
     expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', owner: {} }, true))).toBe(rec('envspec-del').text);
+  });
+  it('costSpec reads the cost through the real tool, read-only, and never estimates', () => {
+    const t = apText(costSpec('the fleet by team', 'from OpenCost on prod · as of now', 'pacto fleet cost --by owner', 'pacto_fleet_cost {by: owner}'));
+    expect(t).toContain('read-only scope');
+    expect(t).toContain('Read the cost of the fleet by team from OpenCost through Pacto.');
+    expect(t).toContain('pacto fleet cost --by owner\nThrough MCP: pacto_fleet_cost {by: owner}');
+    expect(t).toContain('1. Read the cost through pacto_fleet_cost; quote the source');
   });
   it('ownerPolicySpec', () => expect(apText(ownerPolicySpec('team <a>'))).toBe(rec('ownerpolicy').text));
   it('emptySpec', () => {
