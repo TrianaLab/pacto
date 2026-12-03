@@ -1,8 +1,8 @@
 # Delivery reference: plan, propose and approve
 
 How a change is planned, proposed and approved, for
-[Pacto delivery](delivery.md). Setting up a Stage is in
-[Delivery reference: setup and gates](delivery-setup.md). To see first where
+[Pacto delivery](delivery.md); Stage setup is in
+[Delivery reference: setup and gates](delivery-setup.md). To see where
 each Stage stands and why a version cannot move yet, run
 `pacto delivery status --service <service> --why`; see
 [status, progress and lifecycle](delivery-status.md).
@@ -99,8 +99,8 @@ re-checks, rollbacks and history cite it. Only the promoter (after
 namespace controller remove it. With the recorder off, history names any seq
 whose Operation is gone. Names ending in `-rollback`, `-freeze` or `-stepdown`,
 and `<stage>-auto-` or `<stage>-witnessed-` names, are the promoter's own:
-admission refuses them to everyone else, so nobody can take the name of a
-rollback before the promoter raises it.
+admission refuses them to everyone else, so nobody can take a rollback's name
+first.
 
 `pacto mcp --delivery` gives agents the tools
 [Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
@@ -145,16 +145,20 @@ placed counts everywhere and, as a consumer, asks a person.
 
 Admission requires an Approval's `spec.by` and `spec.groups` to match the
 requesting user, and a `spec.authTime` to match its login time. The promoter
-does not count a login older than `delivery.promoter.authFreshness` when you
-[set one](delivery-identity.md#a-recent-sign-in-to-decide), an approval from
-the operation's own actor or
-whoever it acts for, one from someone who may not update the Stage's
-workload, one from outside the teams asked when team narrowing is on, one given before the
-question was last asked, an accepted unknown where an approval is needed or an
-approval once the version shipped. The operation's `status.message` says why
-an Approval does not count. Once given, an Approval's spec cannot
-change; the promoter makes its operation its owner, so deleting the operation
-deletes its Approvals. A break-glass edit of the pointer is never undone: it
+does not count:
+
+- a login older than `delivery.promoter.authFreshness` when you
+  [set one](delivery-identity.md#a-recent-sign-in-to-decide);
+- an approval from the operation's own actor or whoever it acts for;
+- one from someone who may not update the Stage's workload;
+- one from outside the teams asked when team narrowing is on;
+- one given before the question was last asked;
+- an accepted unknown where an approval is needed;
+- an approval once the version shipped.
+
+The operation's `status.message` says why an Approval does not count. Once
+given, an Approval's spec cannot change; the promoter makes its operation its
+owner, so deleting the operation deletes its Approvals. A break-glass edit of the pointer is never undone: it
 is recorded as a witnessed override and the Stage freezes.
 
 Only the promoter may create an `autonomy-ramp` operation, the
