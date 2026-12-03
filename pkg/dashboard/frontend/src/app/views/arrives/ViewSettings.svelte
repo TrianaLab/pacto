@@ -5,10 +5,12 @@
   // with a discreet mark for where Pacto learned it; a value it does not read is unknown, never a chart default.
   // Changing a setting, a version history, exporting the installation, agent access documents and break-glass grants
   // arrive with the declarative platform update (511-S9): those controls say so and write nothing.
+  import { untrack } from 'svelte';
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Pv from '../../kit/Pv.svelte';
   import Arrives from './Arrives.svelte';
+  import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import DelActions from '../offerings/DelActions.svelte';
   import AudSection from '../ops/AudSection.svelte';
@@ -38,7 +40,8 @@
   const reset = [{ key: 'settings:overrides', label: 'Reset overrides to default', verb: 'Reset', kind: 'settings', name: 'overrides', uses: [], usesLabel: 'What goes back to the default' }];
 
   // Find a setting: the mockup's live filter over each row's label, key and help; a group with no match hides
-  let find = $state('');
+  // ?q= (the frame's Level link opens #/settings?q=level) starts the filter
+  let find = $state(untrack(() => route.query.get('q') ?? ''));
   const hit = (it: SetItem) => { const s = find.trim().toLowerCase(); return !s || (it.label + ' ' + it.key + ' ' + it.help).toLowerCase().includes(s); };
   const matches = $derived(SETI.filter(hit).length);
 
@@ -76,7 +79,7 @@
   {#if viewer}<p class="callout warn">You can read every setting and its code. Changing them needs the platform-admin role on this installation. <a href={withQ(here, { as: '' })}>Back to the platform-admin view</a></p>
   {:else}<p class="more">{ARRIVES.settings.text}. <a href={withQ(here, { as: 'viewer' })}>See the page as a reader</a></p>{/if}
 </div>
-<section class="card selfm" aria-labelledby="sm-h"><h2 class="h4" id="sm-h">Pacto governs itself</h2><Arrives a="settings" /></section>
+<SelfBanner settings />
 <div class="fc-bar"><span class="seg fc-sw" role="group" aria-label="Show as"><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the values Pacto reads as YAML' : 'the same values as YAML'}</span></div>
 {#if code}<div class="fc-code"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="values.yaml">{yaml}</pre><div class="actions"><button type="button" class="btn sm" onclick={() => copyText(yaml, 'values.yaml copied')}>Copy</button><button type="button" class="btn sm" onclick={dl}>Download</button></div></div>
 {:else}

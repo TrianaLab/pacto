@@ -175,7 +175,11 @@ describe('the arrives-with routes (M10)', () => {
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
     expect(b.querySelector('#xp-repo-e')!.textContent).toContain('ParameterRequired');
     expect(b.querySelector('a[href="#/build/new?goal=agent&step=1"]')).not.toBeNull();
+    expect(b.querySelector('.selfm .xu-d > summary')?.textContent).toBe('Expose the dashboard');
     unmount(app);
+    const lv = mount(Page, { target: document.body, props: { route: at('#/settings?q=level'), inst, audit: null, clusters: null } }); flushSync();
+    expect(b.querySelector('#set-qn')!.textContent).toBe('2 settings match');
+    unmount(lv);
     const code = mount(Page, { target: document.body, props: { route: at('#/settings?code=1'), inst, audit: null, clusters: null } }); flushSync();
     expect(b.querySelector('.fc-code pre')!.textContent).toContain('mcp:\n  enabled: false');
     unmount(code); document.body.innerHTML = '';
