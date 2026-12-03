@@ -36,7 +36,7 @@ func createInput(values map[string]any) dashboard.CreateServiceInput {
 }
 
 // TestDemoCreatorPlansHTTPService: the demo plans invoice-runs from http-service
-// 1.0.0 into demo.pacto.local/invoice-runs, nobody signs and the requested
+// 1.0.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
 // postgresql 17.0.1 leads the offerings.
 func TestDemoCreatorPlansHTTPService(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
@@ -56,7 +56,7 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 		"path":         p.PathName == "http-service" && p.PathVersion == "1.0.0" && strings.Contains(p.Path, "@sha256:"),
 		"repository":   p.BundleRepo == "demo.pacto.local/invoice-runs" && p.Version == "0.1.0",
 		"signature":    p.Signature.Status == fleet.StepStatusUnknown,
-		"signer":       p.Signer.Why == demoNoSignIn && ans.Signing.Mode == "none",
+		"signer":       p.Signer.Subject == "alice" && p.Signer.Class == "human" && ans.Signing.Mode == "fresh-login",
 		"revision":     strings.HasPrefix(p.Revision, "pacto-create:alice:"),
 		"init":         strings.Contains(p.InitCLI, "pacto init invoice-runs --from "),
 		"contract":     strings.Contains(p.Contract.Text, `"storageGi":50`),
@@ -71,7 +71,7 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 
 // TestDemoCreatorSavesDraft: Save draft keeps draft-1, a second save answers
 // it again, the next plan lists it, and reviewing it plans it with its digest
-// while nobody signs it here.
+// and a person signs it with the simulated login.
 func TestDemoCreatorSavesDraft(t *testing.T) {
 	h := createDemo(t)
 	var ans dashboard.CreateServiceAnswer
@@ -96,10 +96,16 @@ func TestDemoCreatorSavesDraft(t *testing.T) {
 	if ans.Plan == nil || ans.Plan.IntentDigest == intent {
 		t.Fatalf("draft plan = %+v", ans.Plan)
 	}
-	var signed dashboard.CreateServiceAcceptAnswer
+	// a person signs the draft with the tab's simulated login; the plan bound to a stale intent is refused
+	if ans.SignTicket != ans.Plan.IntentDigest || ans.Signing.Mode != "fresh-login" {
+		t.Fatalf("signing = %+v ticket %q", ans.Signing, ans.SignTicket)
+	}
+	var signed, stale dashboard.CreateServiceAcceptAnswer
+	post(t, h, "/api/fleet/services/accept", dashboard.CreateServiceAcceptInput{CreateServiceInput: from, Mode: "sign"}, &stale)
+	from.IntentDigest = ans.Plan.IntentDigest
 	post(t, h, "/api/fleet/services/accept", dashboard.CreateServiceAcceptInput{CreateServiceInput: from, Mode: "sign"}, &signed)
-	if code(signed.Refusal) != "NotAllowed" || !strings.Contains(signed.Refusal.Command, "pacto init invoice-runs") {
-		t.Fatalf("sign = %+v", signed.Refusal)
+	if code(stale.Refusal) != "PlanStale" || !signed.Signed || signed.Tag != "0.1.0" || !strings.HasPrefix(signed.Published, "demo.pacto.local/invoice-runs@sha256:") {
+		t.Fatalf("stale = %+v, signed = %+v", stale.Refusal, signed)
 	}
 }
 

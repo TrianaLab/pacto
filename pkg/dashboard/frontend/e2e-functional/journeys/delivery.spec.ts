@@ -1,8 +1,8 @@
 // Delivery: promote, approve or hold, undo, break-glass, day-2 operations, autonomy, GitOps gates and refusals
 // (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
 // UC-REFUSALS, UC-PUBLISH).
-import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pagesIfLong, unknownEntity } from './lib';
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity } from './lib';
 
 const DECISION = 'pay-agent-promote-22'; // the demo's held promote alice may decide (names.mjs)
 const NS = 'payments';

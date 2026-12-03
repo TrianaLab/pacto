@@ -52,7 +52,7 @@ func (emptyRegistry) Tags(context.Context, string) ([]string, error) { return ni
 // inferred offering in the tab through the block routes, and a publish of the
 // reviewed plan answers that the tab signs nothing; a moved plan is stale.
 func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
-	w := demoBlockWriter{demoBlocks(nil)}
+	w := demoBlockWriter{k: demoBlocks(nil)}
 	var r *http.Request // the tab's handler records no request
 	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
 	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
@@ -70,5 +70,27 @@ func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
 	}
 	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}); codeOf(err) != refusal.PersonSigningUnavailable {
 		t.Errorf("publish: %v", err)
+	}
+}
+
+// TestDemoBlockWriterSignsForAPerson: with a person signed in (the ported
+// dashboard signs in as alice) the plan's ticket is its intent and a publish
+// of the reviewed plan answers the signed version; an agent still signs nothing.
+func TestDemoBlockWriterSignsForAPerson(t *testing.T) {
+	who := "alice"
+	w := demoBlockWriter{k: demoBlocks(nil), who: func(*http.Request) string { return who }}
+	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
+	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
+	p, ticket, err := w.Plan(nil, nil, c)
+	if err != nil || ticket != p.IntentDigest {
+		t.Fatalf("plan: %v, ticket %q for %q", err, ticket, p.IntentDigest)
+	}
+	ref, draft, err := w.Publish(nil, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest})
+	if err != nil || draft || ref.Repo != demoDeclareRegistry+"/xbucket" || ref.Version != "0.1.0" || !strings.HasPrefix(ref.Digest, "sha256:") {
+		t.Fatalf("publish: %v draft %v ref %+v", err, draft, ref)
+	}
+	who = "system:serviceaccount:pacto:pay-agent"
+	if _, ticket, _ := w.Plan(nil, nil, c); ticket != "" {
+		t.Errorf("an agent gets a ticket %q", ticket)
 	}
 }

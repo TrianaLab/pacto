@@ -1,8 +1,8 @@
 // Build, sources, clusters, audit, settings, metrics, first run and installation (#600 M12b; use-cases.yaml
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
-import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pages, unknownEntity } from './lib';
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, title, api, known, draws, pages, unknownEntity } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();

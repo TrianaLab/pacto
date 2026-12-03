@@ -473,7 +473,8 @@ jobs:
           retention-days: 7
 
   # The M12b end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect
-  # crawler (every control of every parity route at 1440 and 390, compared with the approved mockup) on 4 shards and
+  # crawler (every control of every parity and extra route at 1440 and 390, with its copy, layout, console and link
+  # checks, compared with the approved mockup) on 8 shards and
   # the journey specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2. Known-open
   # product defects are expected failures listed in e2e-functional/DEFECTS.md, so the leg turns green as fixes land.
   # Not in `required` yet: tests/release/required_gate_test.go lists it as advisory until the orchestrator promotes it.
@@ -487,10 +488,14 @@ jobs:
       matrix:
         include:
           - { leg: gate, shard: 1, of: 1 }
-          - { leg: crawl, shard: 1, of: 4 }
-          - { leg: crawl, shard: 2, of: 4 }
-          - { leg: crawl, shard: 3, of: 4 }
-          - { leg: crawl, shard: 4, of: 4 }
+          - { leg: crawl, shard: 1, of: 8 }
+          - { leg: crawl, shard: 2, of: 8 }
+          - { leg: crawl, shard: 3, of: 8 }
+          - { leg: crawl, shard: 4, of: 8 }
+          - { leg: crawl, shard: 5, of: 8 }
+          - { leg: crawl, shard: 6, of: 8 }
+          - { leg: crawl, shard: 7, of: 8 }
+          - { leg: crawl, shard: 8, of: 8 }
           - { leg: journeys, shard: 1, of: 2 }
           - { leg: journeys, shard: 2, of: 2 }
     steps:

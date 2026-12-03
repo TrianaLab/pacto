@@ -1,8 +1,31 @@
 // Shared steps for the M12b journey specs (#600). Every test is titled "[<use case id>] happy: ..." or
 // "[<use case id>] edge: ..." so e2e-functional/gate.mjs can prove each use case has both.
-import { expect, test, type Page, type Locator } from '@playwright/test';
+import { expect, test as base, type Page, type Locator } from '@playwright/test';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import yaml from 'js-yaml';
 
 export const LIVE = !!process.env.BASE_URL;
+export { expect };
+
+// The guard every journey runs under (blind audit 2026-12-03, suite change 4): a page error or a console error (the
+// engine exiting, "Pacto engine failed to load", a chunk that did not load) fails the test, unless known-defects.yaml
+// `console:` names it with its DEFECTS.md row, which then shows as an expected failure.
+const KD = yaml.load(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'known-defects.yaml'), 'utf8')) as { console?: { defect: string; match: string }[] };
+export const test = base.extend<{ guard: void }>({
+  guard: [async ({ page }, use) => {
+    const errs: string[] = [];
+    page.on('pageerror', (e) => errs.push('pageerror: ' + e.message.slice(0, 200)));
+    page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
+    await use();
+    const open: string[] = [];
+    // a test that breaks the page on purpose names the error it causes (annotation allow-console: <regex>)
+    const allow = test.info().annotations.filter((a) => a.type === 'allow-console').map((a) => new RegExp(a.description || '^$'));
+    for (const e of new Set(errs)) { if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
+    expect(open, 'no page error and no console error').toEqual([]);
+  }, { auto: true }],
+});
 
 // open(page, '#/offerings'): load the dashboard on a mockup-scheme hash (live polling off) and wait until the page
 // region has drawn and no area read is pending. Page errors are collected and fail the test at the end (see guard).
@@ -34,9 +57,14 @@ export const codeOf = (b: any): string => String(b?.code ?? b?.refusal?.code ?? 
 // known(defect, fn): a check that fails today because of an open product defect (e2e-functional/DEFECTS.md). A
 // failure is recorded as an annotation and the test passes; once the fix lands the check passes and the annotation
 // says the entry can go. The gate turns green as fixes land, never red.
+// A failure that is a navigation error or a page that never drew is a broken check, not the defect: it fails the test.
 export async function known(defect: string, fn: () => Promise<void>) {
   try { await fn(); test.info().annotations.push({ type: 'fixed', description: `${defect} no longer fails: delete it from DEFECTS.md and unwrap this check` }); }
-  catch (e) { test.info().annotations.push({ type: 'expected-failure', description: `${defect}: ${(e as Error).message.split('\n')[0].slice(0, 200)}` }); }
+  catch (e) {
+    const m = (e as Error).message;
+    if (/page\.goto|net::ERR_|Target page, context or browser has been closed|waitForFunction: Timeout 60000ms/.test(m)) throw new Error(`broken check ${defect}: ${m.split('\n')[0]}`);
+    test.info().annotations.push({ type: 'expected-failure', description: `${defect}: ${m.split('\n')[0].slice(0, 200)}` });
+  }
 }
 
 // suggest(input, prefix): clear a field, type a prefix, return the visible suggestions (its listbox options)

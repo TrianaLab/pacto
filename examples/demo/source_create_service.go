@@ -53,7 +53,7 @@ func (c *demoCreator) Plan(r *http.Request, p dashboard.CreateServicePath, in da
 
 func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboard.CreateServiceInput) *dashboard.CreateServiceAnswer {
 	list, providers := demoConsumable(p.View)
-	ans := &dashboard.CreateServiceAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, Offerings: demoOfferingViews(providers, p.Requests)}
+	ans := &dashboard.CreateServiceAnswer{Signing: demoSigningFor(who), Write: dashboard.DeclareWrite{Available: true}, Offerings: demoOfferingViews(providers, p.Requests)}
 	initCLI := demoInitCLI(p, in)
 	repo := cmp.Or(in.Repository, demoDeclareRegistry+"/"+in.Name)
 	if !strings.HasPrefix(repo, demoDeclareRegistry+"/") || repo[strings.LastIndex(repo, "/")+1:] != in.Name {
@@ -77,6 +77,11 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 		return ans
 	}
 	ans.Plan = demoCreatePlan(who, p, in, repo, initCLI, from)
+	if person(who) {
+		// a person signs with the tab's simulated login (demoSigningFor); the ticket is the intent
+		ans.Plan.Signer, ans.Plan.State = demoPersonSigner(who), contract.DeclarationDeclared
+		ans.SignTicket, ans.SignedIn = ans.Plan.IntentDigest, in.IntentDigest == ans.Plan.IntentDigest
+	}
 	ans.Plan.ConsumableAsOf, ans.Plan.ConsumableCompleteness = list.Meta.AsOf.UTC().Format(time.RFC3339), string(list.Meta.Completeness)
 	ans.Drafts, ans.DraftsTotal = c.views(in.Name), len(c.drafts[in.Name])
 	return ans
@@ -88,6 +93,19 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	who := c.who(r)
+	if in.Mode == "sign" && person(who) {
+		plan := in.CreateServiceInput
+		plan.IntentDigest = ""
+		ans := c.plan(who, p, plan)
+		switch {
+		case ans.Plan == nil:
+			return &dashboard.CreateServiceAcceptAnswer{Refusal: ans.Refusal, Refusals: ans.Refusals}, nil
+		case ans.Plan.IntentDigest != in.IntentDigest:
+			return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, ans.Plan.IntentDigest))}, nil
+		}
+		return &dashboard.CreateServiceAcceptAnswer{Published: ans.Plan.BundleRepo + "@" + digestOf(ans.Plan.Contract.Text), Tag: ans.Plan.Version, Signed: true,
+			InitCLI: ans.Plan.InitCLI, Files: []dashboard.CreateServiceFile{{Path: "pacto.yaml", DeclareText: ans.Plan.Contract}}, FilesTotal: 1}, nil
+	}
 	if in.Mode != "draft" || in.FromDraft != nil {
 		return &dashboard.CreateServiceAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn).WithCLI(demoInitCLI(p, in.CreateServiceInput)))}, nil
 	}

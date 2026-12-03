@@ -409,7 +409,26 @@
       // The ported dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
       // chip is never the demo default (?as=pay-agent or carol picks another persona).
       if (PORT && m.persona) {
-        call("persona", [new URLSearchParams(window.location.search).get("as") || "alice", false]).then(resolveReady, resolveReady);
+        var as = new URLSearchParams(window.location.search).get("as") || "alice";
+        // The simulated sign-in a write asks for (signIn in lib/session.svelte.ts): the person signs in again as
+        // themselves, as the current dashboard's tours.js does, so a create, accept or declare reaches its signed end.
+        window.__pactoSignIn = function (hash, fresh) {
+          var dlg = document.createElement("dialog");
+          dlg.id = "pacto-signin";
+          dlg.setAttribute("aria-labelledby", "pacto-signin-title");
+          dlg.innerHTML = '<form method="dialog"><h2 id="pacto-signin-title">Simulated sign-in</h2>' +
+            "<p>A real install sends you to your company login, and Pacto signs with the identity it returns.</p>" +
+            '<p><button type="submit" class="btn primary" value="' + as + '">Sign in again as ' + as + "</button></p>" +
+            '<p><button type="submit" class="btn" value="">Cancel</button></p></form>';
+          dlg.addEventListener("close", function () {
+            var go = function () { if (hash && window.location.hash !== hash) { window.location.hash = hash; } };
+            if (dlg.returnValue) { Promise.resolve(call("persona", [dlg.returnValue, true])).then(go, go); }
+            dlg.parentNode.removeChild(dlg);
+          });
+          document.body.appendChild(dlg);
+          dlg.showModal();
+        };
+        call("persona", [as, false]).then(resolveReady, resolveReady);
       } else {
         resolveReady();
       }
