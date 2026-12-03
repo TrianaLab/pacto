@@ -64,9 +64,21 @@ repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tag
 # idp_catalog_push BASE VERSION KEY — build the catalog tree with
 # cmd/gencatalogpack and push its entries and the pack under BASE, as an
 # upstream publishes it, signed with KEY. Prints the pack reference.
+# With IDP_CATALOG_MIRROR=1 the chart mirrors the Compositions pin by digest
+# (release/mirror) are pushed byte for byte to $LREG/mirror, and the tree is
+# built from a copy whose Compositions read them from $REG_HOST/mirror at the
+# same digest: the release mirror under ghcr.io exists only once released.
 idp_catalog_push() {
-  local out
-  out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
+  local out dir="$_PACTO_ROOT/catalog/starter"
+  if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
+    bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    dir="$WORK/starter-mirrored"
+    rm -rf "$dir" && cp -R "$_PACTO_ROOT/catalog/starter" "$dir"
+    grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
+      perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/mirror/(.*)$|$1url: oci://'"$REG_HOST"'/mirror/$2\n$1insecure: true|' "$f"
+    done
+  fi
+  out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --dir "$dir" --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
     || { echo "$out" >&2; fail "gencatalogpack push to $1 failed"; }
   echo "$1/starter-catalog:$2"
 }
