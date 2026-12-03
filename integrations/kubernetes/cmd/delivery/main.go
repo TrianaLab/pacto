@@ -371,6 +371,9 @@ func checkAppliers(create bool, role string) error {
 // configuredGates are the health gate providers of the JSON in raw.
 func configuredGates(raw string) (map[string]core.Gate, error) {
 	providers, err := core.ParseProviders(raw)
+	if err == nil {
+		err = core.ReadCredentials(providers, os.Getenv)
+	}
 	if err != nil {
 		return nil, err
 	}

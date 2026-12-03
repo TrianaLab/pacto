@@ -589,7 +589,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 // Flux applied it.
 func (r *OperationReconciler) verdicts(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) []delivery.Verdict {
 	applied, _ := time.Parse(time.RFC3339, op.Status.Times.Applied)
-	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), gateInput(op, stage, applied, r.now()))
+	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(op, stage, applied, r.now()), stage, r.Policy))
 }
 
 // preempted reports whether a rollback or override took this operation's lock.

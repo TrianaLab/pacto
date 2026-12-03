@@ -191,6 +191,29 @@ tests:
           path: spec.template.spec.containers[0].args
           content: '--gate-providers=[{"name":"mira","type":"mira","url":"https://mira.observability:4318"}]'
 
+  - it: hands a provider's credential to the promoter from its Secret, never as a literal
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: mira, type: mira, url: "https://mira.observability:4318"}
+        - {name: checks, type: http, url: "https://checks.example", credential: {secretKeyRef: {name: checks-token, key: token}}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PACTO_GATE_CREDENTIAL_1, valueFrom: {secretKeyRef: {name: checks-token, key: token}}}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PACTO_GATE_CREDENTIAL_0}
+          any: true
+
+  - it: refuses a provider credential given as a literal
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.gates.providers:
+        - {name: checks, type: http, url: "https://checks.example", credential: hunter2}
+    asserts:
+      - failedTemplate: {}
+
   - it: refuses a plain http provider off loopback unless allowPlainHTTP is set
     template: templates/delivery/deployment.yaml
     set:

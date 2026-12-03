@@ -52,6 +52,10 @@ type GateInput struct {
 	// runner echoes it in its signed answer, so an answer signed for an
 	// earlier check cannot be replayed for this one.
 	Challenge string `json:"challenge,omitempty"`
+	// Production says the Stage under check is a production one: an
+	// advisory provider's Pass then holds for a person. It never reaches
+	// a provider.
+	Production bool `json:"-"`
 }
 
 // Suite is one check a contract ships: its name, its file in the bundle and
@@ -89,7 +93,74 @@ type ProviderConfig struct {
 	// it, and the verdict names the one that did. An eval provider needs at
 	// least one; other providers take none.
 	Signers []TrustedKey `json:"signers,omitempty"`
+	// Credential names the Secret key the chart hands the promoter as
+	// PACTO_GATE_CREDENTIAL_<index> (CredentialEnv); Token is that value,
+	// which only the promoter sets and no JSON carries.
+	Credential *Credential `json:"credential,omitempty"`
+	Token      string      `json:"-"`
 }
+
+// Credential is a provider's credential: a key of a Secret in the release
+// namespace, sent as a bearer token. A literal is never configuration.
+type Credential struct {
+	SecretKeyRef struct {
+		Name string `json:"name"`
+		Key  string `json:"key"`
+	} `json:"secretKeyRef"`
+}
+
+// CredentialEnv is the variable the chart sets from the credential of the
+// i-th entry of delivery.gates.providers.
+func CredentialEnv(i int) string { return fmt.Sprintf("PACTO_GATE_CREDENTIAL_%d", i) }
+
+// ReadCredentials sets the Token of each provider that names a credential
+// from getenv; a credential the chart did not hand over is an error.
+func ReadCredentials(ps []ProviderConfig, getenv func(string) string) error {
+	for i := range ps {
+		if ps[i].Credential == nil {
+			continue
+		}
+		if ps[i].Token = getenv(CredentialEnv(i)); ps[i].Token == "" {
+			return fmt.Errorf("gate provider %q: its credential, Secret %s key %s, is empty or not handed over as %s",
+				ps[i].Name, ps[i].Credential.SecretKeyRef.Name, ps[i].Credential.SecretKeyRef.Key, CredentialEnv(i))
+		}
+	}
+	return nil
+}
+
+// bearer sends a provider's credential on every request. Redirects are
+// refused (noRedirects), so it reaches only the provider's own URL.
+type bearer struct {
+	token string
+	base  http.RoundTripper
+}
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return b.base.RoundTrip(r)
+}
+
+// withCredential is client sending token, client itself without one.
+func withCredential(client *http.Client, token string) *http.Client {
+	if token == "" {
+		return client
+	}
+	c := *client
+	base := c.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	c.Transport = bearer{token, base}
+	return &c
+}
+
+// advisor is a provider whose verdicts carry no signature (mira and http):
+// they inform, and never clear a production Stage.
+type advisor interface{ advisory() }
+
+func (Mira) advisory()    {}
+func (Webhook) advisory() {}
 
 // ParseProviders decodes the --gate-providers flag (a JSON list).
 func ParseProviders(s string) ([]ProviderConfig, error) {
@@ -122,6 +193,7 @@ func NewGates(configs []ProviderConfig, client *http.Client, open func(TrustedKe
 		if c.Type != ProviderEval && len(c.Signers) > 0 {
 			return nil, fmt.Errorf("gate provider %q: only an eval provider takes signers", c.Name)
 		}
+		client := withCredential(client, c.Token)
 		switch c.Type {
 		case ProviderMira:
 			gates[c.Name] = Mira{URL: c.URL, Client: client}
@@ -222,6 +294,12 @@ func runCheck(ctx context.Context, gates map[string]Gate, c GateCheck, in GateIn
 	}
 	if v.Citation == nil {
 		v.Citation = map[string]string{}
+	}
+	if _, ok := gates[c.Provider].(advisor); ok {
+		v.Citation["advisory"] = "true"
+		if in.Production && v.Result == Pass {
+			v.Result, v.Message = Unknown, "advisory: provider "+c.Provider+" signs no verdict, so its pass never clears production; a person decides: "+v.Message
+		}
 	}
 	inJSON, _ := json.Marshal(in)
 	pJSON, _ := json.Marshal(params)

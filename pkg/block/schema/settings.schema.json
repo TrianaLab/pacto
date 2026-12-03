@@ -2739,6 +2739,38 @@
                   "allowPlainHTTP": {
                     "type": "boolean"
                   },
+                  "credential": {
+                    "additionalProperties": false,
+                    "description": "The provider's credential, a key of a Secret in the release namespace sent as a bearer token. Never a literal.",
+                    "properties": {
+                      "secretKeyRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "maxLength": 253,
+                            "minLength": 1,
+                            "pattern": "^[-._a-zA-Z0-9]+$",
+                            "type": "string"
+                          },
+                          "name": {
+                            "maxLength": 253,
+                            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "key"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "secretKeyRef"
+                    ],
+                    "type": "object",
+                    "writeOnly": true
+                  },
                   "name": {
                     "not": {
                       "pattern": "^pacto[.]"
