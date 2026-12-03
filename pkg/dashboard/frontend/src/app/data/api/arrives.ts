@@ -215,7 +215,18 @@ export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformM
   }
   return { rungs, ladders, gates: [...gates.values()], asOf: env.asOf, completeness: env.completeness };
 }
-export const readMap = (): Promise<PlatformMap> => cached('arr:map', () => soft(api.deliveryEnvironments({}).then(mapOf)));
+const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
+export const readMap = (): Promise<PlatformMap> => cached('arr:map', () => soft(readEnv().then(mapOf)));
+// Where each version runs, the mockup's "in prod, staging": the environments whose Stage runs a digest, by digest: the
+// deploy artifact (EnvironmentRow.pointer) and the digest-pinned contract it names (contractRef); partial when the Stages
+// read is, so a version with no environment may still run somewhere
+export type Runs = { by: Record<string, string[]>; partial: boolean } | null;
+export function runsOf(env: { environments?: { environment: string; pointer?: string; contractRef?: string }[] | null; completeness?: string }): NonNullable<Runs> {
+  const by: Record<string, string[]> = {};
+  for (const r of env.environments ?? []) for (const d of new Set([r.pointer, r.contractRef?.match(/sha256:[0-9a-f]+$/)?.[0]])) if (d && !(by[d] ??= []).includes(r.environment)) by[d].push(r.environment);
+  return { by, partial: env.completeness !== 'complete' };
+}
+export const readRuns = (): Promise<Runs> => cached('arr:runs', () => soft(readEnv().then(runsOf)));
 // the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
 export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(api.fleetClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
@@ -358,8 +369,8 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const repos = reposOf(registry?.kinds ?? []);
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
     const ver = r.query.get('ver');
-    const [events, refs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null]);
-    return { registry, repos, cur: cur ?? null, events, ver, refs };
+    const [events, refs, runs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns()]);
+    return { registry, repos, cur: cur ?? null, events, ver, refs, runs };
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }

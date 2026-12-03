@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, srcWord, factsOf, ARRIVES, STARTER, cfStarters, starterGroups, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, factsOf, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -292,6 +292,13 @@ describe('the arrives-with routes (M10)', () => {
     await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
     expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
     unmount(app);
+  });
+
+  it('says where each registry version runs from the digest each Stage runs, partial when the Stages read is', () => {
+    const r = runsOf({ environments: [{ environment: 'prod', pointer: 'sha256:a' }, { environment: 'prod', pointer: 'sha256:a' }, { environment: 'test', pointer: 'sha256:a' }, { environment: 'dev' }], completeness: 'partial' });
+    expect(r).toEqual({ by: { 'sha256:a': ['prod', 'test'] }, partial: true });
+    expect(runsOf({ environments: null, completeness: 'complete' })).toEqual({ by: {}, partial: false });
+    expect(runsOf({ environments: [{ environment: 'prod', pointer: 'sha256:d', contractRef: 'oci://r/acme/pay@sha256:c' }], completeness: 'complete' }).by).toEqual({ 'sha256:d': ['prod'], 'sha256:c': ['prod'] });
   });
 
   it('forks the registry into one repository per artifact kind and folds referrers into records', () => {
