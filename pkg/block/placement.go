@@ -40,13 +40,16 @@ type EnvLimits struct {
 	DefaultDeny     bool              `json:"defaultDeny,omitempty"`
 	NodeSelector    map[string]string `json:"nodeSelector,omitempty"`
 	NamespaceLabels map[string]string `json:"namespaceLabels,omitempty"`
-	Offering        map[string]any    `json:"offering,omitempty"`
+	// IngressClassName is the IngressClass the environment's services use,
+	// which the target cluster must serve (the placement plan reads it).
+	IngressClassName string         `json:"ingressClassName,omitempty"`
+	Offering         map[string]any `json:"offering,omitempty"`
 }
 
 // kubernetes reports whether l sets a field a Kubernetes object carries,
 // which an environment offering target never takes.
 func (l *EnvLimits) kubernetes() bool {
-	return l != nil && (l.ResourceQuota != nil || l.LimitRange != nil || l.DefaultDeny || l.NodeSelector != nil || l.NamespaceLabels != nil)
+	return l != nil && (l.ResourceQuota != nil || l.LimitRange != nil || l.DefaultDeny || l.NodeSelector != nil || l.NamespaceLabels != nil || l.IngressClassName != "")
 }
 
 // ParsePlacement reads a placement document's values.

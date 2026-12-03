@@ -104,13 +104,6 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	return out, nil
 }
 
-// Publish refuses: a placement is planned and checked here; settings, the
-// platform map, gates and agent access publish a signed declaration
-// (settingsPlanner, ladderPlanner, policyPlanner, agentAccessPlanner).
-func (p documentPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
-	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "plan", "a "+string(p.kind)+" document is planned and checked here; this Pacto does not publish it yet")
-}
-
 // ladderPlanner plans the platform map: the document plan diffed against
 // the installed map the caller read, the map's own checks (block
 // PlatformMap.Check), one gate of each type per step (GateAlreadyOnStep,

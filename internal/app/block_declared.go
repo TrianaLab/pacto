@@ -30,6 +30,12 @@ func gateStore(registry, name string) declStore {
 	return declStore{repo: installationRepo(registry, oci.GatesRepository), prefix: name + "-", kind: string(block.KindPolicy)}
 }
 
+// placementStore holds the placement name: <name>-<n> of
+// <registry>/pacto-placements, so one tag list names every placement.
+func placementStore(registry, name string) declStore {
+	return declStore{repo: installationRepo(registry, oci.PlacementsRepository), prefix: name + "-", kind: string(block.KindPlacement)}
+}
+
 // installationRepo is the installation repository name under registry, ""
 // without one.
 func installationRepo(registry, name string) string {

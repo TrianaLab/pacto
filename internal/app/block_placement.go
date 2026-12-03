@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // placementPlanner plans where an environment runs: the document plan,
@@ -44,8 +45,9 @@ func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	if out.Refusals = bc.Map.CheckPlacement(pl); len(out.Refusals) > 0 {
 		return out, nil
 	}
+	l := bc.Map.Environments[slices.IndexFunc(bc.Map.Environments, func(e block.MapEnvironment) bool { return e.Name == pl.Environment })].Limits
 	if pl.Target.Offering != "" {
-		if l := bc.Map.Environments[slices.IndexFunc(bc.Map.Environments, func(e block.MapEnvironment) bool { return e.Name == pl.Environment })].Limits; l != nil && l.Offering != nil {
+		if l != nil && l.Offering != nil {
 			out.Refusals, out.Notes = p.s.BlockKernel().CheckValues(ctx, block.ParseRef(pl.Target.Offering), l.Offering, nil)
 		}
 		return out, nil
@@ -56,7 +58,54 @@ func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		d.Objects = objectsDrift(ctx, bc.Objects, out.Render)
 		out.Detail = d
 	}
+	if l != nil && l.IngressClassName != "" {
+		r, n := ingressClass(ctx, bc.Objects, pl.Environment, l.IngressClassName)
+		out.Refusals, out.Notes = append(out.Refusals, r...), append(out.Notes, n...)
+	}
 	return out, nil
+}
+
+// Publish signs the placement as the caller (a person: where an
+// environment runs is a key only a person changes) and pushes it as the
+// next <name>-<n> of <registry>/pacto-placements, which the promoter reads.
+func (p placementPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	fresh, err := republish(ctx, p.Plan, pl)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	st := placementStore(pl.Change.Registry, pl.Change.Name)
+	switch {
+	case pl.Change.Name == "":
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "name", "a placement is published by its name: pass one")
+	case st.repo != "":
+		d := fresh.Detail.(DocumentPlan)
+		if _, d.Base, err = p.s.readDeclaration(ctx, st, ""); err != nil {
+			return block.Ref{}, refusal.New(refusal.RegistryUnreadable, st.repo, "reading the placement "+pl.Change.Name+" in "+st.repo+": "+err.Error())
+		}
+		fresh.Detail = d
+	}
+	return p.s.publishDeclaration(ctx, st, pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+}
+
+var ingressClassGVR = schema.GroupVersionResource{Group: "networking.k8s.io", Version: "v1", Resource: "ingressclasses"}
+
+// ingressClass is NotFound when the target cluster dyn reads serves no
+// IngressClass name, and a LimitsUnchecked note when it was not read.
+func ingressClass(ctx context.Context, dyn dynamic.Interface, env, name string) ([]refusal.Refusal, []block.Note) {
+	at := "environments." + env + ".limits.ingressClassName"
+	why := "the target cluster is not reachable from here"
+	if dyn != nil {
+		_, err := dyn.Resource(ingressClassGVR).Get(ctx, name, metav1.GetOptions{})
+		switch {
+		case err == nil:
+			return nil, nil
+		case apierrors.IsNotFound(err):
+			return []refusal.Refusal{*refusal.New(refusal.NotFound, at, "the target cluster serves no IngressClass "+name)}, nil
+		}
+		why = "reading IngressClass " + name + ": " + err.Error()
+	}
+	return nil, []block.Note{{Code: refusal.LimitsUnchecked, Path: at, Message: "the ingress class of " + env + " is unchecked: " + why,
+		Next: "plan the placement again from a context that reaches the target cluster"}}
 }
 
 // ObjectDrift is one object a placement carries against the target

@@ -11,8 +11,10 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -120,5 +122,80 @@ func TestPlacementPlanReportsDrift(t *testing.T) {
 	failing.PrependReactor("get", "namespaces", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
 	if d := plan(failing); d.Objects != nil || !strings.Contains(d.Unknown, "forbidden") {
 		t.Fatalf("unreadable: %+v", d)
+	}
+}
+
+// TestPlacementPlanChecksTheIngressClass: an environment's ingress class is
+// one the target cluster serves (NotFound otherwise); unread, or a read
+// that fails, leaves it unchecked, never passed.
+func TestPlacementPlanChecksTheIngressClass(t *testing.T) {
+	m := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging", Limits: &block.EnvLimits{IngressClassName: "nginx"}}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	plan := func(dyn dynamic.Interface) block.Plan {
+		t.Helper()
+		p, _ := NewService(nil, nil).BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Map: m, Objects: dyn}),
+			block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a"}}}})
+		return p
+	}
+	unchecked := func(p block.Plan) bool {
+		return len(p.Notes) == 1 && p.Notes[0].Code == refusal.LimitsUnchecked && p.Notes[0].Path == "environments.staging.limits.ingressClassName"
+	}
+	if p := plan(nil); !unchecked(p) || len(p.Refusals) != 0 {
+		t.Fatalf("unread: %+v", p)
+	}
+	if p := plan(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound {
+		t.Fatalf("not served: %+v", p.Refusals)
+	}
+	nginx := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "networking.k8s.io/v1", "kind": "IngressClass", "metadata": map[string]any{"name": "nginx"}}}
+	if p := plan(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), nginx)); len(p.Refusals) != 0 || len(p.Notes) != 0 {
+		t.Fatalf("served: %+v %+v", p.Refusals, p.Notes)
+	}
+	failing := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	failing.PrependReactor("get", "ingressclasses", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if p := plan(failing); !unchecked(p) || !strings.Contains(p.Notes[0].Message, "forbidden") {
+		t.Fatalf("unreadable: %+v", p)
+	}
+}
+
+// TestPlacementPublishSignedForThePromoter: a person publishes a placement
+// as the next <name>-<n> of <registry>/pacto-placements; an agent, a
+// placement with no name and an unreadable newest declaration publish
+// nothing.
+func TestPlacementPublishSignedForThePromoter(t *testing.T) {
+	e := newSettingsEnv(t)
+	m := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	k := e.svc.BlockKernel()
+	publish := func(bc BlockCaller, name string) (block.Ref, error) {
+		t.Helper()
+		bc.Map = m
+		ctx := WithBlockCaller(t.Context(), bc)
+		p, err := k.PlanChange(ctx, block.Change{Kind: block.KindPlacement, Name: name, Registry: e.registry,
+			Edit: &block.Edit{Values: map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a", "namespace": "team-a-staging"}}}})
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return k.Publish(ctx, p, block.Approval{})
+	}
+	if r, err := publish(e.person, "staging-team-a"); err != nil || r.Version != "staging-team-a-1" || r.Repo != e.registry+"/"+oci.PlacementsRepository {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r, err := publish(e.person, "staging-team-a"); err != nil || r.Version != "staging-team-a-2" {
+		t.Fatalf("the next one: %+v %v", r, err)
+	}
+	if _, err := publish(e.agent, "staging-team-b"); refusedWith(err) != refusal.SettingNeedsPerson {
+		t.Fatalf("an agent: %v", err)
+	}
+	if _, err := publish(e.person, ""); refusedWith(err) != refusal.ArgumentInvalid {
+		t.Fatalf("no name: %v", err)
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: m})
+	stale, _ := k.PlanChange(ctx, block.Change{Kind: block.KindPlacement, Name: "p", Edit: &block.Edit{Values: map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a"}}}})
+	stale.IntentDigest = "sha256:moved"
+	if _, err := (placementPlanner{documentPlanner{block.KindPlacement}, e.svc}).Publish(ctx, stale, block.Approval{}); refusedWith(err) != refusal.PlanStale {
+		t.Fatalf("stale: %v", err)
+	}
+	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
+	if _, err := publish(e.person, "staging-team-a"); refusedWith(err) != refusal.RegistryUnreadable {
+		t.Fatalf("unreadable: %v", err)
 	}
 }

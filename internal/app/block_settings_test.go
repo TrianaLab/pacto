@@ -40,9 +40,6 @@ func TestSettingsPlanAgentSensitiveKeyNeedsPerson(t *testing.T) {
 	if p, err = planDocument(t, block.KindSettings, map[string]any{"replicaCount": 2}); err != nil || len(p.NeedsPerson) != 0 || string(p.Declarations) != "replicaCount: 2\n" {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if _, err := (documentPlanner{block.KindSettings}).Publish(t.Context(), p, block.Approval{}); refusedWith(err) != refusal.ArgumentInvalid {
-		t.Fatalf("publish %v", err)
-	}
 }
 
 // TestSettingsPlanRefusesUnknownAndOutOfRange: the conformance rows of the

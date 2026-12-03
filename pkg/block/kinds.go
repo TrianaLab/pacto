@@ -62,9 +62,10 @@ type KindSpec struct {
 const (
 	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
 	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
-	// predicateSettings is the signed settings declaration the operator
-	// applies to its settings ConfigMap, rolling its Deployment for a
-	// restart key.
+	// predicateSettings is the signed declaration of the installation's
+	// own kinds: settings, which the operator applies to its settings
+	// ConfigMap, and the platform map, gates, agent access and placements
+	// the promoter and the agent tools read.
 	predicateSettings = "delivery.pacto.trianalab.io/settings/v1"
 )
 
@@ -96,12 +97,12 @@ func Kinds() []KindSpec {
 				"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
 		{Kind: KindLadder, Document: ladderDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings, Schema: embedded(ladderDocument),
-			InUseCode: refusal.LadderInUse, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
+			InUseCode: refusal.LadderInUse, AuditPredicate: predicateSettings, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
 				"the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
-			InUse: gateUses, InUseCode: refusal.BlockInUse, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
+			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSettings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), NA: installationNA("revoked or replaced, never in use",
+			Schema: embedded(agentAccessDocument), AuditPredicate: predicateSettings, NA: installationNA("revoked or replaced, never in use",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
 			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},
@@ -117,7 +118,7 @@ func Kinds() []KindSpec {
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
 		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse,
+			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
 			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
 			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
@@ -131,14 +132,14 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 }
 
 // installationNA is the reasons a row of the installation's own kinds
-// (settings, gates, agent access, the platform map) records: its document
-// takes no parameters, it runs no checks beyond the block suite, only
-// settings publish a signed declaration yet, plus who uses a block of it
-// and what it writes.
+// (settings, gates, agent access, the platform map, placements) records:
+// its document takes no parameters and it runs no checks beyond the block
+// suite, plus who uses a block of it and what it writes. Each publishes a
+// signed settings-format declaration (predicateSettings).
 // An empty inUse is a row that fills InUse.
 func installationNA(inUse, writes string) map[string]string {
 	na := map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,
-		"Writes": writes, "RBAC": grantsNothing, "AuditPredicate": "planned and checked here; only settings publish a signed declaration yet"}
+		"Writes": writes, "RBAC": grantsNothing}
 	if inUse == "" {
 		delete(na, "InUse")
 	}

@@ -5,6 +5,7 @@
   "x-pacto-tier": "sensitive-person",
   "required": ["environments", "ladders"],
   "properties": {
+    "maxLifetime": {"type": "string", "pattern": "^[1-9][0-9]{0,3}d$", "description": "The longest a temporary environment runs, in days (14d): the promoter retires it once this has passed since its first Stage was created, even when the contract's expires is later."},
     "environments": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {
       "name": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
       "upstreams": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}},
@@ -19,6 +20,7 @@
         "defaultDeny": {"type": "boolean", "description": "A NetworkPolicy that denies all ingress and egress the services do not declare."},
         "nodeSelector": {"description": "The namespace's node selector, read by the PodNodeSelector admission plugin.", "type": "object", "maxProperties": 64, "propertyNames": {"type": "string", "maxLength": 317}, "additionalProperties": {"type": "string", "maxLength": 63}},
         "namespaceLabels": {"type": "object", "maxProperties": 64, "propertyNames": {"type": "string", "maxLength": 317}, "additionalProperties": {"type": "string", "maxLength": 63}},
+        "ingressClassName": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", "description": "The IngressClass the environment's services use; the placement plan checks the target cluster serves it."},
         "offering": {"type": "object", "maxProperties": 50, "propertyNames": {"type": "string", "maxLength": 63}, "additionalProperties": {"type": ["string", "number", "boolean"]},
           "description": "The values of the environment offering a vcluster target runs on, checked against that offering's schema."}
       }}

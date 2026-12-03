@@ -36,6 +36,9 @@ const (
 	// AgentAccessRepository holds the signed agent-access grant, one
 	// agent-access-<n> tag each, written through the block kernel.
 	AgentAccessRepository = "pacto-agent-access"
+	// PlacementsRepository holds the signed placements, one <placement>-<n>
+	// tag each, written through the block kernel; the promoter reads them.
+	PlacementsRepository = "pacto-placements"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

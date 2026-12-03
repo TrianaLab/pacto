@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -56,6 +57,10 @@ func TestPlacementTargetsAndLimitsChecked(t *testing.T) {
 		if tc.code == "" && len(got) != 0 || tc.code != "" && (len(got) != 1 || got[0].Code != tc.code || got[0].Path != tc.path) {
 			t.Errorf("%+v: %+v", tc.p, got)
 		}
+	}
+	m.Environments = append(m.Environments, MapEnvironment{Name: "edge", Limits: &EnvLimits{IngressClassName: "nginx"}})
+	if got := m.CheckPlacement(Placement{"edge", PlacementTarget{Offering: vclusterRef}}); len(got) != 1 || got[0].Code != refusal.ParameterNotDeclared {
+		t.Errorf("an ingress class on an environment offering target: %+v", got)
 	}
 	p, err := ParsePlacement(map[string]any{"environment": "dev", "target": map[string]any{"cluster": "team-a", "namespace": "dev"}})
 	if err != nil || p.Target.Namespace != "dev" {
@@ -151,5 +156,25 @@ func TestRenderKeepsThePlannersOwnObjects(t *testing.T) {
 	}
 	if got, _ := (&Kernel{}).renderOf(t.Context(), Plan{}); got != nil {
 		t.Fatalf("no renderer renders nothing: %v", got)
+	}
+}
+
+// TestMaxLifetimeIsDays: the platform map's maxLifetime is a number of
+// days; none caps nothing.
+func TestMaxLifetimeIsDays(t *testing.T) {
+	if got := (PlatformMap{MaxLifetime: "14d"}).Lifetime(); got != 14*24*time.Hour {
+		t.Fatal(got)
+	}
+	if got := (PlatformMap{}).Lifetime(); got != 0 {
+		t.Fatal(got)
+	}
+	ok := map[string]any{"maxLifetime": "14d", "environments": []any{map[string]any{"name": "dev", "limits": map[string]any{"ingressClassName": "nginx"}}},
+		"ladders": []any{map[string]any{"name": "web", "path": []any{"dev"}}}}
+	if rs := CheckDocument(t.Context(), DocumentOf(KindLadder), ok); len(rs) != 0 {
+		t.Fatalf("%+v", rs)
+	}
+	ok["maxLifetime"] = "2w"
+	if rs := CheckDocument(t.Context(), DocumentOf(KindLadder), ok); len(rs) != 1 || rs[0].Path != "values.maxLifetime" {
+		t.Fatalf("%+v", rs)
 	}
 }

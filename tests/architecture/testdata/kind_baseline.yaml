@@ -39,7 +39,7 @@ kinds:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
       plan: settings key not declared
-      publish: "n/a: planned and checked here; only settings publish a signed declaration yet"
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
@@ -48,7 +48,7 @@ kinds:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
       plan: gate declaration open
-      publish: "n/a: planned and checked here; only settings publish a signed declaration yet"
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
@@ -57,7 +57,7 @@ kinds:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
       plan: settings key not declared
-      publish: "n/a: planned and checked here; only settings publish a signed declaration yet"
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
@@ -88,7 +88,7 @@ kinds:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
       plan: placement in a system namespace
-      publish: "n/a: planned and checked here; the plan's objects are the code a person applies under govern"
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the placement the promoter reads"
       admission: "n/a: the promoter creates the objects only in a namespace it creates"
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]

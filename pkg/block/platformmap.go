@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -20,6 +21,15 @@ type PlatformMap struct {
 	Environments []MapEnvironment `json:"environments"`
 	Ladders      []MapLadder      `json:"ladders"`
 	Assignments  []MapAssignment  `json:"assignments,omitempty"`
+	// MaxLifetime caps how long a temporary environment runs, in days
+	// ("14d"); "" caps none.
+	MaxLifetime string `json:"maxLifetime,omitempty"`
+}
+
+// Lifetime is m's MaxLifetime as a duration, 0 when it caps none.
+func (m PlatformMap) Lifetime() time.Duration {
+	days, _ := strconv.Atoi(strings.TrimSuffix(m.MaxLifetime, "d")) // the schema bounds it to 1-9999 days
+	return time.Duration(days) * 24 * time.Hour
 }
 
 // MapEnvironment is one environment of the platform map. Offerings is nil
