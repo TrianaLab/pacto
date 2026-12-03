@@ -501,7 +501,11 @@ func hasInnerSegment(rest, seg string) bool {
 // checkProvisionedObservation checks one provisioning or usage observation
 // against the consumer's declared uses, environments and the key's provider scope.
 func checkProvisionedObservation(c contract.Contract, o evidence.Observation, scope []string) error {
-	ref, ok := declaredUseRef(c, o.Subject)
+	env := o.ProvisionedEnvironment()
+	if o.Kind == evidence.ResourceUsage {
+		env = o.UsageEnvironment()
+	}
+	ref, ok := declaredUseRef(c, o.Subject, env)
 	if !ok {
 		return fmt.Errorf("the contract declares no configuration reference or dependency %s %q", o.Subject.Kind, o.Subject.Name)
 	}
@@ -514,10 +518,6 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 			return fmt.Errorf("%w: %s %q refers to %s, outside %v", ErrProviderNotAllowed, o.Subject.Kind, o.Subject.Name, cmp.Or(repo, "no provider repository"), scope)
 		}
 	}
-	env := o.ProvisionedEnvironment()
-	if o.Kind == evidence.ResourceUsage {
-		env = o.UsageEnvironment()
-	}
 	// A contract that declares no environments takes the ones its Stages
 	// run in, so a report about any of them stands; one that declares some
 	// is held to them, as the provision planner holds a provision.
@@ -528,9 +528,16 @@ func checkProvisionedObservation(c contract.Contract, o evidence.Observation, sc
 }
 
 // declaredUseRef returns the ref through which c asks for a resource named by
-// subject: a configuration that takes its schema by ref, or any declared
-// dependency (whose ref may be empty). ok is false when c declares no such use.
-func declaredUseRef(c contract.Contract, subject evidence.SubjectRef) (ref string, ok bool) {
+// subject in env: environment env declared on an offering (the use
+// fleet.EnvironmentUse), a configuration that takes its schema by ref, or
+// any declared dependency (whose ref may be empty). ok is false when c
+// declares no such use.
+func declaredUseRef(c contract.Contract, subject evidence.SubjectRef, env string) (ref string, ok bool) {
+	if subject.Kind == "configuration" && subject.Name == fleet.EnvironmentUse {
+		if i := slices.IndexFunc(c.Environments, func(e contract.Environment) bool { return e.Name == env && e.Offering != nil }); i >= 0 {
+			return c.Environments[i].Offering.Ref, true
+		}
+	}
 	if subject.Kind == "configuration" {
 		i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool {
 			return cfg.Name == subject.Name && cfg.Ref != ""
