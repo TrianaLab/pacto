@@ -202,7 +202,7 @@ offering_producer() {
 # The producer is published first and installed nowhere: it names the member,
 # whose provider-kubernetes is not published yet, so the Composition cannot
 # compose and ProducerNotInstalled holds the provision until it is.
-KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start scratch --dir "$WORK/kube-secret" --version 1.0.0)"
+KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start "scratch:$WORK/kube-secret" --version 1.0.0)"
 offering_producer "$KS_DIGEST"
 OFFERING_DIGEST="$("$PACTO" push "oci://$PREG/kube-secret:1.0.0" -p "$WORK/offering" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 [ -n "$OFFERING_DIGEST" ] || fail "pushing the kube-secret offering resolved no digest"

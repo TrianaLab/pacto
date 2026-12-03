@@ -156,8 +156,8 @@ jq -e '.spec.serviceAccountTemplate.metadata.name == "pacto-provider-kubernetes"
 installed_by_pacto "$drc" provider-kubernetes || fail "the runtime config carries no Pacto labels: $(jq -c .metadata <<<"$drc")"
 # Decision 14 rests on this: the provider runs under the name the runtime
 # config sets, which the composed-access policy matches.
-runs_guarded() { kubectl -n "$NS" get deploy -l pkg.crossplane.io/provider=provider-kubernetes -o json | jq -e 'any(.items[]; .spec.template.spec.serviceAccountName == "pacto-provider-kubernetes")' >/dev/null; }
-eventually 60 runs_guarded || fail "provider-kubernetes does not run under pacto-provider-kubernetes: $(kubectl -n "$NS" get deploy -l pkg.crossplane.io/provider=provider-kubernetes -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}')"
+runs_guarded() { kubectl -n "$NS" get pods -l pkg.crossplane.io/provider=provider-kubernetes -o json | jq -e 'any(.items[]; .spec.serviceAccountName == "pacto-provider-kubernetes")' >/dev/null; }
+eventually 60 runs_guarded || fail "provider-kubernetes does not run under pacto-provider-kubernetes: $(kubectl -n "$NS" get pods -l pkg.crossplane.io/provider=provider-kubernetes -o jsonpath='{.items[*].spec.serviceAccountName}')"
 PK_REF="oci://$PREG/platform/producers/provider-kubernetes:1.4.1@$PK_DIGEST"
 install_detail() { reg "$PACTO" block get "$1" --detail install --cluster "$HUB_UID" -o json; }
 detail_installed() { install_detail "$PK_REF" | jq -e '.level == "platform" and any(.clusters[]; .state == "installed")' >/dev/null; }
@@ -236,7 +236,7 @@ pass "the hosted producer kube-config 1.0.0 ($KC_DIGEST), drafted by the starter
 section "case_object_with_clusterrole_composes_nothing"
 TIMING_PHASE=composed_access
 AR_VALUES="$(jq -nc --arg m "$HUB_UID" '{type: "hosted", install: [{member: $m}]}')"
-refused_with ProducerResourceNotAllowed plan_producer access-wrapper "$AR_VALUES" --start scratch --dir "$FIX/clusterrole-object" --version 1.0.0
+refused_with ProducerResourceNotAllowed plan_producer access-wrapper "$AR_VALUES" --start "scratch:$FIX/clusterrole-object" --version 1.0.0
 sed "s/CROSSPLANE_NAMESPACE/$NS/" "$FIX/provider-kubernetes.yaml" | kubectl apply -f - >/dev/null
 eventually 60 kubectl apply -f "$FIX/clusterrole-object/xrd.yaml" >/dev/null || fail "the XAccess XRD was refused"
 kubectl wait --for=condition=Established compositeresourcedefinitions.apiextensions.crossplane.io/xaccesses.e2e.pacto.run --timeout=120s >/dev/null \
