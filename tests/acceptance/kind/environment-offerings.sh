@@ -226,8 +226,13 @@ published() {
 }
 # pacto_ci ARGS — pacto ci against the run's registry, with the outer CI's
 # pull request base unset: this script plays the pipeline, and a real
-# GitHub pull request run would refuse every publish (RefusedPullRequest).
+# GitHub pull request run refuses a publish that names no environment the
+# contract declares (RefusedPullRequest).
 pacto_ci() { reg env -u GITHUB_BASE_REF "$PACTO" ci "$@"; }
+# pacto_ci_pr ARGS — pacto ci as a GitHub pull request run into main, which
+# publishes only into an environment the contract declares (no event file or
+# token, so it posts nothing on the outer pull request).
+pacto_ci_pr() { reg env -u GITHUB_EVENT_PATH -u GITHUB_TOKEN -u GH_TOKEN GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main "$PACTO" ci "$@"; }
 # payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
 # VERSION and publish it with pacto ci --publish (bundle, deploy artifact and
 # index entry); sets BUNDLE_<version> and DEPLOY_<version>.
@@ -701,7 +706,7 @@ phase_ci() {
   TIMING_PHASE=publish
   member_provisioning
   local log="$WORK/ci-$ENV.log" pid rc=0
-  (cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
+  (cd "$REPO" && pacto_ci_pr --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
     --detected "k8s:$NS/$DETECTED") > "$log" 2>&1 &
   pid=$!
   eventually 200 published 0.9.0 || { cat "$log" >&2; fail "pacto ci --publish --environment $ENV published no payments 0.9.0"; }
