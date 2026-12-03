@@ -252,6 +252,8 @@ usecases:
     routes: [home-security, vulnerability]
     actions: [Security, Plan the upgrade, Record a VEX statement, Add an exception]
     sections: ['Vulnerabilities']
+    cli: [pacto fleet affected, pacto ci scan]
+    mcp: [pacto_fleet_affected]
     stories: [515-S15]
     docs: [Access and security]
   - id: UC-REPO-BADGE
@@ -329,13 +331,15 @@ usecases:
     title: Gate GitOps promotions (Kargo, Argo CD) on Pacto; the dashboard shows the gate on the ladder step
     kind: parity
     routes: [delivery]
+    ops: [delivery-adoptions]
     stories: [516-S5, 516-S6, 511-S8]
     docs: [Deliver a change]
   - id: UC-BACKSTAGE
     title: Export the fleet to Backstage and sit on top of any IDP
     kind: parity
     routes: [golden-paths]
-    cli: [pacto export, pacto export backstage]
+    cli: [pacto export, pacto export backstage, pacto export helm]
+    mcp: [pacto_export]
     stories: [516-S1, 516-S2, 516-S3, 516-S7, 516-S8]
     docs: [Connect your tools]
   - id: UC-RUNTIME
