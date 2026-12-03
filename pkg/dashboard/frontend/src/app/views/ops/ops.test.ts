@@ -98,6 +98,13 @@ describe('Data sources model', () => {
     expect(K.find((k) => k.id === 'opencost')!.I).toEqual([]);
     expect(srcConnected(K)).toBe(0);
   });
+  it('says what an engine covers by cluster, keeping how Pacto detected it as the detail (catalog-26)', () => {
+    const caps = { installation: { provisioning: { engine: 'crossplane', source: 'detected crossplane row: crossplane-system crds=12', provenance: 'observed', asOf: '' } } };
+    const K = srcModel(src([], { providers: { meta: { sources: [] }, providers: [{ name: 'Crossplane', cluster: 'production', status: 'available' }] }, caps }));
+    const x = K.find((k) => k.id === 'crossplane')!.I[0];
+    expect(x.scope).toEqual(['cluster production']);
+    expect(x.why).toBe('detected crossplane row: crossplane-system crds=12');
+  });
 });
 
 describe('Source page', async () => {

@@ -77,7 +77,7 @@
       <p class="src-st"><Sw status={A.n ? A.worst : 'unknown'} word={A.text || 'not connected'} />{#if A.read} · newest read {ago(A.read)}{/if}</p>
         {#if k.id === 'oci'}<p class="more">Evidence is stored here as referrers; pacto-evidence receives and verifies it and keeps nothing itself. <a href="#/audit">Open the audit log</a></p>{/if}
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
-        {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more">covers {x.scope.join(', ')} · <Sw status={s[0]} word={s[1]} />{#if x.prov} · {x.prov}{/if}{#if x.read} · last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
+        {#if A.n}<ul class="rows src-insts">{#each k.I as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1"><b>{x.n}</b>{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov} · {x.prov}{/if}{#if x.read} · last read {ago(x.read)}{/if}</span></li>{/each}</ul>{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
     {/if}
   </section>

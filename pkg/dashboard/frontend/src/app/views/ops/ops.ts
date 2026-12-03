@@ -84,7 +84,7 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 type SrcData = Awaited<ReturnType<typeof import('../../data/api/ops.ts').readSources>>;
 type Caps = import('../../../lib/generated/schema').components['schemas']['CapabilitiesOutputBody'];
 // One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
-export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string };
+export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string };
 // A node of the map is a kind with its instances.
 export type SrcKind = { id: string; t: string; g: string; I: SrcInst[] };
 // The mockup's SRC_GROUPS: each role and the kinds it holds.
@@ -101,9 +101,15 @@ export function srcModel(d: SrcData): SrcKind[] {
     const id = KIND_OF[s.kind];
     if (id) add(id, { n: s.id, ep: s.ref || s.kind, scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync });
   }
-  for (const a of caps?.installation?.delivery?.appliers ?? []) add(a.manager, { n: a.manager, ep: '', scope: [a.source || ''], st: 'ok', prov: `${a.mode}, ${a.provenance}` });
+  // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
+  // (catalog-26)
+  const where = (id: string) => {
+    const c = [...new Set((d.providers.providers ?? []).filter((p) => p.name.toLowerCase() === id && p.cluster).map((p) => `cluster ${p.cluster}`))];
+    return c.length ? c : ['the clusters Pacto reads'];
+  };
+  for (const a of caps?.installation?.delivery?.appliers ?? []) add(a.manager, { n: a.manager, ep: '', scope: where(a.manager), why: a.source || undefined, st: 'ok', prov: `${a.mode}, ${a.provenance}` });
   const pv = caps?.installation?.provisioning;
-  if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: [pv.source || ''], st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
+  if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: where(pv.engine), why: pv.source || undefined, st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
   for (const s of d.sources) {
     const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
     if (id) add(id, { n: s.type, ep: s.cluster ? `cluster ${s.cluster}` : '', scope: [s.reason || ''], st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
