@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, settled } from './lib';
+import { test, expect, open, view, api, known, settled, title } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -318,5 +318,113 @@ test.describe('UC-OFFER-AUTHOR', () => {
     const cards = view(page).locator('article');
     const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
     await known('D-139', async () => expect(lacking, 'offering cards with no Request').toEqual([]));
+  });
+});
+
+// ---- the audit's last text, layout and dialog gaps (each red on the demo first) ----
+test.describe('UC-AUTONOMY', () => {
+  test('[UC-AUTONOMY] edge: a raise the plan refuses names the level in words and cannot be asked (delivery-06)', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const chips = view(page).locator('[data-tok]');
+    let found = false;
+    for (let i = 0; i < await chips.count() && !found; i++) {
+      await chips.nth(i).click();
+      const raise = dialog(page).locator('button[data-act^="raise:"]');
+      if (await raise.count()) { await raise.first().click(); found = true; } else await page.keyboard.press('Escape');
+    }
+    expect(found, 'a chip offers its next step up').toBe(true);
+    const d = dialog(page);
+    await expect(d).toContainText(/refused/i);
+    await known('D-226', async () => {
+      await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
+      await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+    });
+  });
+});
+
+test.describe('UC-FEED', () => {
+  test('[UC-FEED] edge: a ladder chip names its state, not the whole question (delivery-14)', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const caps = await view(page).locator('[data-tok]').allInnerTexts();
+    expect(caps.length).toBeGreaterThan(0);
+    await known('D-227', async () => expect(caps.filter((c) => /\?|^\s*,|\n\s*,/m.test(c)).map((c) => c.replace(/\s+/g, ' ').slice(0, 80)), 'chips captioned with a leading comma or a question').toEqual([]));
+  });
+  test('[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference it publishes (delivery-22)', async ({ page }) => {
+    await open(page, '#/delivery');
+    await view(page).getByRole('button', { name: /Code/ }).first().click();
+    const d = dialog(page);
+    await expect(d).toContainText(/environments\.yaml/);
+    await known('D-231', async () => expect(d, 'an oci:// reference or registry path to pull it from').toContainText(/oci:\/\/|ghcr\.io\/|\bregistry\.[\w.-]+\//, { timeout: 2000 }));
+  });
+});
+
+test.describe('UC-GP-ACCEPT', () => {
+  test('[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page (catalog-19)', async ({ page }) => {
+    await open(page, '#/offerings?tab=golden-paths');
+    await expect(view(page)).toContainText('springboot-service');
+    await open(page, '#/golden-paths/springboot-service');
+    const t = await view(page).innerText();
+    await known('D-228', async () => {
+      expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
+      expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
+    });
+  });
+});
+
+test.describe('UC-METRICS', () => {
+  test('[UC-METRICS] edge: the Showing filter sits in the page header row (metrics-13)', async ({ page }) => {
+    await open(page, '#/metrics');
+    const show = view(page).getByRole('button', { name: /^Showing:/ }).first();
+    const [s, h] = [await show.boundingBox(), await title(page).boundingBox()];
+    await known('D-229', async () => expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height));
+  });
+  test('[UC-METRICS] edge: the publish-to-promotion chart has an axis (metrics-12)', async ({ page }) => {
+    await open(page, '#/metrics');
+    const sec = view(page).locator('section, .card').filter({ has: page.getByText('How long from publish to promotion?', { exact: true }) }).last();
+    await expect(sec).toBeVisible();
+    await known('D-230', async () => expect(await sec.locator('svg text, .axis, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2));
+  });
+});
+
+test.describe('UC-CONNECT-SOURCE', () => {
+  test('[UC-CONNECT-SOURCE] edge: the source inspectors read as sentences and count one unit (catalog-28)', async ({ page }) => {
+    await open(page, '#/sources?focus=src%3Apacto');
+    const pacto = await page.locator('main').innerText();
+    await open(page, '#/sources?focus=src%3Acloud');
+    const cloud = await page.locator('main').innerText();
+    const kinds = (await view(page).innerText()).match(/(\d+) of (\d+) kinds connected/);
+    const side = (await page.locator('nav, aside').filter({ hasText: 'Data sources' }).first().innerText()).match(/(\d+) of (\d+)/);
+    expect(kinds && side, 'the page and the sidebar both count sources').toBeTruthy();
+    await known('D-232', async () => {
+      expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
+      expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
+      expect(side?.slice(1), 'the sidebar counts what the page counts').toEqual(kinds?.slice(1));
+    });
+  });
+});
+
+test.describe('UC-AGENT', () => {
+  test('[UC-AGENT] edge: each Agent prompt on Home names its own item (catalog-38)', async ({ page }) => {
+    await open(page, '#/');
+    const labels = await view(page).getByRole('button', { name: /^Agent prompt:/ }).evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent || b.getClientRects().length).map((b) => b.getAttribute('aria-label') || ''));
+    expect(labels.length).toBeGreaterThan(1);
+    await known('D-233', async () => expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]));
+  });
+});
+
+test.describe('UC-EXPLAIN-CAUSE', () => {
+  test('[UC-EXPLAIN-CAUSE] edge: the cause drill names owner and provider and counts its rows (home-08)', async ({ page }) => {
+    await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
+    const dr = page.locator('.drill');
+    await expect(dr.locator('a.fn-drill').first()).toBeVisible({ timeout: 10000 });
+    const t = await dr.innerText();
+    const said = num(t.match(/(\d+) findings? fail/)?.[1]);
+    const rows = await dr.locator('a.fn-drill').count();
+    await known('D-234', async () => {
+      expect(t, 'an Owner column').toMatch(/\bOwner\b/);
+      expect(t, 'a Provider column').toMatch(/\bProvider\b/);
+      expect(said, '"N findings fail" counts the rows it lists').toBe(rows);
+      expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
+    });
   });
 });
