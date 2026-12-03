@@ -112,10 +112,11 @@ type Cluster struct {
 	// every offering's acceptance is unknown and a person decides.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
 	// Vulnerabilities reads the evidence attached to the images of a
-	// promote's incoming revision under the installation's publisher rules.
-	// Nil reads none, so a Stage's pacto.vulnerabilities gate is Unknown and
-	// a person decides.
-	Vulnerabilities func(ctx context.Context, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
+	// promote's incoming revision into stage under the installation's
+	// publisher rules and the pins of the Stage's service, and the
+	// exceptions on its bundle. Nil reads none, so a Stage's
+	// pacto.vulnerabilities gate is Unknown and a person decides.
+	Vulnerabilities func(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
 	// Provisioned reads the provisioning reports the providers' adapters
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.

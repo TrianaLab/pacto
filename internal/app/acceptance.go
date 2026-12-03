@@ -136,15 +136,7 @@ func newAcceptanceStore(ctx context.Context, env sysDeps, trust func(context.Con
 // policyVerifier verifies a record under each installation signer in turn.
 func policyVerifier(signers []delivery.PersonSigner) func(context.Context, []byte) (delivery.PublisherIdentity, time.Time, error) {
 	return func(_ context.Context, raw []byte) (delivery.PublisherIdentity, time.Time, error) {
-		var errs []error
-		for _, sg := range signers {
-			id, at, err := signing.VerifyPerson(raw, sg.Issuer, sg.TrustedRoot)
-			if err == nil {
-				return id, at, nil
-			}
-			errs = append(errs, err)
-		}
-		return delivery.PublisherIdentity{}, time.Time{}, errors.Join(errs...)
+		return signing.VerifyAnyPerson(raw, signers)
 	}
 }
 
@@ -301,7 +293,7 @@ func (st *acceptanceStore) judgeOne(ctx context.Context, repo *remote.Repository
 	if err != nil {
 		return delivery.JudgedAcceptance{}, "it does not verify: " + err.Error(), nil
 	}
-	if why := foreignAcceptance(stmt, q, dgst); why != "" {
+	if why := delivery.ForeignAcceptance(stmt, q.Service, q.Version, dgst); why != "" {
 		return delivery.JudgedAcceptance{}, why, nil
 	}
 	expires := ""
@@ -398,24 +390,11 @@ func (st *acceptanceStore) readCited(ctx context.Context, ref, host, service str
 	}
 	rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record makes the owner declared as written
 	q := acceptanceQuery{Subject: path + "@" + subject, Repo: path, Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(path), b.Contract.Service.Name)),
-		Version: b.Contract.Service.Version, Owner: declaredOwner(b.Contract, rec), Contract: b.Contract, Record: rec, Expires: expires}
+		Version: b.Contract.Service.Version, Owner: delivery.DeclaredOwner(b.Contract, rec), Contract: b.Contract, Record: rec, Expires: expires}
 	if q.Service != service {
 		return delivery.JudgedAcceptance{}, "it is attached to " + q.Service + ", not " + service, nil
 	}
 	return st.judgeOne(ctx, repo, d, "", q, subject)
-}
-
-// foreignAcceptance says why a verified statement does not belong to the
-// subject it is attached to, "" when it does.
-func foreignAcceptance(st delivery.AcceptanceStatement, q acceptanceQuery, dgst string) string {
-	algo, hex, _ := strings.Cut(dgst, ":")
-	if len(st.Subject) != 1 || st.Subject[0].Digest[algo] != hex {
-		return "its statement names another subject"
-	}
-	if st.Predicate.Service != q.Service || st.Predicate.Version != q.Version {
-		return fmt.Sprintf("it accepts for %s %s, not %s %s", st.Predicate.Service, st.Predicate.Version, q.Service, q.Version)
-	}
-	return ""
 }
 
 // AcceptOptions is one accept edit (pacto block plan service/<ref> with no start): the accepting service (Ref, a
@@ -520,7 +499,7 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	}
 	p.Kind, p.Ranges, p.Break, p.Vulnerability = r.Kind, r.Ranges, r.Break, r.Vulnerability
 	st := s.ownerRuled(newAcceptanceStore(ctx, env, opts.Trust), acceptProvenance(env, opts.Trust))
-	q := acceptanceQuery{Subject: p.Subject, Repo: repo, Service: p.Service, Version: version, Owner: declaredOwner(c, rec), Contract: c, Record: rec,
+	q := acceptanceQuery{Subject: p.Subject, Repo: repo, Service: p.Service, Version: version, Owner: delivery.DeclaredOwner(c, rec), Contract: c, Record: rec,
 		Expires: sameBreakExpiry(r.Break, p.Expires), Wants: wantsSame(r.Break)}
 	p.owner, p.repo, p.record = st.acceptanceOwner(ctx, q), repo, r
 	p.WhoMayAccept, _ = delivery.OwnerRoute(c.Service.Name, p.owner.Claim.Owner)
@@ -761,15 +740,6 @@ func newestPublished(ctx context.Context, reg publish.Registry, repo string, opt
 		return t, head.Digest, b, nil
 	}
 	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
-}
-
-// declaredOwner is c's owner unless its record says the owner was inferred:
-// an inferred owner never accepts.
-func declaredOwner(c *contract.Contract, rec *contract.InferredRecord) contract.Owner {
-	if rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return strings.HasPrefix(f.Field, "service.owner") }) {
-		return contract.Owner{}
-	}
-	return c.Service.Owner
 }
 
 // acceptFields selects the fields a ranges acceptance accepts: every

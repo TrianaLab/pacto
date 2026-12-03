@@ -297,6 +297,49 @@ func (j JudgedAcceptance) Exception() (vuln.Exception, bool) {
 	return vuln.Exception{ID: v.ID, Until: v.Expires(), Signer: j.Signer}, true
 }
 
+// JudgeException opens bundle, an acceptance record attached to subject
+// (sha256:<hex>), with verify and judges it as a pacto.vulnerabilities
+// exception of service (a service key) at version: one only for a
+// vulnerability record that belongs to that subject, service and version,
+// signed by a person owner lets accept, unexpired at asOf. Any other
+// record, or one that does not verify, covers nothing. A client and the
+// promoter judge every exception through it.
+func JudgeException(bundle []byte, verify func([]byte) (PublisherIdentity, time.Time, error), subject, service, version string, rules []SignerClassRule, owner AcceptanceOwner, asOf time.Time) (vuln.Exception, bool) {
+	var signer PublisherIdentity
+	st, _, err := OpenAcceptance(bundle, func(b []byte) (err error) {
+		signer, _, err = verify(b)
+		return err
+	})
+	if err != nil || ForeignAcceptance(st, service, version, subject) != "" {
+		return vuln.Exception{}, false
+	}
+	state, _ := JudgeAcceptance(st, signer, rules, owner, "", asOf)
+	return JudgedAcceptance{Record: st.Predicate, Signer: signer.Subject, State: state}.Exception()
+}
+
+// ForeignAcceptance says why a verified statement does not belong to
+// subject (sha256:<hex>) of service (a service key) at version, "" when it
+// does.
+func ForeignAcceptance(st AcceptanceStatement, service, version, subject string) string {
+	algo, hex, _ := strings.Cut(subject, ":")
+	if len(st.Subject) != 1 || st.Subject[0].Digest[algo] != hex {
+		return "its statement names another subject"
+	}
+	if st.Predicate.Service != service || st.Predicate.Version != version {
+		return fmt.Sprintf("it accepts for %s %s, not %s %s", st.Predicate.Service, st.Predicate.Version, service, version)
+	}
+	return ""
+}
+
+// DeclaredOwner is c's owner unless rec, its bundle's record, says the
+// owner was inferred: an inferred owner never accepts.
+func DeclaredOwner(c *contract.Contract, rec *contract.InferredRecord) contract.Owner {
+	if rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return strings.HasPrefix(f.Field, "service.owner") }) {
+		return contract.Owner{}
+	}
+	return c.Service.Owner
+}
+
 // HoldsOwnerRight reports whether the person signer may accept for service:
 // the one owner match acceptances and carried declaration ranges share.
 // With no owner policy only a declared owner's DRI or email contact may

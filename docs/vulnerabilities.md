@@ -109,7 +109,7 @@ spec:
       maxScanAge: 72h     # default 168h
 ```
 
-On a promote, a revision that deploys no image passes. A finding at or above
+On a promote, a revision whose contract declares no `image` artifact passes. A finding at or above
 `minSeverity` in trusted evidence, with no trusted VEX statement and no
 unexpired exception covering it, rejects the promote. A finding of unknown
 severity meets every threshold. Otherwise, an image with no SBOM, no trusted
@@ -131,7 +131,10 @@ On MCP, `pacto_block_plan` takes `accept_vulnerability: {id, until, reason}`.
 Only a person who owns the service signs the exception; an agent writes a
 draft a person accepts. The exception is attached to the newest published
 version and covers that version only: a later version needs its own. An
-expired exception covers nothing.
+expired exception covers nothing. The promoter and every client read the same
+exceptions, and only from a person the installation's
+`delivery.identities` signers name. The promoter reads no owner policy, so
+there only the declared owner accepts.
 
 ## Refusal codes
 

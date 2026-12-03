@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -347,11 +348,16 @@ const maxImagesRecords = 4
 // errNoTrustedImages is why a bundle's images are unknown.
 var errNoTrustedImages = errors.New("no images record signed by a publisher this installation trusts is attached")
 
-// TrustedImages is what repo@digest deploys: the images of the first images
-// record attached to it that trusted accepts, among the first four. None
-// accepted is an error, never "deploys nothing": an untrusted record could
-// name no image at all.
-func TrustedImages(ctx context.Context, reg Registry, repo, digest string, trusted func(record string) bool) ([]ImageRecord, error) {
+// TrustedImages is what repo@digest, the bundle of c, deploys: nothing when
+// c declares no image artifact (publish attaches no images record then),
+// else the images of the first images record attached to it that trusted
+// accepts, among the first four. None accepted is an error, never "deploys
+// nothing": an untrusted record could name no image at all. A nil c is read
+// as one that declares images.
+func TrustedImages(ctx context.Context, reg Registry, c *contract.Contract, repo, digest string, trusted func(record string) bool) ([]ImageRecord, error) {
+	if c != nil && !declaresImage(c) {
+		return nil, nil
+	}
 	records, err := reg.Referrers(ctx, repo, digest, ImagesType)
 	if err != nil {
 		return nil, err
@@ -367,4 +373,9 @@ func TrustedImages(ctx context.Context, reg Registry, repo, digest string, trust
 		return DecodeImages(body)
 	}
 	return nil, errNoTrustedImages
+}
+
+// declaresImage reports whether c publishes an image artifact.
+func declaresImage(c *contract.Contract) bool {
+	return c.Publish != nil && slices.ContainsFunc(c.Publish.Artifacts, func(a contract.PublishArtifact) bool { return a.Type == contract.ArtifactImage })
 }

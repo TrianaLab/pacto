@@ -45,9 +45,11 @@ type Fetch func(ctx context.Context, path, digest string, max int64) ([]byte, er
 // Reader reads the vulnerability evidence attached to the images of a
 // revision. ImagesOf names the images a bundle deploys (its images record;
 // nil images and no error is a revision that deploys none). Revision lists
-// each image's referrers straight from Direct and judges each with Verdict;
-// Indexed reads them from Index, whose own verifier set each entry's
-// verdict. Fetch reads each document, bounded.
+// each image's referrers straight from Direct, Indexed reads them from
+// Index; both judge each document with Verdict, which knows whose revision
+// it reads (a per-service pin counts). Indexed keeps the verdict the
+// index's own verifier gave an entry when Verdict is nil. Fetch reads each
+// document, bounded.
 type Reader struct {
 	Index    *ociindex.Index
 	Direct   ociindex.Registry
@@ -137,7 +139,7 @@ func (r Reader) Indexed(ctx context.Context, bundleRef string) (Evidence, ociind
 // with History when the index holds none inside its window and its
 // summaries show some folded past it.
 func (r Reader) indexed(ctx context.Context, img ImageRef, host, repo string, entries []ociindex.Entry) ([]doc, error) {
-	docs, err := evidenceDocs(entries)
+	docs, err := r.evidenceDocs(ctx, img, entries)
 	if err != nil || len(docs) > 0 || !r.folded(host, repo, img.Digest) {
 		return docs, err
 	}
@@ -145,7 +147,7 @@ func (r Reader) indexed(ctx context.Context, img ImageRef, host, repo string, en
 	if err != nil {
 		return nil, err
 	}
-	return evidenceDocs(page.Entries)
+	return r.evidenceDocs(ctx, img, page.Entries)
 }
 
 // folded reports whether the index's summaries name evidence attached to
@@ -164,9 +166,10 @@ func (r Reader) folded(host, repo, digest string) bool {
 	return false
 }
 
-// evidenceDocs keeps the evidence entries, each with the verdict the index
-// gave it; past MaxDocuments it is errOverBound.
-func evidenceDocs(entries []ociindex.Entry) ([]doc, error) {
+// evidenceDocs keeps img's evidence entries, each judged by Verdict (else
+// with the verdict the index gave it); past MaxDocuments it is
+// errOverBound.
+func (r Reader) evidenceDocs(ctx context.Context, img ImageRef, entries []ociindex.Entry) ([]doc, error) {
 	var docs []doc
 	for _, en := range entries {
 		if !evidenceKinds[en.Kind] {
@@ -175,7 +178,11 @@ func evidenceDocs(entries []ociindex.Entry) ([]doc, error) {
 		if len(docs) == MaxDocuments {
 			return nil, errOverBound
 		}
-		docs = append(docs, doc{kind: en.Kind, digest: en.Digest, time: en.Time, verdict: en.Verdict})
+		verdict := en.Verdict
+		if r.Verdict != nil {
+			verdict = r.Verdict(ctx, img.Repository, ociindex.Descriptor{Digest: en.Digest, ArtifactType: en.Kind})
+		}
+		docs = append(docs, doc{kind: en.Kind, digest: en.Digest, time: en.Time, verdict: verdict})
 	}
 	return docs, nil
 }

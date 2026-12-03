@@ -39,14 +39,16 @@ type OCISource struct {
 	// on the provenance of each revision whose owner it checks.
 	OwnerRights OwnerRightsFunc
 	// Evidence, when set with Provenance, reads the vulnerability evidence
-	// of each revision's images and its exceptions, under the provenance
-	// budget. Nil leaves revisions without evidence.
+	// of each revision's images and its exceptions once the provenance
+	// checks are done, under a budget of its own as long as theirs. Nil
+	// leaves revisions without evidence.
 	Evidence EvidenceFunc
 	// RegistryProbe, when set, probes each registry host the refs resolved
 	// on and adds one Registry row per host. Nil adds no rows.
 	RegistryProbe RegistryProbe
-	// ProvenanceBudget bounds the provenance, evidence and owner checks of
-	// one Collect; zero is defaultProvenanceBudget.
+	// ProvenanceBudget bounds the provenance and owner checks of one
+	// Collect, and on its own the evidence reads after them; zero is
+	// defaultProvenanceBudget.
 	ProvenanceBudget time.Duration
 	// probeBudget bounds every probe of one Collect; zero is defaultProbeBudget.
 	probeBudget time.Duration
@@ -64,9 +66,9 @@ const defaultProbeBudget = 10 * time.Second
 type ProvenanceFunc func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance
 
 // EvidenceFunc reads the vulnerability evidence of the images the revision
-// read from ref by source deploys, whose bundle declares c, and the
-// exceptions attached to it. What it cannot read is unknown in the evidence.
-type EvidenceFunc func(ctx context.Context, source, ref string, c *contract.Contract) (*vuln.Evidence, []vuln.Exception)
+// read from ref by source deploys, whose bundle is b, and the exceptions
+// attached to it. What it cannot read is unknown in the evidence.
+type EvidenceFunc func(ctx context.Context, source, ref string, b *contract.Bundle) (*vuln.Evidence, []vuln.Exception)
 
 // OwnerRightsFunc judges the owner changes among the revisions read by
 // source, in place: it stamps BundleProvenance.OwnerRight through each
@@ -290,9 +292,6 @@ func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
 	for i := range col.Revisions {
 		g.Go(func() error {
 			col.Revisions[i].Provenance = check(pctx, id, col.Revisions[i].ResolvedRef, contracts[i])
-			if s.Evidence != nil {
-				col.Revisions[i].Evidence, col.Revisions[i].Exceptions = s.Evidence(pctx, id, col.Revisions[i].ResolvedRef, contracts[i])
-			}
 			return nil
 		})
 	}
@@ -306,7 +305,35 @@ func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
 		}
 		owners(pctx, id, views)
 	}
+	s.readEvidence(ctx, col)
 	return col, nil
+}
+
+// readEvidence fills each revision's evidence and exceptions,
+// provenanceWorkers at a time, under a budget of its own: sharing the
+// provenance checks' budget, a refresh of eight revisions that spent it on
+// signatures read every image's index coverage unknown (indexIncomplete).
+//
+// ponytail: one budget per pass, so a refresh takes at most twice
+// ProvenanceBudget; measured over the in-process registry, eight revisions
+// of one image repository read their evidence in well under one second
+// (TestEvidenceBudgetOfItsOwn), so 20s leaves a slow registry ample room.
+func (s *OCISource) readEvidence(ctx context.Context, col *fleet.Collection) {
+	if s.Evidence == nil {
+		return
+	}
+	ectx, cancel := context.WithTimeout(ctx, cmp.Or(s.ProvenanceBudget, defaultProvenanceBudget))
+	defer cancel()
+	var g errgroup.Group
+	g.SetLimit(provenanceWorkers)
+	for i := range col.Revisions {
+		g.Go(func() error {
+			r := &col.Revisions[i]
+			r.Evidence, r.Exceptions = s.Evidence(ectx, s.id, r.ResolvedRef, r.Bundle)
+			return nil
+		})
+	}
+	_ = g.Wait() // every goroutine returns nil
 }
 
 // maxInferredRevisionsRead is how many tags of an untagged inferred

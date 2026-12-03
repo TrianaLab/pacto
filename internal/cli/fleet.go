@@ -98,7 +98,7 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.Var(new(indexFlag), "index", "organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it "+
 		"(default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; "+
 		"every other fleet command reads every service it lists as a published revision; none reads none")
-	shared.Duration("check-budget", 0, "how long the signature, evidence and owner checks of the registry revisions may take in one read before what is left reads unknown (0 = 20s)")
+	shared.Duration("check-budget", 0, "how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)")
 	f.AddFlagSet(shared)
 }
 

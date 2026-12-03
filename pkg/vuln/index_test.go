@@ -290,3 +290,20 @@ func TestIsEvidence(t *testing.T) {
 		t.Fatal("IsEvidence")
 	}
 }
+
+// TestReaderIndexedJudgesForTheRevision: an index that judges nothing
+// (it does not know whose revision an image serves) leaves every verdict to
+// Reader.Verdict, which does; with no Verdict the index's own stands.
+func TestReaderIndexedJudgesForTheRevision(t *testing.T) {
+	f := newEvidenceRegistry()
+	r := f.reader(readerNow)
+	r.Index = ociindex.New(f, ociindex.Options{Now: func() time.Time { return readerNow }})
+	f.verdicts["sha256:scan"] = "unsigned"
+	if e, _ := r.Indexed(t.Context(), "b"); e.Images[0].Reports[0].Verdict != "unsigned" || e.Images[0].Inventories[0].Verdict != Verified {
+		t.Fatalf("%+v", e.Images[0])
+	}
+	r.Verdict = nil
+	if e, _ := r.Indexed(t.Context(), "b"); e.Images[0].Reports[0].Verdict != "" {
+		t.Fatalf("%+v", e.Images[0])
+	}
+}
