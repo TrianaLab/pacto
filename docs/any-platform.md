@@ -1,13 +1,13 @@
-# Sit on top of any IDP
+# Sit on top of any platform
 
 Pacto sits on top of the internal developer platform your organization already
-runs, public such as Backstage or Port, or your own in-house portal. The IDP
+runs, public such as Backstage or Port, or your own in-house portal. The platform
 keeps its catalog, its deploy engine and its credentials. Pacto adds what its
-relations lack, through three seams that need no Pacto code per IDP.
+relations lack, through three seams that need no Pacto code per platform.
 
 ## What you add to the platform you run
 
-On the services your IDP already lists, Pacto adds:
+On the services your platform already lists, Pacto adds:
 
 - **Context**: who owns each service, what it offers, which services it calls
   and how Pacto knows each fact (declared, observed or inferred).
@@ -16,23 +16,23 @@ On the services your IDP already lists, Pacto adds:
   revision, or every published one), so `pacto impact` names the consumers a
   new version breaks. The versions a running target reaches show up in its
   conformance.
-- **Delivery and IDP**: each service's runtime conformance and the
-  provisioning reports your IDP sends back, read next to the contract.
+- **Delivery and platform**: each service's runtime conformance and the
+  provisioning reports your platform sends back, read next to the contract.
 
 ## The three seams
 
 | Seam | What it carries | Who signs it |
 |---|---|---|
-| [Contribution formats](write-a-source.md) | Services and calls the IDP knows, pushed as inferred records under `<registry>/pacto-inferred/<producer>` | The IDP, with its evidence key (`pacto push --sign-key`) |
+| [Contribution formats](write-a-source.md) | Services and calls the platform knows, pushed as inferred records under `<registry>/pacto-inferred/<producer>` | The platform, with its evidence key (`pacto push --sign-key`) |
 | [The served route](backstage.md#serve-entities-from-the-dashboard) | `GET /api/backstage/entities`: every service with its provenance, ranges, range status, conformance, offering and producer | Nobody: the dashboard answers with what the reader's token may read |
-| [Signed evidence](evidence.md) | Running targets (`WorkloadObserved`), [provisioning reports](provider-reports.md) (`ResourceProvisioned`) and [extension capabilities](evidence.md#extension-capabilities) | The IDP, under a grant in the Evidence Server's trust config |
+| [Signed evidence](evidence.md) | Running targets (`WorkloadObserved`), [provisioning reports](provider-reports.md) (`ResourceProvisioned`) and [extension capabilities](evidence.md#extension-capabilities) | The platform, under a grant in the Evidence Server's trust config |
 
-The IDP uses each seam with `curl` and the `pacto` CLI. A seam an IDP does not
+The platform uses each seam with `curl` and the `pacto` CLI. A seam a platform does not
 use costs nothing: every one of them is optional.
 
-## Walk through a private IDP
+## Walk through a private platform
 
-`acme-portal` is a whole private IDP in one script. It contributes a service
+`acme-portal` is a whole private platform in one script. It contributes a service
 the portal runs without a contract, reports a running `checkout` target named
 `checkout-prod` with the dependency versions it reaches, reads the served
 route and checks the ranges and conformance there, then reports that it
@@ -59,7 +59,7 @@ your registry, such as `registry.acme.internal/acme`:
 --8<-- "tests/anyidp/trust.yaml"
 ```
 
-The reader token stays in a file, so `ps` and `/proc` on the IDP host never
+The reader token stays in a file, so `ps` and `/proc` on the platform host never
 show it. `umask 077` creates the file readable by its owner only:
 
 ```bash
@@ -71,7 +71,7 @@ export PACTO_TOKEN_FILE="$HOME/.acme-portal/pacto-reader"
 ```
 
 Give the reader a cluster-wide grant: a narrowed reader sees fewer services,
-and an IDP that mirrors the route would drop the rest
+and a platform that mirrors the route would drop the rest
 ([who reads the route](backstage.md#serve-entities-from-the-dashboard)).
 
 ## What Pacto does with it
@@ -89,7 +89,7 @@ and an IDP that mirrors the route would drop the rest
 - `acme-portal` shows as its own `producer/acme-portal` row in
   [Detected providers](operational-graph-providers.md#producers), with its own
   status and `asOf`.
-- Pacto stores no IDP credential and writes nothing to the IDP. The IDP holds
+- Pacto stores no platform credential and writes nothing to the platform. The platform holds
   only a reader token and its own signing key.
 
 ## Further worked examples
@@ -104,8 +104,8 @@ Both use the same seams as `acme-portal` and nothing else.
 
 ## Coming next
 
-- Provisioning on an external IDP, where Pacto publishes a signed provision
-  intent and the IDP reports back what it made, follows in a later release.
-- Offerings an IDP contributes, inferred until a person accepts them, follow
+- Provisioning on an external platform, where Pacto publishes a signed provision
+  intent and the platform reports back what it made, follows in a later release.
+- Offerings a platform contributes, inferred until a person accepts them, follow
   in a later release. Today a service names the offering it provides with
   `service.offering` in its contract ([platform offerings](platform-offerings.md)).

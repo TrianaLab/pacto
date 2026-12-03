@@ -122,15 +122,15 @@ func TestAnyIDPGuideClaimsOnlyWhatShips(t *testing.T) {
 		}
 		return string(raw)
 	}
-	guide := read("any-idp.md")
+	guide := read("any-platform.md")
 	for _, banned := range []string{"running provider satisfies", "| [Platform offerings]", "runs in `prod`", "four seams"} {
 		if strings.Contains(guide, banned) {
-			t.Errorf("docs/any-idp.md claims %q, which the code does not do", banned)
+			t.Errorf("docs/any-platform.md claims %q, which the code does not do", banned)
 		}
 	}
 	for _, want := range []string{"fixture facts", "registry satisfy it"} {
 		if !strings.Contains(guide, want) {
-			t.Errorf("docs/any-idp.md does not say %q", want)
+			t.Errorf("docs/any-platform.md does not say %q", want)
 		}
 	}
 	for _, want := range []string{"`rangeReason` reads `INFERRED_PROVIDER`", "`unresolved-dependencies` counts it"} {

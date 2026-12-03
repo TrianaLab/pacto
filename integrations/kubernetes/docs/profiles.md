@@ -61,7 +61,7 @@ My work shows the inferred services, owners and first risks.
 | Combined with scope namespace | `--set profile=observe --set scope=namespace` reads only the watched namespaces |
 | Next step | `helm upgrade` with another profile; see [From GitOps to OCIOps](../../gitops-to-ociops.md) |
 
-## platform
+## Platform
 
 For a platform team that runs Pacto as its internal developer platform layer:
 
@@ -76,7 +76,7 @@ namespace. A value you set to `off` stays `off`. Pacto delivery turns on, with
 the [manifest inspector](delivery-setup.md#how-a-change-moves)
 (`delivery.manifestInspector`, on wherever delivery is enabled). Dashboard
 sign-in keeps its OIDC settings. No profile installs Flux until you set
-`platform.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
+`platform.flux.install=true` ([platform mode](delivery-setup.md#platform-mode)).
 
 Under platform an explicit `auto` also reads `on`, so a label no longer selects
 the observed namespaces. To observe only labelled namespaces,

@@ -18,13 +18,12 @@ var idpWord = regexp.MustCompile(`\bIDPs?\b`)
 // profile idp, a list holding it, --profile idp and the top-level idp key.
 var idpProfile = regexp.MustCompile(`profile[=: ]+["'\[{]?idp\b|hardened,idp\b|\bidp\.(flux|crossplane|gateway|certManager|externalDNS|allowed|namespaceGuard)\b|\.Values\.idp\b`)
 
-// platformWordingOwnedElsewhere are the paths another gate owns or that
-// record history: the docs (release/scripts/docs_lint.py, wording rule h),
-// the migration guide and the built dashboard; the changelogs are skipped
-// by name.
-var platformWordingOwnedElsewhere = []string{"docs/", "integrations/kubernetes/docs/", "mkdocs.yml", "MIGRATION.md", "pkg/dashboard/ui/"}
+// platformWordingOwnedElsewhere are the paths that record history: the
+// migration guide and the built dashboard; the changelogs are skipped by
+// name. The docs are held like every other file.
+var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/"}
 
-// TestPlatformNeverIDP: outside the docs and history, no tracked file says
+// TestPlatformNeverIDP: outside history, no tracked file says
 // "IDP" for a platform or spells the platform profile and values key idp. A
 // line that names idp beside platform (the chart's refusal, the readers
 // that count an older operator's idp as platform) is the pointer to the new

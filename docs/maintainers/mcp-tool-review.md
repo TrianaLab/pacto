@@ -141,9 +141,8 @@ major. None keeps an alias.
 | `pacto_accept` | removed | `pacto_block_plan` with `accept`, then `pacto_block_publish` |
 | `pacto_create_service` | removed | `pacto_block_plan` with kind `golden-path` and start `golden_path`, then `pacto_block_publish` |
 
-`pacto_platform_blocks`, `pacto_settings_plan`, `pacto_settings_apply` and
-`pacto_adopt_plan` were folded into the building-block tools before any
-release and never shipped.
+The platform-block, settings and adoption tools drafted before the release
+were folded into the building-block tools and never shipped.
 
 | Count | Tools |
 |---|---|

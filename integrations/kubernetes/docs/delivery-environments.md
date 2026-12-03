@@ -43,9 +43,9 @@ The promoter verifies the newest map under the approver signers. Each service
 then promotes along its own ladder. The first rule that matches picks it, in
 the order origin (the golden path it came from), domain, team, label, then
 default. With no match, a map with one ladder uses it, then the ladder named
-`default`. The chart's `ladder` reads as that `default` when the map holds
-none. A map that does not verify holds every service, since its path is
-unknown.
+`default`. The chart's `ladder` only seeds the installation until a person
+publishes a map; the map is then the one store of the ladders. A map that
+does not verify holds every service, since its path is unknown.
 
 ```yaml
 environments: [{name: dev}, {name: staging}, {name: qa}, {name: production}]
@@ -56,6 +56,27 @@ assignments:
   - {ladder: web, domain: shop}
   - {ladder: data, default: true}
 ```
+
+## Environment targets and limits
+
+An environment runs on one or more targets: a cluster member, a namespace on
+one, or an environment offering such as a vcluster, pinned by digest. Each
+target is one placement, planned with `pacto block plan placement/<name>`:
+
+```yaml
+environment: staging
+target: {cluster: team-a, namespace: team-a-staging}
+```
+
+An environment's `limits` in the platform map say what its namespace carries:
+`resourceQuota.hard`, `limitRange`, `defaultDeny`, `nodeSelector` and
+`namespaceLabels`. The plan renders those objects, judged against the target
+cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
+Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
+the promoter creates them with each namespace it creates. Under `govern` the
+plan's objects are the code you apply. A system namespace is refused with
+`NamespaceNotOwned`. On an environment offering target, `limits.offering`
+holds the offering's own values, checked against its schema.
 
 ## Proposed rungs
 
@@ -109,7 +130,7 @@ applies:
 The promoter refuses `kube-*`, the delivery, `flux-system` and `argocd`
 namespaces, a namespace an earlier rung of the service took, and a namespace
 holding a workload or Pacto of an unknown owner or of another team, unless a
-signed rule declared it. A workload Helm, an IDP or another tool manages reads
+signed rule declared it. A workload Helm, a platform or another tool manages reads
 unknown: Pacto never adds a second applier. An unplaced environment says why.
 
 ## The Stages Pacto creates
@@ -204,11 +225,11 @@ A promote stops, and no approval clears it, when the environment's values fail
 with one of the four
 [offering parameter codes](../../contract-reference/environments.md#offering-parameters).
 
-## IDP mode
+## Platform mode
 
 Under `profile: platform` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
-[Delivery reference: IDP mode](delivery-idp.md).
+[Delivery reference: platform mode](delivery-idp.md).
 
 ## Retirement and events
 

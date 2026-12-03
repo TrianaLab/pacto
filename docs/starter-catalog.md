@@ -1,4 +1,4 @@
-# Start IDP mode with the starter catalog
+# Start platform mode with the starter catalog
 
 With `profile: platform`, the platform team publishes the offerings developers
 consume and the golden paths they start from. Each Pacto release also
@@ -8,7 +8,7 @@ your registry, so developers have something to consume on the first day.
 The catalog is optional. Once copied, its entries are ordinary bundles in
 your registry: the same [registry discovery](operational-graph-reference.md),
 acceptance rules, gates and adapter apply to them as to anything your team
-writes. Pacto shows only who signed each one. IDP mode works with no catalog
+writes. Pacto shows only who signed each one. Platform mode works with no catalog
 at all: `pacto block list --kind offering` then answers an empty, complete
 list.
 

@@ -220,12 +220,12 @@ nav:
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Provision with the first-party adapter: first-party-adapter.md
-      - Start IDP mode with the starter catalog: starter-catalog.md
+      - Start platform mode with the starter catalog: starter-catalog.md
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
       - Building blocks: building-blocks.md
       - Export services to Backstage: backstage.md
-      - Sit on top of any IDP: any-idp.md
+      - Sit on top of any platform: any-platform.md
       - Export from the registry offline: backstage-registry.md
       - Read owners from your Backstage catalog: backstage-catalog.md
       - Example contracts: examples/index.md
@@ -286,7 +286,7 @@ nav:
           - Run records: integrations/kubernetes/delivery-run-records.md
           - Setup and gates: integrations/kubernetes/delivery-setup.md
           - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
-          - IDP mode: integrations/kubernetes/delivery-idp.md
+          - Platform mode: integrations/kubernetes/delivery-idp.md
           - Plan, propose and approve: integrations/kubernetes/delivery-operations.md
           - Status, progress and lifecycle: integrations/kubernetes/delivery-status.md
           - Health checks: integrations/kubernetes/delivery-health.md
