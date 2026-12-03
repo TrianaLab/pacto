@@ -5,6 +5,12 @@
   "additionalProperties": false,
   "required": ["target"],
   "properties": {
+    "class": {
+      "type": "string",
+      "description": "The Composition the environment is composed with; the adapter selects it by class.",
+      "enum": ["cloud-standard"],
+      "x-pacto-tier": "contract"
+    },
     "target": {
       "type": "string",
       "description": "The ProviderConfig the environment is created with.",

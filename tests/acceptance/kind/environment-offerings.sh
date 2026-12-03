@@ -598,10 +598,10 @@ phase_refusals() {
   TIMING_PHASE=refusals
   # qa-1 on dev-eu is persistent: a person approves its create, so the
   # drop below has something to delete.
-  payments_publish 0.9.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: prod-eu}')
-$(env_entry eu-static temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: static-eu}')
-$(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: dev-eu}')
-$(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
+  payments_publish 0.9.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: prod-eu}')
+$(env_entry eu-static temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: static-eu}')
+$(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')
+$(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')"
   ci_sign "${OFFERINGS_SIGNED[@]}" "acme/environment-cloud@$cloud" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
   # The operator reads the ProviderConfigs only of the resources listed.
   trust --set-json "idp.environments.providerConfigResources=[{\"group\":\"$CLOUD_GROUP\",\"resource\":\"providerconfigs\"}]"
@@ -665,7 +665,7 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
   has_composite() { [ -n "$(composite "$CLOUD_XRD" qa-1)" ]; }
   eventually 100 has_composite || fail "the adapter wrote no composite for qa-1"
   before="$(inventory)"
-  payments_publish 0.9.1 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: prod-eu}')"
+  payments_publish 0.9.1 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: prod-eu}')"
   ci_sign "acme/payments@$BUNDLE_0_9_1" "acme/apps/payments@$DEPLOY_0_9_1"
   trust
   op="$(wait_env_op qa-1 delete)"
