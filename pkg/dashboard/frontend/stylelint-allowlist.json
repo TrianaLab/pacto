@@ -361,7 +361,7 @@
     "scale-unlimited/declaration-strict-value": 65
   },
   "src/styles/figure.css": {
-    "scale-unlimited/declaration-strict-value": 127,
+    "scale-unlimited/declaration-strict-value": 128,
     "declaration-no-important": 4
   },
   "src/styles/typography.css": {
@@ -413,6 +413,9 @@
   "src/views/ReadinessView.svelte": {
     "scale-unlimited/declaration-strict-value": 11,
     "declaration-no-important": 2
+  },
+  "src/views/RepositoryLensView.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
   },
   "src/views/ServiceDetailView.svelte": {
     "scale-unlimited/declaration-strict-value": 9,

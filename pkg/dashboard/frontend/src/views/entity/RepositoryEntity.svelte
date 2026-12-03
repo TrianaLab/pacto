@@ -175,7 +175,7 @@
   .re-grid { display: grid; min-width: 0; font-size: var(--text-sm); }
   .re-row { display: grid; grid-template-columns: minmax(12ch, 2fr) minmax(10ch, 1fr) minmax(12ch, 2fr) minmax(8ch, 1fr); gap: var(--sp-2); padding: var(--sp-1) 0; border-bottom: 1px solid var(--c-border); min-width: 0; }
   .re-row > span { min-width: 0; overflow-wrap: anywhere; }
-  .re-head { color: var(--c-text-3); font-weight: 500; }
+  .re-head { color: var(--c-text-3); font-weight: var(--weight-medium); }
   /* The narrow form stacks each row's cells. */
   @media (max-width: 40rem) {
     .re-row { grid-template-columns: minmax(0, 1fr); }

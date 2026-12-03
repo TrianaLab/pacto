@@ -157,7 +157,7 @@
   .rl-attested { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: 44px; font-size: var(--text-sm); }
   .rl-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-2); }
   .rl-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); background: var(--c-surface); }
-  .rl-name { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; min-width: 0; font-weight: 500; }
+  .rl-name { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; min-width: 0; font-weight: var(--weight-medium); }
   .rl-name a, .rl-grid a { text-decoration: underline; overflow-wrap: anywhere; min-width: 0; }
   .rl-caller { font-size: var(--text-sm); }
   .rl-warn { color: var(--c-warn); }
@@ -167,7 +167,7 @@
   .rl-grid { display: grid; min-width: 0; font-size: var(--text-sm); margin-top: var(--sp-2); }
   .rl-row { display: grid; grid-template-columns: minmax(16ch, 3fr) minmax(10ch, 2fr) minmax(8ch, 1fr) minmax(6ch, 1fr) minmax(10ch, 2fr); gap: var(--sp-2); padding: var(--sp-1) 0; border-bottom: 1px solid var(--c-border); min-width: 0; }
   .rl-row > span { min-width: 0; overflow-wrap: anywhere; }
-  .rl-head { color: var(--c-text-3); font-weight: 500; }
+  .rl-head { color: var(--c-text-3); font-weight: var(--weight-medium); }
   @media (max-width: 40rem) {
     .rl-row { grid-template-columns: minmax(0, 1fr); }
     .rl-head { display: none; }
