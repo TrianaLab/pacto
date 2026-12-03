@@ -29,7 +29,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-15.8 | security | The advisory page has no "Notify N owners" action. | gaps UC-SECURITY-LENS happy |
 | D-15.9 | security | An unknown advisory draws the stub instead of a not-found answer. | UC-SECURITY-LENS edge; gaps |
 | D-15.10 | security | The advisory page has no "Search / table view" of the affected services. | asym vulnerability |
-| D-15.11 | services | The service page's Security summary says "vulnerabilities unknown" where the mockup counts the critical ones: payments-reconciler's revision ships an SBOM, but the demo carries no vulnerability evidence until 515-S15 lands. | asym service |
+| D-15.11 | services | The service page's Security summary now counts the open vulnerabilities by severity from the demo's signed evidence (payments-reconciler: 1 critical), but names the SBOM format without its specification version ("SBOM SPDX", the mockup's "SBOM SPDX 2.3"): neither the fleet's SBOM summary nor the vulnerability summary carries the version the document declares. | asym service |
 | D-16.4 | build | Build > Environments: no "Add an environment to <ladder>" select. | crawl build-envs; gaps |
 | D-16.6 | build | Build > Environments: the new environment has no "Runs on" selector field. | crawl build-envs; gaps |
 | D-16.7 | build | Build > Environments: no "Services that follow it" rule select per ladder. | crawl build-envs; gaps |
