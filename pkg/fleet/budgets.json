@@ -95,6 +95,38 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_fleet_search installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one page of one child's services whose name or domain holds the text"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_get installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one child service by name"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_graph installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one child service, partial: the child answers its own edges"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_explain installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: one child service, partial: the child answers its own reasons"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_fleet_versions",
       "bytes": 8192,
       "ms3000": 100,

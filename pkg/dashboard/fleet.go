@@ -477,6 +477,8 @@ func (s *Server) fleetFederation(ctx context.Context, in *fleetFederationInput) 
 
 type fleetInstallationsInput struct {
 	Installation string `query:"installation" doc:"One child installation: its services by domain, paged"`
+	Text         string `query:"text" doc:"With installation, the child's services whose name or domain holds this text"`
+	Service      string `query:"service" doc:"With installation, the one child service of this name or domain/name; absent from the child answers 404"`
 	Limit        int    `query:"limit"`
 	Offset       int    `query:"offset"`
 }
@@ -490,7 +492,7 @@ func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsI
 	if err != nil {
 		return nil, err
 	}
-	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Limit: in.Limit, Offset: in.Offset})
+	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Text: in.Text, Service: in.Service, Limit: in.Limit, Offset: in.Offset})
 	if err != nil {
 		return nil, huma.Error404NotFound(err.Error())
 	}

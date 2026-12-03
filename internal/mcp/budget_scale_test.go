@@ -301,9 +301,10 @@ func TestAgentBudgetStatsRecords(t *testing.T) {
 	}
 }
 
-// TestAgentBudgetFederation (A5): pacto_fleet_status answers within its
-// federated row over 3 child installations of 3000 services each, the child
-// list and the first and a later page of one child's services.
+// TestAgentBudgetFederation (A5): pacto_fleet_status, search, get, graph
+// and explain answer within their federated rows over 3 child installations
+// of 3000 services each: the child list, pages of one child's services and
+// one child service.
 func TestAgentBudgetFederation(t *testing.T) {
 	var sources []fleet.Source
 	for c := range 3 {
@@ -318,19 +319,30 @@ func TestAgentBudgetFederation(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := catalogSession(t, mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}}))
-	row := budgetRow(t, "mcp", "pacto_fleet_status installation=<child>")
-	for _, a := range []map[string]any{{}, {"installation": "child-1"}, {"installation": "child-2", "page_size": 50}} {
-		var size int
-		took := medianOf(func() {
-			res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_fleet_status", Arguments: a})
-			if err != nil || res.IsError {
-				t.Fatalf("%v: %v %s", a, err, contentText(res))
+	for _, c := range []struct {
+		tool string
+		args []map[string]any
+	}{
+		{"pacto_fleet_status", []map[string]any{{}, {"installation": "child-1"}, {"installation": "child-2", "page_size": 50}}},
+		{"pacto_fleet_search", []map[string]any{{"installation": "child-1", "text": "service-1"}, {"installation": "child-2", "text": "domain-2", "page_size": 50}}},
+		{"pacto_fleet_get", []map[string]any{{"installation": "child-1", "service": "domain-29/service-2999"}}},
+		{"pacto_fleet_graph", []map[string]any{{"installation": "child-2", "service": "service-1500"}}},
+		{"pacto_fleet_explain", []map[string]any{{"installation": "child-0", "subject": "service-0"}}},
+	} {
+		row := budgetRow(t, "mcp", c.tool+" installation=<child>")
+		for _, a := range c.args {
+			var size int
+			took := medianOf(func() {
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: a})
+				if err != nil || res.IsError {
+					t.Fatalf("%s %v: %v %s", c.tool, a, err, contentText(res))
+				}
+				size = answerBytes(res)
+			})
+			t.Logf("%s %v: %v, %d bytes", c.tool, a, took.Round(time.Millisecond), size)
+			if limit := row.ms(3000); took > limit || size > row.Bytes {
+				t.Errorf("%s %v: %v and %d bytes, budget %v and %d", c.tool, a, took, size, limit, row.Bytes)
 			}
-			size = answerBytes(res)
-		})
-		t.Logf("pacto_fleet_status %v: %v, %d bytes", a, took.Round(time.Millisecond), size)
-		if limit := row.ms(3000); took > limit || size > row.Bytes {
-			t.Errorf("pacto_fleet_status %v: %v and %d bytes, budget %v and %d", a, took, size, limit, row.Bytes)
 		}
 	}
 }

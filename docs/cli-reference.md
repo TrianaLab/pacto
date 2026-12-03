@@ -2241,6 +2241,7 @@ pacto fleet explain <subject> [flags]
       --cursor string               continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string               summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]           help for explain
+      --installation string         read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; partial: the child answers its own reasons
       --kind string                 resolve the subject as this kind: service, target, owner, domain, offering, external, repository or environment
       --list string                 page this one related list alone, with --page-size and --cursor
       --page-size int               items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
@@ -2257,8 +2258,9 @@ pacto fleet get [service] [flags]
 **Flags:**
 
 ```
-  -h, --help[=true|false]   help for get
-      --target string       inspect an operational target by key or name
+  -h, --help[=true|false]     help for get
+      --installation string   read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the service is the child service's name or domain/name
+      --target string         inspect an operational target by key or name
 ```
 
 ### `pacto fleet graph`
@@ -2274,6 +2276,7 @@ pacto fleet graph <service> [flags]
 ```
       --direction string          traversal direction (dependencies, dependents); unset means dependencies, or dependents for an external: root
   -h, --help[=true|false]         help for graph
+      --installation string       read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; partial: the child answers its own edges
       --max-depth int             maximum transitive depth (0 = unlimited)
       --revision string           root an exact contract revision key
       --target string             root the revision linked to this target key or name
@@ -2454,6 +2457,7 @@ pacto fleet search [text] [flags]
       --has-capability[=true|false]   only services declaring a capability
       --has-dependency[=true|false]   only services declaring a dependency
   -h, --help[=true|false]             help for search
+      --installation string           read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the text matches a child service's name or domain and the other filters do not apply
       --label stringArray             filter by label key=value (repeatable)
       --limit int                     maximum results (0 = 100, capped at 500)
       --not-ready[=true|false]        only services whose readiness gate does not pass (below minScore, expired or undeclared)
