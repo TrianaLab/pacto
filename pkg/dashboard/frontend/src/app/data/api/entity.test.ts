@@ -2,7 +2,7 @@
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, evidenceOf } from './entity.ts';
+import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, evidenceOf, winsOf } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
@@ -172,6 +172,14 @@ describe('the entity pages', () => {
     // a revision read without its bundle: the signature and the referrers are unknown, never fine
     expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no software inventory');
     expect(text('#c-fields summary .more')).toBe('unknown for this revision');
+  });
+
+  it('service: the golden path it was created from reads by name and version, never [object Object]', () => {
+    const d = { ...svcDetail, service: { ...(svcDetail as { service: object }).service, origin: { ref: 'oci://r/go-api', digest: 'sha256:ab', provenance: 'declared',
+      goldenPath: { key: 'go-api', label: 'go-api', kind: 'service', href: '' }, revision: { key: 'go-api@sha256:ab', label: 'go-api@1.2.0', version: '1.2.0', kind: 'revision', href: '' } } } };
+    const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code);
+    expect(m.origin).toEqual({ path: 'go-api', revision: '1.2.0', digest: 'sha256:ab' });
+    expect(winsOf(null, { origin: m.origin })[0].t).toBe('Created from the golden path go-api 1.2.0');
   });
 
   it('service: Operations never pretend to run; an operation without a write path says when it arrives', () => {

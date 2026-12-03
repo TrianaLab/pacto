@@ -197,7 +197,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     return { name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering };
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
-  const o = s.origin as { goldenPath?: string; path?: string; revision?: string; version?: string; digest?: string } | undefined;
+  const o = s.origin;
   return {
     kind: 'service', name, key, team: s.ownership?.owner ?? '', domain: s.domain || d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: statusOf(d.entityStatus), state: stateOf(d.entity.status), meta: metaOf(d.meta),
@@ -206,7 +206,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
-    origin: o && (o.goldenPath || o.path) ? { path: (o.goldenPath || o.path)!, revision: o.revision || o.version || '', digest: o.digest || '' } : undefined,
+    // goldenPath and revision are entity refs: the path's name and the revision's version, never the object itself
+    origin: o?.goldenPath ? { path: refName(o.goldenPath), revision: o.revision?.version ?? '', digest: o.digest || '' } : undefined,
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
