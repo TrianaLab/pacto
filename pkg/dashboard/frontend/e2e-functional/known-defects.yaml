@@ -58,7 +58,6 @@ asymmetry:
   - { spec: UC-GP-CREATE, match: '^golden-path(-create)? (copy button:Every service it created|effect button:<data rows>)' }
   - { spec: UC-GP-ACCEPT, match: '^golden-paths (extra link|missing button):Accept as golden path' }
   - { spec: UC-OFFER-ACCEPT, match: '^offering-accept (copy button:What a consumer may set|effect link:<data rows>)' }
-  - { spec: UC-ASK-OWNER, match: '^owner extra link:(Message owner|stripe)' }
   - { spec: UC-CONNECT-SOURCE, match: '^(sources|sources-connect) (copy|extra|missing) button:(Backstage|CI|Registry|Terraform|Argo CD|Flux|Cloud inventory|Kubernetes cluster|Traces|Pacto installation|Crossplane|Grafana|\* · no live|\*\?Unknown)' }
   - { spec: UC-ADD-CLUSTER, match: '^(sources|sources-connect) extra link:(Touched by Pacto|What Pacto found at install)' }
   - { spec: UC-CONNECT-SOURCE, match: '^source copy button:(State|What Pacto cannot see)' }
@@ -73,10 +72,7 @@ asymmetry:
   - { defect: D-31.11, match: '^person missing button:<problem marks>' }
   - { defect: D-31.13, match: '^repository missing button:<problem marks>' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy) missing button:<problem marks>' }
-  - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
-  # the mockup's record read the level before its 350 ms flight to the queue's top item; both land on Names with the item
-  # in the breadcrumb, which UC-HOME asserts on these routes
-  - { spec: UC-HOME, match: '^(home-externals|me) effect button:(Names|Services|Groups) \(' }
+  - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) missing link:Connect them so every push' }
   # the drill lists the demo's own findings ("<CODE> in <env>"), never the mockup's codes; UC-EXPLAIN-CAUSE asserts them
   - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill (extra|missing) link:[A-Z_]+ in ?[a-z]' }
   # a failing finding's mark in the drill zooms to its cause (Explain cause); the mockup's left the drill where it was.
@@ -90,19 +86,12 @@ asymmetry:
   # (the demo's own signer, no field provenance for an earlier revision, a readiness score, the crawler's own word folding)
   # UC-CONTRACT asserts each summary and that every completeness row links to its fold
   - { spec: UC-CONTRACT, match: '^(contract|revision|compare) (copy button:(Provenance, signature|Workload, state and capabilities|Copy https://.*)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness)|extra link:(domain|owner)$)' }
-  # what runs, the last breaking and the first version are the history's chips; a service that runs nowhere has no Running now
-  # the crawler folds the word compare on the mockup's revision page only; UC-VERSION-HISTORY presses the A/B buttons
-  - { spec: UC-VERSION-HISTORY, match: '^(contract extra link:Running in \S+ vs latest|(revision|compare) missing link:Running now|revision copy button:\*: pick \* for \*.*)$' }
-  # the mockup's delMenu: two lifecycle actions are buttons with one row prompt, three or more fold under More actions
-  - { spec: UC-SERVICE-LIFECYCLE, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
   # mockup-only state: the mockup's held release CI proposed and never published; every Pacto revision is a published
   # bundle with a digest, so UC-CONTRACT asserts the digest copy and that no revision claims "not published"
   - { spec: UC-CONTRACT, match: '^revision missing button:Copy not published' }
   # the crawler opens every route in a fresh browser, a first visit: no last visit, so no "Since my last visit" chip;
   # UC-VERSION-HISTORY sets a last visit and presses the chip
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
-  # the demo's payments-team fits one page; UC-OWNERS pages a team whose services do not (pagesIfLong)
-  - { spec: UC-OWNERS, match: '^owner missing button:(Next|Previous) page' }
   - { defect: D-70, match: '^owner missing link:Docs$' }
   - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
@@ -112,9 +101,6 @@ asymmetry:
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) extra link:Declare it$' }
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstagesystem|Workload→ observed)' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
-  - { defect: D-08.6, match: '^(service|service-inferred|service-declare) missing button:Scale > select:Reverts after' }
-  - { defect: D-08.10, match: '^(service|service-inferred|service-declare) missing button:Restore > select:Snapshot' }
-  - { defect: D-08.13, match: '^(service|service-inferred|service-declare) missing button:\* > select:For' }
   - { defect: D-82.1, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: readiness #' }
   - { defect: D-82.2, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: vulnerabilities' }
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }
@@ -163,11 +149,10 @@ asymmetry:
   - { defect: D-20.18, match: '^settings missing link:(Reference|See the page as a reader|With Argo CD)' }
   - { defect: D-20.19, match: '^settings missing button:\{ \} Code' }
   - { defect: D-20.20, match: '^settings missing toggle:xp-to' }
-  - { defect: D-14.1, match: '^repository missing button:Why\?' }
-  - { defect: D-14.2, match: '^repository missing button:jobs: pacto' }
+  # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
+  # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
+  - { spec: UC-REPO-BADGE, match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:jobs: pacto)' }
   - { defect: D-14.3, match: '^repository missing button:(Publish and CI runs|Next page|Previous page)' }
-  - { defect: D-14.4, match: '^repository missing button:Badges' }
-  - { defect: D-14.5, match: '^repository missing button:Copy https' }
   - { defect: D-15.3, match: '^vulnerability missing (button:(Why\?|\{ \} Code|<problem marks>)|link:(Open in Audit log|Severity threshold|Where the gate sits))' }
   - { defect: D-15.5, match: '^vulnerability missing link:Plan the upgrade' }
   - { defect: D-15.6, match: '^vulnerability missing link:Record a VEX' }

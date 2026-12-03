@@ -269,14 +269,15 @@ const REPO = '#/repositories/github.com/trianalab/payments-service';
 test.describe('UC-REPO-BADGE', () => {
   test('[UC-REPO-BADGE] happy: a repository shows its CI connection, its publish and CI runs, and its badges', async ({ page }) => {
     await draws(page, REPO);
-    await known('D-14.1', async () => expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 }));
-    await known('D-14.2', async () => { await btn(view(page), /^CI connection/).click({ timeout: 3000 }); await expect(view(page)).toContainText(/jobs:\s*pacto:/); });
+    await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
+    // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
+    await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     await known('D-14.3', async () => { await expect(btn(view(page), /^Publish and CI runs/)).toBeVisible({ timeout: 3000 }); await expect(view(page).locator('button[aria-label="Next page"]').first()).toBeVisible(); });
     await known('D-14.4', async () => { await navigates(page, () => btn(view(page), 'Turn badges off').click({ timeout: 3000 })); await expect(btn(view(page), 'Turn badges on')).toBeVisible(); });
-    await known('D-14.5', async () => { await btn(view(page), /^Copy https:/).click({ timeout: 3000 }); });
+    await btn(view(page), /^Copy https:/).click({ timeout: 3000 });
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
-    await known('D-14.6', async () => unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e'));
+    await unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e');
   });
 });
 

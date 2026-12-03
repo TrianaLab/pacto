@@ -18,12 +18,8 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-08.10 | services | Restore has no Snapshot select. | crawl service*; gaps UC-DAY2-OP edge |
 | D-08.13 | services | Break-glass has no "For" duration select (15 min, 1 hour, 4 hours). | crawl service*; gaps UC-BREAK-GLASS edge |
 | D-10.3 | services | The Delete claim confirm cannot be cancelled (no confirm). | UC-SERVICE-LIFECYCLE edge; gaps |
-| D-14.1 | repositories | `#/repositories/<repo>` is an "arrives with the repository catalog" stub (508-S9 not ported). | UC-REPO-BADGE happy; gaps |
-| D-14.2 | repositories | The repository page has no "CI connection" fold with the workflow snippet. | gaps UC-REPO-BADGE happy |
-| D-14.3 | repositories | The repository page has no "Publish and CI runs" list with its pager. | gaps UC-REPO-BADGE happy |
-| D-14.4 | repositories | The repository page has no Badges fold with "Turn badges off/on". | UC-REPO-BADGE happy; gaps |
-| D-14.5 | repositories | The repository page has no "Copy <url>" control. | gaps UC-REPO-BADGE happy |
-| D-14.6 | repositories | An unknown repository draws the stub instead of a not-found answer. | UC-REPO-BADGE edge; gaps |
+| D-14.3 | repositories | The repository page's "Publish and CI runs" list has no pager on the demo: payments-service's repository has fewer than 20 runs and publishes (the server returns at most 10 CI runs), and the fold's summary is no role=button the journey finds. | gaps UC-REPO-BADGE happy |
+| D-14.4 | repositories | The repository page's Badges fold opens closed and reads "Turn badges on": the demo installation opts no service into badges (dashboard.badges), so there is no "Turn badges off" to press. | UC-REPO-BADGE happy; gaps |
 | D-15.2 | security | The security lens has no "N critical advisory affects N services" link to the advisory. | gaps UC-SECURITY-LENS happy |
 | D-15.3 | security | `#/vulnerabilities/<id>` is an "arrives with the security lens" stub (515-S15 not ported). | UC-SECURITY-LENS happy; gaps |
 | D-15.4 | security | The advisory page does not list the affected services with their verdicts (VulnerabilityBlocksPromotion, SbomMissing). | UC-SECURITY-LENS happy; gaps |
@@ -84,13 +80,13 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-43.5 | build | Create an environment (`goal=env`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.6 | build | Create a ladder (`goal=ladder`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.7 | build | Create a gate (`goal=gate`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
-| D-44 | home | The Repositories fold on Home, every Home variant and Me is an "arrive with 508-S9" stub; the mockup's "Repositories N publish contracts; CI status" and its "Connect them so every push is checked before it merges" link are missing. Waits on 508-S9 (the repository kind), which M10c step 1 merges into feat/600-dashboard; this branch has no repository read to fill it from. | asym home* |
+| D-44 | home | Home's Repositories fold now counts and lists the repositories (508-S9); the mockup's Me review item "have a contract but no CI run" with its "Connect them so every push is checked before it merges" link is still missing. | asym home* |
 | D-82.1 | delivery | No ladder gate names its readiness minimum (the mockup's "readiness 70"): the minimum is each contract's readiness.minScore, and the environments read (delivery_ladders.go stageGates) does not read the contracts of a step's Stages, so the gate says only "readiness". Needs that server read. | asym delivery*, build-envs |
 | D-82.2 | delivery | No vulnerabilities gate on the ladders: waits on 515-S15 (the vulnerability gate and the scans it reads). | asym delivery*, build-envs |
 | D-82.3 | delivery | No waves gate on the ladders: the promoter has no wave gate type (a step's gates are check, impact, readiness, person, verify and soak) and no story designs one. | asym delivery*, build-envs |
 | D-82.4 | delivery | No error-budget marker on the ladders: a budget gate needs an applier that splits traffic and an observability source for the budget; no story designs either. | asym delivery*, build-envs |
 | D-64 | clusters | Blocked on demo data: the "Coverage by kind of evidence" fold now names the kinds of evidence the cluster's sources report (workloads, edges, traces, egress, evidence, catalog), but the demo's cluster is reported by a target snapshot only, so it reads "evidence" where the mockup's lists six. | asym cluster |
-| D-65 | detail pages | The repository page (508-S9 stub), Settings (main chain) and the metrics run records (their "Copy <digest>" rows) draw no clickable record rows. The entity Audit log sections (cluster, golden path, golden paths, offering, offerings, source) draw their newest object's chain. | asym (missing <data rows>) |
+| D-65 | detail pages | The repository page (its runs list draws links the asymmetry report does not count as record rows), Settings (main chain) and the metrics run records (their "Copy <digest>" rows) draw no clickable record rows. The entity Audit log sections (cluster, golden path, golden paths, offering, offerings, source) draw their newest object's chain. | asym (missing <data rows>) |
 | D-66 | clusters | Blocked on demo data: the Audit log chain draws a "subject hidden by the filters: it exists; clear a filter" ghost (the Audit log Chain view shows it under an action filter), but no referrer in the demo cluster's newest chain has its subject outside the read. | asym cluster |
 | D-67 | owners | The owner page's "Offerings it uses" summary names the demo's offerings where the mockup names its own (its Repositories fold counts and links the team's repositories since 508-S9). | asym owner |
 | D-70 | owners | The owner page has no "Docs" link: no contract of the demo's payments team (the story's payments and pay-agent) declares a url contact, and a new story contract version regenerates the story's run records. | asym owner |
