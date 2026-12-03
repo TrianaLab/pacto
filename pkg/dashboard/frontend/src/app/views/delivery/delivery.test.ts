@@ -270,7 +270,7 @@ describe('a decision and a Stage', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     expect(D.title).toBe('Approve: payments-service 1.5.0 to prod');
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
-    expect(D.facts).toContainEqual(['Readiness gate', '? unknown']); // the gate's id in words, never pacto.readiness
+    expect(D.facts).toContainEqual(['Readiness gate', '? unknown: the gate gave no reason']); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
     expect(D.acts.map((a) => a[1])).toEqual(['Confirm placement', 'Hold']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');

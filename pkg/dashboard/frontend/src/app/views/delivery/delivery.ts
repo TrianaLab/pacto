@@ -74,7 +74,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'>): Cod
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
   };
-  return { title: 'Environments and ladders', ref: 'delivery/environments', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
+  return { title: 'Environments and ladders', ref: 'the delivery environments read (/api/delivery/environments)', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
 }
 
 // ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a

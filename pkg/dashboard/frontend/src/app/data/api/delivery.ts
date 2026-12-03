@@ -394,6 +394,8 @@ export type DecisionM = {
   breaks: string;
 };
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
+// a gate verdict in words; an unknown one always says why, never a bare unknown (delivery-28)
+const verdictWords = (v: { result: string; message?: string }, q: string, f = (m: string) => m) => `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + f(v.message) : v.result === 'Unknown' ? (v.message ? ': ' + f(v.message) : ': the gate gave no reason') : ''}`;
 // why a held change offers this person no decision, in words (the code stays in the fact)
 const REFUSAL: Record<string, string> = {
   AgentsMayNotApprove: 'You are an agent: you may prepare this decision, and a person decides it.', OwnChange: 'You proposed it, so you may not decide it. You can withdraw it.',
@@ -443,7 +445,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
   const facts: [string, string][] = [['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'not listed by the decision']];
   const q = s.question || plan?.question || '';
-  for (const v of A.explanation?.verdicts ?? plan?.verdicts ?? []) facts.push([`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + prose(v.message) : ''}`]);
+  for (const v of A.explanation?.verdicts ?? plan?.verdicts ?? []) facts.push([`${cap(gateWords(v.gate))} gate`, verdictWords(v, q, prose)]);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plan.floor.owners.length} teams: ${plan.floor.owners.join(', ')}`]);
   facts.push(['Proposed by', `${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`]);
   if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + blame.change.actor : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
@@ -662,7 +664,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   if (!sp || !p || p.verb === 'withdraw' || sp.facts?.some(([k]) => k.endsWith(' gate'))) return sp;
   const A = await read(p.ns, p.name).catch(() => null);
   const q = A?.operation?.status.question || A?.operation?.status.plan?.question || '';
-  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + v.message : ''}`] as [string, string]);
+  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, verdictWords(v, q)] as [string, string]);
   return { ...sp, facts: [...(sp.facts ?? []).slice(0, -1), ...gates, ...(sp.facts ?? []).slice(-1)] };
 }
 
