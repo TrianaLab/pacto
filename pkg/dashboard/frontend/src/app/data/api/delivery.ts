@@ -162,8 +162,11 @@ export function needsOf(held: Held[]): NeedsYou[] {
   }));
 }
 
+// One per temporary environment: several services can run in the same one (a shared preview), so a name is listed once,
+// with its earliest declared end.
 export function tempOf(env: Env): Temp[] {
-  return (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'] })).sort((a, b) => a.expires.localeCompare(b.expires));
+  const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'] })).sort((a, b) => a.expires.localeCompare(b.expires));
+  return all.filter((t, i) => all.findIndex((x) => x.name === t.name) === i);
 }
 
 // The installation ladder's proposal (the mockup's ladder-perf row): one signed confirmation adds the inferred environments.
