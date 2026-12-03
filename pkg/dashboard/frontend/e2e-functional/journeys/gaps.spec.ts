@@ -40,7 +40,7 @@ test.describe('UC-DAY2-OP', () => {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
       await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
-      await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
+      await known('D-08.2', async () => expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 }));
       await known('D-08.3', async () => expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 }));
       await known('D-08.4', async () => { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); });
       await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });

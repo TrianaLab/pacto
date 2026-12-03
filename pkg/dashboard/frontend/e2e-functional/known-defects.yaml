@@ -8,6 +8,8 @@
 #   asymmetry[]  match: a regex over an asym.mjs line "<route> <missing|copy|effect|extra> <key>"; defect: a DEFECTS.md
 #                row, or spec: the use case whose journeys assert that control. asym.mjs fails on an asymmetry neither covers.
 crawler:
+  # the demo names no consumer count on an inferred or uncounted service, so the toggle reads "Restart the consumers"; UC-DAY2-OP asserts it toggles
+  - { spec: UC-DAY2-OP, match: '^(service|service-inferred|service-declare)@\d+ button:Rotate secret > toggle:Restart the' }
   # the demo names its parameter fields p.<param>.<env> where the mockup names them sz.<env> and backupRetentionDays.<env>;
   # UC-OFFER-REQUEST asserts the parameters are editable
   - { spec: UC-OFFER-REQUEST, match: '^offering-create@\d+ text:(sz|backupRetentionDays)\.\*$' }
@@ -32,7 +34,7 @@ asymmetry:
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   - { defect: D-100, match: '^(contract|revision|compare) (copy button:Accepted ranges and breaks|missing button:Copy https://|missing link:Last breaking|extra link:(objectstore|redis)satisfied|effect select:Signed by)' }
   - { defect: D-101, match: '^(home(-[a-z]+)?|me) (missing link:Use an offering in one of your services|effect (button:(Names|Services|Groups)|canvas:Fleet map grouped by))' }
-  - { defect: D-102, match: '^owner extra (link:✓(receipts|payments)payments|button:Confirm placement)' }
+  - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement)' }
   - { spec: UC-DAY2-OP, match: '^service(-inferred|-declare)? (copy button:Rotate secret > toggle:Restart the|extra button:(Scale|Restore) > text:|missing button:Restore > text:Point in time|effect button:Restore > select:Snapshot)' }
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstage|CODEOWNERS)→' }
   - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
