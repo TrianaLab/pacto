@@ -130,3 +130,39 @@ func TestDeclaredGateVerdictIsAReferrer(t *testing.T) {
 		t.Fatal(g)
 	}
 }
+
+// TestDeclaredRuntimeGateReadsTheUpstreamStage: a runtime gate block is
+// judged by pacto.runtime on the Stage the version comes from, in the
+// promoted Stage's namespace when the reference names none; an upstream
+// Stage whose contract check cannot run judges nothing, and a gate block
+// that does not verify is Unknown.
+func TestDeclaredRuntimeGateReadsTheUpstreamStage(t *testing.T) {
+	ss := sigtest.New(t)
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}, {Name: "prod"}},
+		Ladders: []block.MapLadder{{Name: "default", Path: []string{"staging", "prod"}, Gates: map[string][]string{"staging>prod": {"runs", "broken"}}}}}
+	runtime := signedGate(t, ss, map[string]any{"type": "runtime"}, false)
+	e := baseEnv(t, nil)
+	e.op.Environments = &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss),
+		Platform: func(context.Context) ([]byte, string, error) {
+			return signedMap(t, ss, m, string(block.KindLadder), false), "sha256:m", nil
+		},
+		Gate: func(_ context.Context, name string) ([]byte, string, error) {
+			if name == "broken" {
+				return []byte("x"), "reg/pacto-gates@sha256:x", nil
+			}
+			return runtime, "reg/pacto-gates@sha256:r", nil
+		}}
+	s := e.getStage()
+	s.Spec.Candidates.UpstreamStage = &delivery.StageRef{Name: s.Name}
+	gs := e.op.declaredGates(t.Context(), s, delivery.Revision{Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments"}}}, Digest: dA})
+	if len(gs) != 2 || gs[0].Judged == nil || gs[0].Judged.Gate != delivery.GateRuntime || !strings.Contains(gs[1].Unread, "does not verify") || gs[1].Judged != nil {
+		t.Fatalf("%+v", gs)
+	}
+	up := e.getStage().DeepCopy()
+	up.Name, up.ResourceVersion, up.Spec.ApplyRef.Name = "up", "", "missing"
+	e.create(up)
+	s.Spec.Candidates.UpstreamStage = &delivery.StageRef{Name: "up"}
+	if v := e.op.upstreamRuntime(t.Context(), s, dA); v != nil {
+		t.Fatalf("an upstream Stage whose check cannot run: %+v", v)
+	}
+}
