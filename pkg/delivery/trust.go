@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"crypto"
+	"crypto/mldsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -15,6 +16,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TrustConfig says which keys may sign the records of which streams. A
@@ -23,12 +26,19 @@ import (
 // one is how a key is rotated.
 type TrustConfig struct {
 	Keys []TrustedKey `json:"keys" yaml:"keys"`
+	// RequirePostQuantum lists the kinds whose signatures must be
+	// post-quantum (ML-DSA): record (the records of the streams), runner,
+	// template and policy. A classical key (Ed25519, ECDSA, RSA) or a keyless
+	// certificate, classical until Sigstore issues post-quantum ones,
+	// verifies nothing of a listed kind: its signature is refused with
+	// PostQuantumSignatureRequired. Empty keeps classical keys trusted.
+	RequirePostQuantum []string `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
 }
 
 // TrustedKey is one key, or one keyless identity, and the streams it may sign.
 type TrustedKey struct {
 	Name string `json:"name,omitempty" yaml:"name,omitempty"`
-	// PublicKey is a PEM public key (Ed25519, ECDSA or RSA).
+	// PublicKey is a PEM public key (ML-DSA, Ed25519, ECDSA or RSA).
 	PublicKey string `json:"publicKey,omitempty" yaml:"publicKey,omitempty"`
 	// Identity and Issuer name a keyless signer: the certificate's SAN and
 	// its OIDC issuer.
@@ -69,6 +79,8 @@ type TrustedKey struct {
 
 // Key roles beside the record keys (an empty role).
 const (
+	// KindRecord names the record keys (an empty role) in requirePostQuantum.
+	KindRecord = "record"
 	// RoleRunner is the role of a key that signs eval runners' answers.
 	RoleRunner = "runner"
 	// RoleTemplate is the role of a key that signs golden paths, the bundles
@@ -121,6 +133,12 @@ func (t TrustConfig) Digest() string {
 // Verifier checks a record's signature against the keys trusted for its
 // stream; open turns one key into the check of a bundle (pkg/signing does).
 func (t TrustConfig) Verifier(open func(TrustedKey) (func(bundle []byte) error, error)) (Verifier, error) {
+	for _, kind := range t.RequirePostQuantum {
+		if !slices.Contains([]string{KindRecord, RoleRunner, RoleTemplate, RolePolicy}, kind) {
+			return nil, fmt.Errorf("trust config: requirePostQuantum kind %q is not %s, %s, %s or %s", kind, KindRecord, RoleRunner, RoleTemplate, RolePolicy)
+		}
+	}
+	open = t.guard(open)
 	var entries recordKeys
 	for i, k := range t.Keys {
 		if k.Role != "" {
@@ -188,12 +206,13 @@ type recordKeys []recordKey
 
 // verify is the Verifier of the keys.
 func (entries recordKeys) verify(stream string, seq int64, bundle []byte) error {
-	var err, revoked, history error = fmt.Errorf("no trusted key may sign records of stream %q", stream), nil, nil
+	var err, revoked, history, refused error = fmt.Errorf("no trusted key may sign records of stream %q", stream), nil, nil, nil
 	for _, e := range entries {
 		if !covers(e.streams, stream) {
 			continue
 		}
 		if err = e.verify(bundle); err != nil {
+			refused = cmp.Or(refused, refusedOnly(err))
 			continue
 		}
 		if e.untilSeq > 0 && seq > e.untilSeq {
@@ -212,7 +231,7 @@ func (entries recordKeys) verify(stream string, seq int64, bundle []byte) error 
 	if revoked != nil {
 		return revoked
 	}
-	return err
+	return cmp.Or(refused, err)
 }
 
 // For is the first key trusted to sign records of stream.
@@ -274,7 +293,7 @@ func PolicyVerifier(raw []byte, open func(TrustedKey) (func(bundle []byte) error
 	}
 	var checks []func([]byte) error
 	for _, k := range t.PolicyKeys() {
-		v, err := open(k)
+		v, err := t.guard(open)(k)
 		if err != nil {
 			return nil, fmt.Errorf("policy key %s: %w", k.Name, err)
 		}
@@ -284,12 +303,15 @@ func PolicyVerifier(raw []byte, open func(TrustedKey) (func(bundle []byte) error
 		return nil, errors.New("the policy signers name no key with role: policy")
 	}
 	return func(bundle []byte) error {
+		var refused error
 		for _, v := range checks {
-			if v(bundle) == nil {
+			err := v(bundle)
+			if err == nil {
 				return nil
 			}
+			refused = cmp.Or(refused, refusedOnly(err))
 		}
-		return errors.New("no policy key signed it")
+		return cmp.Or(refused, errors.New("no policy key signed it"))
 	}, nil
 }
 
@@ -298,7 +320,7 @@ func PolicyVerifier(raw []byte, open func(TrustedKey) (func(bundle []byte) error
 // are not revoked. A key with no streams signs every stream, so it is left
 // out: a remote or rotated recorder key never mints a pin by accident.
 func (t TrustConfig) PinKeys() TrustConfig {
-	var out TrustConfig
+	out := TrustConfig{RequirePostQuantum: t.RequirePostQuantum}
 	for _, k := range t.Keys {
 		if k.Role != "" || k.UntilSeq != 0 || k.UntilRecord != "" {
 			continue
@@ -324,7 +346,7 @@ func (t TrustConfig) PinKeys() TrustConfig {
 // rotated recorder key never mints an intent by accident.
 func (t TrustConfig) ProvisionKeys(clusterUID string) TrustConfig {
 	stream := ProvisionIntentStream(clusterUID)
-	var out TrustConfig
+	out := TrustConfig{RequirePostQuantum: t.RequirePostQuantum}
 	for _, k := range t.Keys {
 		if k.Role == "" && k.UntilSeq == 0 && k.UntilRecord == "" && slices.Contains(k.Streams, stream) {
 			k.Streams = []string{stream}
@@ -341,7 +363,7 @@ func (t TrustConfig) ProvisionKeys(clusterUID string) TrustConfig {
 // that lists the hub's own intent stream is left out.
 func (t TrustConfig) HandoffKeys(hubUID string) TrustConfig {
 	prefix := ProvisionIntentStream(hubUID) + "/"
-	var out TrustConfig
+	out := TrustConfig{RequirePostQuantum: t.RequirePostQuantum}
 	for _, k := range t.Keys {
 		if k.Role != "" || k.UntilSeq != 0 || k.UntilRecord != "" {
 			continue
@@ -409,7 +431,7 @@ func (t TrustConfig) Runners(open func(TrustedKey) (func(bundle []byte) error, e
 			keys = append(keys, k)
 		}
 	}
-	return RunnersOf(keys, open)
+	return RunnersOf(keys, t.guard(open))
 }
 
 // RunnerProviders are the providers the config's runner keys name: the
@@ -454,12 +476,15 @@ func RunnersOf(keys []TrustedKey, open func(TrustedKey) (func(bundle []byte) err
 		if len(entries) == 0 {
 			return "", errors.New("no runner key is trusted: list one with role: runner")
 		}
+		var refused error
 		for _, e := range entries {
-			if e.verify(bundle) == nil {
+			err := e.verify(bundle)
+			if err == nil {
 				return e.name, nil
 			}
+			refused = cmp.Or(refused, refusedOnly(err))
 		}
-		return "", errors.New("no trusted runner key or identity signed it")
+		return "", cmp.Or(refused, errors.New("no trusted runner key or identity signed it"))
 	}, nil
 }
 
@@ -519,4 +544,109 @@ func InferredSignerFromAdvertisement(snapshotKey string) *TrustedKey {
 	}
 	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
 	return &TrustedKey{Name: "installation operator", PublicKey: pemKey, Streams: []string{"pacto-inferred/*"}}
+}
+
+// guard is open under the config's requirePostQuantum rule (PostQuantum).
+func (t TrustConfig) guard(open func(TrustedKey) (func(bundle []byte) error, error)) func(TrustedKey) (func(bundle []byte) error, error) {
+	return func(k TrustedKey) (func([]byte) error, error) {
+		v, err := open(k)
+		if err != nil || v == nil {
+			return v, err
+		}
+		return t.PostQuantum(k, v), nil
+	}
+}
+
+// PostQuantum is v, the check of a bundle against key k, under the config's
+// requirePostQuantum rule: when the rule lists k's kind, a classical key or
+// keyless certificate that verifies the bundle is refused, and so is a
+// classical signature an ML-DSA key does not verify, each with
+// PostQuantumSignatureRequired. Every reader of a trust config key goes
+// through it (Verifier, Runners, PolicyVerifier, and pkg/app for template
+// keys).
+func (t TrustConfig) PostQuantum(k TrustedKey, v func(bundle []byte) error) func(bundle []byte) error {
+	kind := cmp.Or(k.Role, KindRecord)
+	if !slices.Contains(t.RequirePostQuantum, kind) {
+		return v
+	}
+	pq := PostQuantumKey(k)
+	return func(b []byte) error {
+		err := v(b)
+		switch {
+		case !pq && err == nil:
+			return refusal.New(refusal.PostQuantumSignatureRequired, "requirePostQuantum",
+				fmt.Sprintf("the trust config requires ML-DSA signatures on %s, and the classical %s signed this one", kind, keyLabel(k)))
+		case pq && err != nil && classicalSignature(b):
+			return refusal.New(refusal.PostQuantumSignatureRequired, "requirePostQuantum",
+				fmt.Sprintf("the trust config requires ML-DSA signatures on %s, and this one carries a classical signature", kind))
+		}
+		return err
+	}
+}
+
+// PostQuantumKey reports whether k is an ML-DSA public key. A keyless
+// entry is not: Sigstore certificates carry classical keys.
+func PostQuantumKey(k TrustedKey) bool {
+	block, _ := pem.Decode([]byte(k.PublicKey))
+	if block == nil {
+		return false
+	}
+	pub, _ := x509.ParsePKIXPublicKey(block.Bytes)
+	_, ok := pub.(*mldsa.PublicKey)
+	return ok
+}
+
+// refusedOnly is err when it is a refusal (PostQuantum's), else nil: a
+// reader that answers one error for all its keys keeps the refusal.
+func refusedOnly(err error) error {
+	if _, ok := refusal.As(err); ok {
+		return err
+	}
+	return nil
+}
+
+// keyLabel names a key in a refusal.
+func keyLabel(k TrustedKey) string {
+	switch {
+	case k.Identity != "":
+		return "keyless identity " + k.Identity + " from " + k.Issuer
+	case k.Name != "":
+		return "key " + k.Name
+	}
+	return "key"
+}
+
+// classicalSignature reports whether bundle, a Sigstore bundle, carries a
+// signature shorter than the smallest ML-DSA one. ponytail: a size check
+// that only picks the refusal's words; acceptance always needs a key that
+// verifies.
+func classicalSignature(bundle []byte) bool {
+	var b struct {
+		DSSE *struct {
+			Signatures []struct {
+				Sig string `json:"sig"`
+			} `json:"signatures"`
+		} `json:"dsseEnvelope"`
+		Message *struct {
+			Signature string `json:"signature"`
+		} `json:"messageSignature"`
+	}
+	if json.Unmarshal(bundle, &b) != nil {
+		return false
+	}
+	var sigs []string
+	if b.DSSE != nil {
+		for _, s := range b.DSSE.Signatures {
+			sigs = append(sigs, s.Sig)
+		}
+	}
+	if b.Message != nil {
+		sigs = append(sigs, b.Message.Signature)
+	}
+	for _, s := range sigs {
+		if raw, err := base64.StdEncoding.DecodeString(s); err == nil && len(raw) < mldsa.MLDSA44SignatureSize {
+			return true
+		}
+	}
+	return false
 }

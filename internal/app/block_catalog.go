@@ -249,7 +249,7 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 		for _, k := range t.Keys {
 			names = append(names, keyName(k))
 		}
-		return keysVerifier(t.Keys, new(string)), strings.Join(names, " or "), nil
+		return keysVerifier(*t, t.Keys, new(string)), strings.Join(names, " or "), nil
 	}
 	root := caller.Declare.Signing.TrustedRoot
 	tm, err := declareRoot(root)

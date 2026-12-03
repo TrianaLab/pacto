@@ -234,6 +234,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `WrittenByPacto` | Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it | leave it to Pacto and read it with pacto delivery get &lt;operation&gt; | `pacto_delivery_get` |
 | `PointerGuarded` | Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them | `pacto delivery propose --stage <stage> --to <digest>, or use break-glass` | `pacto_delivery_operation_plan` |
 | `ControllerOutOfBounds` | Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change | `pacto delivery status, then read the logs of the promoter and the recorder` | `pacto_delivery_status` |
+| `PostQuantumSignatureRequired` | Pacto checked the signature against the trust config's requirePostQuantum rule and a classical key or keyless certificate signed a kind the rule covers | sign with an ML-DSA key the trust config lists (pacto key generate --algorithm ml-dsa-65), or remove the kind from requirePostQuantum | `pacto_delivery_explain` |
 
 ## Member clusters
 

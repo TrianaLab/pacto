@@ -2,10 +2,15 @@ package delivery
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func pubPEM(t *testing.T, pub any) string {
@@ -292,4 +297,113 @@ func TestProvisionKeysDropsOtherClusterStreams(t *testing.T) {
 	if got := trust.ProvisionKeys("cid"); len(got.Keys) != 0 {
 		t.Fatalf("another cluster's key: %+v", got)
 	}
+}
+
+// TestTrustRequiresPostQuantum: under requirePostQuantum a classical key
+// that verifies is refused with PostQuantumSignatureRequired, an ML-DSA key
+// verifies, and a classical signature an ML-DSA key does not verify is
+// refused with the same code; kinds the rule leaves out keep classical keys.
+func TestTrustRequiresPostQuantum(t *testing.T) {
+	edPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	ed := TrustedKey{Name: "ed", PublicKey: pubPEM(t, edPub)}
+	pq := TrustedKey{Name: "ml", PublicKey: pubPEM(t, ml.Public())}
+	refused := func(err error) bool {
+		r, ok := refusal.As(err)
+		return ok && r.Code == refusal.PostQuantumSignatureRequired
+	}
+	t.Run("records", func(t *testing.T) {
+		cfg := TrustConfig{Keys: []TrustedKey{ed, pq}, RequirePostQuantum: []string{KindRecord}}
+		v, err := cfg.Verifier(byName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := v("c/n/s", 1, []byte("ed")); !refused(err) {
+			t.Errorf("a classical key signed a record under the rule: %v", err)
+		}
+		if err := v("c/n/s", 1, []byte("ml")); err != nil {
+			t.Errorf("an ML-DSA key: %v", err)
+		}
+		open, _ := TrustConfig{Keys: []TrustedKey{ed}}.Verifier(byName)
+		if err := open("c/n/s", 1, []byte("ed")); err != nil {
+			t.Errorf("without the rule a classical key verifies: %v", err)
+		}
+	})
+	t.Run("runner and policy", func(t *testing.T) {
+		red, rpq := ed, pq
+		red.Role, rpq.Role = RoleRunner, RoleRunner
+		cfg := TrustConfig{Keys: []TrustedKey{red, rpq}, RequirePostQuantum: []string{RoleRunner}}
+		runners, err := cfg.Runners(byName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := runners([]byte("ed")); !refused(err) {
+			t.Errorf("a classical runner key under the rule: %v", err)
+		}
+		if name, err := runners([]byte("ml")); err != nil || name != "ml" {
+			t.Errorf("an ML-DSA runner key: %q %v", name, err)
+		}
+		if _, err := runners([]byte("other")); err == nil || refused(err) {
+			t.Errorf("an unknown signer is not a post-quantum refusal: %v", err)
+		}
+		ped := ed
+		ped.Role = RolePolicy
+		raw := "requirePostQuantum: [policy]\nkeys:\n  - name: ed\n    role: policy\n    publicKey: " + quoteYAML(ped.PublicKey) + "\n"
+		verify, err := PolicyVerifier([]byte(raw), byName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := verify([]byte("ed")); !refused(err) {
+			t.Errorf("a classical policy key under the rule: %v", err)
+		}
+		if err := verify([]byte("other")); err == nil || refused(err) {
+			t.Errorf("an unknown policy signer: %v", err)
+		}
+	})
+	t.Run("classical signature an ML-DSA key rejects", func(t *testing.T) {
+		cfg := TrustConfig{RequirePostQuantum: []string{RoleTemplate}}
+		pt := pq
+		pt.Role = RoleTemplate
+		fail := func([]byte) error { return errors.New("no") }
+		sig := func(n int) []byte {
+			return []byte(`{"dsseEnvelope":{"signatures":[{"sig":"` + base64.StdEncoding.EncodeToString(make([]byte, n)) + `"}]}}`)
+		}
+		if err := cfg.PostQuantum(pt, fail)(sig(64)); !refused(err) {
+			t.Errorf("an Ed25519-sized signature: %v", err)
+		}
+		if err := cfg.PostQuantum(pt, fail)(sig(mldsa.MLDSA44SignatureSize)); err == nil || refused(err) {
+			t.Errorf("an ML-DSA-sized signature that fails is not a post-quantum refusal: %v", err)
+		}
+		msg := []byte(`{"messageSignature":{"signature":"` + base64.StdEncoding.EncodeToString(make([]byte, 72)) + `"}}`)
+		if err := cfg.PostQuantum(pt, fail)(msg); !refused(err) {
+			t.Errorf("a classical message signature: %v", err)
+		}
+		if err := cfg.PostQuantum(pt, fail)([]byte("not json")); err == nil || refused(err) {
+			t.Errorf("an unreadable bundle: %v", err)
+		}
+		keyless := TrustedKey{Role: RoleTemplate, Identity: "ci@acme", Issuer: "https://issuer"}
+		if err := cfg.PostQuantum(keyless, func([]byte) error { return nil })(nil); !refused(err) || !strings.Contains(err.Error(), "keyless identity ci@acme") {
+			t.Errorf("a keyless certificate under the rule: %v", err)
+		}
+		if err := cfg.PostQuantum(TrustedKey{Role: RoleTemplate}, func([]byte) error { return nil })(nil); !refused(err) {
+			t.Errorf("an unnamed classical key: %v", err)
+		}
+	})
+	t.Run("config", func(t *testing.T) {
+		if _, err := ParseTrust([]byte("requirePostQuantum: [records]\nkeys:\n  - publicKey: " + quoteYAML(pq.PublicKey) + "\n")); err == nil {
+			t.Error("an unknown kind parsed")
+		}
+		cfg := TrustConfig{Keys: []TrustedKey{{Streams: []string{"pins/*", ProvisionIntentStream("u"), ProvisionIntentStream("h") + "/m"}}}, RequirePostQuantum: []string{KindRecord}}
+		for name, d := range map[string]TrustConfig{"pins": cfg.PinKeys(), "provision": cfg.ProvisionKeys("u"), "handoff": cfg.HandoffKeys("h")} {
+			if len(d.Keys) != 1 || !slices.Equal(d.RequirePostQuantum, cfg.RequirePostQuantum) {
+				t.Errorf("%s keys drop the rule: %+v", name, d)
+			}
+		}
+		if cfg.Digest() == (TrustConfig{Keys: cfg.Keys}).Digest() {
+			t.Error("the rule is not in the digest a record cites")
+		}
+		if PostQuantumKey(TrustedKey{PublicKey: "junk"}) || PostQuantumKey(ed) || !PostQuantumKey(pq) {
+			t.Error("PostQuantumKey misreads a key")
+		}
+	})
 }

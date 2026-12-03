@@ -385,7 +385,7 @@ func (s *Service) trustedVerifiers(caller BlockCaller, kind block.Kind) ([]named
 			return nil, refusal.New(refusal.ArgumentInvalid, "--trust-key", fmt.Sprint(cmp.Or[any](err, "no key")))
 		}
 		name := new(string)
-		out = append(out, namedVerifier{name: "the key " + run.Key, by: trustedByRun, verify: keysVerifier(t.Keys, name)})
+		out = append(out, namedVerifier{name: "the key " + run.Key, by: trustedByRun, verify: keysVerifier(*t, t.Keys, name)})
 	}
 	var pubs []block.Publisher
 	if run.Publisher != "" || run.Issuer != "" {

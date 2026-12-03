@@ -2,6 +2,7 @@ package signing
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/rand"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
@@ -80,6 +82,52 @@ func TestTrustVerifier(t *testing.T) {
 		if _, err := TrustVerifier(delivery.TrustConfig{Keys: []delivery.TrustedKey{k}}); err == nil {
 			t.Errorf("%s: built a verifier", name)
 		} else if !strings.Contains(err.Error(), "trust config key 0") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestTrustRequiresPostQuantumBundles: with requirePostQuantum: [record] a
+// real ML-DSA-signed record verifies, and an Ed25519-signed one and a keyless
+// one (a classical Fulcio certificate) are refused with
+// PostQuantumSignatureRequired, whichever key the config lists.
+func TestTrustRequiresPostQuantumBundles(t *testing.T) {
+	ctx := t.Context()
+	ss := testutil.New(t)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA87())
+	_, ed, _ := ed25519.GenerateKey(rand.Reader)
+	sign := func(key crypto.Signer) []byte {
+		kp, _ := FromPrivateKey(key)
+		b, err := Keyed(kp, "").Sign(ctx, delivery.PayloadType, []byte(statement))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	tok := testutil.Token("rec@acme.example", "https://issuer.example")
+	ks, _ := Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return tok, nil }, ss.Root)
+	keyless, err := ks.Sign(ctx, delivery.PayloadType, []byte(statement))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqKey := delivery.TrustedKey{Name: "pq", PublicKey: pemOf(t, ml.Public())}
+	for name, c := range map[string]struct {
+		keys   []delivery.TrustedKey
+		bundle []byte
+		ok     bool
+	}{
+		"ML-DSA-87 record":            {[]delivery.TrustedKey{pqKey}, sign(ml), true},
+		"Ed25519 record, ML-DSA key":  {[]delivery.TrustedKey{pqKey}, sign(ed), false},
+		"Ed25519 record, its own key": {[]delivery.TrustedKey{pqKey, {Name: "ed", PublicKey: pemOf(t, ed.Public())}}, sign(ed), false},
+		"keyless record, listed":      {[]delivery.TrustedKey{{Name: "rec", Identity: "rec@acme.example", Issuer: "https://issuer.example", TrustedRoot: string(ss.RootJSON)}}, keyless, false},
+	} {
+		v, err := TrustVerifier(delivery.TrustConfig{Keys: c.keys, RequirePostQuantum: []string{delivery.KindRecord}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = v("c/prod/p", 1, c.bundle)
+		r, refused := refusal.As(err)
+		if c.ok != (err == nil) || (!c.ok && (!refused || r.Code != refusal.PostQuantumSignatureRequired)) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

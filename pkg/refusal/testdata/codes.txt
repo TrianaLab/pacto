@@ -199,6 +199,7 @@ OperationInvalid
 WrittenByPacto
 PointerGuarded
 ControllerOutOfBounds
+PostQuantumSignatureRequired
 NotForThisCluster
 RequestExpired
 AmbiguousStage
