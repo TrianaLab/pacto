@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // IntentDigest is the hash of what was asked. Plans, approvals and records bind
@@ -1213,7 +1214,7 @@ func diffGate(ctx context.Context, in PlanInput) Verdict {
 		}
 		v.Citation["owner"] = strings.Join(owner, ", ")
 	}
-	v.Message = classWords(d.Classification.String()) + ": " + countOf(len(d.Changes), "contract change")
+	v.Message = classWords(d.Classification.String()) + ": " + words.Count(len(d.Changes), "contract change", "contract changes")
 	return v
 }
 
@@ -1270,7 +1271,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
 		p.Question = "Pacto cannot see enough to clear " + in.Stage.Service.Name + " " + res.NewVersion + ": " + v.Message + ". Accept the unknown?"
 	default:
-		v.Message = countOf(len(res.Consumers), "consumer") + ", none incompatible"
+		v.Message = words.Count(len(res.Consumers), "consumer", "consumers") + ", none incompatible"
 	}
 	p.Verdicts = append(p.Verdicts, v)
 }
@@ -1595,14 +1596,6 @@ func limitationCodes(ls []fleet.Limitation) string {
 	return strings.Join(codes, ", ")
 }
 
-// countOf is a count with its noun in the matching form: "1 consumer", "2 consumers".
-func countOf(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
-}
-
 // classWords names a diff classification in plain words for a message; the
 // citation keeps the code.
 func classWords(c string) string {
@@ -1623,7 +1616,7 @@ func countText(n, noun string) string {
 	if err != nil {
 		return cmp.Or(n, "0") + " " + noun + "s"
 	}
-	return countOf(i, noun)
+	return words.Count(i, noun, noun+"s")
 }
 
 // short trims a digest for messages.

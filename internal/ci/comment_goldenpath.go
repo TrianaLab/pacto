@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // maxUsageNames bounds the service names a usage or conflict cell lists.
@@ -41,7 +43,7 @@ func goldenHeading(g GoldenPathChange) string {
 	for _, u := range g.Usage {
 		n += u.Services
 	}
-	created := count(n, "service") + " created from it"
+	created := words.Count(n, "service", "services") + " created from it"
 	if g.unchecked(UncheckedUsage) {
 		created = "services created from it unknown"
 	}
@@ -70,7 +72,7 @@ func goldenBadges(g GoldenPathChange) string {
 		if g.Conflicted > 0 {
 			colour = colourAmber
 		}
-		upgrade = badge("upgrade", strconv.Itoa(g.Sampled-g.Conflicted)+" clean · "+count(g.Conflicted, "conflict"), colour)
+		upgrade = badge("upgrade", strconv.Itoa(g.Sampled-g.Conflicted)+" clean · "+words.Count(g.Conflicted, "conflict", "conflicts"), colour)
 	}
 	files := badge("template files", "none sensitive", colourGreen)
 	if len(g.Sensitive) > 0 {
@@ -85,7 +87,7 @@ func total(n int, cs []Change) int { return max(n, len(cs)) }
 // goldenSentence says what the revision changes for new and existing
 // services.
 func goldenSentence(g GoldenPathChange) string {
-	s := "This revision changes " + count(len(g.Files), "template file")
+	s := "This revision changes " + words.Count(len(g.Files), "template file", "template files")
 	if len(g.OfferingsAdded) > 0 {
 		s += ", adds " + codeList(g.OfferingsAdded, len(g.OfferingsAdded))
 	}
@@ -95,7 +97,7 @@ func goldenSentence(g GoldenPathChange) string {
 	s += "."
 	if g.Variables != nil {
 		if n := total(g.Variables.BreakingTotal, g.Variables.Breaking); n > 0 {
-			s += " " + plural(n, "One variable becomes", strconv.Itoa(n)+" variables become") +
+			s += " " + words.Plural(n, "One variable becomes", strconv.Itoa(n)+" variables become") +
 				" stricter, so `pacto init --from` calls that no longer fit are refused with `ParameterOutOfRange`."
 		}
 	}
@@ -162,17 +164,17 @@ func upgradeSection(g GoldenPathChange) string {
 	b.WriteString("\n### What the upgrade would do for them\n\n```mermaid\nflowchart LR\n")
 	fmt.Fprintf(&b, "  G[\"%s\"]:::path\n", mermaidLabel(g.Name+" "+g.To))
 	if clean := g.Sampled - g.Conflicted; clean > 0 {
-		fmt.Fprintf(&b, "  A[\"%s · merge cleanly\"]:::ok\n  G --> A\n", count(clean, "service"))
+		fmt.Fprintf(&b, "  A[\"%s · merge cleanly\"]:::ok\n  G --> A\n", words.Count(clean, "service", "services"))
 	}
 	if g.Conflicted > 0 {
-		fmt.Fprintf(&b, "  B[\"%s · conflict\"]:::warn\n  G --> B\n", count(g.Conflicted, "service"))
+		fmt.Fprintf(&b, "  B[\"%s · conflict\"]:::warn\n  G --> B\n", words.Count(g.Conflicted, "service", "services"))
 	}
 	b.WriteString("  classDef path fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b\n" +
 		"  classDef ok fill:#dcfce7,stroke:#15803d,color:#052e16\n" +
 		"  classDef warn fill:#fef9c3,stroke:#a16207,color:#422006\n```\n\n")
 	b.WriteString("Sampled with a three-way merge (recorded revision → " + ver(g.To) + " → each repository)")
 	if g.Total > g.Sampled {
-		b.WriteString(" over " + strconv.Itoa(g.Sampled) + " of " + count(g.Total, "service"))
+		b.WriteString(" over " + strconv.Itoa(g.Sampled) + " of " + words.Count(g.Total, "service", "services"))
 	}
 	b.WriteString(". Pacto never pushes: each team runs the upgrade and reviews it.\n")
 	if len(g.Files) > 0 {
@@ -221,7 +223,7 @@ func newFilesDetails(g GoldenPathChange) string {
 	}
 	text := t.String()
 	fc := fence(text)
-	return "\n<details>\n<summary><b>Files a new service gets</b> · " + count(len(g.NewServiceFiles), "file") + "</summary>\n\n" +
+	return "\n<details>\n<summary><b>Files a new service gets</b> · " + words.Count(len(g.NewServiceFiles), "file", "files") + "</summary>\n\n" +
 		fc + "text\n" + text + fc + "\n\n</details>\n"
 }
 

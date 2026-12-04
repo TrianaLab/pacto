@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // CommentMarker starts the sticky pull request comment, so a later run finds
@@ -216,7 +217,7 @@ func oneLine(p *Plan, o CommentOptions, v string, shown []Row) (line string, qui
 	if c := shortSHA(o.Commit); c != "" {
 		tail = " · " + c
 	}
-	checked := count(len(p.Rows), "service") + " checked"
+	checked := words.Count(len(p.Rows), "service", "services") + " checked"
 	switch {
 	case v == verdictUnchanged && len(shown) == 0:
 		return "✓ No contract changed · " + checked + tail, true, true
@@ -300,9 +301,9 @@ func heading(p *Plan, v string, n int) string {
 		}
 		return "✕ Refused: " + mdCode(refusedReason(p))
 	case verdictBreaks:
-		h = "✕ Breaks " + count(n, "consumer")
+		h = "✕ Breaks " + words.Count(n, "consumer", "consumers")
 	case verdictUnknown:
-		h = "? Pacto cannot verify " + count(n, "service")
+		h = "? Pacto cannot verify " + words.Count(n, "service", "services")
 		if n == 0 {
 			h = "? Pacto cannot verify this change"
 		}
@@ -333,13 +334,13 @@ func sentence(p *Plan, v string, n int) string {
 	case verdictRefused:
 		return "Pacto refused this run before it built, signed or published anything."
 	case verdictBreaks:
-		return "This change breaks " + count(n, "consumer") + ". Fix the contract or coordinate with their owners before merging."
+		return "This change breaks " + words.Count(n, "consumer", "consumers") + ". Fix the contract or coordinate with their owners before merging."
 	case verdictUnknown:
 		return "Pacto cannot verify every consumer of this change, so it does not mark it safe. Each service below says what is missing."
 	case verdictSafe:
-		return count(len(p.Rows), "service") + " checked. Every consumer Pacto found stays compatible."
+		return words.Count(len(p.Rows), "service", "services") + " checked. Every consumer Pacto found stays compatible."
 	}
-	return count(len(p.Rows), "service") + " checked. No contract changed."
+	return words.Count(len(p.Rows), "service", "services") + " checked. No contract changed."
 }
 
 // badges are the impact, compliance, readiness and production badges.
@@ -741,11 +742,6 @@ func shortSHA(c string) string {
 	return c[:7]
 }
 
-// count is "1 <noun>" or "<n> <noun>s".
-func count(n int, noun string) string {
-	return strconv.Itoa(n) + " " + plural(n, noun, noun+"s")
-}
-
 // annotations are the check-run annotations: one per suggestion at its
 // lines and one per refusal on the row's pacto.yaml.
 func annotations(p *Plan) []Annotation {
@@ -801,7 +797,7 @@ func vulnerabilitiesLine(r Row) string {
 	}
 	switch v.Status {
 	case VulnAffected:
-		return fmt.Sprintf("✕ affected: %d %s%s", v.Open, plural(v.Open, "open vulnerability", "open vulnerabilities"), in)
+		return fmt.Sprintf("✕ affected: %d %s%s", v.Open, words.Plural(v.Open, "open vulnerability", "open vulnerabilities"), in)
 	case VulnNotAffected:
 		return "not affected: no open vulnerability in the scan" + of + " at " + v.LastScan.UTC().Format(time.RFC3339)
 	}

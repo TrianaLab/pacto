@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // promSeries is one series of a Prometheus instant vector.
@@ -244,10 +245,10 @@ func (t meshTally) limitations(id string) []fleet.Limitation {
 	}
 	add(fleet.LimitationMeshTelemetryUnread, b2i(t.multiCluster), "this Prometheus holds calls of several clusters; Pacto cannot tell which is this one")
 	add(fleet.LimitationMeshTelemetryUnread, b2i(t.truncated), "only the "+strconv.Itoa(maxMeshSeries)+" busiest call pairs were read")
-	add(fleet.LimitationMeshCallsUnattributed, t.unattributed, countOf(t.unattributed, "call series", "call series")+" had an end Pacto could not name")
-	add(fleet.LimitationMeshCallsUnattributed, t.outOfScope, countOf(t.outOfScope, "call series", "call series")+" reach namespaces this installation does not read")
-	add(fleet.LimitationMeshCallsUnattributed, t.crossCluster, countOf(t.crossCluster, "cross-cluster call was", "cross-cluster calls were")+" not attributed")
-	add(fleet.LimitationMeshCallsUnattributed, t.passthrough, countOf(t.passthrough, "call series", "call series")+" went through the passthrough cluster, which names no host; add a ServiceEntry")
+	add(fleet.LimitationMeshCallsUnattributed, t.unattributed, words.Count(t.unattributed, "call series", "call series")+" had an end Pacto could not name")
+	add(fleet.LimitationMeshCallsUnattributed, t.outOfScope, words.Count(t.outOfScope, "call series", "call series")+" reach namespaces this installation does not read")
+	add(fleet.LimitationMeshCallsUnattributed, t.crossCluster, words.Count(t.crossCluster, "cross-cluster call was", "cross-cluster calls were")+" not attributed")
+	add(fleet.LimitationMeshCallsUnattributed, t.passthrough, words.Count(t.passthrough, "call series", "call series")+" went through the passthrough cluster, which names no host; add a ServiceEntry")
 	add(fleet.LimitationEgressSeriesCap, b2i(t.egressTruncated), egressCapText)
 	return out
 }

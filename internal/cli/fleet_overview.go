@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/shellquote"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 func newFleetOverviewCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -77,7 +78,7 @@ func printOverviewHeader(w io.Writer, ov *fleet.Overview) {
 // never 0) and where to go next.
 func printOverviewFirstRisks(w io.Writer, ov *fleet.Overview) {
 	s, fr := &ov.Summary, &ov.FirstRisks
-	_, _ = fmt.Fprintf(w, "fleet     %s, %d inferred, %d with an owner\n", plural(s.Services, "service"), s.InferredServices, s.Ownership.Consistent)
+	_, _ = fmt.Fprintf(w, "fleet     %s, %d inferred, %d with an owner\n", words.Count(s.Services, "service", "services"), s.InferredServices, s.Ownership.Consistent)
 	_, _ = fmt.Fprintf(w, "risks     %s, %s, %s\n", riskText(fr.UndeclaredCalls, "undeclared call", ""),
 		riskText(fr.OutOfRange, "incompatible version", " running"), riskText(fr.Unowned, "service", " with no owner"))
 	_, _ = fmt.Fprintln(w, "next      open My work, or run pacto fleet attention")
@@ -88,7 +89,7 @@ func riskText(l fleet.RiskLine, noun, tail string) string {
 	if l.Unknown != "" {
 		return noun + "s" + tail + " unknown (" + l.Unknown + ")"
 	}
-	return plural(l.Count, noun) + tail
+	return words.Count(l.Count, noun, noun+"s") + tail
 }
 
 // printOverviewTargets prints the target compliance partition: the three

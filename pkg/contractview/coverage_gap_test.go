@@ -70,18 +70,6 @@ func TestGenerateInsights_ValidationEmptyMessage(t *testing.T) {
 	}
 }
 
-func TestPlural(t *testing.T) {
-	if plural(1) != "" {
-		t.Error("expected empty for 1")
-	}
-	if plural(2) != "s" {
-		t.Error("expected 's' for 2")
-	}
-	if plural(0) != "s" {
-		t.Error("expected 's' for 0")
-	}
-}
-
 // TestInterfacesFromContract_AsyncAPI covers the non-OpenAPI branch (line 262-266).
 func TestInterfacesFromContract_AsyncAPI(t *testing.T) {
 	c := &contract.Contract{

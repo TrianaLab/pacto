@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 var updateComment = flag.Bool("update", false, "rewrite testdata/comment/*.md")
@@ -381,7 +382,7 @@ func TestCommentCountsMatchPlan(t *testing.T) {
 			}
 			refusals += r.RefusalsTotal
 		}
-		if !strings.Contains(body, "## ✕ Breaks "+count(len(broken), "consumer")) || strings.Count(body, "- ✕ **Breaking:** ") != changes ||
+		if !strings.Contains(body, "## ✕ Breaks "+words.Count(len(broken), "consumer", "consumers")) || strings.Count(body, "- ✕ **Breaking:** ") != changes ||
 			!strings.Contains(body, "<summary><b>Refusals</b> · "+strconv.Itoa(refusals)+"</summary>") {
 			t.Errorf("%s: counts differ from the plan:\n%s", name, body)
 		}

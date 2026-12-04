@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // MaxUnknownRanges bounds the unknown ranges a coverage lists.
@@ -222,12 +223,12 @@ func (r *Result) uncontractedWithin() []string {
 // unknownRangeText says which consumers' ranges on the changed service are
 // unknown: "ledger -> reports range unknown, 1 consumer".
 func (r *Result) unknownRangeText(names []string) string {
-	return r.Service + " -> " + strings.Join(names, ", ") + " range unknown, " + strconv.Itoa(len(names)) + " " + plural(len(names), "consumer", "consumers")
+	return r.Service + " -> " + strings.Join(names, ", ") + " range unknown, " + strconv.Itoa(len(names)) + " " + words.Plural(len(names), "consumer", "consumers")
 }
 
 // uncontractedText says which callers no contract describes call the
 // changed service.
 func (r *Result) uncontractedText(names []string) string {
-	return strconv.Itoa(len(names)) + " " + plural(len(names), "caller", "callers") + " no contract describes " +
-		plural(len(names), "calls", "call") + " " + r.Service + ": " + strings.Join(names, ", ")
+	return strconv.Itoa(len(names)) + " " + words.Plural(len(names), "caller", "callers") + " no contract describes " +
+		words.Plural(len(names), "calls", "call") + " " + r.Service + ": " + strings.Join(names, ", ")
 }

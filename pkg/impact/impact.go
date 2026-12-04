@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // SchemaVersion identifies the impact wire model.
@@ -610,7 +611,7 @@ func (r *Result) blockingGate() (string, string) {
 		if r.anyStale(running) {
 			why = append(why, r.referrersFail(running)+": "+r.whereRun(running))
 		} else {
-			why = append(why, r.referrersFail(running)+" and "+plural(len(running), "runs", "run")+" on known targets: "+strings.Join(running, ", "))
+			why = append(why, r.referrersFail(running)+" and "+words.Plural(len(running), "runs", "run")+" on known targets: "+strings.Join(running, ", "))
 		}
 	}
 	switch {
@@ -636,12 +637,12 @@ func (r *Result) policyUnchecked() string {
 		}
 	}
 	if n > 0 {
-		why = append(why, strconv.Itoa(n)+" "+plural(n, "service that references", "services that reference")+" "+r.Service+
+		why = append(why, strconv.Itoa(n)+" "+words.Plural(n, "service that references", "services that reference")+" "+r.Service+
 			" could not be checked against its new policy")
 	}
 	if h := r.hiddenReferrers; h > 0 {
-		why = append(why, strconv.Itoa(h)+" "+plural(h, "service you may not see", "services you may not see")+" may reference "+r.Service+
-			", so "+plural(h, "it", "they")+" could not be checked against its new policy")
+		why = append(why, strconv.Itoa(h)+" "+words.Plural(h, "service you may not see", "services you may not see")+" may reference "+r.Service+
+			", so "+words.Plural(h, "it", "they")+" could not be checked against its new policy")
 	}
 	if hasCode(r.Limitations, "POLICY_REF_CONSUMERS_UNRESOLVED") {
 		why = append(why, "policy references that name "+r.Service+" are not digest-pinned or locked, so Pacto cannot tell which revision they check against")
@@ -687,14 +688,14 @@ func (r *Result) whereRun(names []string) string {
 	fresh, stale := r.splitStale(names)
 	var parts []string
 	if len(fresh) > 0 {
-		parts = append(parts, strings.Join(fresh, ", ")+" "+plural(len(fresh), "runs on a known target", "run on known targets"))
+		parts = append(parts, strings.Join(fresh, ", ")+" "+words.Plural(len(fresh), "runs on a known target", "run on known targets"))
 	}
 	old, untimed := r.splitStaleCause(stale)
 	if len(old) > 0 {
-		parts = append(parts, strings.Join(old, ", ")+" "+plural(len(old), "was", "were")+" last seen on a target more than 24h before asOf")
+		parts = append(parts, strings.Join(old, ", ")+" "+words.Plural(len(old), "was", "were")+" last seen on a target more than 24h before asOf")
 	}
 	if len(untimed) > 0 {
-		parts = append(parts, strings.Join(untimed, ", ")+" "+plural(len(untimed), "has", "have")+" "+noCurrentTarget)
+		parts = append(parts, strings.Join(untimed, ", ")+" "+words.Plural(len(untimed), "has", "have")+" "+noCurrentTarget)
 	}
 	return strings.Join(parts, "; ")
 }
@@ -728,16 +729,8 @@ func (r *Result) splitStaleCause(names []string) (old, untimed []string) {
 // new policy.
 func (r *Result) referrersFail(names []string) string {
 	n := len(names)
-	return strconv.Itoa(n) + " " + plural(n, "service that references", "services that reference") + " " + r.Service + " " +
-		plural(n, "fails", "fail") + " its new policy"
-}
-
-// plural picks one or many by n.
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
+	return strconv.Itoa(n) + " " + words.Plural(n, "service that references", "services that reference") + " " + r.Service + " " +
+		words.Plural(n, "fails", "fail") + " its new policy"
 }
 
 // unmetNote names the consumers the new revision refuses a guarantee they
@@ -794,8 +787,8 @@ func (r *Result) noteUnindexed(indexed func(fleet.ServiceKey) bool) {
 		listed = names[:maxUnindexedNames]
 		more = " (and " + strconv.Itoa(n-maxUnindexedNames) + " more)"
 	}
-	r.markIndexPartial(LimitationConsumerNotIndexed, strconv.Itoa(n)+" "+plural(n, "consumer", "consumers")+
-		" the fleet holds "+plural(n, "has", "have")+" no usable organization index entry: "+joinAnd(listed)+more+
+	r.markIndexPartial(LimitationConsumerNotIndexed, strconv.Itoa(n)+" "+words.Plural(n, "consumer", "consumers")+
+		" the fleet holds "+words.Plural(n, "has", "have")+" no usable organization index entry: "+joinAnd(listed)+more+
 		"; a consumer missing from the index may hide others like it, so the answer is partial")
 }
 
@@ -827,7 +820,7 @@ func (r *Result) noteUnchecked(snap *fleet.FleetSnapshot) {
 			}
 		}
 	}
-	r.markIndexPartial(LimitationConsumerIndexUnchecked, read+strconv.Itoa(n)+" "+plural(n, "service", "services")+
+	r.markIndexPartial(LimitationConsumerIndexUnchecked, read+strconv.Itoa(n)+" "+words.Plural(n, "service", "services")+
 		"; without a target snapshot Pacto cannot tell whether a consumer is missing from it")
 }
 
@@ -1200,8 +1193,8 @@ func (r *Result) noteStaleConsumers() {
 		return
 	}
 	r.Limitations = append(r.Limitations, fleet.Limitation{Code: "CONSUMER_EVIDENCE_STALE", Source: limitationSource,
-		Message: strconv.Itoa(n) + " " + plural(n, "consumer has", "consumers have") +
-			" target or traffic evidence older than 24h before asOf, so " + plural(n, "its", "their") + " confidence is unknown"})
+		Message: strconv.Itoa(n) + " " + words.Plural(n, "consumer has", "consumers have") +
+			" target or traffic evidence older than 24h before asOf, so " + words.Plural(n, "its", "their") + " confidence is unknown"})
 }
 
 // collectOwnersAndTargets sets Owners to the consumers' owners and
@@ -1250,8 +1243,8 @@ func (r *Result) noteUnresolvedRefs(snap *fleet.FleetSnapshot, changed fleet.Ser
 	if n := fleet.UnresolvedRefCount(snap, []fleet.ServiceKey{changed}, fleet.RelationshipDependency); n > 0 {
 		r.Completeness = fleet.CompletenessPartial
 		r.Limitations = append(r.Limitations, fleet.Limitation{Code: "DERIVED_NAME_CONSUMERS_UNRESOLVED", Source: limitationSource,
-			Message: strconv.Itoa(n) + " " + plural(n, "dependency names", "dependencies name") + " " + string(changed) +
-				" only by a ref that did not resolve, so Pacto cannot tell whether " + plural(n, "it consumes", "they consume") + " it"})
+			Message: strconv.Itoa(n) + " " + words.Plural(n, "dependency names", "dependencies name") + " " + string(changed) +
+				" only by a ref that did not resolve, so Pacto cannot tell whether " + words.Plural(n, "it consumes", "they consume") + " it"})
 	}
 	if withPolicy {
 		note("POLICY_REF_CONSUMERS_UNRESOLVED", fleet.RelationshipPolicyRef, "policy references", "check against")

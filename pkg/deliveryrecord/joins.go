@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // JoinsSourceID names the source that says the joins were read partly.
@@ -163,17 +164,9 @@ func (jr *joinRead) flushClusterNotes() {
 	for _, n := range []clusterNote{noteRecordsUnread, noteRecordsCut, noteReviewFailed, noteReviewForbidden, noteForks, noteSnapshotUnread,
 		noteMappingsUnread, noteMappingsCut, noteMappingsSkipped, noteOnceApproved, noteProvisionUnread} {
 		if c := len(jr.perCluster[n]); c > 0 {
-			jr.note(n.code, fmt.Sprintf(n.message, plural(c, "cluster")), n.uncertain)
+			jr.note(n.code, fmt.Sprintf(n.message, words.Count(c, "cluster", "clusters")), n.uncertain)
 		}
 	}
-}
-
-// plural is "1 cluster" or "n clusters".
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
 }
 
 func (jr *joinRead) read(ctx context.Context) {

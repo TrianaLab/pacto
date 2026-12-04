@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // Event kinds, consumer effects and bounds of an event answer.
@@ -340,7 +341,7 @@ func (r *Result) noteRegression(reg *Regression) {
 		why = reg.Unavailable
 		if n := len(reg.Evidence) - MaxRegressionEvidence; n > 0 {
 			r.Limitations = append(r.Limitations, fleet.Limitation{Code: LimitationDeliveryEvidenceTruncated, Source: limitationSource,
-				Message: strconv.Itoa(n) + " more delivery " + plural(n, "fact", "facts") + " about this revision " + plural(n, "is", "are") +
+				Message: strconv.Itoa(n) + " more delivery " + words.Plural(n, "fact", "facts") + " about this revision " + words.Plural(n, "is", "are") +
 					" not shown: the answer keeps the first " + strconv.Itoa(MaxRegressionEvidence)})
 		}
 	}
@@ -547,18 +548,18 @@ func (r *Result) eventGateCore() (string, string) {
 	}
 	var parts []string
 	if n := len(breaks); n > 0 {
-		s := strconv.Itoa(n) + " " + plural(n, "consumer breaks", "consumers break")
+		s := strconv.Itoa(n) + " " + words.Plural(n, "consumer breaks", "consumers break")
 		var where []string
 		if len(running) > 0 {
-			where = append(where, strconv.Itoa(len(running))+" "+plural(len(running), "runs", "run")+" on known targets: "+strings.Join(running, ", "))
+			where = append(where, strconv.Itoa(len(running))+" "+words.Plural(len(running), "runs", "run")+" on known targets: "+strings.Join(running, ", "))
 		}
 		old, untimed := r.splitStaleCause(lastSeen)
 		if len(old) > 0 {
-			where = append(where, strconv.Itoa(len(old))+" "+plural(len(old), "was", "were")+
+			where = append(where, strconv.Itoa(len(old))+" "+words.Plural(len(old), "was", "were")+
 				" last seen on a target more than 24h before asOf: "+strings.Join(old, ", "))
 		}
 		if len(untimed) > 0 {
-			where = append(where, strconv.Itoa(len(untimed))+" "+plural(len(untimed), "has", "have")+" "+noCurrentTarget+": "+strings.Join(untimed, ", "))
+			where = append(where, strconv.Itoa(len(untimed))+" "+words.Plural(len(untimed), "has", "have")+" "+noCurrentTarget+": "+strings.Join(untimed, ", "))
 		}
 		if len(where) > 0 {
 			s += " (" + strings.Join(where, "; ") + ")"
@@ -569,7 +570,7 @@ func (r *Result) eventGateCore() (string, string) {
 		parts = append(parts, strconv.Itoa(n)+" may degrade")
 	}
 	if n := counts[EffectUnknown]; n > 0 {
-		parts = append(parts, strconv.Itoa(n)+" "+plural(n, "is", "are")+" unknown")
+		parts = append(parts, strconv.Itoa(n)+" "+words.Plural(n, "is", "are")+" unknown")
 	}
 	return GateUnverified, "if " + r.Service + " " + r.eventPhrase() + r.providersNote() + ", " + joinAnd(parts) + ". Review each"
 }

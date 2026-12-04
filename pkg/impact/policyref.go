@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // policyReferrers groups, by referring service, the declared, resolved and
@@ -121,8 +122,8 @@ func (r *Result) addPolicyReferrers(snap *fleet.FleetSnapshot, changed fleet.Ser
 	}
 	if unchecked > 0 {
 		r.Limitations = append(r.Limitations, fleet.Limitation{Code: "POLICY_REFERRERS_UNCHECKED", Source: limitationSource,
-			Message: strconv.Itoa(unchecked) + " " + plural(unchecked, "service that references", "services that reference") + " " + string(changed) +
-				" could not be checked against its new policy, so whether the change breaks " + plural(unchecked, "it", "them") + " is unknown"})
+			Message: strconv.Itoa(unchecked) + " " + words.Plural(unchecked, "service that references", "services that reference") + " " + string(changed) +
+				" could not be checked against its new policy, so whether the change breaks " + words.Plural(unchecked, "it", "them") + " is unknown"})
 	}
 }
 

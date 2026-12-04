@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // attributeClusters says, on an answer over two or more clusters, which
@@ -100,6 +101,6 @@ func publishedAgo(asOf *time.Time, at time.Time) string {
 // unreadSentence says that n clusters are not members, so consumers there
 // are unknown, and what to do.
 func unreadSentence(n int) string {
-	return strconv.Itoa(n) + " " + plural(n, "cluster publishes", "clusters publish") + " to this hub and " + plural(n, "is not a member", "are not members") +
-		", so consumers there are unknown. Approve or remove " + plural(n, "it", "them") + " (pacto cluster list) and run the analysis again"
+	return strconv.Itoa(n) + " " + words.Plural(n, "cluster publishes", "clusters publish") + " to this hub and " + words.Plural(n, "is not a member", "are not members") +
+		", so consumers there are unknown. Approve or remove " + words.Plural(n, "it", "them") + " (pacto cluster list) and run the analysis again"
 }
