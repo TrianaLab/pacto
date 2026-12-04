@@ -22,6 +22,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -358,6 +359,8 @@ func TestScanSignedRejectedTakeNoBound(t *testing.T) {
 		deliveryrecord.AnnBundleContent: "dsse-envelope", deliveryrecord.AnnPredicateType: delivery.PredicateApproval,
 		deliveryrecord.AnnStream: recStream, deliveryrecord.AnnRegistryMode: string(capabilities.ReferrersWriteOnceTags),
 		deliveryrecord.AnnUID: string(o.UID),
+		// Push names every record's action for the index (single-word kind).
+		ociindex.AnnAction: deliveryrecord.KindApproval,
 	}
 	realDigest := real[strings.LastIndex(real, "@")+1:]
 	for i := 0; ; i++ {
