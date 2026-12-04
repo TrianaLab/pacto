@@ -22,7 +22,7 @@ const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { 
 const navigates = async (page: Page, fn: () => Promise<unknown>) => { const h = await page.evaluate(() => location.hash); await fn(); await expect.poll(() => page.evaluate(() => location.hash), { timeout: 3000 }).not.toBe(h); };
 // a field of a dialog or form, by its visible label
 const fld = (scope: Locator, label: string | RegExp) => scope.getByLabel(label).first();
-const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3000 }); const tag = await s.evaluate((x) => x.tagName); if (tag === 'SELECT') { const o = await s.evaluate((x: HTMLSelectElement) => [...x.options].filter((p) => !p.disabled && p.value !== x.value).map((p) => p.value)); expect(o.length, 'the select offers another choice').toBeGreaterThan(0); await s.selectOption(o[0]); await expect(s).toHaveValue(o[0]); } else { const b = await s.innerText(); await s.click(); await s.page().locator('[role=option]:not([aria-selected=true])').first().click(); await expect.poll(() => s.innerText()).not.toBe(b); } };
+const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3000 }); const tag = await s.evaluate((x) => x.tagName); if (tag === 'SELECT') { const o = await s.evaluate((x: HTMLSelectElement) => [...x.options].filter((p) => !p.disabled && p.value !== x.value).map((p) => p.value)); expect(o.length, 'the select offers another choice').toBeGreaterThan(0); await s.selectOption(o[0]); await expect(s).toHaveValue(o[0]); } else { const b = await s.innerText(); await s.click(); const lb = await s.getAttribute('aria-controls'); await s.page().locator(`${lb ? '#' + lb : '[role=listbox]:visible'} [role=option]:not([aria-selected=true]):not([aria-disabled=true])`).first().click(); await expect.poll(() => s.innerText()).not.toBe(b); } };
 const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ timeout: 3000 }); await f.fill(v); await expect(f).toHaveValue(v); };
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
@@ -317,25 +317,30 @@ test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] happy: drag a gate from the palette onto a line of the Build map', async ({ page }) => {
     await open(page, '#/build');
     await expect(view(page)).toContainText('Platform map');
-    await known('D-43.1', async () => {
+    {
       const tile0 = view(page).locator('[data-gtile]').first();
       if (!(await tile0.isVisible())) await view(page).locator('summary').filter({ hasText: /^Gates/ }).first().click({ timeout: 3000 });
       const tile = view(page).locator('[data-gtile]').first(); const line = view(page).locator('[data-gdrop]').first();
       await expect(tile, 'the Gates palette lists gate blocks').toBeVisible({ timeout: 3000 });
       await changes(page, view(page), () => tile.dragTo(line, { force: true }));
-    });
-    await known('D-43.2', async () => { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); });
+    }
+    { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); }
   });
   // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments
   for (const [id, at, what] of [['D-43.3', 'goal=offer&step=2', 'an offering'], ['D-43.4', 'goal=golden-path&step=2', 'a golden path'], ['D-43.5', 'goal=environment&step=2', 'an environment'], ['D-43.6', '#/build/environments?step=4', 'a ladder'], ['D-43.7', 'goal=gate&step=2', 'a gate'], ['D-105', 'goal=agent&step=2', 'an agent access']] as const) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
+      // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
+      await page.addInitScript(() => {
+        let real: ((...a: unknown[]) => unknown) | undefined; const w = window as unknown as { __plans?: number };
+        Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
+      });
+      let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/plan\b/.test(q.url())) netPlans++; });
       await open(page, '#/build/new?step=1');
       await expect(view(page)).toContainText(/What do you want to build|Offer something to teams/);
       await known(id, async () => {
         await open(page, at.startsWith('#') ? at : `#/build/new?${at}`);
-        const plan = page.waitForRequest((q) => /\/api\/block\/plan/.test(q.url()), { timeout: 8000 });
         for (const n of [/^Continue/, /^Review/, /^Preview/]) { const b = btn(view(page), n); if (await b.count()) await b.click({ timeout: 3000 }).catch(() => {}); }
-        await plan;
+        await expect.poll(async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)), { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
         await expect(btn(view(page), /^Publish/), 'the plan can be published').toBeEnabled();
       });
     });
@@ -351,16 +356,20 @@ test.describe('UC-ENVIRONMENTS', () => {
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* earlier$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
     await changes(page, v, () => v.getByRole('button', { name: /^Remove .* from .*/ }).first().click({ timeout: 3000 }));
-    await known('D-16.4', async () => selects(v.getByLabel(/^Add an environment to /).first()));
+    // a select draws as the kit's combobox: the native select under it is hidden, so the visible control is the one to use
+    const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
+    // adding a step acts at once and the select goes back to + add a step: the ladder's path is what changes
+    { const c = vis(/^Add an environment to /); const lb = await c.getAttribute('aria-controls'); await changes(page, v.locator('[data-edl]').first(), async () => { await c.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`).filter({ hasNotText: /already here|add a step/ }).first().click({ timeout: 3000 }); }); }
     { await btn(v, '+ Add environment').click({ timeout: 3000 }); await edits(fld(v, /^Name$/), 'perf-e2e'); }
-    await known('D-16.6', async () => edits(fld(v, /^Runs on$/), 'region=eu'));
-    await known('D-16.7', async () => selects(fld(v, 'Services that follow it')));
-    await known('D-16.8', async () => edits(fld(v, /^Value$/), 'payments'));
-    await known('D-16.9', async () => selects(fld(v, 'Group targets by the cluster label')));
+    await known('D-16.6', async () => edits(vis(/^Runs on$/), 'region=eu'));
+    await selects(vis('Services that follow it'));
+    // the Value field is the rule's: it shows once the ladder follows a domain, a team or a label
+    { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
+    await selects(vis('Group targets by the cluster label'));
     await changes(page, v, () => btn(v, '+ New ladder').click({ timeout: 3000 }));
-    await known('D-16.11', async () => { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(dlg(page), 'Delete ladder asks first, refused with LadderInUse while services follow it').toContainText(/LadderInUse|Services that follow it/, { timeout: 3000 }); await page.keyboard.press('Escape'); });
-    await known('D-16.12', async () => { await v.getByRole('button', { name: /^Gate into .*: / }).first().click({ timeout: 3000 }); await expect(dlg(page).or(v).first()).toContainText(/gate/i); });
-    await known('D-16.13', async () => { await v.getByRole('button', { name: /^Why .*\?$/ }).first().click({ timeout: 3000 }); await edits(fld(page.locator('body'), /^Find a target or environment in /), 'eu'); });
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('[data-edl]').first(), 'Delete ladder is refused at its card with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
+    { await v.getByRole('button', { name: /^Gate into .*: / }).first().click({ timeout: 3000 }); await expect(dlg(page), 'the gate opens its panel: its rule and where it is set').toContainText('Set in', { timeout: 3000 }); await page.keyboard.press('Escape'); }
+    { await v.getByRole('button', { name: /^Why .*\?$/ }).first().click({ timeout: 3000 }); await edits(fld(page.locator('body'), /^Find a target or environment in /), 'eu'); }
     await expect(v.getByRole('link', { name: 'Preview the impact' }), 'the edit walks to Preview the impact and Review and publish').toBeVisible({ timeout: 3000 });
   });
   test('[UC-ENVIRONMENTS] edge: code mode shows the platform map as editable YAML and goes back to Visual', async ({ page }) => {

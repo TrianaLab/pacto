@@ -17,7 +17,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, refusalOf, cfHref, STARTER, edLoad, edSave, edTryPath, edGraph, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, refusalOf, cfHref, STARTER, edLoad, edSave, edNewLadder, edAddGate, edTryPath, edGraph, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -52,6 +52,8 @@
   // moved, added or taken off here shows at once and stays a draft until Preview the impact plans it and a person publishes
   let d = $state<EdDraft>({ envs: [], ladders: [] });
   $effect.pre(() => { if (map) d = edLoad(map); });
+  // + New ladder: a new ladder in the shared ladder draft, edited on Build > Environments (pacto block plan ladder/platform-map)
+  const newLadder = () => { if (!map) return; const x = edLoad(map); edNewLadder(x); edSave(x); location.hash = '#/build/environments?step=2'; };
   const M = $derived(map ? edGraph(map, d) : null);
   const drafted = $derived(map ? edDiff(map, d).length : 0);
   let ladErr = $state('');
@@ -62,6 +64,21 @@
     if (p.length < 2) { ladErr = 'ParameterOutOfRange A ladder needs at least two environments.'; return; }
     const x = $state.snapshot(d) as EdDraft; x.ladders.find((y) => y.id === lid)!.path = p; d = x; edSave(x); ladErr = ''; plan = null; refused = null;
   };
+  // gates onto a line: drag a gate from the palette onto a line, or click the line and pick one under + Add gate (the
+  // keyboard path); the step's card names what is there, and a second gate of a type is refused (GateAlreadyOnStep)
+  let gDrag = $state('');
+  let gSel = $state('');
+  const attach = (type: string | undefined, lid: string, seg: string) => {
+    const l = M?.ladders.find((x) => x.id === lid); if (!type || !l) return;
+    const [a, b] = seg.split('>'); const x = $state.snapshot(d) as EdDraft; const bad = edAddGate(x, gatesAt(l, a, b), lid, seg, type);
+    if (bad) ladErr = `${bad[0]} ${bad[1]}`; else { d = x; edSave(x); ladErr = ''; gSel = ''; plan = null; refused = null; }
+    // the step's card opens either way: it names what is on the step now, or the refusal at its + Add gate
+    if (location.hash !== mFHref(`env:${b}/gate:${lid}:${seg}`)) location.hash = mFHref(`env:${b}/gate:${lid}:${seg}`);
+  };
+  // a line is its wide hit path or the drawn segment over it (which takes the pointer where the two overlap)
+  const lineAt = (e: Event) => { const t = e.target as Element; const h = t.closest?.<SVGElement>('[data-gdrop]'); if (h) return h.dataset.gdrop!.split('|'); const p = t.closest?.<SVGElement>('.mt-p[data-seg]'); const lid = p?.closest<SVGElement>('.mt-l[data-mhl]')?.dataset.mhl; return p && lid ? [lid, p.dataset.seg!] : undefined; };
+  const lineClick = (e: MouseEvent) => { const at = lineAt(e); if (at) location.hash = mFHref(`env:${at[1].split('>')[1]}/gate:${at[0]}:${at[1]}`); };
+  const lineDrop = (e: DragEvent) => { const at = lineAt(e); if (!at || !gDrag) return; e.preventDefault(); const t = gDrag; gDrag = ''; attach(t, at[0], at[1]); };
   const nmOf = (id: string) => M?.rungs.find((r) => r.id === id)?.name ?? id;
   let addSel = $state('');
   const yaml = $derived(M ? mapYaml(M, d) : '');
@@ -80,6 +97,8 @@
       refused = refusalOf(e);
     } finally { busy = false; }
   }
+  // code mode checks as you type, the mockup's live cv-errs: the kernel plans the edited declarations a moment after the last key
+  let checkT: ReturnType<typeof setTimeout> | undefined;
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
@@ -113,7 +132,7 @@
   const ladIn = (r: Rung) => map?.ladders.filter((l) => l.path.includes(r.id)) ?? [];
   const gatesAt = (l: Ladder, a: string, b: string) => l.gates[`${a}>${b}`] ?? [];
   // a gate focus is <ladder>:<from>><to>; the ladder id may itself hold a colon, so the segment is after the last one
-  const gateSeg = (g: string) => { const i = g.lastIndexOf(':'); const lid = g.slice(0, i); const [a, b] = g.slice(i + 1).split('>'); return { lid, a, b, l: map?.ladders.find((x) => x.id === lid) }; };
+  const gateSeg = (g: string) => { const i = g.lastIndexOf(':'); const lid = g.slice(0, i); const [a, b] = g.slice(i + 1).split('>'); return { lid, a, b, l: M?.ladders.find((x) => x.id === lid) }; };
   // the steps a gate type guards, over every ladder
   const gateUses = (type: string) => (map?.ladders ?? []).flatMap((l) => l.path.slice(1).map((b, i) => ({ key: `${l.id}:${l.path[i]}>${b}`, lid: l.id, name: l.name, a: l.path[i], b })).filter((u) => gatesAt(l, u.a, u.b).some((g) => g.type === type)));
   // the mockup's mList(): every block on one list with its kind and what it gives, a found one tagged and opened in its
@@ -141,20 +160,19 @@
 <div class="cvb" class:open={!!sel} id="cvb">
   <aside class="cv-pal" aria-labelledby="cvp-h"><h2 id="cvp-h" class="h4">Blocks</h2><p class="more">Select a block to see where it is used and what it holds.</p>
     <details class="cvp-d" open><summary class="cvp-g">Gates <span class="more">{map ? map.gates.length : 'unknown'}</span></summary><p class="more">Drag onto a line: it holds changes on the way into that environment.</p>
-      <ul class="cvp-l">{#each map?.gates ?? [] as g (g.type)}<li><button type="button" class="cv-pi cv-gate" data-gtile={g.type} aria-pressed={sel?.key === 'gate:' + g.type} title={g.label} onclick={() => pick({ key: 'gate:' + g.type, t: g.type, kind: 'gate', src: `${g.label} · on ${plural(g.steps, 'promotion step')}` })}><span class="cv-pin">◆ {g.type}</span>{#if g.label !== g.type}<span class="more">{g.label}</span>{/if}</button></li>{/each}<li><a class="btn sm" href="#/build/new?goal=gate&step=1">+ New gate</a></li></ul></details>
-    <details class="cvp-d" open><summary class="cvp-g">Recipes</summary><ul class="cvp-l">{#each RECIPES as [id, t, g, needs] (id)}<li><button type="button" class="cv-pi cv-rec" data-cvadd="recipe:{id}" aria-pressed={sel?.key === 'recipe:' + id} title="{g}: {needs.length} slots" onclick={() => pick({ key: 'recipe:' + id, t, kind: 'composite', src: `${g}: ${needs.join(', ')}`, href: '#/build/new?goal=offer&step=1' })}><span class="cv-pin">{t}</span></button></li>{/each}</ul></details>
+      <ul class="cvp-l">{#each map?.gates ?? [] as g (g.type)}<li><button type="button" class="cv-pi cv-gate" data-gtile={g.type} draggable="true" ondragstart={(e) => { gDrag = g.type; e.dataTransfer?.setData('text/plain', 'gate:' + g.type); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'; document.querySelector('#cvb .mt-map')?.classList.add('gdrag'); }} ondragend={() => { gDrag = ''; document.querySelectorAll('.gdrag').forEach((x) => x.classList.remove('gdrag')); }} aria-pressed={sel?.key === 'gate:' + g.type} title={g.label} onclick={() => pick({ key: 'gate:' + g.type, t: g.type, kind: 'gate', src: `${g.label} · on ${plural(g.steps, 'promotion step')}` })}><span class="cv-pin">◆ {g.type}</span>{#if g.label !== g.type}<span class="more">{g.label}</span>{/if}</button></li>{/each}<li><a class="btn sm" href="#/build/new?goal=gate&step=1">+ New gate</a></li></ul></details>
+    <details class="cvp-d" open><summary class="cvp-g">Recipes</summary><ul class="cvp-l">{#each RECIPES as [id, t, g, needs] (id)}<li><button type="button" class="cv-pi cv-rec" data-cvadd="recipe:{id}" aria-pressed={sel?.key === 'recipe:' + id} title="{g}: {needs.length} slots, filled" onclick={() => pick({ key: 'recipe:' + id, t, kind: 'composite', src: `${g}: ${needs.join(', ')}`, href: '#/build/new?goal=offer&step=1' })}><span class="cv-pin">{t}</span></button></li>{/each}</ul></details>
     {#each [['offerings', 'Offerings', offered], ['found', 'Found, not accepted', found]] as const as [k, l, items] (k)}{#if items.length}<details class="cvp-d" open={k === 'offerings'}><summary class="cvp-g">{l} <span class="more">{items.length}</span></summary><ul class="cvp-l">{#each items as o (o.key)}<li><button type="button" class="cv-pi" data-cvadd="off:{o.n}" aria-pressed={sel?.key === 'off:' + o.key} title={o.src || o.n} onclick={() => pick({ key: 'off:' + o.key, t: o.n, kind: 'offering', src: o.prov === 'inferred' ? `found, not accepted${o.src ? ': ' + o.src : ''}` : `published by ${o.pub || 'your platform team'}`, href: '#/offerings/' + encodeURIComponent(o.n) })}><span class="cv-pin">{o.n}</span>{#if o.prov === 'inferred'}<span class="cv-dr tag dash">inferred</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}
     {#if starters.length}<details class="cvp-d"><summary class="cvp-g">Starter catalog <span class="more">{starters.length}</span></summary><ul class="cvp-l">{#each starters as x (x.name)}<li><button type="button" class="cv-pi" data-cvadd="st:{x.name}" aria-pressed={sel?.key === 'st:' + x.name} title="{x.name} {x.version}, in the starter catalog Pacto ships" onclick={() => pick({ key: 'st:' + x.name, t: x.name, kind: 'offering', src: `in the starter catalog Pacto ships, version ${x.version}; planning it copies the catalog into your registry`, href: cfHref('offer', 1) + '&use=' + encodeURIComponent(x.name) })}><span class="cv-pin">{x.name}</span></button></li>{/each}</ul></details>{/if}
     {#if !cat}<p class="more">Pacto could not read the catalog: its offerings are unknown, not none.</p>{/if}
   </aside>
   {#if code}
     <section class="cv-main cv-codem" aria-labelledby="cvc-h"><h2 id="cvc-h" class="h4">Draft declarations <span class="more">edit them here; the map follows</span></h2>
-      <div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); plan = null; refused = null; }}></textarea></div>
-      <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each errs as e (e.code + e.message)}<li><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{e.code}</b> {e.message}</li>{:else}{#if plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">Not checked yet: Preview the impact plans it.</li>{/if}{/each}</ul>
-      <p><button type="button" class="btn sm" disabled={busy || !map} onclick={preview}>Check the draft</button></p>
+      <div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); plan = null; refused = null; clearTimeout(checkT); checkT = setTimeout(() => { if (map) void preview(); }, 600); }}></textarea></div>
+      <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each errs as e (e.code + e.message)}<li><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{e.code}</b> {e.message}</li>{:else}{#if plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{busy ? 'Checking…' : 'Not checked yet: edit the declarations or Preview the impact to check them.'}</li>{/if}{/each}</ul>
     </section>
   {:else}
-    <section class="cv-main" aria-labelledby="cvd-h"><div class="mt-top"><h2 id="cvd-h" class="visually-hidden">Platform map</h2><nav class="mt-new" aria-label="Create a block from scratch"><span class="more">New:</span>{#each NEW as [w, h], i (w)}{#if i}<span aria-hidden="true">·</span>{/if}<a href={h}><span class="visually-hidden">New{' '}</span>{w}</a>{/each}</nav><span class="seg" role="group" aria-label="Show as"><button type="button" data-mlist="" aria-pressed={!list} onclick={() => go({ list: '' })}>Map</button><button type="button" data-mlist="1" aria-pressed={list} onclick={() => go({ list: '1' })}>List</button></span></div>
+    <section class="cv-main" aria-labelledby="cvd-h"><div class="mt-top"><h2 id="cvd-h" class="visually-hidden">Platform map</h2><nav class="mt-new" aria-label="Create a block from scratch"><span class="more">New:</span>{#each NEW as [w, h], i (w)}{#if i}<span aria-hidden="true">·</span>{/if}<a href={h}><span class="visually-hidden">New&#32;</span>{w}</a>{/each}</nav><span class="seg" role="group" aria-label="Show as"><button type="button" data-mlist="" aria-pressed={!list} onclick={() => go({ list: '' })}>Map</button><button type="button" data-mlist="1" aria-pressed={list} onclick={() => go({ list: '1' })}>List</button></span></div>
       {#if !map}<p class="more">Pacto could not read the environments: the map is unknown, not empty.</p>
       {:else if list}
         <div class="mt-listv"><label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p><ul class="rows">{#each listed as b, i (i)}<li><span class="t1"><a href={b.h}>{b.n}</a>{#if b.found} <span class="tag dash">found</span>{/if}</span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/each}</ul></div>
@@ -166,7 +184,8 @@
           <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
           {#if gseg}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Gates on the way into {gseg.b} <span class="more">{gseg.l?.name ?? gseg.lid} · {gseg.a} → {gseg.b}</span></h3>
             <ul class="rows mt-gl">{#each gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : [] as g (g.type)}<li><span class="t1"><a href={mFHref('gb:' + g.type)}>◆ {g.type}</a> <span class="more">{g.rule || g.label}</span></span><span class="s more">{g.state}</span></li>{:else}<li class="more">No gate yet: changes pass straight through.</li>{/each}</ul>
-            <div class="mt-add"><a class="btn sm" href="#/build/new?goal=gate&step=1">Create a gate</a></div>
+            {@const here = gseg.l ? gatesAt(gseg.l, gseg.a, gseg.b) : []}{@const other = (map?.gates ?? []).filter((g) => !here.some((x) => x.type === g.type))}{@const key = `${gseg.lid}|${gseg.a}>${gseg.b}`}
+            <div class="mt-add"><label class="fld"><span>Add a gate</span><select data-gsel={key} value={gSel || other[0]?.type || (map?.gates ?? [])[0]?.type || ''} onchange={(e) => (gSel = e.currentTarget.value)}>{#each map?.gates ?? [] as g (g.type)}{@const ex = here.some((x) => x.type === g.type)}<option value={g.type}>{g.type}{g.label !== g.type ? ` · ${g.label}` : ''}{ex ? ' (already on this step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-gadd={key} onclick={() => attach(gSel || other[0]?.type || (map?.gates ?? [])[0]?.type, gseg.lid, `${gseg.a}>${gseg.b}`)}>+ Add gate</button><a class="btn sm" href="#/build/new?goal=gate&step=1">Create a gate</a></div>{#if here.length}<p class="more mt-onstep">One gate per type on each step: {here.map((x) => x.type).join(', ')} {here.length === 1 ? 'is' : 'are'} already here.</p>{/if}<p class="mp-ref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
           {:else if gb}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">◆ {gb.type} <span class="more">gate · {gb.label}</span></h3>
             <h4 class="h4">Where it is used <span class="more">{gateUses(gb.type).length} · the environments whose way in it guards</span></h4><ul class="rows">{#each gateUses(gb.type) as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.lid}:${u.a}>${u.b}`)}>{u.name}: {u.a} → {u.b}</a></li>{:else}<li class="more">Not on any ladder yet.</li>{/each}</ul>
           {:else if r}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{r.name}</h3><dl class="kv"><dt>ladders</dt><dd>{ladIn(r).map((x) => x.name).join(', ') || 'none'}</dd><dt>targets</dt><dd>{r.envs.length}</dd></dl>
@@ -176,9 +195,9 @@
             {@const rest = M!.rungs.filter((r) => !l.path.includes(r.id))}<div class="mt-add"><label class="fld"><span>Add a step</span><select data-mlsel={l.id} value={addSel || rest[0]?.id || ''} onchange={(e) => (addSel = e.currentTarget.value)}>{#each M!.rungs as r (r.id)}<option value={r.id}>{r.name}{l.path.includes(r.id) ? ' (already a step)' : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-mladd={l.id} onclick={() => { const id = addSel || rest[0]?.id; if (id) ladPath(l.id, (p) => [...p, id]); addSel = ''; }}>Add a step</button></div><p class="mp-ref" id="mlref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>{#if drafted}<p class="more">A draft, not published: <a href={withQ(pathOf(), { cv: 'impact' })}>Preview the impact</a> plans it.</p>{/if}
             <h4 class="h4">Who follows it</h4><p>{l.services ? plural(l.services, 'service') : 'No services yet.'}</p><p><a class="btn sm" href="#/build/environments">Edit in Environments</a></p>
           {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
-        {#snippet legendExtra()}<li><a class="btn sm" href="#/build/environments?step=2"><span aria-hidden="true">+</span>{' '}New ladder</a></li>{/snippet}
+        {#snippet legendExtra()}<li><button type="button" class="btn sm" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button></li>{/snippet}
         {#snippet barExtra()}<a class="btn sm" href="#/build/new?goal=environment&step=1"><span aria-hidden="true">+</span>{' '}New environment</a>{/snippet}
-        <MetroCore G={{ rungs: M!.rungs, lads: M!.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${offIn(r)} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} />
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><div onclick={lineClick} ondragover={(e) => { if (gDrag && lineAt(e)) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; } }} ondrop={lineDrop}><MetroCore G={{ rungs: M!.rungs, lads: M!.ladders }} {F} mode="edit" root="Platform" {station} {marker} {card} {legendExtra} {barExtra} listMeta={(r, ls) => `${offIn(r)} · ${ls.map((l) => l.name).join(', ') || 'no ladder'}`} /></div>
         <details class="mp-shelf" open><summary><b>Golden paths</b> <span class="more">{golden.length} · bundle offerings for new services</span></summary><ul class="mp-gps">{#each golden as g (g.key)}<li class="mp-gp" class:inf={g.prov === 'inferred'}><span class="mp-gph"><a class="mp-gpn" href="#/golden-paths/{encodeURIComponent(g.n)}"><b>{g.n}</b></a>{#if g.prov === 'inferred'} <span class="tag dash">inferred</span>{/if}</span></li>{:else}<li class="more">{cat ? 'No golden path is published yet.' : 'Golden paths unknown: Pacto could not read the catalog.'}</li>{/each}</ul></details>
       {/if}
       <div id="cv-live" class="visually-hidden" aria-live="polite">{published ? `Published ${published}` : ''}</div>

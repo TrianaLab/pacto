@@ -602,10 +602,10 @@ test.describe('UC-BUILD-WRITE', () => {
     await page.route(/\/app\.wasm(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.goto(`?live=0#/build`);
     await page.waitForTimeout(4000);
-    await known('D-246', async () => {
+    {
       await expect(page.locator('body'), 'the page says the engine did not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
       await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
-    });
+    }
   });
 });
 test.describe('UC-OFFER-AUTHOR', () => {

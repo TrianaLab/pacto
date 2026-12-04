@@ -23,16 +23,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-15.2 | security | The security lens has no "N critical advisory affects N services" link to the advisory. | gaps UC-SECURITY-LENS happy |
 | D-15.12 | security | At 390 px the advisory page draws no problem marks where the mockup's ring drawing marks each revision (the port draws the focus diagram, not the mockup's vRing). | asym vulnerability |
 | D-15.11 | services | The service page's Security summary now counts the open vulnerabilities by severity from the demo's signed evidence (payments-reconciler: 1 critical), but names the SBOM format without its specification version ("SBOM SPDX", the mockup's "SBOM SPDX 2.3"): neither the fleet's SBOM summary nor the vulnerability summary carries the version the document declares. | asym service |
-| D-16.4 | build | Build > Environments: no "Add an environment to <ladder>" select. | crawl build-envs; gaps |
 | D-16.6 | build | Build > Environments: the new environment has no "Runs on" selector field. | crawl build-envs; gaps |
-| D-16.7 | build | Build > Environments: no "Services that follow it" rule select per ladder. | crawl build-envs; gaps |
-| D-16.8 | build | Build > Environments: no rule Value field (domain/team/label =). | crawl build-envs; gaps |
-| D-16.9 | build | Build > Environments: no "Group targets by the cluster label" select. | crawl build-envs; gaps |
-| D-16.11 | build | Build > Environments: "Delete ladder" is missing or not refused with LadderInUse while services follow it. | crawl build-envs; gaps |
-| D-16.12 | build | Build > Environments: the "Gate into <env>: <gate>" markers are missing or open nothing. | crawl build-envs; gaps |
-| D-16.13 | build | Build > Environments: "Why <env>?" opens no drawer with "Find a target or environment in <env>". | crawl build-envs; gaps |
-| D-16.15 | build | Build > Environments has no proposed-ladder link ("perf: proposed", the open ladder decision). | asym build-envs |
-| D-16.16 | build | Build > Environments: "{ } Code" navigates away instead of opening the Code dialog the other pages open. | asym build-envs (mockup dom+focus, real nav) |
 | D-17.1 | build | Build > Registry: "Remove imported catalog" cannot be clicked or opens nothing. | UC-SHARE-CATALOG edge; gaps |
 | D-17.2 | build | Remove imported catalog does not list the blocks from it in use. | gaps UC-SHARE-CATALOG edge |
 | D-17.3 | build | Remove imported catalog is not refused with CatalogInUse while its blocks are in use. | gaps UC-SHARE-CATALOG edge |
@@ -67,8 +58,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |
 | D-41 | sources | The source page links to `#/services/k8s-production-mesh` (a source id used as a service name), which is not found. | crawl (link target) |
 | D-42 | offerings | On `#/offerings/<inferred>?accept=1` the page header's Agent prompt and the "What a consumer may set" fold cannot be clicked: the header covers them. The mockup's accept view keeps them reachable. | crawl offering-accept |
-| D-43.1 | build | The Build map: dragging a gate from the Gates palette onto a line attaches nothing. | gaps UC-BUILD-WRITE happy |
-| D-43.2 | build | The Build map: a selected line offers no "+ Add gate" (the keyboard path for the drag). | gaps UC-BUILD-WRITE happy |
 | D-43.3 | build | Create an offering (`#/build/new?goal=offer`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.4 | build | Create a golden path (`goal=gp`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.5 | build | Create an environment (`goal=env`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
@@ -85,17 +74,12 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-76 | services | The parity service, payments-reconciler, has no "Runtime details live in your observability tool" link: the page reads the observability URL the contract declares in its readiness claims, and the Showcase declares none on purpose (DeclaresReadiness excludes it). The mockup's link is a fixed Grafana URL no source gives. Needs a product decision on which declared URL to read (a target's or a source's). | asym service |
 | D-78 | declare | The inferred service's figure now names the workload and the Backstage system Pacto read for legacy-billing, but the mockup also names the mesh edge (Istio: caller → service), the traces that saw a call and a CODEOWNERS line: the figure does not yet draw the observed calls by the source that saw them, and the demo reads no CODEOWNERS file. | asym service-inferred, service-declare |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
-| D-88.2 | build | The Build map has no "+ New ladder" button. | asym build |
 | D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |
 | D-88.4 | build | The Build map has no "More for <env>" menus. | asym build |
 | D-88.5 | build | The Build map has no placement rows ("<ladder>: <x> · would hold N"). | asym build |
 | D-88.6 | build | The Build map and code view have chips the mockup does not (gate chips check, person, readiness, impact; offering chips redis, messaging, "provided by …"; per-ladder gate lists). | asym build, build-code (extra) |
 | D-88.7 | build | The Build map's ladder rows act in place where the mockup opens the ladder. | asym build |
-| D-88.8 | build | Recipe tiles say "N slots" without "filled". | asym build, build-code |
-| D-89 | build | The Build "New …" links lose their space ("Newgolden path", "Newladder", "Newoffering") and there are extra "New environment" and "New gate" links. | asym build |
-| D-90 | build | Build has controls the mockup does not: "everything Pacto found" link and "Check the draft". | asym build, build-code (extra) |
 | D-91 | build | Create an offering > Found in your clusters lists none of the mockup's candidates (Crossplane PostgreSQL with backups, bucket, queue, replication group, Helm releases, Kubernetes objects; "Publish with defaults" per candidate). | asym build-goal-offer |
-| D-92 | build | The registry view has an extra "every one, in the Audit log" link. | asym build-registry (extra) |
 | D-93 | golden paths | The golden-path create page has Namespace and Owner fields the mockup does not. | asym golden-path-create (extra) |
 | D-94 | offerings | The request form has no "Environments: <env> ▾" picker. | asym offering-create |
 | D-95 | welcome | First run has no "Why?" explainer. | asym welcome |
@@ -211,8 +195,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
 | D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |
 | D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
-| D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
-| D-225 | build | The Owner hint says an empty owner keeps the one Pacto read, yet Review and publish refuses it with OwnerRequired [build-24]. | invariants UC-BUILD-WRITE happy |
 | D-226 | delivery | Next step up opens "Ask: pay-agent goes to auto-nonbreaking": the title names the raw autonomy level, and Ask stays enabled although the plan says proposing it is refused [delivery-06]. | audit UC-AUTONOMY edge |
 | D-227 | delivery | Each ladder chip is captioned with its whole Needs you question after a leading comma (", payments-ledger 1.6.0 changes the refunds API ... Promote it to test?") [delivery-14]. | audit UC-FEED edge |
 | D-228 | catalog | The inferred golden path springboot-service, listed under Golden paths, opens "No golden path named springboot-service", whose copy runs "see it.Back to golden paths" [catalog-19]. | audit UC-GP-ACCEPT edge |
@@ -233,7 +215,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-243 | home | Group by Team keeps the map on the Names level of the highlighted item instead of returning to Groups [home-18]. | audit UC-MAP edge |
 | D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
 | D-245 | metrics | A deep link to Metrics opens on another scope than a click on Metrics when the sign-in answers late [metrics-10]. | audit UC-METRICS edge |
-| D-246 | build | An engine that fails to load on Build leaves the page with no message and no retry [build-33]. | audit UC-BUILD-WRITE edge |
 | D-247 | metrics | Contract completeness reads 75% over "39 of 111 fully described" (35%) [metrics-07]. | audit UC-METRICS edge |
 
 ## Audit findings whose check passes on this demo
@@ -247,3 +228,6 @@ a finding a journey title names that is neither in a row nor here.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [build-20] Review and publish names the registry it signs to, What Pacto writes and the History: invariants `[UC-BUILD-WRITE] happy: Review and publish says where it signs to`.
+- [build-24] An empty owner on a first publish is refused at the Owner field with OwnerRequired, as its hint says; the offering then publishes by digest: invariants `[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest`.
+- [build-33] An engine that fails to load on Build says so with Try again: audit `[UC-BUILD-WRITE] edge: an engine that fails to load on Build`.
