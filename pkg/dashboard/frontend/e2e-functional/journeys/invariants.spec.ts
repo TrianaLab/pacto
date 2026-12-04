@@ -192,7 +192,7 @@ test.describe('UC-MAP', () => {
     expect(groups.length, 'the map answers groups').toBeGreaterThan(0);
     expect(groups.reduce((a, g) => a + g.services, 0), 'the groups hold every service').toBe(r.body?.totals?.services);
     const catchAll = groups.filter((g) => /^\(/.test(g.key) && g.key !== '(external)' && g.services > 0).map((g) => g.label);
-    await known('D-221', async () => expect(catchAll.length, `catch-all domain groups (${catchAll.join(', ')})`).toBeLessThanOrEqual(1));
+    expect(catchAll.length, `catch-all domain groups (${catchAll.join(', ')})`).toBeLessThanOrEqual(1);
   });
 });
 

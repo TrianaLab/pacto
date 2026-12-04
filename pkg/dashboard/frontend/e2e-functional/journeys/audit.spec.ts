@@ -43,9 +43,8 @@ test.describe('UC-AGENT', () => {
     await open(page, '#/');
     await page.locator('#connect-btn').click();
     const urls = [...(await dialog(page).innerText()).matchAll(/https?:\/\/[^\s]+\/(llms\.txt|mcp)\b/g)].map((m) => m[0]);
-    await known('D-108', async () => {
-      for (const u of urls) expect((await page.request.get(u)).status(), `${u} answers, or the panel says it is not there offline`).toBe(200);
-    });
+    expect(urls.length, 'the panel names the hosted agent context').toBeGreaterThan(0);
+    for (const u of urls) expect((await page.request.get(u)).status(), `${u} answers`).toBe(200);
   });
 });
 

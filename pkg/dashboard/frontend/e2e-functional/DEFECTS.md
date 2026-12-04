@@ -120,7 +120,6 @@ the journeys in `journeys/audit.spec.ts`.
 | id | area | defect | found by |
 |----|------|--------|----------|
 | D-105 | build | Create agent access (`goal=agent`) never calls /api/block/plan or reaches an enabled Publish [build-06]. | gaps UC-BUILD-WRITE edge |
-| D-108 | home | A URL the Agents panel tells a person to paste (`/llms.txt`, `/mcp`) does not answer, and the panel does not say it is unavailable offline [metrics-05]. | audit UC-AGENT happy |
 | D-113 | offerings | Steps of an offering request are stubs or have no way forward, while the stepper ticks them done [catalog-01]. | audit UC-OFFER-REQUEST happy |
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
 | D-115 | sources | Connecting Argo CD stops at a stub; step 3 has no enabled Publish [catalog-20]. | audit UC-CONNECT-SOURCE happy |
@@ -202,7 +201,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
 | D-219 | contracts | An infrastructure claim names no digest it is pinned to and shows "phase unknown" [contracts-30]. | invariants UC-CONTRACT happy |
 | D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
-| D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
 | D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |
 | D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
 | D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
@@ -245,3 +243,5 @@ a finding a journey title names that is neither in a row nor here.
 - [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
 - [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.
 - [home-08] The cause drill names its owner (Owned by), its Failing checks and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.
+- [metrics-05] The Agents panel's hosted context link answers, offline too: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools on every page`.
+- [home-14] The map groups services without a domain in one group: invariants `[UC-MAP] edge: the map groups services without a domain in one group`.
