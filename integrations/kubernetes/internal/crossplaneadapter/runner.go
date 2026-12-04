@@ -531,7 +531,7 @@ func appliedBy(u *unstructured.Unstructured, p delivery.ProvisionIntent, c deliv
 // is why the adapter writes nothing. The plan names the repository as
 // oci://host/path; the registry client parses a bare reference.
 func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange) (offeringSchema, string, error) {
-	ref := strings.TrimPrefix(c.OfferingRepository, "oci://") + "@" + c.OfferingDigest
+	ref := contract.TrimOCIScheme(c.OfferingRepository) + "@" + c.OfferingDigest
 	if s, ok := r.offerings[ref]; ok {
 		return s, "", nil
 	}
@@ -603,7 +603,7 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 // the consumer revision p renders.
 func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) (evidenceenvelope.Envelope, error) {
 	ref := contract.TrimOCIScheme(p.Revision)
-	repo, _, _ := strings.Cut(ref, "@")
+	repo := contract.OCIRepository(ref)
 	now := r.now().UTC()
 	use := evidence.SubjectRef{Kind: "configuration", Name: c.Configuration}
 	prov := evidence.Provenance{Collector: ProducerID, DetectedAt: now}

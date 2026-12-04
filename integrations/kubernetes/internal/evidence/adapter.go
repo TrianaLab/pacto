@@ -36,6 +36,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
@@ -298,11 +299,10 @@ func (a *Adapter) managedTrust(key crypto.Signer, cfg Config) map[string][]byte 
 func contractRepos(cfg Config) []string {
 	out := make([]string, 0, len(cfg.Subjects)+len(cfg.SubjectPrefixes))
 	for _, s := range cfg.Subjects {
-		repo, _, _ := strings.Cut(strings.TrimPrefix(s, "oci://"), "@")
-		out = append(out, repo)
+		out = append(out, contract.OCIRepository(s))
 	}
 	for _, p := range cfg.SubjectPrefixes {
-		out = append(out, strings.TrimSuffix(strings.TrimPrefix(p, "oci://"), "/"))
+		out = append(out, strings.TrimSuffix(contract.TrimOCIScheme(p), "/"))
 	}
 	sort.Strings(out)
 	return slices.Compact(out)

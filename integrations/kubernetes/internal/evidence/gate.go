@@ -18,6 +18,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 )
@@ -151,7 +152,7 @@ func trustHeld(data map[string][]byte, configKey string) string {
 // host, empty when every one is.
 func otherHost(subjects []string, host string) string {
 	for _, s := range subjects {
-		if h, _, _ := strings.Cut(strings.TrimPrefix(s, "oci://"), "/"); h != host {
+		if h, _, _ := strings.Cut(contract.TrimOCIScheme(s), "/"); h != host {
 			return h
 		}
 	}

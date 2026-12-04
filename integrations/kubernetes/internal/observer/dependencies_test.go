@@ -641,7 +641,7 @@ func TestObserveDependenciesDim_SubjectIdentity(t *testing.T) {
 	}
 }
 
-func TestStripRefSuffix(t *testing.T) {
+func TestMatchesRefBase(t *testing.T) {
 	tests := []struct {
 		name string
 		ref  string
@@ -659,12 +659,13 @@ func TestStripRefSuffix(t *testing.T) {
 		{name: "ported registry tagged", ref: "oci://registry:5000/payments:1.2.3", want: "registry:5000/payments"},
 		{name: "ported registry digest", ref: "oci://registry:5000/payments@sha256:abcd", want: "registry:5000/payments"},
 		{name: "ported registry no scheme", ref: "registry:5000/payments:1.2.3", want: "registry:5000/payments"},
+		// A tag beside the digest: the old last-'@' strip kept the tag.
+		{name: "tag and digest", ref: "oci://registry/service:1.0.0@sha256:abcd", want: "registry/service"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := stripRefSuffix(tt.ref)
-			if got != tt.want {
-				t.Errorf("stripRefSuffix(%q) = %q, want %q", tt.ref, got, tt.want)
+			if !matchesRef(tt.ref, tt.want) {
+				t.Errorf("matchesRef(%q, %q) = false, want the same base", tt.ref, tt.want)
 			}
 		})
 	}

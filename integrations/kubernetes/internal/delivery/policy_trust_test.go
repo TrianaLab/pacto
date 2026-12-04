@@ -186,7 +186,9 @@ func TestWatchPolicyNarrowingRejudges(t *testing.T) {
 }
 
 func TestPolicyRepo(t *testing.T) {
-	for ref, want := range map[string]string{"r.io:5000/p:v1": "r.io:5000/p", "r.io/p@sha256:1": "r.io/p", "r.io:5000/p": "r.io:5000/p"} {
+	for ref, want := range map[string]string{"r.io:5000/p:v1": "r.io:5000/p", "r.io/p@sha256:1": "r.io/p", "r.io:5000/p": "r.io:5000/p",
+		// a tag beside the digest used to stay on the repository
+		"r.io/p:v1@sha256:1": "r.io/p"} {
 		if got := policyRepo(ref); got != want {
 			t.Errorf("%s: %s", ref, got)
 		}

@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -653,13 +654,8 @@ func (p *Publishers) verifiedPolicy(ctx context.Context, reg publish.Registry, d
 // policyRepo is the repository of a policy reference, repo:tag or
 // repo@digest.
 func policyRepo(ref string) string {
-	if repo, _, ok := strings.Cut(ref, "@"); ok {
-		return repo
-	}
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		return ref[:i]
-	}
-	return ref
+	repo, _, _ := contract.SplitOCIRef(ref)
+	return repo
 }
 
 // pinRead is the pin a watch uses, the high-water mark it moves to and what

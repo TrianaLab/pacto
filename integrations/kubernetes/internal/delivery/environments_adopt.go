@@ -272,7 +272,7 @@ func (r *EnvironmentReconciler) adoptionInput(ctx context.Context, st *placement
 		in.Values = delivery.SelectedValues(delivery.ApplyRef{Kind: delivery.ApplierArgoCD, Name: o.Name}, u.Object, nil, stage.Namespace, env)
 	}
 	in.Live, in.LiveDocs, in.LiveUnread = r.liveObjects(ctx, o.Kind, u)
-	repo, _ := contract.SplitOCIDigest(strings.TrimPrefix(t.e.artifact, "oci://"))
+	repo, _ := contract.SplitOCIDigest(contract.TrimOCIScheme(t.e.artifact))
 	in.Candidate = r.candidate(ctx, st, t, repo)
 	if c := in.Candidate; c != nil && repo != "" {
 		ins := delivery.InspectRevision(ctx, r.Cluster.Registry(), repo, c.Digest, delivery.ManifestTarget{Namespace: stage.Namespace},

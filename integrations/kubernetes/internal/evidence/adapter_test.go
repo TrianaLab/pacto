@@ -398,3 +398,14 @@ func TestAdapterWriteErrorsFailTheSync(t *testing.T) {
 		t.Errorf("a state another replica created failed the sync: %v", err)
 	}
 }
+
+// TestContractReposDropTagAndDigest: a subject's grant is its repository
+// alone; a tag beside the digest used to stay on it and match nothing.
+func TestContractReposDropTagAndDigest(t *testing.T) {
+	d := "@sha256:" + strings.Repeat("a", 64)
+	got := contractRepos(Config{Subjects: []string{"oci://r.io/a/svc" + d, "oci://r.io/a/svc:1.0.0" + d},
+		SubjectPrefixes: []string{"oci://r.io/b/"}})
+	if want := []string{"r.io/a/svc", "r.io/b"}; !slices.Equal(got, want) {
+		t.Fatalf("contractRepos = %v, want %v", got, want)
+	}
+}

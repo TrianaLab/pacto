@@ -14,6 +14,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // Key names a workload: its namespace, kind and name.
@@ -45,12 +48,12 @@ func Digests(pods []corev1.Pod, owners map[types.UID]Owner) map[Key][]RunningIma
 			ids[s.Name] = s.ImageID
 		}
 		for _, c := range p.Spec.Containers {
-			digest, ok := digestOf(ids[c.Name])
+			d, ok := digestOf(ids[c.Name])
 			if !ok {
 				continue
 			}
 			repo, tag := repositoryAndTag(c.Image)
-			img := RunningImage{Repository: repo, Tag: tag, Digest: digest}
+			img := RunningImage{Repository: repo, Tag: tag, Digest: d}
 			if !slices.Contains(out[k], img) {
 				out[k] = append(out[k], img)
 			}
@@ -75,8 +78,8 @@ func workloadOf(p *corev1.Pod, owners map[types.UID]Owner) (Key, bool) {
 // (docker-pullable://repo@sha256:<hex> or repo@sha256:<hex>). A bare
 // sha256:<hex> is a config id, which no images record names.
 func digestOf(imageID string) (string, bool) {
-	_, digest, ok := strings.Cut(imageID, "@")
-	return digest, ok && sha256RE.MatchString(digest)
+	_, d := contract.SplitOCIDigest(imageID)
+	return d, digest.Valid(d)
 }
 
 // repositoryOf is image's repository with tag and digest removed and Docker
@@ -87,10 +90,8 @@ func repositoryOf(image string) string {
 }
 
 func repositoryAndTag(image string) (repo, tag string) {
-	image, _, _ = strings.Cut(image, "@")
-	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
-		image, tag = image[:i], image[i+1:]
-	}
+	image, _ = contract.SplitOCIDigest(image)
+	image, tag, _ = contract.SplitOCITag(image)
 	first, _, slash := strings.Cut(image, "/")
 	if !slash {
 		image = "library/" + image

@@ -9,7 +9,6 @@ package delivery
 
 import (
 	"context"
-	"strings"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -17,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
 // producerKinds are the producer package kinds a cluster can hold.
@@ -53,9 +53,9 @@ func InstalledProducers(ctx context.Context, c client.Reader) ([]block.Installed
 func installedProducer(u unstructured.Unstructured) block.InstalledProducer {
 	pkg, _, _ := unstructured.NestedString(u.Object, "spec", "package")
 	resolved, _, _ := unstructured.NestedString(u.Object, "status", "resolvedPackage")
-	_, digest, _ := strings.Cut(resolved, "@")
+	_, digest := contract.SplitOCIDigest(resolved)
 	if digest == "" {
-		_, digest, _ = strings.Cut(pkg, "@")
+		_, digest = contract.SplitOCIDigest(pkg)
 	}
 	health := "unknown"
 	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
