@@ -8299,6 +8299,19 @@ export interface components {
             /** @description The record is older than the freshness window, its age is unknown or a newer version was refused */
             stale?: boolean;
         };
+        "Fleet.ServiceErrorBudgets": {
+            /** @description One per Stage of the service, by environment then Stage */
+            items: components["schemas"]["Fleet.StageErrorBudget"][] | null;
+            /**
+             * @description read, partial (some namespaces or Stages could not be read), hidden (you may not list Stages) or not-read (no cluster to read delivery from)
+             * @enum {string}
+             */
+            read: "read" | "partial" | "hidden" | "not-read";
+            /** @description Why the budgets are partial, hidden or not read */
+            reason?: string;
+            /** @description What could not be read, each with why */
+            unreadable?: string[] | null;
+        };
         "Fleet.ServiceHit": {
             businessDomain?: string;
             businessDomainUnknown?: boolean;
@@ -8419,6 +8432,8 @@ export interface components {
             contractCompleteness?: components["schemas"]["Fleet.ServiceCompleteness"];
             dependencies: components["schemas"]["Fleet.Relationship"][] | null;
             dependents: string[] | null;
+            /** @description Each Stage's error budget as the delivery promoter last read it, read as you; present only when asked for (errorBudget) */
+            errorBudgets?: components["schemas"]["Fleet.ServiceErrorBudgets"];
             /** @description Where each field of the current revision comes from: declared, accepted, attested or inferred */
             fields?: components["schemas"]["Fleet.FieldsPreview"];
             meta: components["schemas"]["Fleet.Meta"];
@@ -8547,6 +8562,36 @@ export interface components {
             serviceKey?: string;
             source: string;
             window: string;
+        };
+        "Fleet.StageErrorBudget": {
+            /** @description When it was read (RFC 3339) */
+            asOf?: string;
+            /**
+             * @description complete when a source answered
+             * @enum {string}
+             */
+            completeness: "complete" | "unknown";
+            environment: string;
+            /**
+             * @description observed: what the source measured
+             * @enum {string}
+             */
+            provenance: "observed";
+            /** @description What the source was asked */
+            query?: string;
+            /**
+             * Format: int64
+             * @description Percent left, rounded down; below 0 overspent; absent when unknown
+             */
+            remaining?: number;
+            /** @description The provider that answered */
+            source?: string;
+            /** @enum {string} */
+            sourceType?: "prometheus" | "grafana" | "openslo" | "mira";
+            /** @description The Stage, namespace/name (cluster/namespace/name when read from another cluster) */
+            stage: string;
+            /** @description Why it is unknown */
+            why?: string;
         };
         "Fleet.StateSummary": {
             dataCriticality?: string;
@@ -15365,6 +15410,8 @@ export interface operations {
             query: {
                 /** @description Domain-qualified ServiceKey (or a unique service name) */
                 key: string;
+                /** @description Also read, as you, the error budget the delivery promoter last read on each Stage of the service (errorBudgets) */
+                errorBudget?: boolean;
             };
             header?: never;
             path?: never;

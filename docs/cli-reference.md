@@ -2410,9 +2410,10 @@ pacto fleet get [service] [flags]
 **Flags:**
 
 ```
-  -h, --help[=true|false]     help for get
-      --installation string   read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the service is the child service's name or domain/name
-      --target string         inspect an operational target by key or name
+      --error-budget[=true|false]   also read, with your cluster credentials, the error budget the delivery promoter last read on each Stage of the service
+  -h, --help[=true|false]           help for get
+      --installation string         read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the service is the child service's name or domain/name
+      --target string               inspect an operational target by key or name
 ```
 
 ### `pacto fleet graph`

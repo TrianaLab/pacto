@@ -82,3 +82,11 @@ query, `asOf`, `completeness` and `provenance: observed`. Without a value,
 `errorBudget` on `pacto delivery plan`, `pacto_delivery_operation_plan` and
 `POST /api/delivery/plan`. A client holds no SLO source credentials, so its
 plan judges the budget the promoter last read.
+
+A service's fleet read carries the budget of each of its Stages when you ask
+for it: `pacto fleet get <service> --error-budget`, `pacto_fleet_get` with
+`errorBudget: true` and `GET /api/fleet/service?key=<service>&errorBudget=true`
+answer `errorBudgets`, read with your own cluster credentials. A Stage the
+promoter reads no budget for is `unknown` with `why`. When the Stages could
+not be read, `read` says `hidden`, `partial` or `not-read` with the reason;
+an MCP server over HTTP reads none for its callers.

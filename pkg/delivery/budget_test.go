@@ -336,3 +336,22 @@ func TestErrorBudgetCodesAreCatalogCodes(t *testing.T) {
 		}
 	}
 }
+
+// A service's Stages carry the budget the promoter last read, by
+// environment then Stage; one it never read is unknown with why, and a
+// Stage of another service is left out.
+func TestStageBudgets(t *testing.T) {
+	pct := 40
+	st := func(ns, name, svc, env string, b *ErrorBudget) StageObject {
+		return StageObject{Metadata: ObjectMeta{Namespace: ns, Name: name}, Spec: StageSpec{Service: ServiceRef{Name: svc}, Environment: env}, Status: StageStatus{ErrorBudget: b}}
+	}
+	got := StageBudgets([]StageObject{
+		st("prod", "payments", "payments", "prod", &ErrorBudget{Remaining: &pct, Completeness: BudgetComplete, Provenance: "observed", Source: "prom", SourceType: "prometheus", AsOf: "t"}),
+		st("dev", "payments", "payments", "dev", nil),
+		st("prod", "orders", "orders", "prod", nil),
+	}, "payments", "")
+	if len(got) != 2 || got[0].Stage != "dev/payments" || got[0].Completeness != BudgetUnknown || got[0].Why == "" || got[0].Remaining != nil ||
+		got[1].Stage != "prod/payments" || got[1].Remaining == nil || *got[1].Remaining != 40 || got[1].Source != "prom" {
+		t.Fatalf("got %+v", got)
+	}
+}

@@ -48,7 +48,7 @@ func TestMCPFleetEntitiesGroup(t *testing.T) {
 }
 
 func TestMCPFleetGetCarriesGroup(t *testing.T) {
-	text := resultText(t, callHandler(t, fleetGetTool(), fleetGetHandler(groupedFleet(t)), map[string]any{"service": groupedCart}))
+	text := resultText(t, callHandler(t, fleetGetTool(), fleetGetHandler(groupedFleet(t), nil), map[string]any{"service": groupedCart}))
 	for _, want := range []string{`"group"`, `"key":"argocd//cart"`, `"label":"Argo CD Application cart"`, `"repositories"`, `"url":"https://github.com/acme/shop"`} {
 		if !strings.Contains(strings.ReplaceAll(text, `": "`, `":"`), want) {
 			t.Errorf("get lacks %s:\n%s", want, text)

@@ -15,7 +15,7 @@ func TestFleetGetHandoverProvenance(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out fleet.ServiceView
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"service": "invoices"}), &out)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "invoices"}), &out)
 	if len(out.Replaces) != 1 || out.Replaces[0].Link != "inferred-from" || out.Replaces[0].By != "ana@acme.com" || out.Replaces[0].Workload == nil {
 		t.Fatalf("replaces %+v", out.Replaces)
 	}

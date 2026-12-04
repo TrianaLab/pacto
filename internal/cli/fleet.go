@@ -39,7 +39,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	addFleetSourceFlags(cmd.PersistentFlags())
 
 	cmd.AddCommand(newFleetSearchCommand(svc, v))
-	cmd.AddCommand(newFleetGetCommand(svc, v))
+	cmd.AddCommand(newFleetGetCommand(svc, v, d))
 	cmd.AddCommand(newFleetGraphCommand(svc, v))
 	cmd.AddCommand(newFleetStatusCommand(svc, v, rec))
 	cmd.AddCommand(newFleetProvidersCommand(svc, v))
@@ -529,7 +529,7 @@ func searchFilterFromCmd(cmd *cobra.Command, text string) (fleet.SearchFilter, e
 	}, err
 }
 
-func newFleetGetCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
+func newFleetGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get [service]",
 		Short: "Inspect a logical service, an external system or an operational target",
@@ -575,9 +575,14 @@ func newFleetGetCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if eb, _ := cmd.Flags().GetBool("error-budget"); eb {
+				b := stageErrorBudgets(d)(cmd.Context(), sv.Service.Key)
+				sv.ErrorBudgets = &b
+			}
 			return printFleetService(cmd, sv, v.GetString(outputFormatKey))
 		},
 	}
+	cmd.Flags().Bool("error-budget", false, "also read, with your cluster credentials, the error budget the delivery promoter last read on each Stage of the service")
 	cmd.Flags().String("target", "", "inspect an operational target by key or name")
 	cmd.Flags().String("installation", "", installationFlagHelp+"; the service is the child service's name or domain/name")
 	return cmd

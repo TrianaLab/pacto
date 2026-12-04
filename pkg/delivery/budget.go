@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // Error budget sources delivery.gates.providers may configure beside the
@@ -480,4 +482,30 @@ func (b miraBudget) remaining(ctx context.Context, service, _ string, now time.T
 		return 0, errQ.String(), err
 	}
 	return 1 - ratioOf(errs, total)/(1-b.objective), errQ.String(), nil
+}
+
+// noBudgetRead is why a Stage carries no error budget.
+const noBudgetRead = "the promoter reads no error budget for this Stage: it declares no errorBudget gate and the promoter configures no SLO source"
+
+// StageBudgets are the error budgets of the Stages of service (in domain)
+// among stages, as the promoter last read them, by environment then Stage:
+// one it never read is unknown with why.
+func StageBudgets(stages []StageObject, service, domain string) []fleet.StageErrorBudget {
+	out := []fleet.StageErrorBudget{}
+	for _, st := range stages {
+		if !OfService(st, service, domain) {
+			continue
+		}
+		row := fleet.StageErrorBudget{Environment: st.Spec.Environment, Stage: StageKey(st.Metadata, st.Metadata.Name),
+			Completeness: BudgetUnknown, Provenance: "observed", Why: noBudgetRead}
+		if b := st.Status.ErrorBudget; b != nil {
+			row.Remaining, row.Completeness, row.Provenance, row.Source, row.SourceType, row.Query, row.AsOf, row.Why =
+				b.Remaining, b.Completeness, b.Provenance, b.Source, b.SourceType, b.Query, b.AsOf, b.Why
+		}
+		out = append(out, row)
+	}
+	slices.SortFunc(out, func(a, b fleet.StageErrorBudget) int {
+		return cmp.Or(cmp.Compare(a.Environment, b.Environment), cmp.Compare(a.Stage, b.Stage))
+	})
+	return out
 }
