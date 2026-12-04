@@ -300,7 +300,7 @@ func (st *acceptanceStore) judgeOne(ctx context.Context, repo *remote.Repository
 	if b := stmt.Predicate.Break; b != nil && q.Expires != nil {
 		expires = q.Expires(*b)
 	}
-	state, reason := delivery.JudgeAcceptance(stmt, signer, st.rules, st.acceptanceOwner(ctx, q), expires, st.now())
+	state, reason := delivery.JudgeAcceptance(stmt, signer, st.rules, st.acceptanceOwner(ctx, q), expires, at, st.now())
 	return delivery.JudgedAcceptance{Record: stmt.Predicate, ID: id, Ref: q.Repo + "@" + d.Digest.String(), Signer: signer.Subject,
 		Issuer: signer.Issuer, State: state, Reason: reason, SignedAt: at}, "", nil
 }
