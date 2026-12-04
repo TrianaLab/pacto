@@ -380,6 +380,7 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	for _, v := range p.Verdicts {
 		printVerdict(w, "  ", v)
 	}
+	printPlanWaves(w, p.Waves)
 	printPlanManifests(w, p)
 	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
@@ -393,6 +394,25 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	printPrecedent(w, p.Precedent)
 	for _, n := range p.Next {
 		_, _ = fmt.Fprintf(w, "next:      %s\n", n)
+	}
+}
+
+// printPlanWaves prints the waves pacto.waves moves the version through,
+// one line each with at most five of its Stages, marking the Stage's own.
+func printPlanWaves(w io.Writer, p *delivery.WavePlan) {
+	if p == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "waves:     this Stage is in wave %d of %d\n", p.Current, len(p.Waves))
+	for _, wave := range p.Waves {
+		names := make([]string, 0, 5)
+		for _, t := range wave.Stages[:min(len(wave.Stages), 5)] {
+			names = append(names, t.Stage+" "+t.State)
+		}
+		if more := len(wave.Stages) - len(names); more > 0 {
+			names = append(names, fmt.Sprintf("+%d more", more))
+		}
+		_, _ = fmt.Fprintf(w, "  wave %d %s: %s\n", wave.Number, wave.State, strings.Join(names, ", "))
 	}
 }
 

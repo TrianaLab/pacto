@@ -104,7 +104,14 @@ const readinessNote = " A promote into a production Stage plans pacto.readiness 
 const vulnerabilityNote = " A Stage with gates.vulnerabilities plans pacto.vulnerabilities over the signed evidence attached to the version's images; " +
 	"its citation code says why: VulnerabilityBlocksPromotion (a Fail naming the ids) rejects it until a fixed version, a VEX statement or an owner's exception covers them, " +
 	"and VulnerabilityUnknown, ScanTooOld or EvidenceUnsigned (no readable, fresh or trusted evidence) " +
-	"asks a person to accept the unknown; run pacto ci scan on the bundle to refresh the evidence."
+	"asks a person to accept the unknown; run pacto ci scan on the bundle to refresh the evidence." +
+	wavesNote
+
+// wavesNote says how an agent reads the waves gate of a Stage that opts
+// into it.
+const wavesNote = " A Stage with gates.waves plans pacto.waves, and plan.waves lists every wave of the service's Stages in the environment and the current one: " +
+	"WavePending waits until the earlier waves verified the version and their wait passed, WaveFailed (the version failed on an earlier Stage) asks a person to approve the next wave, " +
+	"and WavesUnknown asks a person to accept the unknown."
 
 // registerDelivery adds the delivery tools. writes registers propose and
 // cancel; the command layer passes true only when the caller is not a human
