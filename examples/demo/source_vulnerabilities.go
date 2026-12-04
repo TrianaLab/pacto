@@ -28,6 +28,9 @@ var (
 	vulnCVE39120     = vuln.Finding{ID: "CVE-2026-39120", Aliases: []string{"GHSA-3f8w-qq2r-x5hm"}, Package: vulnHTTPKit, Severity: vuln.SeverityHigh, FixedIn: "2.4.2"}
 )
 
+// vulnGated are the services orgEvidence answers for: their production Stages declare the vulnerability gate.
+var vulnGated = map[string]bool{orgShowcase: true, "payments-ledger": true, "payments-batch": true, "payments-worker": true}
+
 // orgEvidence is the vulnerability evidence of service s's revision m minors
 // past production (m < 0 before it), or nil when the demo reads none for it.
 func orgEvidence(s orgfleet.Service, version string, m int) *vuln.Evidence {

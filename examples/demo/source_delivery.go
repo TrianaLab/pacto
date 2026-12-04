@@ -185,7 +185,10 @@ func newStage(service, env string) *delivery.StageObject {
 	s.Spec.Gates.Verify.Checks = story.Checks(service, env)
 	if env == story.Prod { // production judges each release for two hours (Delivery draws it as the soak gate)
 		s.Spec.Gates.Verify.Window = "2h"
-		// and refuses a critical vulnerability in the signed scans of its images (the demo's vulnerability evidence)
+	}
+	// the services the demo attaches signed vulnerability evidence to (source_vulnerabilities.go) refuse a critical
+	// vulnerability on the way into production; the story's beats read no evidence, so their Stages leave the gate off
+	if env == story.Prod && vulnGated[service] {
 		s.Spec.Gates.Vulnerabilities = &delivery.VulnerabilityGate{MinSeverity: "critical"}
 	}
 	// Most simulated Stages have already climbed the autonomy ladder, so the
