@@ -165,8 +165,19 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 		fmt.Fprintf(&b, "  origin:\n    ref: oci://ghcr.io/trianalab/pacto/http-service:1.0.0\n    digest: %s\n", golden)
 	}
 	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n    visibility: internal\ndependencies:\n")
+	s.writeDependencies(&b, version)
+	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
+	s.writeReadiness(&b, now)
+	if s.Name == Showcase {
+		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n")
+	}
+	return s.parse(version, []byte(b.String()))
+}
+
+// writeDependencies writes the dependencies s declares at version.
+func (s Service) writeDependencies(b *strings.Builder, version string) {
 	dep := func(name, compat string, required bool) {
-		fmt.Fprintf(&b, "  - name: %s\n    ref: oci://ghcr.io/trianalab/pacto/%s\n    required: %t\n    compatibility: \"%s\"\n", name, name, required, compat)
+		fmt.Fprintf(b, "  - name: %s\n    ref: oci://ghcr.io/trianalab/pacto/%s\n    required: %t\n    compatibility: \"%s\"\n", name, name, required, compat)
 	}
 	// The offerings they consume: four services in five a PostgreSQL
 	// database (more than a page of 50 consumers), every third a Redis cache,
@@ -186,7 +197,7 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	}
 	// From its production version on, Showcase also claims the object store.
 	if s.Name == Showcase && version >= s.Version(0) {
-		fmt.Fprintf(&b, "  - name: objectstore\n    ref: %s\n    required: true\n    compatibility: \"^1.0.0\"\n", ObjectStore)
+		fmt.Fprintf(b, "  - name: objectstore\n    ref: %s\n    required: true\n    compatibility: \"^1.0.0\"\n", ObjectStore)
 	}
 	switch {
 	case s.OutOfRange:
@@ -198,12 +209,6 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	default:
 		dep("api-gateway", "^1.0.0", false)
 	}
-	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
-	s.writeReadiness(&b, now)
-	if s.Name == Showcase {
-		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n")
-	}
-	return s.parse(version, []byte(b.String()))
 }
 
 // writeReadiness writes s's readiness section, expiring a year after now,
