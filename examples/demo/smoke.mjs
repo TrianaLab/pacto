@@ -122,10 +122,10 @@ check("fleet target detail resolves by key", tdetail.target && tdetail.target.ke
 
 // The recorded kernel finding the target page renders as "seen by: Kubernetes + kernel"
 // (collectorLabel in the frontend maps the collector k8s-observer+ebpf to that label).
-const kernelKey = Object.keys(snap.targets || {}).find((k) => JSON.stringify(snap.targets[k]).includes("INTERFACE_ABSENT"));
-const kernelDetail = kernelKey ? JSON.stringify(json(call("GET", `/api/fleet/target?key=${encodeURIComponent(kernelKey)}`))) : "";
-check("a recorded INTERFACE_ABSENT finding cites collector k8s-observer+ebpf",
-  kernelDetail.includes("INTERFACE_ABSENT") && kernelDetail.includes('"k8s-observer+ebpf"'), kernelKey);
+// Several targets carry an INTERFACE_ABSENT finding; the kernel-recorded one is among them, wherever the map puts it.
+const absentKeys = Object.keys(snap.targets || {}).filter((k) => JSON.stringify(snap.targets[k]).includes("INTERFACE_ABSENT"));
+const kernelKey = absentKeys.find((k) => JSON.stringify(json(call("GET", `/api/fleet/target?key=${encodeURIComponent(k)}`))).includes('"k8s-observer+ebpf"'));
+check("a recorded INTERFACE_ABSENT finding cites collector k8s-observer+ebpf", !!kernelKey, absentKeys.join(", "));
 
 // Impact: payments-service's oldest revision against its newest, resolved
 // entirely from embedded bundles, no OCI. Uses the same published snapshot the
@@ -300,13 +300,14 @@ const carolsApproval = (json(call("GET", opPath)).operation?.status?.approvals |
 check("carol's approval records her classification and access",
   carolsApproval.classifiedBy === "user" && /^update /.test(carolsApproval.access || "")
     && carolsApproval.accessSource === "self-subject-access-review" && !!carolsApproval.accessAt, JSON.stringify(carolsApproval));
-const hist = json(call("GET", "/api/delivery/history")).histories || [];
+// both lists page (25 rows by default, at most 200): read the widest page
+const hist = json(call("GET", "/api/delivery/history?limit=200")).histories || [];
 check("history has a verified stream and one with problems",
   hist.some((h) => h.verified && h.completeness === "complete")
     // Without a Stage the summary counts problems instead of listing them.
     && hist.some((h) => (h.problemCount || 0) > 0 && (h.unreadableCount || 0) > 0));
 check("the refused 2.4.3 is listed", (json(call("GET", "/api/delivery/refusals")).refusals || []).some((r) => r.version === "2.4.3" && r.requiredBump === "major"));
-const ladder = json(call("GET", "/api/delivery/autonomy")).stages || [];
+const ladder = json(call("GET", "/api/delivery/autonomy?limit=200")).stages || [];
 const level = (ns, st) => ladder.find((s) => s.namespace === ns && s.stage === st) || {};
 check("fraud observes, and Pacto noted it would have shipped 1.0.0",
   level("test", "fraud").level === "observe" && level("test", "fraud").lastShadow?.predicted === "Proceeds" && level("test", "fraud").proposal?.level === "advise");
