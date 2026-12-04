@@ -93,7 +93,7 @@ describe('the catalog read', () => {
     entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
     detail.mockResolvedValue({ entity: { kind: 'offering', key: 'postgresql' }, offering: { consumers: { items: [], total: 0 } } });
     audit.mockResolvedValue({ events: [], total: 0 });
-    providers.mockResolvedValue({ providers: [{ name: 'Crossplane', cluster: 'production', status: 'available', provenance: 'inferred', usedFor: ['provisioning engine; profile idp offers it'] }, { name: 'Flux', status: 'available', usedFor: ['service-grouping'] }] });
+    providers.mockResolvedValue({ providers: [{ name: 'Crossplane', cluster: 'production', status: 'available', provenance: 'inferred', usedFor: ['provisioning engine; profile platform offers it'] }, { name: 'Flux', status: 'available', usedFor: ['service-grouping'] }] });
     const pgPage = await offeringPage('postgresql');
     expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
     expect(audit).toHaveBeenCalledWith({ object: ['postgresql'], limit: 50 });

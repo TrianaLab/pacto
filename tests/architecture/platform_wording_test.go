@@ -20,8 +20,10 @@ var idpProfile = regexp.MustCompile(`profile[=: ]+["'\[{]?idp\b|hardened,idp\b|\
 
 // platformWordingOwnedElsewhere are the paths that record history: the
 // migration guide and the built dashboard; the changelogs are skipped by
-// name. The docs are held like every other file.
-var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/"}
+// name; the mockup suite's vocabulary rule names the word it forbids. The
+// docs are held like every other file.
+var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/",
+	"pkg/dashboard/frontend/e2e-mockup/domain-model.yaml", "pkg/dashboard/frontend/e2e-mockup/domain-model-test.mjs"}
 
 // TestPlatformNeverIDP: outside history, no tracked file says
 // "IDP" for a platform or spells the platform profile and values key idp. A

@@ -39,6 +39,7 @@ jobs:
       delivery: ${{ steps.filter.outputs.delivery }}
       delivery_ui: ${{ steps.filter.outputs.delivery_ui }}
       perf: ${{ steps.filter.outputs.perf }}
+      compose_live: ${{ steps.filter.outputs.compose_live }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -159,8 +160,6 @@ jobs:
               # projects — the kind fixture AND the distributed Compose artifact —
               # plus the shared harness. A change there changes what they prove.
               - 'tests/acceptance/**'
-              # The browser checks the Compose leg runs against its live demo.
-              - 'pkg/dashboard/frontend/e2e-live/**'
               # The starter catalog: idp-starter-vcluster applies its vcluster
               # package to a real cluster, and the idp-starter scenarios copy the
               # pack the builder packs into a registry as a catalog start.
@@ -336,6 +335,10 @@ jobs:
             # perf-envtest measures the dashboard's delivery and fleet views and
             # the promoter against a real apiserver, so it runs for changes to
             # them, to the operator and to the harness (tests/perf/README.md).
+            # The browser checks the Compose leg runs against its live demo: their own filter, so a frontend
+            # change never starts every kind leg (the e2e filter holds no frontend path).
+            compose_live:
+              - 'pkg/dashboard/frontend/e2e-live/**'
             perf:
               - 'pkg/dashboard/**'
               - 'pkg/delivery/**'
@@ -885,12 +888,12 @@ jobs:
   # it: the demo application is published to a local registry with `docker compose
   # publish` and then executed straight out of it BY DIGEST. Nothing on the
   # execution path reads the repository — not even a compose file — which is the
-  # claim, so it is the test. Same `e2e` filter as the kind shards: the heavy
+  # claim, so it is the test. The `e2e` filter of the kind shards, plus its own live browser checks: the heavy
   # verticals run for anything that can change what they prove, plus the nightly
   # schedule + manual dispatch.
   ci-e2e-compose:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.compose_live == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

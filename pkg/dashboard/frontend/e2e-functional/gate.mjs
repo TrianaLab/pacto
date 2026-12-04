@@ -37,7 +37,8 @@ const cli = [...new Set([...cliDoc.matchAll(/^#+ `(pacto [a-z -]+)`/gm)].map((m)
 const mcpRemoved = new Set([...rd(path.join(ROOT, 'docs', 'mcp-reference.md')).matchAll(/^\| `(pacto_[a-z_]*[a-z])` \|.*\| Removed\b/gm)].map((m) => m[1]));
 // an argument the reference names in backticks (pacto_export's pacto_namespace) is no tool
 const mcpArguments = new Set(['pacto_namespace']);
-const mcp = [...new Set(['mcp-reference.md', 'mcp-delivery-tools.md', 'fleet-tools.md'].flatMap((f) => [...rd(path.join(ROOT, 'docs', f)).matchAll(/`(pacto_[a-z_]*[a-z])`/g)].map((m) => m[1])))].filter((t) => !mcpRemoved.has(t) && !mcpArguments.has(t));
+// the MCP pages the docs keep: a page the docs cut removed is skipped, never a crash (mcp-reference.md always holds every tool)
+const mcp = [...new Set(['mcp-reference.md', 'mcp-delivery-tools.md', 'fleet-tools.md'].filter((f) => f === 'mcp-reference.md' || fs.existsSync(path.join(ROOT, 'docs', f))).flatMap((f) => [...rd(path.join(ROOT, 'docs', f)).matchAll(/`(pacto_[a-z_]*[a-z])`/g)].map((m) => m[1])))].filter((t) => !mcpRemoved.has(t) && !mcpArguments.has(t));
 const stories = CAT.sources.stories.map(String);
 const docs = CAT.sources.docs;
 // the plans folder is gitignored: when present, the pinned story list must still be the folder's
