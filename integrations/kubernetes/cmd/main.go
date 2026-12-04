@@ -50,6 +50,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
@@ -61,6 +62,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/idpinstalls"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installerworkload"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/linker"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
@@ -1068,13 +1070,18 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	if err := evidenceCfg.Validate(); err != nil {
 		return fmt.Errorf("invalid evidence configuration: %w", err)
 	}
+	var adapterSync evidence.AdapterSync
+	if adapter != nil {
+		adapter.Reader, adapter.Client, adapter.Config = mgr.GetAPIReader(), mgr.GetClient(), evidenceCfg
+		adapterSync = adapter
+	}
 	if err := mgr.Add(&evidence.Reconciler{
 		Client:    mgr.GetClient(),
 		APIReader: mgr.GetAPIReader(),
 		Scheme:    mgr.GetScheme(),
 		Config:    evidenceCfg,
 		Gate:      gate,
-		Adapter:   adapter,
+		Adapter:   adapterSync,
 		Recorder:  eventRecorder(mgr, o, "pacto-evidence"),
 	}); err != nil {
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
@@ -1100,7 +1107,8 @@ type installerOptions struct {
 
 func bindInstallerFlags(fs *flag.FlagSet, p *installerOptions) {
 	fs.BoolVar(&p.auto, "producer-installer-auto", false,
-		"Profile idp: run the producer installer Deployment only while "+evidence.PackagesAPI+" is served. It installs the "+
+		"Profile idp: run the producer installer Deployment only while "+installerworkload.PackagesAPI+
+			" is served. It installs the "+
 			"verified producers that name this cluster. Off removes the Deployment, never a package.")
 	fs.StringVar(&p.image, "producer-installer-image", "",
 		"The delivery image the installer runs (/producer-installer). Required with --producer-installer-auto.")
@@ -1116,8 +1124,9 @@ func bindInstallerFlags(fs *flag.FlagSet, p *installerOptions) {
 // neither.
 func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg evidence.Config) error {
 	p, fullname := o.producerInstaller, os.Getenv("OPERATOR_DEPLOYMENT_NAME")
-	in := &evidence.Installer{Reader: mgr.GetAPIReader(), Client: mgr.GetClient(), Config: cfg, Fullname: fullname,
-		Image: p.image, Registry: o.registry, Served: detection.ServedFor(mgr.GetConfig()), Resources: p.resources,
+	in := &installerworkload.Installer{Reader: mgr.GetAPIReader(), Client: mgr.GetClient(), Config: cfg,
+		Fullname: fullname,
+		Image:    p.image, Registry: o.registry, Served: detection.ServedFor(mgr.GetConfig()), Resources: p.resources,
 		Off: !p.auto}
 	switch {
 	case !p.auto && fullname == "":
@@ -1148,13 +1157,13 @@ func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg ev
 		if err := mgr.GetAPIReader().Get(ctx, client.ObjectKey{Namespace: namespace, Name: p.publishers}, cm); err != nil {
 			return nil, err
 		}
-		rules, err := producerinstaller.ParsePublishers([]byte(cm.Data[evidence.PublishersFile]))
+		rules, err := producerinstaller.ParsePublishers([]byte(cm.Data[installerworkload.PublishersFile]))
 		if err != nil {
 			return nil, err
 		}
 		// The installer verifies with the same root: the chart's trusted root, else public-good Sigstore.
 		tm := publicGood
-		if raw := strings.TrimSpace(cm.Data[evidence.TrustedRootFile]); raw != "" {
+		if raw := strings.TrimSpace(cm.Data[installerworkload.TrustedRootFile]); raw != "" {
 			if tm, err = root.NewTrustedRootFromJSON([]byte(raw)); err != nil {
 				return nil, fmt.Errorf("the producer trusted root: %w", err)
 			}
@@ -1195,13 +1204,13 @@ type namespaceGuard struct {
 // --crossplane-adapter-auto the provisioner and, with --idp-namespace-guard, the namespace guard),
 // nil outside platform. The guard row copies the provisioner's off reason.
 func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string,
-	adapter *evidence.Adapter, guard namespaceGuard) func(context.Context) []detect.Entry {
+	adapter *adapterworkload.Adapter, guard namespaceGuard) func(context.Context) []detect.Entry {
 	if !slices.Contains(inst.Profile, "platform") {
 		return nil
 	}
 	return func(ctx context.Context) []detect.Entry {
 		pieces := append([]detect.Entry{evidence.Piece(gate, enabled), detect.RecorderPiece(recorder)},
-			evidence.ProvisionerPiece(adapter)...)
+			adapterworkload.ProvisionerPiece(adapter)...)
 		if guard.state == "" {
 			return pieces
 		}
@@ -1322,7 +1331,7 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 
 // evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
 func evidenceComponents(mgr ctrl.Manager, o *options, namespace string, ident kubecluster.Identity,
-	kc authn.Keychain) (*evidence.Gate, *evidence.Adapter, func() string, error) {
+	kc authn.Keychain) (*evidence.Gate, *adapterworkload.Adapter, func() string, error) {
 	gate, url, err := evidenceGate(mgr, o, namespace, ident, kc)
 	if err != nil {
 		return nil, nil, nil, err
@@ -1334,13 +1343,13 @@ func evidenceComponents(mgr ctrl.Manager, o *options, namespace string, ident ku
 // newAdapter is the provider adapter under --crossplane-adapter-auto, else an Off one that removes its Deployment
 // (nil with no OPERATOR_DEPLOYMENT_NAME). It needs the operator's fullname (OPERATOR_DEPLOYMENT_NAME), which names
 // its objects.
-func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
+func newAdapter(mgr ctrl.Manager, o *options) (*adapterworkload.Adapter, error) {
 	a := o.adapter
 	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
 	switch {
 	case !a.auto && fullname != "":
 		// Off still removes the Deployment an earlier configuration applied.
-		return &evidence.Adapter{Fullname: fullname, Off: true}, nil
+		return &adapterworkload.Adapter{Fullname: fullname, Off: true}, nil
 	case !a.auto:
 		return nil, nil
 	}
@@ -1355,7 +1364,7 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 	if err := a.resources.Validate("crossplane adapter"); err != nil {
 		return nil, err
 	}
-	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
+	return &adapterworkload.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
 		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
 		ProviderRepos: a.providerRepos,
 		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o),
@@ -1369,13 +1378,13 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 // policy so the member verifies the same policy: the member chart refuses a
 // policy without them. ownerCheck fails startup on a signers file that
 // cannot be read, so the read error is not repeated here.
-func memberBaseline(o *options) *evidence.MemberBaseline {
+func memberBaseline(o *options) *adapterworkload.MemberBaseline {
 	_, pull, _ := strings.Cut(o.registryPullSecret, "/")
 	var signers []byte
 	if o.publishersPolicy != "" {
 		signers, _ = os.ReadFile(o.policySigners)
 	}
-	return &evidence.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
+	return &adapterworkload.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
 		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
 		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
 		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != "",

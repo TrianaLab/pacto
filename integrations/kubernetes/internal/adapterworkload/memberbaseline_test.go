@@ -5,7 +5,7 @@ Licensed under the MIT License.
 See LICENSE file in the project root for full license text.
 */
 
-package evidence
+package adapterworkload
 
 import (
 	"context"
@@ -26,7 +26,7 @@ import (
 
 // baselineReconciler is the adapter on, with the member baseline set and
 // EnvironmentConfig served unless served says otherwise.
-func baselineReconciler(t *testing.T, funcs interceptor.Funcs, objs ...client.Object) *Reconciler {
+func baselineReconciler(t *testing.T, funcs interceptor.Funcs, objs ...client.Object) *rig {
 	t.Helper()
 	r := adapterReconciler(funcs, objs...)
 	r.Adapter.Served = func(gv string) (bool, error) {
@@ -38,7 +38,7 @@ func baselineReconciler(t *testing.T, funcs interceptor.Funcs, objs ...client.Ob
 	return r
 }
 
-func baseline(t *testing.T, r *Reconciler) *unstructured.Unstructured {
+func baseline(t *testing.T, r *rig) *unstructured.Unstructured {
 	t.Helper()
 	u := &unstructured.Unstructured{}
 	u.SetGroupVersionKind(EnvironmentConfigGVK)

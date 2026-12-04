@@ -38,9 +38,9 @@ type Reconciler struct {
 	// Gate decides whether the server runs under Config.Auto; required then.
 	Gate *Gate
 
-	// Adapter, when set (--crossplane-adapter-auto), runs the provider
-	// adapter while the Evidence Server runs and its own gate is on.
-	Adapter *Adapter
+	// Adapter, when set, runs the provider adapter while the Evidence Server
+	// runs and its own gate is on.
+	Adapter AdapterSync
 
 	// Recorder reports the PactoRelabeled Event; nil leaves the log line as the
 	// only record.
@@ -82,8 +82,7 @@ func (r *Reconciler) syncAuto(ctx context.Context) error {
 	case !known:
 		log.Info("Evidence gate cannot tell; keeping the current state", "reason", e.Reason)
 		if r.Adapter != nil {
-			u := adapterUnknown("the Evidence Server gate cannot tell: " + e.Reason)
-			r.Adapter.state.Store(&u)
+			r.Adapter.Unknown(e.Reason)
 		}
 		return nil
 	case !on:
@@ -99,13 +98,9 @@ func (r *Reconciler) applyAll(ctx context.Context) error {
 	log.Info("Reconciling Evidence Server resources", "image", r.Config.Image, "namespace", r.Config.Namespace)
 	component.Relabel(ctx, "evidence", r.APIReader, r.Client, r.Recorder, ComponentValue, workload(r.Config.Namespace))
 
-	managed, err := r.syncAdapter(ctx, true, detect.Entry{})
+	secret, managed, err := r.syncAdapter(ctx, true, detect.Entry{})
 	if err != nil {
 		return fmt.Errorf("provider adapter: %w", err)
-	}
-	secret := ""
-	if managed != "" {
-		secret = r.Adapter.ManagedTrustSecret()
 	}
 	if err := r.apply(ctx, deploymentAC(r.Config, secret, managed)); err != nil {
 		return fmt.Errorf("deployment: %w", err)
@@ -145,10 +140,29 @@ func (r *Reconciler) Start(ctx context.Context) error {
 // nothing else to consider: the server is stateless, so removing it cannot
 // lose evidence.
 func (r *Reconciler) cleanup(ctx context.Context, why detect.Entry) error {
-	if _, err := r.syncAdapter(ctx, false, why); err != nil {
+	if _, _, err := r.syncAdapter(ctx, false, why); err != nil {
 		return fmt.Errorf("provider adapter: %w", err)
 	}
 	return component.Prune(ctx, "evidence", r.APIReader, r.Client, component.Owned(ComponentValue), workload(r.Config.Namespace))
+}
+
+// AdapterSync is the provider adapter as the Evidence Server's reconciler
+// drives it (adapterworkload.Adapter).
+type AdapterSync interface {
+	// Sync runs the adapter's gate after the server's decision (on, or off
+	// for the reason in why) and returns the managed trust Secret and
+	// checksum the server mounts, both empty while the adapter is off.
+	Sync(ctx context.Context, on bool, why detect.Entry) (secret, sum string, err error)
+	// Unknown records that the server's own gate cannot tell, for why.
+	Unknown(why string)
+}
+
+// syncAdapter is the adapter's Sync, nothing without an adapter.
+func (r *Reconciler) syncAdapter(ctx context.Context, on bool, why detect.Entry) (secret, sum string, err error) {
+	if r.Adapter == nil {
+		return "", "", nil
+	}
+	return r.Adapter.Sync(ctx, on, why)
 }
 
 // workload is the server's Service and Deployment in ns, in reverse order of

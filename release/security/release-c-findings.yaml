@@ -2311,14 +2311,16 @@
   actor: n/a
   scenario: Only the node agent's ServiceAccount carried the chart's imagePullSecrets -> with a private registry the managed dashboard, Evidence Server, provider adapter and producer installer could not pull their images, which pushes an installer to make the images public or to patch Deployments the operator then reverts (452-R1, operator-01/09).
   owner: 452-R1
-  files: [integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/component/labels.go, integrations/kubernetes/internal/evidence/apply.go, integrations/kubernetes/internal/evidence/adapter.go, integrations/kubernetes/internal/evidence/producers.go, integrations/kubernetes/internal/dashboard/apply.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
+  files: [integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/component/labels.go, integrations/kubernetes/internal/evidence/apply.go, integrations/kubernetes/internal/adapterworkload/adapter.go, integrations/kubernetes/internal/installerworkload/installer.go, integrations/kubernetes/internal/dashboard/apply.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
   status: fixed
   fix: 945d9a307
   tests:
-    - integrations/kubernetes/internal/evidence.TestManagedWorkloadsPullWithTheImagePullSecrets
+    - integrations/kubernetes/internal/evidence.TestEvidenceServerPullsWithTheImagePullSecrets
+    - integrations/kubernetes/internal/adapterworkload.TestAdapterPodGolden
+    - integrations/kubernetes/internal/installerworkload.TestInstallerPodGolden
     - integrations/kubernetes/internal/dashboard.TestDashboardPullsWithTheImagePullSecrets
     - chart:tests/nodeagent_test.yaml#hands the controller's imagePullSecrets to every managed workload
-  mutation: the adapter pod spec's WithImagePullSecrets removed; TestManagedWorkloadsPullWithTheImagePullSecrets went red (adapter pulls with []), restored green.
+  mutation: the adapter pod spec's WithImagePullSecrets removed; TestManagedWorkloadsPullWithTheImagePullSecrets went red (adapter pulls with []), restored green. After the R1.4 move to adapterworkload, component.PodSpec's WithImagePullSecrets removed turns TestAdapterPodGolden, TestInstallerPodGolden and TestEvidenceServerPullsWithTheImagePullSecrets red.
 - id: SEC-C-107
   source: security-review
   severity: medium

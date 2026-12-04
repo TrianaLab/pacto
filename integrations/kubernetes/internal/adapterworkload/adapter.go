@@ -5,7 +5,11 @@ Licensed under the MIT License.
 See LICENSE file in the project root for full license text.
 */
 
-package evidence
+// Package adapterworkload runs the provider adapter under profile platform:
+// the crossplane-adapter Deployment, its key, state and the managed trust
+// the Evidence Server mounts. The Evidence Server's reconciler drives it
+// through evidence.AdapterSync.
+package adapterworkload
 
 import (
 	"context"
@@ -18,6 +22,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -25,6 +30,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -34,6 +40,7 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -47,9 +54,9 @@ const (
 	// AdapterComponent tags every resource the adapter gate owns.
 	AdapterComponent = "crossplane-adapter"
 
-	// ManagedTrustMountPath is where the Evidence Server reads the trust
-	// config Pacto writes for the keys it issues (--trust-managed).
-	ManagedTrustMountPath = "/etc/pacto/trust-managed"
+	// FieldManager is the server-side apply field manager of the adapter's
+	// objects; releases before core 7 applied them as evidence.FieldManager.
+	FieldManager = "pacto-operator-adapter"
 
 	// RecordsTrustMountPath is the adapter's --records-trust directory.
 	RecordsTrustMountPath = "/etc/pacto/records-trust"
@@ -60,13 +67,10 @@ const (
 	managedTrustFile = "trust.yaml"
 	managedPubFile   = crossplaneadapter.ProducerID + ".pub"
 
-	volumeManagedTrust = "trust-managed"
 	volumeRecordsTrust = "records-trust"
 
-	// checksumManagedTrust rolls the Evidence Server when the managed trust
-	// changes; checksumRecordsTrust rolls the adapter when the recorder's
-	// identity does.
-	checksumManagedTrust = "pacto.trianalab.io/checksum-trust-managed"
+	// checksumRecordsTrust rolls the adapter when the recorder's identity
+	// changes.
 	checksumRecordsTrust = "pacto.trianalab.io/checksum-records-trust"
 )
 
@@ -79,6 +83,12 @@ const (
 // updates them, and writes the Pacto-owned trust Secret that scopes the
 // adapter's key to ResourceProvisioned reports about ProviderRepos.
 type Adapter struct {
+	// Reader reads uncached; Client applies, creates and deletes.
+	Reader client.Reader
+	Client client.Client
+	// Config is the Evidence Server's: its namespace, subjects, registry
+	// access, pull secrets and owner.
+	Config evidence.Config
 	// Fullname is the operator's fullname every adapter object is named after.
 	Fullname string
 	// Image is the delivery image, which ships /crossplane-adapter.
@@ -97,7 +107,7 @@ type Adapter struct {
 	// Served reports whether the cluster serves a group/version.
 	Served func(gv string) (bool, error)
 	// Resources overrides the adapter container's resource requirements.
-	Resources ResourcesConfig
+	Resources component.Resources
 	// Off is an adapter this installation does not turn on (no
 	// --crossplane-adapter-auto): its gate stays off, so a Deployment an
 	// earlier configuration applied is removed and no row is written.
@@ -112,6 +122,8 @@ type Adapter struct {
 
 	state    atomic.Pointer[detect.Entry]
 	checksum atomic.Pointer[string]
+	once     sync.Once
+	applier  component.Applier
 }
 
 // Name is the adapter's Deployment and ServiceAccount name.
@@ -152,18 +164,18 @@ func (a *Adapter) setChecksum(s string) { a.checksum.Store(&s) }
 
 // check decides the gate once: on, whether the decision is known, its row and,
 // when on, the recorder's published identity.
-func (a *Adapter) check(ctx context.Context, r client.Reader, evidenceOn bool, evidence detect.Entry) (bool, bool, detect.Entry, *corev1.ConfigMap) {
+func (a *Adapter) check(ctx context.Context, r client.Reader, evidenceOn bool, off detect.Entry) (bool, bool, detect.Entry, *corev1.ConfigMap) {
 	if a.Off {
 		return false, true, detect.ProvisionerPiece("off", "the adapter is not turned on", nil, detect.Complete, ""), nil
 	}
 	if !evidenceOn {
-		why := strings.TrimSpace(evidence.Evidence + " " + evidence.Reason)
+		why := strings.TrimSpace(off.Evidence + " " + off.Reason)
 		return false, true, detect.ProvisionerPiece("off", "the Evidence Server is off", []string{why}, detect.Complete, ""), nil
 	}
 	served, err := a.Served(CrossplaneAPI)
 	switch {
 	case err != nil:
-		return false, false, adapterUnknown("asking whether " + CrossplaneAPI + " is served failed: " + reason(err)), nil
+		return false, false, adapterUnknown("asking whether " + CrossplaneAPI + " is served failed: " + evidence.APIReason(err)), nil
 	case !served:
 		return false, true, detect.ProvisionerPiece("off", "Crossplane is not served ("+CrossplaneAPI+")", nil, detect.Complete, ""), nil
 	}
@@ -172,7 +184,7 @@ func (a *Adapter) check(ctx context.Context, r client.Reader, evidenceOn bool, e
 	case apierrors.IsNotFound(err):
 		return false, true, detect.ProvisionerPiece("off", "the delivery recorder has not published its identity yet", nil, detect.Complete, ""), nil
 	case err != nil:
-		return false, false, adapterUnknown("reading the delivery recorder's identity failed: " + reason(err)), nil
+		return false, false, adapterUnknown("reading the delivery recorder's identity failed: " + evidence.APIReason(err)), nil
 	}
 	return true, true, detect.ProvisionerPiece("on", "Crossplane is served and the Evidence Server runs", nil, detect.Complete, ""), cm
 }
@@ -181,63 +193,83 @@ func adapterUnknown(why string) detect.Entry {
 	return detect.ProvisionerPiece("unknown", "", nil, detect.Unknown, why)
 }
 
-// syncAdapter runs the adapter gate after the Evidence Server's decision and
-// returns the managed trust checksum the Evidence Server mounts, empty when
-// the adapter is off. Unknown keeps the last decision.
-func (r *Reconciler) syncAdapter(ctx context.Context, evidenceOn bool, evidence detect.Entry) (string, error) {
-	a := r.Adapter
-	if a == nil {
-		return "", nil
+// Unknown records that the Evidence Server's own gate cannot tell, for why.
+func (a *Adapter) Unknown(why string) {
+	u := adapterUnknown("the Evidence Server gate cannot tell: " + why)
+	a.state.Store(&u)
+}
+
+// Sync runs the adapter gate after the Evidence Server's decision
+// (evidenceOn, or off for the reason in off) and returns the managed
+// trust Secret and checksum the Evidence Server mounts, both empty when the
+// adapter is off. Unknown keeps the last decision.
+func (a *Adapter) Sync(ctx context.Context, evidenceOn bool, off detect.Entry) (secret, sum string, _ error) {
+	sum, err := a.sync(ctx, evidenceOn, off)
+	if sum != "" {
+		secret = a.ManagedTrustSecret()
 	}
-	on, known, e, recorder := a.check(ctx, r.APIReader, evidenceOn, evidence)
+	return secret, sum, err
+}
+
+func (a *Adapter) sync(ctx context.Context, evidenceOn bool, off detect.Entry) (string, error) {
+	on, known, e, recorder := a.check(ctx, a.Reader, evidenceOn, off)
 	a.state.Store(&e)
 	switch {
 	case !known:
 		return a.managedChecksum(), nil
 	case !on:
 		a.setChecksum("")
-		if note := r.syncMemberBaseline(ctx, false); note != "" {
+		if note := a.syncMemberBaseline(ctx, false); note != "" {
 			logf.FromContext(ctx).WithName("evidence").Info(note)
 		}
-		return "", component.Prune(ctx, AdapterComponent, r.APIReader, r.Client, component.Owned(AdapterComponent),
+		return "", component.Prune(ctx, AdapterComponent, a.Reader, a.Client, component.Owned(AdapterComponent),
 			[]component.Resource{{Kind: "Deployment", Obj: &appsv1.Deployment{},
-				Key: client.ObjectKey{Namespace: r.Config.Namespace, Name: a.Name()}}})
+				Key: client.ObjectKey{Namespace: a.Config.Namespace, Name: a.Name()}}})
 	}
-	sum, err := r.ensureAdapter(ctx, recorder)
+	sum, err := a.ensure(ctx, recorder)
 	if err != nil {
 		return a.managedChecksum(), err
 	}
 	a.setChecksum(sum)
-	if note := r.syncMemberBaseline(ctx, true); note != "" {
+	if note := a.syncMemberBaseline(ctx, true); note != "" {
 		e.Details = append(e.Details, note)
 		a.state.Store(&e)
 	}
 	return sum, nil
 }
 
-// ensureAdapter creates the adapter's key and state, copies the recorder's
+// apply applies ac as FieldManager, taking over what evidence.FieldManager
+// applied before.
+func (a *Adapter) apply(ctx context.Context, ac runtime.ApplyConfiguration) error {
+	a.once.Do(func() {
+		a.applier = component.Applier{Reader: a.Reader, Client: a.Client, Manager: FieldManager, From: evidence.FieldManager}
+	})
+	return a.applier.Apply(ctx, ac)
+}
+
+// ensure creates the adapter's key and state, copies the recorder's
 // identity, writes the managed trust and applies the Deployment, in that
 // order, and returns the managed trust checksum.
-func (r *Reconciler) ensureAdapter(ctx context.Context, recorder *corev1.ConfigMap) (string, error) {
-	a, ns := r.Adapter, r.Config.Namespace
-	key, err := installkey.Ensure(ctx, r.APIReader, r.Client, ns, a.KeySecret(), a.KeyAlgorithm)
+func (a *Adapter) ensure(ctx context.Context, recorder *corev1.ConfigMap) (string, error) {
+	ns := a.Config.Namespace
+	key, err := installkey.Ensure(ctx, a.Reader, a.Client, ns, a.KeySecret(), a.KeyAlgorithm)
 	if err != nil {
 		return "", err
 	}
-	if err := r.ensureState(ctx); err != nil {
+	if err := a.ensureState(ctx); err != nil {
 		return "", err
 	}
 	labels := component.Labels(AdapterComponent, a.Name())
 	trust := corev1ac.ConfigMap(a.TrustConfigMap(), ns).WithLabels(labels).WithData(recorder.Data)
-	if err := r.apply(ctx, trust); err != nil {
+	if err := a.apply(ctx, trust); err != nil {
 		return "", err
 	}
-	data := a.managedTrust(key, r.Config)
-	secret := corev1ac.Secret(a.ManagedTrustSecret(), ns).WithLabels(Labels()).WithType(corev1.SecretTypeOpaque).WithData(data)
-	if err := r.apply(ctx, secret); err != nil {
+	data := a.managedTrust(key, a.Config)
+	secret := corev1ac.Secret(a.ManagedTrustSecret(), ns).WithLabels(evidence.Labels()).WithType(corev1.SecretTypeOpaque).WithData(data)
+	if err := a.apply(ctx, secret); err != nil {
 		return "", err
 	}
-	if err := r.apply(ctx, a.deploymentAC(r.Config, checksum(recorder.Data))); err != nil {
+	if err := a.apply(ctx, a.deploymentAC(a.Config, checksum(recorder.Data))); err != nil {
 		return "", err
 	}
 	return checksum(data), nil
@@ -245,9 +277,9 @@ func (r *Reconciler) ensureAdapter(ctx context.Context, recorder *corev1.ConfigM
 
 // ensureState creates the adapter's empty state ConfigMap when it is absent;
 // the adapter only reads and updates it.
-func (r *Reconciler) ensureState(ctx context.Context) error {
-	key := client.ObjectKey{Namespace: r.Config.Namespace, Name: r.Adapter.StateConfigMap()}
-	switch err := r.APIReader.Get(ctx, key, &corev1.ConfigMap{}); {
+func (a *Adapter) ensureState(ctx context.Context) error {
+	key := client.ObjectKey{Namespace: a.Config.Namespace, Name: a.StateConfigMap()}
+	switch err := a.Reader.Get(ctx, key, &corev1.ConfigMap{}); {
 	case apierrors.IsNotFound(err):
 	case err != nil:
 		return err
@@ -255,8 +287,8 @@ func (r *Reconciler) ensureState(ctx context.Context) error {
 		return nil
 	}
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name,
-		Labels: component.Labels(AdapterComponent, r.Adapter.Name())}}
-	if err := r.Create(ctx, cm); err != nil && !apierrors.IsAlreadyExists(err) {
+		Labels: component.Labels(AdapterComponent, a.Name())}}
+	if err := a.Client.Create(ctx, cm); err != nil && !apierrors.IsAlreadyExists(err) {
 		return err
 	}
 	return nil
@@ -276,7 +308,7 @@ type managedTrustKey struct {
 // may report ResourceProvisioned only, about the contracts under the
 // Evidence Server's subjects and the providers of ProviderRepos (the
 // installation registry when none is set).
-func (a *Adapter) managedTrust(key crypto.Signer, cfg Config) map[string][]byte {
+func (a *Adapter) managedTrust(key crypto.Signer, cfg evidence.Config) map[string][]byte {
 	providers := a.ProviderRepos
 	if len(providers) == 0 && a.Registry != "" {
 		providers = []string{a.Registry}
@@ -295,7 +327,7 @@ func (a *Adapter) managedTrust(key crypto.Signer, cfg Config) map[string][]byte 
 // repository) and subject prefixes, sorted and unique. A subject prefix ends
 // in "/" and a contract-repo grant matches on segment boundaries, so the "/"
 // is dropped: kept, the grant would match no repository.
-func contractRepos(cfg Config) []string {
+func contractRepos(cfg evidence.Config) []string {
 	out := make([]string, 0, len(cfg.Subjects)+len(cfg.SubjectPrefixes))
 	for _, s := range cfg.Subjects {
 		out = append(out, contract.OCIRepository(s))
@@ -328,7 +360,7 @@ func defaultAdapterResources() corev1.ResourceRequirements {
 // state), the delivery image's /crossplane-adapter under the adapter's own
 // ServiceAccount, the recorder's identity at --records-trust and, when set,
 // the registry credentials. trustSum rolls it when that identity changes.
-func (a *Adapter) deploymentAC(cfg Config, trustSum string) *appsv1ac.DeploymentApplyConfiguration {
+func (a *Adapter) deploymentAC(cfg evidence.Config, trustSum string) *appsv1ac.DeploymentApplyConfiguration {
 	labels := component.Labels(AdapterComponent, a.Name())
 	args := []string{"--records-repository=" + a.RecordsRepository, "--records-trust=" + RecordsTrustMountPath,
 		"--evidence-url=" + evidenceURL(cfg), "--key-secret=" + a.KeySecret(), "--state-configmap=" + a.StateConfigMap(),
@@ -360,8 +392,8 @@ func (a *Adapter) deploymentAC(cfg Config, trustSum string) *appsv1ac.Deployment
 }
 
 // evidenceURL is the managed Evidence Server's internal URL.
-func evidenceURL(cfg Config) string {
-	return fmt.Sprintf("http://%s.%s.svc:%d", Name, cfg.Namespace, EvidencePort)
+func evidenceURL(cfg evidence.Config) string {
+	return fmt.Sprintf("http://%s.%s.svc:%d", evidence.Name, cfg.Namespace, evidence.EvidencePort)
 }
 
 // ProvisionerPiece is the profile platform provisioner row: the adapter gate's

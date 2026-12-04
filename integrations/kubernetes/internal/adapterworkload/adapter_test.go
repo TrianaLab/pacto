@@ -5,7 +5,7 @@ Licensed under the MIT License.
 See LICENSE file in the project root for full license text.
 */
 
-package evidence
+package adapterworkload
 
 import (
 	"context"
@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -51,14 +52,14 @@ func newAdapter(served bool) *Adapter {
 
 // adapterReconciler is an enabled Evidence Server reconciler with the
 // adapter on: Crossplane served and the recorder's identity published.
-func adapterReconciler(funcs interceptor.Funcs, objs ...client.Object) *Reconciler {
+func adapterReconciler(funcs interceptor.Funcs, objs ...client.Object) *rig {
 	objs = append(objs, recorderTrust("keys: [{name: recorder}]"))
 	r := newReconcilerWithInterceptors(enabledCfg(), funcs, objs...)
 	r.Adapter = newAdapter(true)
 	return r
 }
 
-func get[T client.Object](t *testing.T, r *Reconciler, name string, obj T) T {
+func get[T client.Object](t *testing.T, r *rig, name string, obj T) T {
 	t.Helper()
 	if err := r.Get(context.Background(), client.ObjectKey{Namespace: "test-ns", Name: name}, obj); err != nil {
 		t.Fatalf("get %s: %v", name, err)
@@ -66,7 +67,7 @@ func get[T client.Object](t *testing.T, r *Reconciler, name string, obj T) T {
 	return obj
 }
 
-func adapterDeployed(r *Reconciler) bool {
+func adapterDeployed(r *rig) bool {
 	err := r.Get(context.Background(), client.ObjectKey{Namespace: "test-ns", Name: r.Adapter.Name()}, &appsv1.Deployment{})
 	return err == nil
 }
@@ -197,7 +198,7 @@ func TestManagedTrustChecksumRollsServer(t *testing.T) {
 	if err := r.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	server := get(t, r, Name, &appsv1.Deployment{}).Spec.Template
+	server := get(t, r, evidence.Name, &appsv1.Deployment{}).Spec.Template
 	sum := server.Annotations[checksumManagedTrust]
 	if sum == "" || !slices.Contains(server.Spec.Containers[0].Args, "--trust-managed") ||
 		!slices.ContainsFunc(server.Spec.Volumes, func(v corev1.Volume) bool {
@@ -212,7 +213,7 @@ func TestManagedTrustChecksumRollsServer(t *testing.T) {
 	if err := r.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if get(t, r, Name, &appsv1.Deployment{}).Spec.Template.Annotations[checksumManagedTrust] == sum {
+	if get(t, r, evidence.Name, &appsv1.Deployment{}).Spec.Template.Annotations[checksumManagedTrust] == sum {
 		t.Error("a new adapter key did not roll the Evidence Server")
 	}
 }
@@ -227,7 +228,7 @@ func TestAdapterGateOffWithoutCrossplane(t *testing.T) {
 		t.Errorf("row = %+v", e)
 	}
 	// The Evidence Server runs without the managed trust.
-	if args := get(t, r, Name, &appsv1.Deployment{}).Spec.Template.Spec.Containers[0].Args; slices.Contains(args, "--trust-managed") {
+	if args := get(t, r, evidence.Name, &appsv1.Deployment{}).Spec.Template.Spec.Containers[0].Args; slices.Contains(args, "--trust-managed") {
 		t.Errorf("args = %v", args)
 	}
 }
@@ -307,7 +308,7 @@ func TestAdapterGateUnknownKeepsState(t *testing.T) {
 	if err := r.Sync(context.Background()); err != nil || !adapterDeployed(r) {
 		t.Fatalf("unknown removed the adapter: %v", err)
 	}
-	if e := r.Adapter.Entry(); e.Completeness != detect.Unknown || get(t, r, Name, &appsv1.Deployment{}).Spec.Template.Annotations[checksumManagedTrust] != sum {
+	if e := r.Adapter.Entry(); e.Completeness != detect.Unknown || get(t, r, evidence.Name, &appsv1.Deployment{}).Spec.Template.Annotations[checksumManagedTrust] != sum {
 		t.Errorf("row = %+v", e)
 	}
 	// A recorder identity that cannot be read is unknown too.

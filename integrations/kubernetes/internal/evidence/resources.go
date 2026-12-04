@@ -41,6 +41,16 @@ const (
 	TrustMountPath = "/etc/pacto/trust"
 
 	volumeTrust = "trust"
+
+	// ManagedTrustMountPath is where the Evidence Server reads the trust
+	// config Pacto writes for the keys it issues (--trust-managed).
+	ManagedTrustMountPath = "/etc/pacto/trust-managed"
+
+	volumeManagedTrust = "trust-managed"
+
+	// checksumManagedTrust rolls the Evidence Server when the managed trust
+	// changes.
+	checksumManagedTrust = "pacto.trianalab.io/checksum-trust-managed"
 )
 
 // Labels returns the standard labels applied to all evidence resources.

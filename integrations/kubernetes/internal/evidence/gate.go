@@ -110,7 +110,7 @@ func (g *Gate) check(ctx context.Context) (on, known bool, e detect.Entry) {
 	case apierrors.IsNotFound(err):
 		return false, true, off("the trust Secret does not exist", secret)
 	case err != nil:
-		return unknown("reading the trust Secret failed: " + reason(err))
+		return unknown("reading the trust Secret failed: " + APIReason(err))
 	}
 	trust := trustHeld(s.Data, g.TrustConfigKey)
 	switch {
@@ -167,9 +167,9 @@ func unknown(why string) (bool, bool, detect.Entry) {
 	return false, false, detect.EvidencePiece("unknown", "", nil, detect.Unknown, why)
 }
 
-// reason is the Kubernetes reason class of err, so a row never carries a
+// APIReason is the Kubernetes reason class of err, so a row never carries a
 // server address.
-func reason(err error) string {
+func APIReason(err error) string {
 	if r := apierrors.ReasonForError(err); r != "" {
 		return string(r)
 	}
