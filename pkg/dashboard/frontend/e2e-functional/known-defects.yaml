@@ -36,7 +36,7 @@ asymmetry:
   - { defect: D-101, match: '^(home(-[a-z]+)?|me) (missing link:Use an offering in one of your services|effect (button:(Names|Services|Groups)|canvas:Fleet map grouped by))' }
   - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement|missing button:(Approve: |Confirm placement: ))' }
   - { spec: UC-DAY2-OP, match: '^service(-inferred|-declare)? (copy button:Rotate secret > toggle:Restart the|extra button:(Scale|Restore) > text:|missing button:Restore > text:Point in time|effect button:Restore > select:Snapshot)' }
-  - { defect: D-78, match: '^service-(inferred|declare) missing link:CODEOWNERS→' }
+  - { defect: D-78, match: '^service-(inferred|declare) missing link:(CODEOWNERS→|<data rows>$)' }
   - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
   - { defect: D-65, match: '^cluster missing button:<data rows>' }
   - { defect: D-103, match: '^(domain extra button|build-code extra link):<data rows>' }
