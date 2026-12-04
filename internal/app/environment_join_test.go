@@ -116,7 +116,7 @@ func TestReadinessUnknownHoldsMemberRequest(t *testing.T) {
 // is pulled from the registry; one with no readiness lets the member take
 // requests, one with no contract or no offering named holds it.
 func TestEnvironmentReadinessReadsOffering(t *testing.T) {
-	st := delivery.ClusterJoinState{UID: memberA, State: delivery.JoinApproved, Status: fleet.SourceAvailable,
+	st := delivery.ClusterJoinState{UID: memberA, State: delivery.JoinApproved, Status: fleet.SourceAvailable, Requests: &delivery.JoinRequests{},
 		Provision: &delivery.JoinProvision{Environment: "pr-482", Offering: offeringRef, Operation: "op"}}
 	cases := []struct {
 		name   string

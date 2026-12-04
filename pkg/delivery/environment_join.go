@@ -56,7 +56,7 @@ func reportAt(r fleet.RawProvisioning) time.Time {
 // EnvironmentReadiness judges whether the environment member s was
 // produced for is ready for deliveries at now: the recorder joined it (its
 // join counts only while the newest report says Ready and names its key),
-// its snapshot is fresh and, when offering declares a readiness, that
+// its snapshot is fresh, it takes requests and, when offering declares a readiness, that
 // readiness passes (ReadinessVerdict). Anything not known is Unknown, which
 // never passes.
 func EnvironmentReadiness(s ClusterJoinState, offering *contract.Contract, offeringErr string, now time.Time) Verdict {
@@ -69,6 +69,8 @@ func EnvironmentReadiness(s ClusterJoinState, offering *contract.Contract, offer
 		return unknown("the cluster has not joined as the member of an environment")
 	case s.Status != fleet.SourceAvailable:
 		return unknown("the snapshot of environment " + s.Provision.Environment + " is not fresh")
+	case s.Requests == nil:
+		return unknown("the member of environment " + s.Provision.Environment + " does not take requests yet")
 	case offering == nil:
 		return unknown("the offering of environment " + s.Provision.Environment + " could not be read: " + offeringErr)
 	case offering.Readiness == nil:

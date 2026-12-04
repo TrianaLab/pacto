@@ -94,8 +94,9 @@ func producedMember(env string) delivery.ClusterJoinState {
 
 // TestMemberPlacementProvisioned: an environment the recorder joined a
 // produced cluster for is placed on that member only, confirmed by its
-// provision operation; a placement rule still wins, and the environment is
-// read for even when the member advertises none.
+// provision operation, even before it takes requests; a placement rule
+// still wins, and the environment is read for even when the member
+// advertises none.
 func TestMemberPlacementProvisioned(t *testing.T) {
 	states := append(members(), producedMember("pr-482"))
 	p := delivery.MemberPlacement(nil, states, billing, "pr-482", nil)
@@ -108,8 +109,10 @@ func TestMemberPlacementProvisioned(t *testing.T) {
 	}
 	noRequests := producedMember("pr-482")
 	noRequests.Requests = nil
-	if p := delivery.MemberPlacement(nil, []delivery.ClusterJoinState{noRequests}, billing, "pr-482", nil); len(p.Placed) != 0 || len(p.Unplaced) != 1 {
-		t.Fatalf("a produced member that takes no requests is left out: %+v", p)
+	// Placed before it takes requests: its environment's readiness holds it
+	// (TestEnvironmentReadiness).
+	if p := delivery.MemberPlacement(nil, []delivery.ClusterJoinState{noRequests}, billing, "pr-482", nil); len(p.Placed) != 1 || len(p.Unplaced) != 0 {
+		t.Fatalf("a produced member that takes no requests yet is not placed: %+v", p)
 	}
 	policy := &delivery.PlacementPolicy{Rules: []delivery.PlacementRule{{Name: "r", Environments: []string{"*"}, ClusterUIDs: []string{euUID}}}}
 	if p := delivery.MemberPlacement(policy, states, billing, "pr-482", nil); p.Source != delivery.PlacementFromPolicy {
@@ -121,7 +124,8 @@ func TestMemberPlacementProvisioned(t *testing.T) {
 }
 
 // TestReadinessBelowMinimumNamesChecks: an environment is ready only once
-// its member joined, its snapshot is fresh and its offering's readiness, if
+// its member joined, its snapshot is fresh, it takes requests and its
+// offering's readiness, if
 // declared, passes; below the minimum names the checks, and anything not
 // known is READINESS_UNKNOWN.
 func TestReadinessBelowMinimumNamesChecks(t *testing.T) {
@@ -129,6 +133,8 @@ func TestReadinessBelowMinimumNamesChecks(t *testing.T) {
 	m := producedMember("pr-482")
 	stale := m
 	stale.Status = fleet.SourceStale
+	noRequests := m
+	noRequests.Requests = nil
 	plain := &contract.Contract{}
 	below := &contract.Contract{Readiness: &contract.Readiness{Expires: "2030-01-01", Claims: []contract.ReadinessClaim{
 		{ID: "backups", Status: contract.StatusDone, Weight: 1}, {ID: "dr-drill", Status: contract.StatusNotDone, Weight: 1}}}}
@@ -143,6 +149,7 @@ func TestReadinessBelowMinimumNamesChecks(t *testing.T) {
 		{"ready", m, plain, delivery.Pass, "", "is ready"},
 		{"not joined", approvedMember(euUID, "x"), plain, delivery.Unknown, delivery.CodeReadinessUnknown, "has not joined"},
 		{"stale", stale, plain, delivery.Unknown, delivery.CodeReadinessUnknown, "not fresh"},
+		{"no requests yet", noRequests, plain, delivery.Unknown, delivery.CodeReadinessUnknown, "does not take requests yet"},
 		{"offering unread", m, nil, delivery.Unknown, delivery.CodeReadinessUnknown, "could not be read: down"},
 		{"below minimum", m, below, delivery.Fail, delivery.CodeReadinessBelowMinimum, "dr-drill"},
 	}
