@@ -46,6 +46,10 @@ type PeerOptions struct {
 	Member bool
 	// Policy holds the approver signers join records verify under.
 	Policy delivery.ClassPolicy
+	// PinSigner is this cluster's recorder key (the chart's pin-signer.yaml),
+	// the key an automatic join of a produced cluster verifies under
+	// (delivery.AutomaticJoinTrust). Empty counts no automatic join.
+	PinSigner []byte
 	// Client asks the SubjectAccessReviews.
 	Client client.Client
 	// Registry reaches the repository.
@@ -121,9 +125,16 @@ func (p *peerReader) joinsLocked(ctx context.Context) (delivery.ClusterJoinList,
 	p.list, p.repo = deliveryrecord.ReadJoins(ctx, deliveryrecord.JoinRead{Repository: p.o.Repository, Hub: p.o.ClusterID,
 		Policy: p.o.Policy, PolicyWhy: why, Records: &p.records, Authorize: p.review, Fetch: p.fetch,
 		Forbidden: apierrors.IsForbidden, VerifyPerson: signing.VerifyPersonRecord, OpenKey: signing.OpenKey,
-		Open: func(path string) (*remote.Repository, error) { return ocireferrer.Open(path, p.o.Registry) }, Now: now})
+		Open:        func(path string) (*remote.Repository, error) { return ocireferrer.Open(path, p.o.Registry) },
+		Provisioned: p.provisioned, Now: now})
 	p.until, p.byEnv = now.Add(peerListTTL), map[string]delivery.Members{}
 	return p.list, p.repo
+}
+
+// provisioned is the trust an automatic join of this hub verifies under:
+// its own recorder key, scoped to its environment streams.
+func (p *peerReader) provisioned(context.Context) (*delivery.TrustConfig, string) {
+	return delivery.AutomaticJoinTrust(p.o.PinSigner, p.o.ClusterID)
 }
 
 // fetch reads the snapshot bundle at reference and the ref it resolved to.

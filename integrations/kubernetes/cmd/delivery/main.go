@@ -254,14 +254,18 @@ func runPromoter(args []string) error {
 		return err
 	}
 	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(publish.NewClient(keychain, insecure...)))
+	pinSigner, err := readOptional(*pinSignerConfig)
+	if err != nil {
+		return fmt.Errorf("--pin-signer-config: %w", err)
+	}
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
-		keychain, insecure))
+		keychain, insecure, pinSigner))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
 	if err != nil {
 		return err
 	}
 	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
-		mgr.GetClient(), keychain, insecure)); err != nil {
+		mgr.GetClient(), keychain, insecure, pinSigner)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
@@ -575,11 +579,20 @@ func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.P
 }
 
 // peerOptions read the members that joined this cluster from targets, the
-// --targets-repository: none when it is empty.
+// --targets-repository: none when it is empty. pinSigner, this cluster's
+// recorder key, judges the automatic joins of the clusters it produced.
 func peerOptions(targets, clusterID string, member bool, policy core.ClassPolicy, c client.Client,
-	keychain authn.Keychain, insecure []string) delivery.PeerOptions {
+	keychain authn.Keychain, insecure []string, pinSigner []byte) delivery.PeerOptions {
 	return delivery.PeerOptions{Repository: targets, ClusterID: clusterID, Member: member, Policy: policy, Client: c,
-		Registry: readOnlyOptions(keychain, insecure), Now: time.Now}
+		Registry: readOnlyOptions(keychain, insecure), PinSigner: pinSigner, Now: time.Now}
+}
+
+// readOptional is the content of file, nil when file is empty.
+func readOptional(file string) ([]byte, error) {
+	if file == "" {
+		return nil, nil
+	}
+	return os.ReadFile(file)
 }
 
 // registryUsage is the --registry help of both delivery subcommands.

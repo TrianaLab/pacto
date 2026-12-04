@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +17,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -51,16 +49,15 @@ type JoinOptions struct {
 	// its operator's detection advertises: its plans read no joins and count
 	// one unread cluster, as its promoter does (delivery.MemberOnlyUnread).
 	Member bool
-	// Provisioned reads the hub recorder's key and the provisioning reports
-	// a join the recorder signed for a produced cluster is judged with
+	// Provisioned reads the hub recorder's key a join the recorder signed
+	// for a produced cluster is judged with
 	// (deliveryrecord.JoinRead.Provisioned); nil counts no such join.
 	Provisioned ProvisionedReader
 }
 
 // ProvisionedReader reads the trust the hub recorder's key verifies an
-// automatic join with and the provisioning reports that bind a produced
-// cluster's key, or why it could not.
-type ProvisionedReader = func(ctx context.Context) (*delivery.TrustConfig, []fleet.RawProvisioning, string)
+// automatic join with, or why it could not.
+type ProvisionedReader = func(ctx context.Context) (*delivery.TrustConfig, string)
 
 const (
 	// joinVerdictTTL is how long an approve review is remembered.
@@ -244,54 +241,19 @@ func producedBy(p *delivery.JoinProvision) *fleet.EnvironmentRef {
 	return &fleet.EnvironmentRef{Name: p.Environment, Offering: p.Offering, Revision: p.OfferingDigest}
 }
 
-// HubProvisioned reads what an automatic join is judged with from the hub's
-// own snapshot in repo (the pacto-targets repository), verified under the
-// installation key the detection at detected advertises, read with dyn: the
-// hub recorder's key its join block names, scoped to the hub's environment
-// streams, and the provisioning reports its evidence section carries. A
-// snapshot that cannot be read or verified, or names no recorder key, says
-// why.
-func HubProvisioned(dyn dynamic.Interface, detected, hub, repo string, now func() time.Time) ProvisionedReader {
-	return func(ctx context.Context) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
-		res, why := readDetection(ctx, dyn, detected, now)
-		switch {
-		case why != "":
-			return nil, nil, "the hub's detection could not be read: " + why
-		case res.Installation == nil || res.Installation.SnapshotKey == "":
-			return nil, nil, "the hub's detection names no installation key"
-		}
-		r, err := openTargets(repo)
-		var b []byte
-		if err == nil {
-			b, _, err = deliveryrecord.FetchTargetSnapshot(ctx, r, delivery.TargetSnapshotTagPrefix+hub)
-		}
+// HubProvisioned reads what an automatic join is judged with from the
+// hub's publisher trust config, read through d: the hub recorder's key (its
+// pin signer), scoped to the hub's environment streams
+// (delivery.AutomaticJoinTrust). It needs no detection, so a CI run reads it
+// with the hub's ConfigMap alone; a config that cannot be read says why.
+func HubProvisioned(d *Delivery, hub string) ProvisionedReader {
+	return func(ctx context.Context) (*delivery.TrustConfig, string) {
+		cfg, err := d.publisherConfig(ctx)
 		if err != nil {
-			return nil, nil, "the hub's snapshot could not be read: " + err.Error()
+			return nil, "the hub's publisher trust config could not be read: " + err.Error()
 		}
-		return hubProvisionedOf(b, hub, res.Installation.SnapshotKey)
+		return delivery.AutomaticJoinTrust([]byte(cfg.PinSigner), hub)
 	}
-}
-
-// hubProvisionedOf is HubProvisioned over bundle, the hub's snapshot, and
-// key, the base64 DER of the installation key it must verify under.
-func hubProvisionedOf(bundle []byte, hub, key string) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
-	trust := delivery.JoinTrust([]delivery.ClusterJoinState{{UID: hub, Name: "hub", PublicKey: key, State: delivery.JoinApproved}})
-	snap, err := deliveryrecord.OpenMember(bundle, trust, signing.OpenKey, hub)
-	switch {
-	case err != nil:
-		return nil, nil, "the hub's snapshot was not used: " + err.Error()
-	case snap.Join == nil || snap.Join.RecorderKey == nil:
-		return nil, nil, "the hub's snapshot names no recorder key: set delivery.recorder.signing.publicKey on the hub"
-	case len(snap.Evidence) == 0:
-		return nil, nil, "the hub's snapshot carries no provisioning reports: turn on the Evidence Server on the hub"
-	}
-	col, err := evidenceingest.TargetsCollection("hub-evidence", snap.Evidence)
-	if err != nil {
-		return nil, nil, "the hub's provisioning reports were not used: " + err.Error()
-	}
-	k := *snap.Join.RecorderKey
-	k.Name, k.Role, k.Streams = "hub-recorder", "", []string{"environments/" + url.PathEscape(hub) + "/*"}
-	return &delivery.TrustConfig{Keys: []delivery.TrustedKey{k}}, col.Provisioning, ""
 }
 
 // membersOnly is opts reading no candidates, however it resolves: the fleet

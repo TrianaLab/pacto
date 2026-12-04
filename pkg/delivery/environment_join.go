@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
@@ -74,4 +75,22 @@ func EnvironmentReadiness(s ClusterJoinState, offering *contract.Contract, offer
 		return Verdict{Gate: GateReadiness, Phase: "pre", Result: Pass, Message: "environment " + s.Provision.Environment + " is ready"}
 	}
 	return ReadinessVerdict(offering, now)
+}
+
+// AutomaticJoinTrust is the trust an automatic join of hub is verified with:
+// the hub recorder's key, as the installation's pin signer names it
+// (PublisherConfig.PinSigner), scoped to hub's environment streams only.
+// why says why there is none: no pin signer, or one that does not parse.
+func AutomaticJoinTrust(pinSigner []byte, hub string) (*TrustConfig, string) {
+	if len(pinSigner) == 0 {
+		return nil, "the installation names no recorder key (delivery.recorder.signing.publicKey or keyless recorder signing)"
+	}
+	t, err := ParseTrust(pinSigner)
+	if err != nil {
+		return nil, "the installation's recorder key does not parse: " + err.Error()
+	}
+	for i := range t.Keys {
+		t.Keys[i].Name, t.Keys[i].Role, t.Keys[i].Streams = "hub-recorder", "", []string{"environments/" + url.PathEscape(hub) + "/*"}
+	}
+	return &t, ""
 }

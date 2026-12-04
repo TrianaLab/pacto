@@ -194,8 +194,8 @@ const ciEnvironmentKey = "publish.environment"
 
 // ciEnvironment is the declared environment a publish run publishes into,
 // nil when none is named. Its hub is the current kubeconfig context, read
-// with the run's own credentials, the produced members judged with the
-// operator's detection at detected.
+// with the run's own credentials; a produced member's automatic join is
+// judged with the hub's publisher trust config, so it needs no detection.
 func ciEnvironment(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, detected string) *app.CIEnvironment {
 	_ = v.BindPFlag(ciEnvironmentKey, cmd.Flags().Lookup("environment"))
 	name := v.GetString(ciEnvironmentKey)

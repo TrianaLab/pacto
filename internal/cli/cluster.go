@@ -159,12 +159,12 @@ func joinsOn(ctx context.Context, dyn dynamic.Interface, registry, detected, pol
 			return app.JoinOptions{}, err
 		}
 	}
-	opts := app.JoinOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn),
-		Delivery: &app.Delivery{Dynamic: dyn, PolicyNamespace: policyNS, Now: time.Now}}
+	d := &app.Delivery{Dynamic: dyn, PolicyNamespace: policyNS, Now: time.Now}
+	opts := app.JoinOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn), Delivery: d,
+		Provisioned: app.HubProvisioned(d, hub)}
 	if detected != "" {
 		opts.Candidates = fleetsrc.ClustersReader(dyn, detected, time.Now)
 		opts.Member = app.AdvertisedMember(ctx, dyn, detected, time.Now)
-		opts.Provisioned = app.HubProvisioned(dyn, detected, hub, repo, time.Now)
 	}
 	return opts, nil
 }

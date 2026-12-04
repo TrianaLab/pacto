@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -13,29 +11,17 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
-	dynfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 const offeringRef = "oci://reg.example/acme/environment-vcluster@sha256:4b2a000000000000000000000000000000000000000000000000000000000000"
-
-// readyReport is the adapter's verified Ready report of env naming m.
-func readyReport(env string, m member) fleet.RawProvisioning {
-	return fleet.RawProvisioning{Kind: "configuration", Name: fleet.EnvironmentUse, Environment: env, Phase: string(evidence.PhaseReady), Verified: true,
-		ObservedAt: snapNow, Cluster: &evidence.ProducedCluster{UID: m.uid, MemberKeyID: m.join().KeyID, OIDCIssuer: "https://" + env,
-			KubeconfigSecret: "pacto-environments/" + env + "-kubeconfig"}}
-}
 
 // provisionJoin pushes the record rec, the hub recorder, signs approving m
 // for env.
@@ -53,7 +39,7 @@ func (e *joinEnv) provisionJoin(t *testing.T, m member, env string, rec ed25519.
 }
 
 // producedEnv is a hub with no approver signer whose recorder joined m for
-// pr-482, the env's reader judging that join with rec and the report.
+// pr-482, the env's reader judging that join with rec.
 func producedEnv(t *testing.T, m member) (*joinEnv, ProvisionedReader) {
 	t.Helper()
 	e := newPlanEnv(t)
@@ -61,9 +47,7 @@ func producedEnv(t *testing.T, m member) (*joinEnv, ProvisionedReader) {
 	e.publishTaking(t, m, e.clock, "prod")
 	e.provisionJoin(t, m, "pr-482", rec)
 	trust := &delivery.TrustConfig{Keys: []delivery.TrustedKey{{Name: "recorder", PublicKey: pemOf(t, rec)}}}
-	return e, func(context.Context) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
-		return trust, []fleet.RawProvisioning{readyReport("pr-482", m)}, ""
-	}
+	return e, func(context.Context) (*delivery.TrustConfig, string) { return trust, "" }
 }
 
 // TestClusterJoinsCallersCarryRecordsTrust: the reader set on the options
@@ -167,96 +151,33 @@ func TestEnvironmentReadinessReadsOffering(t *testing.T) {
 	}
 }
 
-// hubSnapshot is the hub's own snapshot: its recorder key and, when set,
-// an evidence section of body.
-func hubSnapshot(t *testing.T, hub member, rec ed25519.PrivateKey, body []byte) delivery.TargetSnapshot {
-	s := ledgerSnapshot(joinHub, snapNow)
-	s.Join = hub.join()
-	s.Join.RecorderKey = &delivery.TrustedKey{Name: "recorder", PublicKey: pemOf(t, rec), Streams: []string{"*/*/*"}}
-	s.Evidence = body
-	return s
-}
-
-func provisioningBody(t *testing.T, m member) []byte {
-	t.Helper()
-	b, err := json.Marshal(evidenceingest.TargetsResponse{SchemaVersion: evidenceingest.TargetsSchemaVersionCluster, GeneratedAt: snapNow,
-		Health: evidenceingest.SourceHealth{Status: evidenceingest.HealthReady}, Targets: []evidenceingest.TargetDTO{},
-		Provisioning: []evidenceingest.ProvisioningDTO{{Subject: "s", Service: "payments", ContractRef: "oci://reg.example/acme/payments@sha256:" + strings.Repeat("c", 64),
-			Producer: "adapter", Kind: "configuration", Name: fleet.EnvironmentUse, Environment: "pr-482", Phase: string(evidence.PhaseReady), Outcome: "Observed",
-			EvidenceAt: snapNow, AcceptedAt: snapNow, Cluster: readyReport("pr-482", m).Cluster}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
-// TestHubProvisioned: the hub's own snapshot, verified under the key its
-// detection advertises, gives the recorder key scoped to the hub's
-// environment streams and the reports its evidence section carries; any
-// gap says why.
+// TestHubProvisioned: the hub's publisher trust config gives the
+// recorder's pin signer scoped to the hub's environment streams, read with
+// no detection; a config with no pin signer, or none at all, says why.
 func TestHubProvisioned(t *testing.T) {
-	e := newJoinEnv(t, capabilities.ReferrersNative)
-	m := newMember(memberA, "vcluster")
-	hub := newMember(joinHub, "hub")
 	_, rec, _ := ed25519.GenerateKey(rand.Reader)
-	der, _ := x509.MarshalPKIXPublicKey(hub.key.Public())
-	key := base64.StdEncoding.EncodeToString(der)
-	pushAt(t, e.repo, hub.key, joinHub, hubSnapshot(t, hub, rec, provisioningBody(t, m)))
-	now := func() time.Time { return detectedNow }
-	dyn := func(inst *detect.Installation) *dynfake.FakeDynamicClient {
-		cm := detectedTargets(t, "", detectedNow)
-		b, _ := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: detectedNow, Cluster: joinHub, Installation: inst})
-		cm.Object["data"] = map[string]any{detect.ConfigMapKey: string(b)}
-		return dynfake.NewSimpleDynamicClient(runtime.NewScheme(), cm)
+	read := func(data map[string]any) (*delivery.TrustConfig, string) {
+		var objs []runtime.Object
+		if data != nil {
+			objs = append(objs, obj("v1", "ConfigMap", "pacto-delivery", delivery.PolicyConfigMap, map[string]any{"data": data}))
+		}
+		cluster, _, _ := deliveryFixture(t, "carol", nil, nil, objs...)
+		return HubProvisioned(&Delivery{Dynamic: cluster.Dynamic, PolicyNamespace: "pacto-delivery"}, joinHub)(t.Context())
 	}
-	trust, reports, why := HubProvisioned(dyn(&detect.Installation{Registry: "r", SnapshotKey: key}), "k8s:pacto/det", joinHub, e.repo, now)(t.Context())
-	if why != "" || len(trust.Keys) != 1 || trust.Keys[0].Streams[0] != "environments/"+joinHub+"/*" || len(reports) != 1 || reports[0].Cluster.UID != m.uid {
-		t.Fatalf("%+v %+v %q", trust, reports, why)
+	cfg, _ := json.Marshal(delivery.PublisherConfig{PinSigner: pemOf(t, rec)})
+	trust, why := read(map[string]any{delivery.PublishersKey: string(cfg)})
+	if why != "" || len(trust.Keys) != 1 || trust.Keys[0].Streams[0] != "environments/"+joinHub+"/*" || trust.Keys[0].Name != "hub-recorder" {
+		t.Fatalf("%+v %q", trust, why)
 	}
 	for name, c := range map[string]struct {
-		dyn  *dynfake.FakeDynamicClient
-		repo string
+		data map[string]any
 		want string
 	}{
-		"no installation key": {dyn(&detect.Installation{Registry: "r"}), e.repo, "names no installation key"},
-		"no detection":        {dynfake.NewSimpleDynamicClient(runtime.NewScheme()), e.repo, "detection could not be read"},
-		"no snapshot":         {dyn(&detect.Installation{Registry: "r", SnapshotKey: key}), e.repo + "-gone", "snapshot could not be read"},
+		"no pin signer": {map[string]any{delivery.PublishersKey: `{}`}, "names no recorder key"},
+		"bad signer":    {map[string]any{delivery.PublishersKey: `{"pinSigner":"keys: []"}`}, "does not parse"},
+		"no config map": {nil, "could not be read"},
 	} {
-		if _, _, why := HubProvisioned(c.dyn, "k8s:pacto/det", joinHub, c.repo, now)(t.Context()); !strings.Contains(why, c.want) {
-			t.Errorf("%s: %q", name, why)
-		}
-	}
-}
-
-// TestHubProvisionedOfRefuses: a snapshot another key signed, one with no
-// recorder key, no evidence or evidence Pacto cannot read is not used.
-func TestHubProvisionedOfRefuses(t *testing.T) {
-	e := newJoinEnv(t, capabilities.ReferrersNative)
-	hub, other := newMember(joinHub, "hub"), newMember(memberB, "x")
-	_, rec, _ := ed25519.GenerateKey(rand.Reader)
-	der, _ := x509.MarshalPKIXPublicKey(hub.key.Public())
-	key := base64.StdEncoding.EncodeToString(der)
-	bundle := func(signer ed25519.PrivateKey, s delivery.TargetSnapshot) []byte {
-		pushAt(t, e.repo, signer, joinHub, s)
-		repo, _ := ocireferrer.Open(e.repo, ocireferrer.Options{})
-		b, _, err := deliveryrecord.FetchTargetSnapshot(t.Context(), repo, delivery.TargetSnapshotTagPrefix+joinHub)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
-	noKey := hubSnapshot(t, hub, rec, []byte("{}"))
-	noKey.Join.RecorderKey = nil
-	for name, c := range map[string]struct {
-		b    []byte
-		want string
-	}{
-		"another key":  {bundle(other.key, hubSnapshot(t, hub, rec, []byte("{}"))), "was not used"},
-		"no recorder":  {bundle(hub.key, noKey), "names no recorder key"},
-		"no evidence":  {bundle(hub.key, hubSnapshot(t, hub, rec, nil)), "carries no provisioning reports"},
-		"bad evidence": {bundle(hub.key, hubSnapshot(t, hub, rec, []byte(`{"schemaVersion":"0"}`))), "were not used"},
-	} {
-		if _, _, why := hubProvisionedOf(c.b, joinHub, key); !strings.Contains(why, c.want) {
+		if _, why := read(c.data); !strings.Contains(why, c.want) {
 			t.Errorf("%s: %q", name, why)
 		}
 	}

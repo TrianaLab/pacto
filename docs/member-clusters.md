@@ -85,9 +85,15 @@ the same UID and key. The record names the environment, the offering revision
 and the provision Operation, and its approver reads
 `provision:<namespace>/<operation>`.
 
-A snapshot with the right UID and another key never joins. When the
-environment retires, the promoter records a removal. A person can still
-approve or remove the cluster by hand, and that decision wins.
+Every reader counts that record when the hub recorder's public key verifies
+it: the promoter and the dashboard read the key from the installation's
+publisher trust config (`delivery.recorder.signing.publicKey` or keyless
+recorder signing), and `pacto ci` and `pacto delivery plan` read the same
+config, with no detection. Like a person's approval, the record names the key
+it approves. A snapshot with the right UID and another key never joins, and a
+member whose key changes shows pending again until a new join names the new
+key. When the environment retires, the promoter records a removal. A person
+can still approve or remove the cluster by hand, and that decision wins.
 
 ## Remove, rebuild and rotate
 

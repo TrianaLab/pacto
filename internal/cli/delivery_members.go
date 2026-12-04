@@ -29,10 +29,7 @@ func memberPlanHub(cmd *cobra.Command, d deps) (app.MemberPlanOptions, error) {
 		return app.MemberPlanOptions{}, errors.New("a member request reads the members from the registry: pass --registry")
 	}
 	ns, _ := cmd.Flags().GetString("delivery-namespace")
-	// --detected names the hub's detection, whose snapshot carries the
-	// recorder key and provisioning reports that judge automatic joins.
-	detected, _ := cmd.Flags().GetString("detected")
-	_, opts, err := hubJoins(cmd.Context(), d, "", registry, detected, ns)
+	_, opts, err := hubJoins(cmd.Context(), d, "", registry, "", ns)
 	if err != nil {
 		return app.MemberPlanOptions{}, err
 	}

@@ -58,10 +58,9 @@ type JoinRead struct {
 	Open func(path string) (*remote.Repository, error)
 	// Provisioned reads, once per read and only when a join record names a
 	// provision, the trust the hub recorder's key verifies such a record
-	// with and the provisioning reports that bind a produced cluster's key;
-	// why says why they could not be read. Nil reads none, so no such
+	// with; why says why it could not be read. Nil reads none, so no such
 	// record counts.
-	Provisioned func(ctx context.Context) (trust *delivery.TrustConfig, reports []fleet.RawProvisioning, why string)
+	Provisioned func(ctx context.Context) (trust *delivery.TrustConfig, why string)
 	Now         time.Time
 }
 
@@ -102,12 +101,10 @@ type joinRead struct {
 }
 
 // provisionRead is what a read judges provision join records with: the
-// verifier of the hub recorder's key, the provisioning reports, or why
-// they could not be read.
+// verifier of the hub recorder's key, or why it could not be read.
 type provisionRead struct {
-	verify  delivery.Verifier
-	reports []fleet.RawProvisioning
-	why     string
+	verify delivery.Verifier
+	why    string
 }
 
 // clusterNote is a limitation that counts clusters: its message has one %s,
@@ -133,7 +130,7 @@ var (
 	noteMappingsSkipped = clusterNote{fleet.LimitationTargetSnapshotInvalid, "%s have group mapping records that were not counted", false}
 	noteOnceApproved    = clusterNote{fleet.LimitationSourcePartial, "members a person approved are pending again (a key changed or the approval no longer counts): " +
 		"%s, so consumers there are unknown", true}
-	noteProvisionUnread = clusterNote{fleet.LimitationSourceUnavailable, "the recorder key or provisioning reports that judge the automatic joins of %s " +
+	noteProvisionUnread = clusterNote{fleet.LimitationSourceUnavailable, "the recorder key that judges the automatic joins of %s " +
 		"could not be read, so those joins are not counted", true}
 )
 
@@ -342,10 +339,10 @@ func provisionOf(bundle []byte) *delivery.JoinProvision {
 
 // judgeProvision verifies f, a join record of uid naming provision p, and
 // asks whether it counts: the hub recorder's key signed it for p's
-// environment stream and, for an approval, the newest verified report of
-// that environment is Ready and names uid and the key the record approves
-// (delivery.ProducedClusterWhy). It needs no approver signer and no review:
-// no person signed it. A record that does not verify is rejected.
+// environment stream. Like a person's approval it binds the key fingerprint
+// it approves, so delivery.JoinStates holds the member pending again once
+// the key its snapshot names changes. It needs no approver signer and no
+// review: no person signed it. A record that does not verify is rejected.
 func (jr *joinRead) judgeProvision(ctx context.Context, uid string, f Fetched, p delivery.JoinProvision) delivery.VerifiedJoin {
 	const not = "an automatic join was not counted: "
 	v := delivery.VerifiedJoin{Ref: f.Manifest}
@@ -363,12 +360,6 @@ func (jr *joinRead) judgeProvision(ctx context.Context, uid string, f Fetched, p
 	}
 	v.Record, v.User, v.Verified, v.Counted = st.Predicate, st.Predicate.Approver, true, true
 	v.SignedAt, _ = time.Parse(time.RFC3339, st.Predicate.At) // the recorder's clock: the key that signed it is trusted
-	if v.Record.Hub != jr.in.Hub || v.Record.Decision != delivery.JoinApprove {
-		return v // another hub's is counted there; a removal needs no report
-	}
-	if why := delivery.ProducedClusterWhy(pr.reports, p.Environment, uid, v.Record.KeyID); why != "" {
-		v.Counted, v.Why = false, not+why
-	}
 	return v
 }
 
@@ -379,7 +370,7 @@ func (jr *joinRead) provisioned(ctx context.Context) provisionRead {
 			jr.prov.why = "this reader reads no recorder key or provisioning reports"
 			return
 		}
-		trust, reports, why := jr.in.Provisioned(ctx)
+		trust, why := jr.in.Provisioned(ctx)
 		switch {
 		case why != "":
 			jr.prov.why = why
@@ -390,7 +381,6 @@ func (jr *joinRead) provisioned(ctx context.Context) provisionRead {
 			if jr.prov.verify, err = trust.Verifier(jr.in.OpenKey); err != nil {
 				jr.prov.why = "the recorder key cannot verify: " + err.Error()
 			}
-			jr.prov.reports = reports
 		}
 	})
 	return jr.prov
