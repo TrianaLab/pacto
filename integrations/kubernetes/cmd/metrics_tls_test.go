@@ -36,12 +36,14 @@ func TestMetricsServerNegotiatesHybridPostQuantum(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- srv.Start(ctx) }()
+		bound := srv.(interface{ GetBindAddr() string })
 		addr := ""
-		for deadline := time.Now().Add(10 * time.Second); addr == "" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			addr = srv.(interface{ GetBindAddr() string }).GetBindAddr()
+		for end := time.Now().Add(10 * time.Second); addr == "" && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			addr = bound.GetBindAddr()
 		}
 		// The certificate is self-signed: only the key exchange is checked.
-		conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}) //nolint:gosec // a self-signed test certificate
+		//nolint:gosec // a self-signed test certificate
+		conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12})
 		if err != nil {
 			cancel()
 			t.Fatalf("http2 %v: %v", http2, err)
