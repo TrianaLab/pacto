@@ -171,6 +171,15 @@ func (st *placementState) declaredLadder(seeded []delivery.LadderRung, ladder []
 	return seeded, seedMap(ladder).Values()
 }
 
+// rungNames are the names of rungs, in order.
+func rungNames(rungs []delivery.LadderRung) []string {
+	out := make([]string, 0, len(rungs))
+	for _, r := range rungs {
+		out = append(out, r.Name)
+	}
+	return out
+}
+
 // mapDeclared is every step of m's ladders as a rung fed by the step
 // before it on that ladder: a step two ladders reach from different steps
 // is one rung per upstream, so the rungs that end a ladder are production.

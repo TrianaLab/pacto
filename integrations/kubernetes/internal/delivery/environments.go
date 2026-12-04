@@ -246,10 +246,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	view.PromotionOwnedBy = st.gateOnly
 	unread = r.usePlatform(ctx, &st, unread)
 	view.Declared, view.Seed = st.declaredLadder(seeded, r.Ladder)
-	for _, d := range view.Declared {
-		known = append(known, d.Name)
-	}
-	view.Proposal = delivery.ProposeLadder(known, in)
+	view.Proposal = delivery.ProposeLadder(append(known, rungNames(view.Declared)...), in)
 	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
