@@ -202,8 +202,9 @@ export function writeSpec(row: Element): Spec {
     steps: ['Plan the change with pacto_block_plan and read what it touches; a refusal names its code and the next tool.', 'Show the plan and the impact to the person.', 'A person publishes; deletes of something in use are refused.'] };
 }
 
-// The agent context Pacto's docs host (docs/llms.txt): the dashboard serves no llms.txt of its own.
-export const LLMS_URL = 'https://pacto.run/latest/llms.txt';
+// The agent context (pacto skills, docs/llms.txt), which every host serves beside the dashboard: pacto dashboard
+// answers GET /llms.txt and the WASM demo ships the file in its folder, so the link answers offline too.
+export const LLMS_URL = new URL('llms.txt', location.href).href;
 
 // Agents on this page: the registered MCP tools for each area of the dashboard, the mockup's AGT (internal/cli
 // TestUIToolNamesAreRegistered holds every name to a tool the widest server registers); agtFor picks the area of a route.
