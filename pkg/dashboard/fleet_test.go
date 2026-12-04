@@ -610,7 +610,8 @@ func TestFleetFederationEndpoint(t *testing.T) {
 	if len(res.Items) != 1 || res.Items[0].Domains[0].Services[0].Name != "api" {
 		t.Fatalf("%+v", res)
 	}
-	expectStatus(t, base+"/api/fleet/installations?installation=nope", http.StatusNotFound)
+	// An installation this one does not read is ArgumentInvalid, as the CLI and MCP answer it.
+	expectStatus(t, base+"/api/fleet/installations?installation=nope", http.StatusBadRequest)
 	// E77: one child service by name or text, as fleet get and search read it.
 	res = fleet.InstallationsResult{}
 	if getJSON(t, base+"/api/fleet/installations?installation=eu&service=api", http.StatusOK, &res); res.Items[0].Domains[0].Services[0].Name != "api" {

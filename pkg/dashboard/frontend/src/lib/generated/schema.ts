@@ -13127,9 +13127,9 @@ export interface operations {
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
                 domain?: string;
-                /** @description RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept */
+                /** @description RFC 3339 time, or a duration before now such as 2h: keep only changes that ran at or after it. A change with no time, or still in flight, is kept */
                 since?: string;
-                /** @description RFC 3339 time: keep only changes that started at or before it. A change with no time is kept */
+                /** @description RFC 3339 time, or a duration before now such as 30m: keep only changes that started at or before it. A change with no time is kept */
                 until?: string;
                 /** @description With since or until: keep only the changes whose own time (finished, else applied, else since when waiting) is at or after since and before until, as a timeline column counts them. A change with no time, or one that only overlaps the window, is left out */
                 timed?: boolean;

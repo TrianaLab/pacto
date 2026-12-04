@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Result-bounding defaults. Queries are bounded so an agent or UI can never be
@@ -253,6 +254,12 @@ func (e *NotFoundError) Error() string {
 	return fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
 }
 
+// Unwrap is the refusal every surface answers for e: NotFound at its kind,
+// whose next step searches the fleet.
+func (e *NotFoundError) Unwrap() error {
+	return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search")
+}
+
 // AmbiguousError is returned when an identity matches more than one record.
 type AmbiguousError struct {
 	Kind    string
@@ -262,6 +269,11 @@ type AmbiguousError struct {
 
 func (e *AmbiguousError) Error() string {
 	return fmt.Sprintf("%s %q is ambiguous: matches %s", e.Kind, e.ID, strings.Join(e.Matches, ", "))
+}
+
+// Unwrap is the refusal every surface answers for e: ArgumentInvalid at its kind.
+func (e *AmbiguousError) Unwrap() error {
+	return refusal.New(refusal.ArgumentInvalid, e.Kind, e.Error())
 }
 
 // TargetKeyAmbiguousError is returned when a target key does not name one
@@ -281,6 +293,11 @@ type TargetKeyAmbiguousError struct {
 // Message is Reason, or the several-clusters reason when Reason is empty.
 func (e *TargetKeyAmbiguousError) Message() string {
 	return cmp.Or(e.Reason, "this target key names targets in more than one cluster; choose one")
+}
+
+// Unwrap is the refusal every surface answers for e: ArgumentInvalid at target.
+func (e *TargetKeyAmbiguousError) Unwrap() error {
+	return refusal.New(refusal.ArgumentInvalid, "target", e.Error())
 }
 
 func (e *TargetKeyAmbiguousError) Error() string {
@@ -922,6 +939,12 @@ type InvalidQueryError struct {
 
 func (e *InvalidQueryError) Error() string {
 	return fmt.Sprintf("invalid %s %q: %s", e.Field, e.Value, e.Reason)
+}
+
+// Unwrap is the refusal every surface answers for e: ArgumentInvalid at its
+// field, so the CLI, MCP and the dashboard code one bad query alike.
+func (e *InvalidQueryError) Unwrap() error {
+	return refusal.New(refusal.ArgumentInvalid, e.Field, e.Error())
 }
 
 // GraphQuery configures a fleet graph traversal. The perspective is explicit: a

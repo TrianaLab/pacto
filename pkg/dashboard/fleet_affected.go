@@ -65,7 +65,7 @@ func (s *Server) fleetAffected(ctx context.Context, in *fleetAffectedInput) (*fl
 	}
 	res, err := q.Affected(aq)
 	if err != nil { // only an InvalidQueryError
-		return nil, huma.Error400BadRequest(err.Error(), err)
+		return nil, fleetRefusal(err)
 	}
 	out := &ProductAffected{AffectedAnswer: res}
 	if res.NextOffset != nil {
