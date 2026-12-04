@@ -381,7 +381,11 @@ patched() {
   mk -n "$APP_NS" get kustomization invoices -o json | jq -e --arg s "$RES" \
     '(.spec.patches | length) == 1 and (.spec.patches[0].patch | contains($s)) and (.spec.patches[0].patch | contains("envFrom"))' >/dev/null
 }
-eventually 120 patched || fail "the Kustomization invoices does not carry exactly Pacto's envFrom patch: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"
+patch_diag() {
+  echo "  -- member Stages:"; mk -n "$APP_NS" get stages.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -c '[.items[]? | {n: .metadata.name, env: .spec.environment, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>/dev/null | sed 's/^/    /' || true
+  echo "  -- member promoter log:"; mk -n "$DNS" logs deploy/pacto-operator-delivery --tail=60 2>&1 | grep -v '"level":"info"' | tail -30 | sed 's/^/    /' || true
+}
+eventually 120 patched || { patch_diag; fail "the Kustomization invoices does not carry exactly Pacto's envFrom patch: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"; }
 env_has_key() {
   mk -n "$APP_NS" get pods -l app=invoices -o json | jq -e --arg s "$RES" 'any(.items[].spec.containers[].envFrom[]?; .secretRef.name == $s)' >/dev/null
 }

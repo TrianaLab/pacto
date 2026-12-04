@@ -535,11 +535,23 @@ member_package_diag() {
   { [ -n "$pod" ] && kubectl -n "$ENVNS" logs "$pod" --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
 }
 # member_platform — what the platform team adds in the member, as on the hub:
-# the copied offerings' Configurations, the ClusterIssuer e2e-ca and the
+# the Configurations of the offerings it consumes, the ClusterIssuer e2e-ca and the
 # kinds the starter Compositions compose; then the member runs its adapter.
+# member_configurations — the Configurations of the offerings payments
+# consumes in the member, its route and certificate: the vcluster-small
+# control plane (1 CPU, 1Gi) restarts under the CRDs of all fifteen.
+member_configurations() {
+  idp_configurations "$WORK/catalog-plan.json" | awk '
+    /^---$/ { if (keep) printf "%s", doc; doc = ""; keep = 0; next }
+    { doc = doc $0 "\n" }
+    /^  name: (http-route|certificate)$/ { keep = 1 }
+    END { if (keep) printf "%s", doc }
+  ' | awk 'NR > 1 && /^apiVersion:/ { print "---" } { print }'
+}
 member_platform() {
   member_namespace
-  idp_configurations "$WORK/catalog-plan.json" | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
+  [ "$(member_configurations | grep -c '^kind: Configuration$')" = 2 ] || fail "the catalog plan holds no http-route and certificate Configurations: $(member_configurations)"
+  member_configurations | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
   vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
     || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
   vc -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" --dry-run=client -o yaml | vc apply -f - >/dev/null
