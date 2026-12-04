@@ -520,11 +520,14 @@ export async function loadPerson(id: string) {
 
 // ── domain and cluster ───────────────────────────────────────────────────────
 type DomainDetail = DomainEntityDetail;
-export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: { name: string; n: number }[]; calls: { name: string; n: number }[]; owners: { name: string; key: string }[]; code: CodeSpec; aud: Aud };
+// one domain a domain calls or is called by; key is empty for services with no domain or one Pacto cannot tell (the label
+// names which), so there is no domain page to link
+export type DomSide = { name: string; key: string; n: number };
+export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; owners: { name: string; key: string }[]; code: CodeSpec; aud: Aud };
 export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }): DomainModel {
   const dm = d.domain;
   const rel = dm.relations as { callers?: { domain?: string; label?: string; dependencies?: number }[]; callees?: { domain?: string; label?: string; dependencies?: number }[] } | undefined;
-  const side = (a?: { domain?: string; label?: string; dependencies?: number }[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', n: x.dependencies ?? 0 }));
+  const side = (a?: { domain?: string; label?: string; dependencies?: number }[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status) }));
   return {
     kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: dm.services?.total ?? sv.length,
