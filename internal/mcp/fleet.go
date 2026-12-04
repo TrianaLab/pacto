@@ -318,25 +318,9 @@ func fleetSearchTool() *mcpsdk.Tool {
 // before it reaches the query instead of decoding to a zero that reads as
 // "filter not requested".
 type fleetSearchArgs struct {
-	Text           string   `json:"text"`
-	Owner          string   `json:"owner"`
-	BusinessDomain string   `json:"business_domain"`
-	Offering       string   `json:"offering"`
-	Status         string   `json:"status"`
-	Compliance     string   `json:"compliance"`
-	Source         string   `json:"source"`
-	Scope          string   `json:"scope"`
-	Workload       string   `json:"workload"`
-	HasCapability  bool     `json:"has_capability"`
-	HasDependency  bool     `json:"has_dependency"`
-	Ready          bool     `json:"ready"`
-	NotReady       bool     `json:"not_ready"`
-	Template       string   `json:"template"`
-	Declaration    string   `json:"declaration"`
-	Label          []string `json:"label"`
-	Limit          int      `json:"limit"`
-	Offset         int      `json:"offset"`
-	Installation   string   `json:"installation"`
+	fleet.SearchFilter
+	Label        []string `json:"label"`
+	Installation string   `json:"installation"`
 	pageArgs
 }
 
@@ -359,13 +343,9 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 			r, err := jsonResult(withNextCursor(child, pg, a.Offset+cmp.Or(a.Limit, fleet.DefaultSearchLimit), child.More))
 			return r, nil, err
 		}
-		res, err := q.Search(fleet.SearchFilter{
-			Text: a.Text, Owner: a.Owner, BusinessDomain: a.BusinessDomain, Offering: a.Offering, Status: a.Status, Compliance: a.Compliance,
-			Source: a.Source, Workload: a.Workload, Scope: a.Scope,
-			HasCapability: a.HasCapability, HasDependency: a.HasDependency,
-			ReadyOnly: a.Ready, NotReady: a.NotReady, Template: a.Template, Declaration: a.Declaration, Limit: a.Limit, Offset: a.Offset,
-			Labels: labels,
-		})
+		f := a.SearchFilter
+		f.Labels = labels
+		res, err := q.Search(f)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -591,25 +571,10 @@ func fleetStatusTool() *mcpsdk.Tool {
 }
 
 type fleetStatusArgs struct {
-	NeedsAttention   bool `json:"needs_attention"`
-	NonCompliant     bool `json:"non_compliant"`
-	Unknown          bool `json:"unknown"`
-	Invalid          bool `json:"invalid"`
-	Stale            bool `json:"stale"`
-	MissingReadiness bool `json:"missing_readiness"`
-	UnresolvedDeps   bool `json:"unresolved_deps"`
-	// UnsatisfiedRanges selects DEPENDENCY_RANGE_UNSATISFIED items.
-	UnsatisfiedRanges bool `json:"unsatisfied_ranges"`
-	// Lifecycle selects the lifecycle category.
-	Lifecycle  bool `json:"lifecycle"`
-	Unowned    bool `json:"unowned"`
-	Undeclared bool `json:"undeclared"`
-	// GoldenPathDeployed selects GOLDEN_PATH_DEPLOYED items.
-	GoldenPathDeployed bool `json:"golden_path_deployed"`
+	fleet.StatusQuery
 	// Installation is one child installation whose services by domain the
 	// answer pages.
 	Installation string `json:"installation"`
-	Limit        int    `json:"limit"`
 	pageArgs
 }
 
@@ -624,14 +589,9 @@ func fleetStatusHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetStatusArgs, a
 			// A child's services page at the budget's page size.
 			limit = cmp.Or(pg.limit, fleet.Budgets().Defaults.PageSize)
 		}
-		res := q.Status(fleet.StatusQuery{
-			Offset: pg.offset, ProvidersLimit: limit,
-			NeedsAttention: a.NeedsAttention, NonCompliant: a.NonCompliant,
-			Unknown: a.Unknown, Invalid: a.Invalid,
-			StaleEvidence: a.Stale, MissingReadiness: a.MissingReadiness,
-			UnresolvedDeps: a.UnresolvedDeps, UnsatisfiedRanges: a.UnsatisfiedRanges, Lifecycle: a.Lifecycle,
-			Unowned: a.Unowned, Undeclared: a.Undeclared, GoldenPathDeployed: a.GoldenPathDeployed, Limit: pg.limit,
-		})
+		sq := a.StatusQuery
+		sq.Offset, sq.ProvidersLimit, sq.Limit = pg.offset, limit, pg.limit
+		res := q.Status(sq)
 		// An agent gets no ready-to-paste hint: a person reviews it on the CLI
 		// or the dashboard. Providers is a copy, so the snapshot keeps it.
 		for i := range res.Providers {

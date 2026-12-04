@@ -314,7 +314,8 @@ func ParseLabels(pairs []string) (map[string]string, error) {
 }
 
 // SearchFilter constrains a service search. The zero value matches everything
-// (subject to the default result bound).
+// (subject to the default result bound). Its json names are the
+// pacto_fleet_search arguments and, dashed, the pacto fleet search flags.
 //
 // Predicates fall into two groups. SERVICE-LEVEL predicates (Status, Source) and
 // REVISION-EXISTENTIAL predicates (Text, Owner, Workload, HasCapability,
@@ -324,24 +325,24 @@ func ParseLabels(pairs []string) (map[string]string, error) {
 // ReadyOnly/NotReady) must all hold for the SAME target and its LINKED revision,
 // so "production" and "not ready" can never come from two different targets.
 type SearchFilter struct {
-	Text           string            // substring over service name and any declared owner
-	Owner          string            // any revision's owner matches this team, DRI or contact value
-	BusinessDomain string            // the service's business domain, NoBusinessDomain for none or UnknownBusinessDomain
-	Offering       string            // the service provides this platform offering
-	Labels         map[string]string // all pairs must match one target's labels
-	Scope          string            // a target of the service has this scope
-	Status         string            // service aggregate status (canonical value)
-	Compliance     string            // a target has this compliance (canonical value)
-	Source         string            // service observed from this source
-	Workload       string            // some revision declares this workload
-	HasCapability  bool              // some revision declares a capability
-	HasDependency  bool              // some revision declares a dependency
-	ReadyOnly      bool              // operationally ready (correlated to target when a target predicate is set)
-	NotReady       bool              // not operationally ready (correlated likewise)
-	Template       string            // TemplateOnly keeps only golden paths, TemplateExclude leaves them out
-	Declaration    string            // DeclarationInferred keeps only inferred services, DeclarationDeclared leaves them out
-	Limit          int               // 0 → DefaultSearchLimit, capped at MaxSearchLimit
-	Offset         int
+	Text           string            `json:"text"`             // substring over service name and any declared owner
+	Owner          string            `json:"owner"`            // any revision's owner matches this team, DRI or contact value
+	BusinessDomain string            `json:"business_domain"`  // the service's business domain, NoBusinessDomain for none or UnknownBusinessDomain
+	Offering       string            `json:"offering"`         // the service provides this platform offering
+	Labels         map[string]string `json:"labels,omitempty"` // all pairs must match one target's labels; each surface parses its own label list
+	Scope          string            `json:"scope"`            // a target of the service has this scope
+	Status         string            `json:"status"`           // service aggregate status (canonical value)
+	Compliance     string            `json:"compliance"`       // a target has this compliance (canonical value)
+	Source         string            `json:"source"`           // service observed from this source
+	Workload       string            `json:"workload"`         // some revision declares this workload
+	HasCapability  bool              `json:"has_capability"`   // some revision declares a capability
+	HasDependency  bool              `json:"has_dependency"`   // some revision declares a dependency
+	ReadyOnly      bool              `json:"ready"`            // operationally ready (correlated to target when a target predicate is set)
+	NotReady       bool              `json:"not_ready"`        // not operationally ready (correlated likewise)
+	Template       string            `json:"template"`         // TemplateOnly keeps only golden paths, TemplateExclude leaves them out
+	Declaration    string            `json:"declaration"`      // DeclarationInferred keeps only inferred services, DeclarationDeclared leaves them out
+	Limit          int               `json:"limit"`            // 0 → DefaultSearchLimit, capped at MaxSearchLimit
+	Offset         int               `json:"offset"`
 }
 
 // ServiceHit is a bounded search-result row for a logical service. Key is the
@@ -1269,33 +1270,35 @@ func edgeInScope(rel Relationship, nodeSet map[ServiceKey]bool, rootSvc ServiceK
 	return nodeSet[rel.FromService]
 }
 
-// StatusQuery selects which "needs attention" categories to report.
+// StatusQuery selects which "needs attention" categories to report. Its json
+// names are the pacto_fleet_status arguments and, dashed, the pacto fleet
+// status flags; the page offset is each surface's own.
 type StatusQuery struct {
-	NeedsAttention   bool // shorthand: every category below
-	NonCompliant     bool
-	Unknown          bool
-	Invalid          bool
-	StaleEvidence    bool
-	MissingReadiness bool
-	UnresolvedDeps   bool
+	NeedsAttention   bool `json:"needs_attention"` // shorthand: every category below
+	NonCompliant     bool `json:"non_compliant"`
+	Unknown          bool `json:"unknown"`
+	Invalid          bool `json:"invalid"`
+	StaleEvidence    bool `json:"stale"`
+	MissingReadiness bool `json:"missing_readiness"`
+	UnresolvedDeps   bool `json:"unresolved_deps"`
 	// UnsatisfiedRanges reports declared dependencies whose provider is in the
 	// fleet at a version outside the consumer's compatibility range.
-	UnsatisfiedRanges bool
+	UnsatisfiedRanges bool `json:"unsatisfied_ranges"`
 	// Lifecycle reports services that use a deprecated or past-sunset provider.
-	Lifecycle bool
+	Lifecycle bool `json:"lifecycle"`
 	// Unowned reports services no source knows an owner for.
-	Unowned bool
+	Unowned bool `json:"unowned"`
 	// Undeclared reports runtime calls no contract declares and callers with no
 	// contract.
-	Undeclared bool
+	Undeclared bool `json:"undeclared"`
 	// GoldenPathDeployed reports running services that declare service.template.
-	GoldenPathDeployed bool
-	Limit              int
+	GoldenPathDeployed bool `json:"golden_path_deployed"`
+	Limit              int  `json:"limit"`
 	// Offset is where the page starts in the ordered list.
-	Offset int
+	Offset int `json:"-"`
 	// ProvidersLimit, when positive, pages the provider rows at the same
 	// Offset, ProvidersLimit at a time, instead of the first MaxProviders.
-	ProvidersLimit int
+	ProvidersLimit int `json:"-"`
 }
 
 // StatusItem is one attention-worthy finding.
