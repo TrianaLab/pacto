@@ -47,7 +47,7 @@ The agent subscribes to one or more topics:
 | `pacto://changes/fleet` | A version published, or a new service seen running without one |
 | `pacto://changes/attention` | An attention item opened or closed |
 | `pacto://changes/clusters` | A cluster turned unreachable or reachable again |
-| `pacto://changes/delivery` | An environment running another version, and an operation the agent proposed concluding or being blocked |
+| `pacto://changes/delivery` | An environment running another version, and an operation the agent proposed, or read with `pacto_delivery_get` while it ran, concluding or being blocked |
 
 A notification carries identities and `asOf`, never the whole entity, and
 only for entities the caller may read. Read the entity to see what changed.

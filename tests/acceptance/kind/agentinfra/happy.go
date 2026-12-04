@@ -418,6 +418,11 @@ func (h *agentRun) provision(ctx context.Context) error {
 	if err := createOnly(plan); err != nil {
 		return err
 	}
+	// The agent reads the provision the promoter raised, so the server follows
+	// it to its outcome: it proposed nothing itself.
+	if err := h.call(ctx, "pacto_delivery_get", map[string]any{"namespace": h.c.namespace, "name": op}, nil); err != nil {
+		return err
+	}
 	updated := make(chan error, 1)
 	// ponytail: the subscription starts before the person is asked and lands in
 	// one round trip, while the shell's approval takes seconds.

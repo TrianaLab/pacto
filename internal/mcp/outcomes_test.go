@@ -316,3 +316,33 @@ func TestUnsubscribedDeliveryReadIsLive(t *testing.T) {
 		t.Errorf("second read %+v", a)
 	}
 }
+
+// TestReadOperationOutcomeNotified: an operation the agent reads while it
+// runs (one the promoter raised, which it never proposed) is followed, read
+// twice it is followed once, and its outcome is notified as a proposed
+// one's; one it reads once it concluded is not followed.
+func TestReadOperationOutcomeNotified(t *testing.T) {
+	state := NewAgentState()
+	api := newOutcomeAPI("shop", "op-1", "delivery.pacto.trianalab.io/provision")
+	s, got := outcomeSession(t, state, api, nil, true)
+	subscribeDelivery(t, state, s, 1)
+	for range 2 {
+		if res, err := s.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_get", Arguments: map[string]any{"namespace": "shop", "name": "raised-1"}}); err != nil || res.IsError {
+			t.Fatalf("get: %v %+v", err, res)
+		}
+	}
+	api.conclude("shop", "raised-1", delivery.Succeeded)
+	state.hub.tick(context.Background())
+	if c := noticesOf(t, receive(t, got)); c.Count != 1 || c.Changes[0].Operation != "shop/raised-1" || c.Changes[0].Outcome != string(delivery.Succeeded) {
+		t.Fatalf("notification %+v", c)
+	}
+	if _, err := s.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_get", Arguments: map[string]any{"namespace": "shop", "name": "raised-1"}}); err != nil {
+		t.Fatal(err)
+	}
+	state.hub.tick(context.Background())
+	select {
+	case n := <-got:
+		t.Errorf("a concluded operation read again was notified: %+v", n)
+	default:
+	}
+}

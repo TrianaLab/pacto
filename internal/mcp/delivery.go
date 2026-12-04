@@ -164,12 +164,19 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		Annotations: readOnly(true),
 		Description: "Read an operation: phase, outcome, verdicts and the question a person is asked while it is held. While it " +
 			"is held, next says what happens if nobody decides by the approval deadline; on a provision that concluded Succeeded, next says it was " +
-			"handed off, not yet reported: the intent was recorded, not that the resource exists." + clusterDoc + " Read-only." + checkedPass + noApprove,
+			"handed off, not yet reported: the intent was recorded, not that the resource exists. An operation of this cluster read before it " +
+			"concludes is followed: a subscriber to pacto://changes/delivery is told when it does." + clusterDoc + " Read-only." + checkedPass + noApprove,
 		InputSchema: clusterNameSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
 		op, err := operationIn(ctx, api, reads, a)
 		if err != nil {
 			return nil, nil, err
+		}
+		// An operation the agent reads while it runs, one the promoter raised
+		// among them, is one it follows: its outcome comes as it would for one
+		// it proposed, read with this server's own credential.
+		if outcomes != nil && a.Cluster == "" && op != nil && op.Status.Phase != delivery.PhaseConcluded {
+			outcomes.track(ctx, op, "")
 		}
 		return resultOrError(delivery.AnswerOperation(op), nil)
 	})
