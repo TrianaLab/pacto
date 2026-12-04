@@ -317,4 +317,6 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `serviceAccount.name` | `""` | Name override (defaults to fullname) |
 | `sources.allowedHosts` | `[]` | Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage, a Terraform state backend, a child Pacto installation): a host or `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with the building-block trust list from the ConfigMap `<fullname>-blocks`. At most 64. |
 | `tolerations` | `[]` | Tolerations for the controller pod |
+| `vulnerabilities.scanMaxAge` | `168h` | How old a scan may be before it reads `ScanTooOld`, a Go duration such as `168h` |
+| `vulnerabilities.severityThreshold` | `critical` | The lowest severity that refuses a promote: `critical`, `high`, `medium` or `low` |
 | `zot.enabled` | `false` | Install [zot](https://zotregistry.dev) from its official chart as an in-cluster OCI registry with native referrers. Its values are the upstream chart's |

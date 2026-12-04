@@ -481,6 +481,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.VulnerabilityDefaults = caller.Policy.Vulnerabilities
 	in.BreakGlassMinutes = caller.Policy.BreakGlassMinutes
 	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
 	if caller.PolicyErr != "" {

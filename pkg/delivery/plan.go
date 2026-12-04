@@ -189,6 +189,9 @@ type PlanInput struct {
 	// it only on a Stage that opts into the gate; nil reads nothing, so the
 	// gate is Unknown.
 	Vulnerabilities func(ctx context.Context) (vuln.Evidence, []vuln.Exception)
+	// VulnerabilityDefaults is the published ClassPolicy.Vulnerabilities:
+	// the limits a Stage's gates.vulnerabilities may only tighten.
+	VulnerabilityDefaults VulnerabilityDefaults
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.

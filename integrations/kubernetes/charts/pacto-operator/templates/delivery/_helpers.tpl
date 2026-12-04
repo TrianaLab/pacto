@@ -134,6 +134,8 @@ installation ladder: the readiness gate and the provisioning floor read it. */ -
 {{- $prod := list "production" -}}
 {{- with dig "environments" "ladder" list .Values.delivery }}{{ $prod = append $prod (last .) | uniq }}{{ end -}}
 {{- $_ := set $p "productionEnvironments" $prod -}}
+{{- /* The vulnerability gate's limits, which a Stage may only tighten. */ -}}
+{{- with .Values.vulnerabilities }}{{ $_ := set $p "vulnerabilities" (pick . "severityThreshold" "scanMaxAge") }}{{ end -}}
 {{- /* The floor of environments built from offerings: the targets that need
 no person and how many one owner holds with none. */ -}}
 {{- if include "pacto-operator.platform" . }}

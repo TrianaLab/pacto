@@ -1300,6 +1300,16 @@ delivery:
   # -- Affinity for the promoter pod
   affinity: {}
 
+# The installation's vulnerability settings: the limits of the
+# `pacto.vulnerabilities` gate on every Stage that opts in with
+# `spec.gates.vulnerabilities`. A Stage's `minSeverity` and `maxScanAge` may only
+# tighten them; a looser value is ignored and named in the verdict.
+vulnerabilities:
+  # -- The lowest severity that refuses a promote: `critical`, `high`, `medium` or `low`
+  severityThreshold: critical
+  # -- How old a scan may be before it reads `ScanTooOld`, a Go duration such as `168h`
+  scanMaxAge: 168h
+
 # Who may set a service owner with `pacto block publish`, beside the owner's own
 # members. The chart renders it into an immutable, content-named ConfigMap the
 # operator mounts, so only a person who can upgrade the chart changes it; with

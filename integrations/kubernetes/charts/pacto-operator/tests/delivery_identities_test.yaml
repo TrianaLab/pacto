@@ -21,7 +21,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"vulnerabilities":{"scanMaxAge":"168h","severityThreshold":"critical"}}'
 
   - it: turns narrowing on with a prefix
     template: templates/delivery/identities.yaml
@@ -31,7 +31,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"teamGroupPrefix":"acme:","teamNarrowing":true,"vulnerabilities":{"scanMaxAge":"168h","severityThreshold":"critical"}}'
 
   - it: keeps narrowing for a reused empty teamGroupPrefix
     template: templates/delivery/identities.yaml
@@ -55,7 +55,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
+          value: '{"agentGroups":["acme:bots"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"vulnerabilities":{"scanMaxAge":"168h","severityThreshold":"critical"}}'
 
   - it: keeps the old behaviour with the two upgrade values
     template: templates/delivery/identities.yaml
@@ -76,7 +76,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"vulnerabilities":{"scanMaxAge":"168h","severityThreshold":"critical"}}'
 
   - it: ignores the deprecated allowEmptyHumanGroups in admission
     template: templates/delivery/admission.yaml
@@ -154,3 +154,26 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: subjects
+
+  - it: publishes the vulnerability settings a Stage may only tighten
+    template: templates/delivery/identities.yaml
+    documentIndex: 0
+    set:
+      vulnerabilities.severityThreshold: high
+      vulnerabilities.scanMaxAge: 72h
+    asserts:
+      - matchRegex:
+          path: data["policy.json"]
+          pattern: '"vulnerabilities":\{"scanMaxAge":"72h","severityThreshold":"high"\}'
+
+  - it: refuses a severity threshold outside critical, high, medium and low
+    set:
+      vulnerabilities.severityThreshold: severe
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a scan age in days, which is no Go duration
+    set:
+      vulnerabilities.scanMaxAge: 7d
+    asserts:
+      - failedTemplate: {}

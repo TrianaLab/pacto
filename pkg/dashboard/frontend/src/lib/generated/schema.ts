@@ -4258,7 +4258,7 @@ export interface components {
         };
         "Delivery.VulnerabilityGate": {
             maxScanAge?: string;
-            minSeverity: string;
+            minSeverity?: string;
         };
         "Delivery.Watch": {
             message?: string;

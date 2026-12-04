@@ -238,7 +238,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false}'
+          value: '{"agentGroups":["pacto:agents"],"breakGlassGroups":["pacto:break-glass"],"humanGroups":[],"manifestInspector":true,"productionEnvironments":["production"],"requireOwnerTeam":false,"vulnerabilities":{"scanMaxAge":"168h","severityThreshold":"critical"}}'
         template: templates/delivery/identities.yaml
         documentIndex: 0
       - equal:

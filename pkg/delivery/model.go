@@ -282,15 +282,20 @@ type Gates struct {
 }
 
 // VulnerabilityGate tunes pacto.vulnerabilities: a promote carrying a
-// vulnerability at or above MinSeverity in the signed scans of its images is
-// refused unless a VEX statement or a person's exception covers it, and a
+// vulnerability at or above the threshold in the signed scans of its images
+// is refused unless a VEX statement or a person's exception covers it, and a
 // revision whose images have no signed SBOM or fresh scan waits for a person.
+// Both fields override the installation's settings (VulnerabilityDefaults)
+// and may only tighten them: a looser value is ignored.
 type VulnerabilityGate struct {
-	// MinSeverity is the lowest severity that refuses a promote. A finding
-	// of unknown severity meets every threshold.
+	// MinSeverity is the lowest severity that refuses a promote (default
+	// the installation's vulnerabilities.severityThreshold). A finding of
+	// unknown severity meets every threshold.
+	// +optional
 	// +kubebuilder:validation:Enum=critical;high;medium;low
-	MinSeverity string `json:"minSeverity"`
-	// MaxScanAge is how old a scan may be, as a Go duration (default 168h).
+	MinSeverity string `json:"minSeverity,omitempty"`
+	// MaxScanAge is how old a scan may be, as a Go duration such as 72h
+	// (default the installation's vulnerabilities.scanMaxAge).
 	// +optional
 	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
 	MaxScanAge string `json:"maxScanAge,omitempty"`

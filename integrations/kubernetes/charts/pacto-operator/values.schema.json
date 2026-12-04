@@ -3166,6 +3166,31 @@
       },
       "x-pacto-restart": true
     },
+    "vulnerabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The limits of the pacto.vulnerabilities gate on every Stage that opts in; a Stage's gates.vulnerabilities may only tighten them.",
+      "x-pacto-tier": "sensitive-person",
+      "properties": {
+        "severityThreshold": {
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ],
+          "default": "critical",
+          "description": "The lowest severity that refuses a promote."
+        },
+        "scanMaxAge": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+          "default": "168h",
+          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h."
+        }
+      }
+    },
     "declare": {
       "type": [
         "object",

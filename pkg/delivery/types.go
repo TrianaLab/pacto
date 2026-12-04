@@ -554,6 +554,20 @@ type ClassPolicy struct {
 	// may hold with no person (platform.environments.maxUnattendedPerOwner); 0
 	// sets no cap.
 	EnvironmentMaxUnattendedPerOwner int `json:"environmentMaxUnattendedPerOwner,omitempty"`
+	// Vulnerabilities are the installation's vulnerability settings (the
+	// chart's vulnerabilities), the limits pacto.vulnerabilities applies on
+	// every Stage that opts in.
+	Vulnerabilities VulnerabilityDefaults `json:"vulnerabilities,omitzero"`
+}
+
+// VulnerabilityDefaults are the installation's vulnerability settings: the
+// lowest severity that refuses a promote and how old a scan may be, as a Go
+// duration such as 168h. A Stage's gates.vulnerabilities may only tighten
+// them. Empty, vuln.SeverityCritical and vuln.DefaultMaxScanAge apply and a
+// Stage sets its own.
+type VulnerabilityDefaults struct {
+	SeverityThreshold string `json:"severityThreshold,omitempty"`
+	ScanMaxAge        string `json:"scanMaxAge,omitempty"`
 }
 
 // EnvironmentFloor is the floor options of environments the policy p

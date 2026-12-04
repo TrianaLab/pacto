@@ -99,14 +99,23 @@ Read it with
 
 ## The Stage gate
 
-A Stage opts into the `pacto.vulnerabilities` gate:
+The installation sets the gate's limits in the operator chart's values:
+
+```yaml
+vulnerabilities:
+  severityThreshold: critical   # critical, high, medium or low
+  scanMaxAge: 168h              # a Go duration
+```
+
+A Stage opts into the `pacto.vulnerabilities` gate, and may tighten either
+limit. A looser value is ignored and named in the verdict:
 
 ```yaml
 spec:
   gates:
     vulnerabilities:
-      minSeverity: high   # critical, high, medium or low
-      maxScanAge: 72h     # default 168h
+      minSeverity: high
+      maxScanAge: 72h
 ```
 
 On a promote, a revision whose contract declares no `image` artifact passes. A finding at or above
