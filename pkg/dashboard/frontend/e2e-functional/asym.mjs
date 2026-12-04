@@ -74,6 +74,13 @@ const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d)) { c
 const cls = (e) => /^disabled$/.test(e) ? 'disabled' : e === 'current' ? 'current' : e === 'self' ? 'self' : /^(none|error|fail-toast)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
 const sim = (a, b) => { const g = (s) => { const o = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2).toLowerCase(); o.set(k, (o.get(k) || 0) + 1); } return o; }; const A = g(a), B = g(b); let n = 0; for (const [k, v] of A) n += Math.min(v, B.get(k) || 0); return (2 * n) / Math.max(1, a.length - 1 + b.length - 1); };
 const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
+// the same copy once the fleet's data is set aside: word by word, a * on either side is a word the crawler took for the
+// fleet's data, a count's noun follows its count (# consumer, # consumers), and the shorter label may stop inside a word
+// (labels are cut at 60 characters before the data words fold, then at 48)
+const sameCopy0 = (m, r) => { const a = m.split(' '), b = r.split(' '); if (b.length > a.length) return sameCopy0(r, m);
+  const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x.startsWith(y) || y.startsWith(x)); // only a cut label is shorter
+  if (b.length < a.length && !cut(a[n], b[n])) return false;
+  return b.every((y, i) => { const x = a[i]; return x === y || x === '*' || y === '*' || (a[i - 1] === '#' && x.replace(/s$/, '') === y.replace(/s$/, '')) || (i === n && cut(x, y)); }); };
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 
 const items = new Map(); // line -> Set(widths)
@@ -97,7 +104,7 @@ for (const rk of Object.keys(REAL).sort()) {
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
-    if (best) { used.add(best); add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
+    if (best) { used.add(best); if (k.split(' > ').length !== best.split(' > ').length || !k.split(' > ').every((seg, i) => sameCopy0(seg.replace(/^[a-z-]+:/, ''), best.split(' > ')[i].replace(/^[a-z-]+:/, '')))) add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
   // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
   // with the same copy and a real word there is the same control, not an extra (a pattern with no copy besides * never pairs)
@@ -115,9 +122,9 @@ for (const rk of Object.keys(REAL).sort()) {
       const o = b.opens || { title: '', buttons: [], headings: [] };
       if (!b.opens) add(route, 'missing', `${k} > opens`, w);
       else {
-        if (a.opens.title && a.opens.title !== o.title) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
-        for (const x of a.opens.buttons) if (!o.buttons.includes(x)) add(route, 'missing', `${k} > opens-button:${x}`, w);
-        for (const x of a.opens.headings) if (!o.headings.includes(x)) add(route, 'missing', `${k} > opens-heading:${x}`, w);
+        if (a.opens.title && !sameCopy0(a.opens.title, o.title)) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
+        for (const x of a.opens.buttons) if (!o.buttons.some((y) => sameCopy0(x, y))) add(route, 'missing', `${k} > opens-button:${x}`, w);
+        for (const x of a.opens.headings) if (!o.headings.some((y) => sameCopy0(x, y))) add(route, 'missing', `${k} > opens-heading:${x}`, w);
       }
     }
   }
