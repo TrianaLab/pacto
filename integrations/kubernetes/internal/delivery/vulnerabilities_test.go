@@ -139,7 +139,7 @@ func TestPublishersExceptions(t *testing.T) {
 		st := delivery.AcceptanceStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateAcceptance,
 			Subject: []delivery.Subject{{Name: repo, Digest: map[string]string{"sha256": h.Hex}}},
 			Predicate: delivery.AcceptanceRecord{Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), "payments")), Version: "1.0.0",
-				Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: "2099-12-31", Reason: "r"}}}
+				Kind: delivery.AcceptKindVulnerability, Vulnerability: &delivery.AcceptedVulnerability{ID: "CVE-2026-0001", Until: time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly), Reason: "r"}}}
 		payload, _ := json.Marshal(st)
 		b, err := w.signer(sigtest.Token(email, personIssuer)).Sign(t.Context(), delivery.PayloadType, payload)
 		must(t, err)

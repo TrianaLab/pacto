@@ -206,7 +206,7 @@ type BlockAccept struct {
 // until a date.
 type BlockAcceptVulnerability struct {
 	ID     string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
-	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead"`
+	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead"`
 	Reason string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted"`
 }
 

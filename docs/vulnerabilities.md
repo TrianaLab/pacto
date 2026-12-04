@@ -55,7 +55,9 @@ A range is a semver constraint, or `=<version>` for a version semver cannot
 read. Each item names the revision, the matching packages, the severity, the
 fixed version, the VEX statement or exception that covers it, the targets
 that run it, its owner and the consumers that depend on it. Affected items
-come first, running revisions first, then by severity. Every answer carries
+come first, running revisions first, then by severity. A scan older than
+`--max-scan-age`, else the installation's `vulnerabilities.scanMaxAge`, reads
+`scanTooOld`, and the answer names that age in `maxScanAge`. Every answer carries
 `asOf` and `completeness`, and pages 50 items at a time with a cursor.
 
 ## Statuses and reasons
@@ -128,12 +130,12 @@ A rejection beats a hold, and nobody approves a rejection.
 
 ## Exceptions
 
-The service's owner accepts one vulnerability until a date, at most 90 days
-ahead:
+The service's owner accepts one vulnerability until a date, at most 30 days
+ahead; an exception signed with a later date covers nothing:
 
 ```bash
 pacto block plan service/oci://ghcr.io/acme/reports \
-  --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
+  --accept-vulnerability CVE-2026-0001 --until 2026-12-15 --reason 'not reachable'
 ```
 
 On MCP, `pacto_block_plan` takes `accept_vulnerability: {id, until, reason}`.

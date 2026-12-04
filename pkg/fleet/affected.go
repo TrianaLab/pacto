@@ -23,7 +23,8 @@ const (
 // (a name or a pkg: purl, with a semver range or =<exact version>). Status
 // keeps only the items with one of these statuses; Running keeps only the
 // revisions a target runs. MaxScanAge is how old a scan may be before it
-// reads scanTooOld; zero is vuln.DefaultMaxScanAge. Offset and Limit page
+// reads scanTooOld; zero is vuln.DefaultMaxScanAge. Each surface passes the
+// caller's value, else the installation's (InstallationScanMaxAge). Offset and Limit page
 // the items; a zero Limit reads every item. A surface's cursor digests the
 // query with Offset and Limit zero, so every surface pages the same list.
 type AffectedQuery struct {
@@ -46,6 +47,7 @@ type AffectedAnswer struct {
 	Completeness Completeness    `json:"completeness" enum:"complete,partial"`
 	Summary      AffectedSummary `json:"summary"`
 	Total        int             `json:"total" doc:"The items the status filter keeps, over every page"`
+	MaxScanAge   string          `json:"maxScanAge" doc:"The scan age applied, a Go duration: the query's, else the installation's vulnerabilities.scanMaxAge, else 168h"`
 	Items        []AffectedItem  `json:"items"`
 	NextOffset   *int            `json:"-"`
 }
@@ -155,6 +157,7 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 	out := AffectedAnswer{
 		Query: strings.TrimSpace(aq.Query), Kind: vq.Kind, AsOf: q.snap.GeneratedAt,
 		Completeness: CompletenessComplete, Summary: affectedSummary(items), Items: []AffectedItem{},
+		MaxScanAge: vuln.DurationText(cmp.Or(aq.MaxScanAge, vuln.DefaultMaxScanAge)),
 	}
 	if q.snap.Completeness != CompletenessComplete {
 		out.Completeness = CompletenessPartial

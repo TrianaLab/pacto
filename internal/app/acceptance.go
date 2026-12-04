@@ -411,7 +411,7 @@ type AcceptOptions struct {
 	From     string
 	Intent   string
 	// Vulnerability is the exception the edit accepts: one vulnerability
-	// until a date at most MaxExceptionDays ahead, and why.
+	// until a date at most delivery.MaxExceptionDays ahead, and why.
 	Vulnerability *delivery.AcceptedVulnerability
 	Trust         func(context.Context) (Installation, error)
 	// Signing is how Accept signs: 513-S3's declare signer, where only a
@@ -545,16 +545,12 @@ func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo str
 	return nil
 }
 
-// MaxExceptionDays is how far ahead a vulnerability exception's until date
-// may be: an exception is a dated decision, never a standing waiver.
-const MaxExceptionDays = 90
-
 // vulnerabilityID is the shape of a vulnerability id an exception names:
 // CVE-…, GHSA-…, a distribution's or a scanner's own id.
 var vulnerabilityID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 
 // checkException refuses an exception whose id is not an id,
-// whose until date is not after today or more than MaxExceptionDays ahead
+// whose until date is not after today or more than delivery.MaxExceptionDays ahead
 // of now, or whose reason is empty or over 500 characters.
 func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 	until, err := time.Parse(time.DateOnly, v.Until)
@@ -564,8 +560,8 @@ func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 		field, msg = "--accept-vulnerability", "name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
 	case err != nil:
 		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
-	case !until.After(now) || until.After(now.AddDate(0, 0, MaxExceptionDays)):
-		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", MaxExceptionDays, v.Until)
+	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
+		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", delivery.MaxExceptionDays, v.Until)
 	case strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500:
 		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
 	default:

@@ -248,7 +248,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 		return fleetMapHandler(q, link)
 	}, pagedSpec[fleetMapArgs]())
 	addFleetTool(server, fleetVersionsTool(), src, opts, fleetVersionsHandler)
-	addFleetTool(server, fleetAffectedTool(), src, opts, fleetAffectedHandler, pagedSpec[fleetAffectedArgs]())
+	addFleetTool(server, fleetAffectedTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
+		return fleetAffectedHandler(q, opts.InstallationConfig)
+	}, pagedSpec[fleetAffectedArgs]())
 	addFleetTool(server, fleetCostTool(), src, opts, fleetCostHandler, pagedSpec[fleetCostArgs]())
 	addFleetTool(server, fleetOverviewTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[struct{}, any] {
 		return fleetOverviewHandler(q, link, served)

@@ -1805,7 +1805,7 @@ export interface components {
             id: string;
             /** @description Why the vulnerability is accepted */
             reason: string;
-            /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead */
+            /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead */
             until: string;
         };
         BlockChangeInput: {
@@ -9549,6 +9549,8 @@ export interface components {
             items: components["schemas"]["Fleet.AffectedItem"][] | null;
             /** @enum {string} */
             kind: "vulnerability" | "package";
+            /** @description The scan age applied, a Go duration: the query's, else the installation's vulnerabilities.scanMaxAge, else 168h */
+            maxScanAge: string;
             /** @description The cursor of the next page; absent on the last page */
             nextCursor?: string;
             query: string;
@@ -14406,7 +14408,7 @@ export interface operations {
                 status?: ("affected" | "underInvestigation" | "unknown" | "notAffected" | "notFound")[] | null;
                 /** @description Only revisions a target runs */
                 running?: boolean;
-                /** @description How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default 168h) */
+                /** @description How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else 168h) */
                 maxScanAge?: string;
                 /** @description nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content */
                 cursor?: string;

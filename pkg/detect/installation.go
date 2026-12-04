@@ -139,6 +139,11 @@ type Installation struct {
 	// none, nil from an operator that does not advertise them or with a
 	// list that does not validate, which leaves the trust list unread.
 	Blocks *block.Trust `json:"blocks,omitempty"`
+	// ScanMaxAge is the chart value vulnerabilities.scanMaxAge, a Go
+	// duration: the scan age fleet affected applies when a query names
+	// none. Empty from an operator that does not advertise it; one that is
+	// not a positive duration is dropped on read.
+	ScanMaxAge string `json:"scanMaxAge,omitempty"`
 }
 
 // Declared is the Installation block as the capability answer reads it, with
@@ -155,6 +160,9 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	}
 	if b := inst.Blocks; b != nil {
 		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs)}
+	}
+	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
+		d.ScanMaxAge = age
 	}
 	return d
 }

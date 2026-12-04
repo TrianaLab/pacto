@@ -514,7 +514,7 @@ pacto block plan <kind>[/<name>] [flags]
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 30 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -622,7 +622,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 30 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -745,7 +745,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 30 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -2255,7 +2255,7 @@ pacto fleet affected <query> [flags]
 ```
       --cursor string           continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]       help for affected
-      --max-scan-age duration   how old a scan may be before it reads scanTooOld (0 = 168h0m0s)
+      --max-scan-age duration   how old a scan may be before it reads scanTooOld (0 = the installation's vulnerabilities.scanMaxAge read from --detected, else 168h)
       --page-size int           items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --running[=true|false]    only revisions a target runs
       --status strings          only items with these statuses: affected, underInvestigation, unknown, notAffected, notFound

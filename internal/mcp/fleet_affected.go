@@ -26,7 +26,7 @@ func fleetAffectedTool() *mcpsdk.Tool {
 			"query":        {Type: "string", Description: "A vulnerability id such as CVE-2026-0001, or package@range such as openssl@<3.0.8 or pkg:npm/lodash@<4.17.21"},
 			"status":       {Type: "array", Items: "string", Description: "Only items with these statuses: affected, underInvestigation, unknown, notAffected, notFound"},
 			"running":      {Type: "boolean", Description: "Only revisions a target runs"},
-			"max_scan_age": {Type: "string", Description: fmt.Sprintf("How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default %s)", vuln.DefaultMaxScanAge)},
+			"max_scan_age": {Type: "string", Description: fmt.Sprintf("How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else %s)", vuln.DurationText(vuln.DefaultMaxScanAge))},
 		}), []string{"query"}),
 	}
 }
@@ -39,7 +39,9 @@ type fleetAffectedArgs struct {
 	pageArgs
 }
 
-func fleetAffectedHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
+// fleetAffectedHandler answers pacto_fleet_affected; a call that names no
+// scan age gets the installation's (cfg, nil reads none).
+func fleetAffectedHandler(q *fleet.Query, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetAffectedArgs) (*mcpsdk.CallToolResult, any, error) {
 		aq := fleet.AffectedQuery{Query: a.Query, Status: a.Status, Running: a.Running}
 		if a.MaxScanAge != "" {
@@ -48,6 +50,8 @@ func fleetAffectedHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAffectedArg
 				return nil, nil, &fleet.InvalidQueryError{Field: "max_scan_age", Value: a.MaxScanAge, Reason: "not a duration such as 72h"}
 			}
 			aq.MaxScanAge = d
+		} else {
+			aq.MaxScanAge = fleet.InstallationScanMaxAge(ctx, cfg)
 		}
 		pg, err := a.resolve(ctx, aq, 0, fleet.Budgets().Defaults.PageSize)
 		if err != nil {

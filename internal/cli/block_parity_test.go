@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/registry"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -398,13 +399,14 @@ func conformanceKinds(t *testing.T) []string {
 // pacto_block_plan and POST /api/block/plan.
 func TestExceptionParity(t *testing.T) {
 	s := newBlockSurfaces(t)
-	v := map[string]any{"id": "CVE-2026-0001", "until": "2026-12-31", "reason": "not reachable"}
-	cli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--until", "2026-12-31", "--reason", "not reachable")
+	until := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly) // within delivery.MaxExceptionDays
+	v := map[string]any{"id": "CVE-2026-0001", "until": until, "reason": "not reachable"}
+	cli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--until", until, "--reason", "not reachable")
 	args := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme"}
 	route := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme", "acceptVulnerability": v}
 	args["accept_vulnerability"] = v
 	same(t, "exception", cli, s.mcp(t, args), s.route(t, route))
-	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"2026-12-31"`) {
+	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"`+until+`"`) {
 		t.Fatalf("%+v", cli)
 	}
 	// With ranges too, the CLI sends both, and the accept engine refuses the pair.

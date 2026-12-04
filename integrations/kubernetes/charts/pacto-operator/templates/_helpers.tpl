@@ -230,6 +230,9 @@ Controller arguments derived from values
 {{- end }}
 {{- end }}
 - --chart-version={{ .Chart.Version }}
+{{- with dig "scanMaxAge" "" (.Values.vulnerabilities | default dict) }}
+- --vulnerability-scan-max-age={{ . }}
+{{- end }}
 {{- include "pacto-operator.allowedArgs" . }}
 {{- include "pacto-operator.providerConfigArgs" . }}
 {{- if include "pacto-operator.idpGateway" . }}

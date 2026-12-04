@@ -62,3 +62,20 @@ func TestAffectedRouteFilter(t *testing.T) {
 		t.Errorf("filtered = %+v", all)
 	}
 }
+
+// TestAffectedRouteInstallationScanAge: a query that names no scan age gets
+// the installation's vulnerabilities.scanMaxAge, and one that names it wins.
+func TestAffectedRouteInstallationScanAge(t *testing.T) {
+	q := genQuery(t, 50)
+	cfg := func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return &fleet.InstallationDeclared{ScanMaxAge: 72 * time.Hour}, fleet.SourceState{}
+	}
+	path := mapServer(t, Options{Fleet: fleetOf(q), InstallationConfig: cfg}) + "/api/fleet/affected?query=" + url.QueryEscape("openssl@*")
+	var got ProductAffected
+	if getJSON(t, path, http.StatusOK, &got); got.MaxScanAge != "72h" {
+		t.Errorf("no scan age named: %q, want the installation's 72h", got.MaxScanAge)
+	}
+	if getJSON(t, path+"&maxScanAge=24h", http.StatusOK, &got); got.MaxScanAge != "24h" {
+		t.Errorf("a named scan age: %q, want 24h", got.MaxScanAge)
+	}
+}

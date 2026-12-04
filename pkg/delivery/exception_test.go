@@ -24,12 +24,12 @@ func exceptionBundle(t *testing.T, until string) []byte {
 
 // TestJudgeException: the owner's DRI's unexpired exception of the subject,
 // service and version counts; one that does not verify, belongs elsewhere,
-// is signed by someone else, has expired or is no vulnerability record
-// covers nothing.
+// is signed by someone else, has expired, ends more than MaxExceptionDays
+// after its signing or is no vulnerability record covers nothing.
 func TestJudgeException(t *testing.T) {
 	ana := func([]byte) (PublisherIdentity, time.Time, error) { return anaSigner, asOf, nil }
 	owner := DeclaredAcceptanceOwner(ownerOfAna)
-	b := exceptionBundle(t, "2026-12-31")
+	b := exceptionBundle(t, "2026-12-20") // the last day MaxExceptionDays allows when signed on asOf
 	if x, ok := JudgeException(b, ana, "sha256:ab", "reports", "1.6.0", nil, owner, asOf); !ok || x.ID != "CVE-2026-0001" || x.Signer != anaSigner.Subject {
 		t.Fatalf("%+v %v", x, ok)
 	}
@@ -50,6 +50,7 @@ func TestJudgeException(t *testing.T) {
 		"other version": {b, ana, "sha256:ab", "1.7.0"},
 		"not the owner": {b, bob, "sha256:ab", "1.6.0"},
 		"expired":       {exceptionBundle(t, "2026-11-01"), ana, "sha256:ab", "1.6.0"},
+		"past the cap":  {exceptionBundle(t, "2026-12-21"), ana, "sha256:ab", "1.6.0"},
 		"ranges":        {ranges, ana, "sha256:ab", "1.6.0"},
 		"unreadable":    {nil, ana, "sha256:ab", "1.6.0"},
 	} {
