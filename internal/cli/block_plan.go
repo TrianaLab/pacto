@@ -990,13 +990,24 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	if dp := bc.Seen.DeclarePlan; dp == nil || dp.Unchanged == "" {
 		r, err = k.Publish(ctx, p, approval)
 	}
-	if res := bc.Seen.Declared; err == nil && bc.Declare.PR && res != nil {
-		err = pr.export(cmd.Context(), res)
-	}
-	if err == nil && a.published != nil {
-		err = a.published(r)
+	if err == nil {
+		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
 	return printBlockPublished(cmd, v, a.output, r, bc.Seen, err)
+}
+
+// afterPublish runs once publish wrote r: --pr opens the pull request and
+// --pending closes the draft.
+func (a *blockArgs) afterPublish(ctx context.Context, pr *exportPR, bc app.BlockCaller, r block.Ref) error {
+	if res := bc.Seen.Declared; bc.Declare.PR && res != nil {
+		if err := pr.export(ctx, res); err != nil {
+			return err
+		}
+	}
+	if a.published != nil {
+		return a.published(r)
+	}
+	return nil
 }
 
 // publishPending publishes the pending draft id stored under --registry,

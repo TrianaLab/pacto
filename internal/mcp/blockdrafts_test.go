@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -52,73 +53,96 @@ func draftServer(t *testing.T, st *draftstore.Store, viewErr *error) *BlockMode 
 	return b
 }
 
-// TestPendingDraftLifecycle: over HTTP a plan is stored as the caller's
-// pending draft; pacto_block_drafts lists it and hides another's draft
-// outside the caller's view; id reads it whole; the author withdraws their
-// own and nobody else's; a withdrawn draft is gone.
-func TestPendingDraftLifecycle(t *testing.T) {
-	st := draftStore(t, nil)
-	var viewErr error
-	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: draftServer(t, st, &viewErr)}))
-	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme"}))
-	d, _ := plan["draft"].(map[string]any)
-	id, _ := d["id"].(string)
-	if id == "" || d["expiresAt"] == nil || !strings.Contains(d["accept"].(string), "pacto block publish --pending "+id) {
-		t.Fatalf("plan = %v", plan)
+// pendingFixture is an HTTP draft server whose caller ("local") planned
+// the draft mine; bob stored theirs (in the caller's view) and hidden
+// (outside it).
+type pendingFixture struct {
+	s                    *mcpsdk.ClientSession
+	st                   *draftstore.Store
+	viewErr              error
+	mine, theirs, hidden string
+	plan                 map[string]any
+}
+
+func newPendingFixture(t *testing.T) *pendingFixture {
+	t.Helper()
+	f := &pendingFixture{st: draftStore(t, nil)}
+	f.s = catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: draftServer(t, f.st, &f.viewErr)}))
+	f.plan = blockAnswer(t, blockCall(t, f.s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme"}))
+	d, _ := f.plan["draft"].(map[string]any)
+	f.mine, _ = d["id"].(string)
+	put := func(name string) string {
+		x, err := f.st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: name, Change: block.Change{Kind: block.KindService, Name: name, Registry: "reg.io/acme"}, Author: "bob"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.ID
 	}
-	ctx := t.Context()
-	theirs, err := st.Put(ctx, blockdraft.Draft{Kind: block.KindService, Name: "orders", Change: block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme"}, Author: "bob"})
-	if err != nil {
-		t.Fatal(err)
+	f.theirs, f.hidden = put("orders"), put("hidden")
+	return f
+}
+
+// TestPendingDraftStored: over HTTP a plan is stored as the caller's
+// pending draft, named in the plan with its expiry and the command a
+// person publishes it with; id reads it whole.
+func TestPendingDraftStored(t *testing.T) {
+	f := newPendingFixture(t)
+	d, _ := f.plan["draft"].(map[string]any)
+	accept, _ := d["accept"].(string)
+	if f.mine == "" || d["expiresAt"] == nil || !strings.Contains(accept, "pacto block publish --pending "+f.mine) {
+		t.Fatalf("plan = %v", f.plan)
 	}
-	if _, err := st.Put(ctx, blockdraft.Draft{Kind: block.KindService, Name: "hidden", Change: block.Change{Kind: block.KindService, Name: "hidden", Registry: "reg.io/acme"}, Author: "bob"}); err != nil {
-		t.Fatal(err)
-	}
-	list := blockAnswer(t, blockCall(t, s, "pacto_block_drafts", map[string]any{"page_size": 1}))
-	drafts, _ := list["drafts"].([]any)
-	if len(drafts) != 1 || list["hidden"] != float64(1) || list["nextCursor"] == nil || list["complete"] != true || list["asOf"] == nil {
-		t.Fatalf("first page = %v", list)
-	}
-	next := blockAnswer(t, blockCall(t, s, "pacto_block_drafts", map[string]any{"page_size": 1, "cursor": list["nextCursor"]}))
-	if more, _ := next["drafts"].([]any); len(more) != 1 || next["nextCursor"] != nil {
-		t.Fatalf("second page = %v", next)
-	}
-	whole := blockAnswer(t, blockCall(t, s, "pacto_block_drafts", map[string]any{"id": id}))
+	whole := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"id": f.mine}))
 	if whole["author"] != "local" || whole["actorClass"] != ActorAgent || whole["change"] == nil {
 		t.Fatalf("whole = %v", whole)
 	}
-	all, _ := st.List(ctx)
-	hiddenID := ""
-	for _, x := range all {
-		if x.Name == "hidden" {
-			hiddenID = x.ID
-		}
+}
+
+// TestPendingDraftsPageInTheView: pacto_block_drafts pages the drafts the
+// caller's view holds and counts the one it hides.
+func TestPendingDraftsPageInTheView(t *testing.T) {
+	f := newPendingFixture(t)
+	list := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"page_size": 1}))
+	drafts, _ := list["drafts"].([]any)
+	if len(drafts) != 1 || list["hidden"] != float64(1) || list["nextCursor"] == nil || list["complete"] != true {
+		t.Fatalf("first page = %v", list)
 	}
-	for args, want := range map[string]refusal.Code{
-		"pacto_block_drafts " + hiddenID:     refusal.NotFound,
-		"pacto_block_withdraw " + hiddenID:   refusal.NotFound,
-		"pacto_block_withdraw " + theirs.ID:  refusal.NotAllowed,
-		"pacto_block_withdraw missing":       refusal.NotFound,
-		"pacto_block_drafts cursor:bad-page": refusal.CursorInvalid,
+	next := blockAnswer(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"page_size": 1, "cursor": list["nextCursor"]}))
+	if more, _ := next["drafts"].([]any); len(more) != 1 || next["nextCursor"] != nil || next["asOf"] == nil {
+		t.Fatalf("second page = %v", next)
+	}
+}
+
+// TestPendingDraftRefusals: a hidden draft reads and withdraws as a missing
+// one, another's draft is not withdrawn, a bad cursor is CursorInvalid, the
+// author withdraws their own (then gone) and a view that cannot be read
+// fails both tools.
+func TestPendingDraftRefusals(t *testing.T) {
+	f := newPendingFixture(t)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want refusal.Code
+	}{
+		{"pacto_block_drafts", map[string]any{"id": f.hidden}, refusal.NotFound},
+		{"pacto_block_withdraw", map[string]any{"id": f.hidden}, refusal.NotFound},
+		{"pacto_block_withdraw", map[string]any{"id": f.theirs}, refusal.NotAllowed},
+		{"pacto_block_withdraw", map[string]any{"id": "missing"}, refusal.NotFound},
+		{"pacto_block_drafts", map[string]any{"cursor": "bad-page"}, refusal.CursorInvalid},
 	} {
-		tool, arg, _ := strings.Cut(args, " ")
-		in := map[string]any{"id": arg}
-		if c, ok := strings.CutPrefix(arg, "cursor:"); ok {
-			in = map[string]any{"cursor": c}
-		}
-		if r := structuredRefusal(t, blockCall(t, s, tool, in)); r == nil || r.Code != want {
-			t.Errorf("%s: %+v, want %s", args, r, want)
+		if r := structuredRefusal(t, blockCall(t, f.s, c.tool, c.args)); r == nil || r.Code != c.want {
+			t.Errorf("%s %v: %+v, want %s", c.tool, c.args, r, c.want)
 		}
 	}
-	if got := blockAnswer(t, blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": id})); got["withdrawn"] != true {
+	if got := blockAnswer(t, blockCall(t, f.s, "pacto_block_withdraw", map[string]any{"id": f.mine})); got["withdrawn"] != true {
 		t.Fatalf("withdraw = %v", got)
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_drafts", map[string]any{"id": id})); r == nil || r.Code != refusal.NotFound {
+	if r := structuredRefusal(t, blockCall(t, f.s, "pacto_block_drafts", map[string]any{"id": f.mine})); r == nil || r.Code != refusal.NotFound {
 		t.Fatalf("a withdrawn draft = %+v", r)
 	}
-	viewErr = context.Canceled
+	f.viewErr = context.Canceled
 	for _, tool := range []string{"pacto_block_drafts", "pacto_block_withdraw"} {
-		if res := blockCall(t, s, tool, map[string]any{"id": theirs.ID}); !res.IsError {
+		if res := blockCall(t, f.s, tool, map[string]any{"id": f.theirs}); !res.IsError {
 			t.Errorf("%s with a view that cannot be read: %s", tool, contentText(res))
 		}
 	}

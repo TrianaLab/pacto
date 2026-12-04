@@ -70,6 +70,17 @@ func TestDraftLifecycle(t *testing.T) {
 	if got, err := s.Get(ctx, a.ID); err != nil || got.Author != "sa:agents:bot" {
 		t.Fatalf("get = %+v %v", got, err)
 	}
+}
+
+// TestDraftCloseAndExpiry: a closed draft is no longer pending, closing it
+// again or an unknown one is NotFound, and an expired draft is not listed.
+func TestDraftCloseAndExpiry(t *testing.T) {
+	s, now := open(t, nil)
+	ctx := t.Context()
+	a, err := s.Put(ctx, draft("sa:agents:bot"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "sa:agents:bot", ""); err != nil {
 		t.Fatal(err)
 	}

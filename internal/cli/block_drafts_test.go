@@ -56,54 +56,50 @@ func pgDraft(t *testing.T, s *draftstore.Store, author string) blockdraft.Draft 
 	return d
 }
 
-// TestBlockDraftsPublishPending: a person lists the pending drafts,
+// TestBlockDraftsPublishPending: a person lists the pending drafts and
 // publishes one with --pending through the publish path (bound to its
-// intent digest), after which it is no longer pending, and withdraws
-// another; an agent the run is marked for withdraws nothing here.
+// intent digest), after which it is no longer pending.
 func TestBlockDraftsPublishPending(t *testing.T) {
 	noKube(t)
 	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{}
+	out, _, err := w.run(t, "drafts", "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, "no pending drafts in "+reg+"/pacto-drafts"), "%v %q", err, out)
+	d := pgDraft(t, s, "system:serviceaccount:agents:bot")
+	out, _, err = w.run(t, "drafts", "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, d.ID+"\toffering/pg\tby system:serviceaccount:agents:bot (agent)"), "%v %q", err, out)
+	out, _, err = w.run(t, "drafts", "--registry", reg, "-o", "json")
+	expect(t, err == nil && strings.Contains(out, `"intentDigest": "sha256:i"`), "%v %s", err, out)
+	_, _, err = w.run(t, "publish", "--pending", d.ID, "--registry", reg, "--draft")
+	expect(t, err == errPendingAndDraft, "--pending with --draft: %v", err)
+	out, _, err = w.run(t, "publish", "--pending", d.ID, "--registry", reg)
+	expect(t, err == nil && out == "published oci://r/acme/pg:1.0.0@sha256:d\n", "%v %q", err, out)
+	expect(t, w.published.Start.Inferred.Repo == "r/x" && !w.approval.Agent, "published %+v as %+v", w.published, w.approval)
+	_, err = s.Get(t.Context(), d.ID)
+	expect(t, isCode(err, refusal.NotFound), "a published draft is still pending: %v", err)
+	_, _, err = w.run(t, "publish", "--pending", d.ID, "--registry", reg)
+	expect(t, isCode(err, refusal.NotFound), "publishing a closed draft: %v", err)
+}
+
+// TestBlockDraftsWithdraw: a person withdraws a pending draft; an agent the
+// run is marked for withdraws nothing here; a closed draft withdraws as a
+// missing one.
+func TestBlockDraftsWithdraw(t *testing.T) {
+	noKube(t)
 	t.Setenv("USER", "ana")
 	reg, s := draftsRegistry(t, nil)
 	w := &blockWorld{}
-	if out, _, err := w.run(t, "drafts", "--registry", reg); err != nil || !strings.Contains(out, "no pending drafts in "+reg+"/pacto-drafts") {
-		t.Fatalf("%v %q", err, out)
-	}
-	d, other := pgDraft(t, s, "system:serviceaccount:agents:bot"), pgDraft(t, s, "system:serviceaccount:agents:other")
-	out, _, err := w.run(t, "drafts", "--registry", reg)
-	if err != nil || !strings.Contains(out, d.ID+"\toffering/pg\tby system:serviceaccount:agents:bot (agent)") {
-		t.Fatalf("%v %q", err, out)
-	}
-	if out, _, err := w.run(t, "drafts", "--registry", reg, "-o", "json"); err != nil || !strings.Contains(out, `"intentDigest": "sha256:i"`) {
-		t.Fatalf("%v %s", err, out)
-	}
-	if _, _, err := w.run(t, "publish", "--pending", d.ID, "--registry", reg, "--draft"); err != errPendingAndDraft {
-		t.Fatal(err)
-	}
-	out, _, err = w.run(t, "publish", "--pending", d.ID, "--registry", reg)
-	if err != nil || out != "published oci://r/acme/pg:1.0.0@sha256:d\n" || w.published.Start.Inferred.Repo != "r/x" || w.approval.Agent {
-		t.Fatalf("%v %q %+v", err, out, w.approval)
-	}
-	if _, err := s.Get(t.Context(), d.ID); !isCode(err, refusal.NotFound) {
-		t.Fatalf("a published draft is still pending: %v", err)
-	}
-	if _, _, err := w.run(t, "publish", "--pending", d.ID, "--registry", reg); !isCode(err, refusal.NotFound) {
-		t.Fatalf("publishing a closed draft: %v", err)
-	}
+	d := pgDraft(t, s, "system:serviceaccount:agents:other")
 	t.Setenv("PACTO_AGENT", "bot")
-	if _, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", other.ID); !isCode(err, refusal.NotAllowed) {
-		t.Fatalf("an agent's run withdrew a draft: %v", err)
-	}
-	if cliPerson() != "agent:bot" {
-		t.Fatal(cliPerson())
-	}
+	_, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	expect(t, isCode(err, refusal.NotAllowed), "an agent's run withdrew a draft: %v", err)
+	expect(t, cliPerson() == "agent:bot", "%s", cliPerson())
 	t.Setenv("PACTO_AGENT", "")
-	if out, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", other.ID); err != nil || out != "withdrew "+other.ID+"\n" {
-		t.Fatalf("%v %q", err, out)
-	}
-	if out, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", other.ID, "-o", "json"); !isCode(err, refusal.NotFound) || !strings.Contains(out, `"withdrawn": false`) {
-		t.Fatalf("withdrawing twice: %v %s", err, out)
-	}
+	out, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	expect(t, err == nil && out == "withdrew "+d.ID+"\n", "%v %q", err, out)
+	out, _, err = w.run(t, "drafts", "--registry", reg, "--withdraw", d.ID, "-o", "json")
+	expect(t, isCode(err, refusal.NotFound) && strings.Contains(out, `"withdrawn": false`), "withdrawing twice: %v %s", err, out)
 }
 
 func TestBlockDraftsRefusals(t *testing.T) {
@@ -182,21 +178,15 @@ func TestAgentDraftAcceptedByAPerson(t *testing.T) {
 	session := sessionOn(t, server)
 	text, isErr := callText(t, session, "pacto_block_plan", map[string]any{"kind": "offering", "name": "pg", "start": map[string]any{"inferred": "r/x:1"}})
 	var plan draftAnswer
-	if isErr || json.Unmarshal([]byte(text), &plan) != nil || plan.Draft == nil || !strings.Contains(plan.Draft.Accept, "--pending") {
-		t.Fatalf("%v %s", isErr, text)
-	}
-	if w.published.Name != "" {
-		t.Fatalf("an agent's plan over HTTP published %+v", w.published)
-	}
+	expect(t, !isErr && json.Unmarshal([]byte(text), &plan) == nil, "%v %s", isErr, text)
+	expect(t, plan.Draft != nil && strings.Contains(plan.Draft.Accept, "--pending"), "no pending draft: %s", text)
+	expect(t, w.published.Name == "", "an agent's plan over HTTP published %+v", w.published)
 	pending, err := s.List(t.Context())
-	if err != nil || len(pending) != 1 || pending[0].Author != "local" || pending[0].ActorClass != pactomcp.ActorAgent {
-		t.Fatalf("%+v %v", pending, err)
-	}
-	if out, _, err := w.run(t, "publish", "--pending", pending[0].ID, "--registry", reg); err != nil || !strings.Contains(out, "published oci://r/acme/pg") ||
-		w.published.Start.Inferred.Repo != "r/x" || w.approval.Agent {
-		t.Fatalf("%v %q %+v", err, out, w.approval)
-	}
-	if text, _ := callText(t, session, "pacto_block_drafts", map[string]any{}); !strings.Contains(text, `"drafts":[]`) {
-		t.Fatalf("a published draft is still listed: %s", text)
-	}
+	expect(t, err == nil && len(pending) == 1, "%+v %v", pending, err)
+	expect(t, pending[0].Author == "local" && pending[0].ActorClass == pactomcp.ActorAgent, "%+v", pending[0])
+	out, _, err := w.run(t, "publish", "--pending", pending[0].ID, "--registry", reg)
+	expect(t, err == nil && strings.Contains(out, "published oci://r/acme/pg"), "%v %q", err, out)
+	expect(t, w.published.Start.Inferred.Repo == "r/x" && !w.approval.Agent, "published %+v as %+v", w.published, w.approval)
+	text, _ = callText(t, session, "pacto_block_drafts", map[string]any{})
+	expect(t, strings.Contains(text, `"drafts":[]`), "a published draft is still listed: %s", text)
 }
