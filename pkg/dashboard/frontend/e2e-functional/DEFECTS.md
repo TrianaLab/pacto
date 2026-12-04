@@ -7,9 +7,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 
 | id | area | defect | found by |
 |----|------|--------|----------|
-| D-02.3 | offerings | A parameter value out of its range is not refused at its field with a code. | UC-OFFER-REQUEST edge |
-| D-04.1 | offerings | The offering's ⋯ menu > Delete offering opens no confirm. | UC-OFFER-AUTHOR edge |
-| D-04.2 | offerings | Delete offering shows no impact (consumers, refusal) before it acts. | UC-OFFER-AUTHOR edge |
 | D-08.2 | services | Scale, Restore and break-glass dialogs have no impact line naming what happens to the consumers. | gaps UC-DAY2-OP happy x5 |
 | D-08.3 | services | Day-2 dialogs do not say who may run the operation (operation policy) and at which level. | gaps UC-DAY2-OP happy x5 |
 | D-08.4 | services | Day-2 dialogs say "does not run this operation yet": Request approval does not plan the operation. No write path. | gaps UC-DAY2-OP happy x5; UC-DAY2-OP edge |
@@ -64,8 +61,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-31.11 | detail pages | The problem marks (▲ ? ✕ "explain cause") on person are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.13 | detail pages | The problem marks (▲ ? ✕ "explain cause") on repository are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.15 | delivery | The Delivery map (Delivery, Stages, Autonomy) draws no problem marks on its environments. | asym delivery* |
-| D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |
-| D-41 | sources | The source page links to `#/services/k8s-production-mesh` (a source id used as a service name), which is not found. | crawl (link target) |
 | D-42 | offerings | On `#/offerings/<inferred>?accept=1` the page header's Agent prompt and the "What a consumer may set" fold cannot be clicked: the header covers them. The mockup's accept view keeps them reachable. | crawl offering-accept |
 | D-43.1 | build | The Build map: dragging a gate from the Gates palette onto a line attaches nothing. | gaps UC-BUILD-WRITE happy |
 | D-43.2 | build | The Build map: a selected line offers no "+ Add gate" (the keyboard path for the drag). | gaps UC-BUILD-WRITE happy |
@@ -125,15 +120,9 @@ the journeys in `journeys/audit.spec.ts`.
 | D-109 | home | j and k do not walk the queue with an "n of N" status line [home-02]. | audit UC-HOME happy |
 | D-110 | home | Full screen keeps the sidebar, or Escape does not leave it [home-05]. | audit UC-HOME happy |
 | D-111 | home | When /api/me answers late, Home falls back to Showing: Everything instead of your team [home-01]. | audit UC-HOME edge |
-| D-113 | offerings | Steps of an offering request are stubs or have no way forward, while the stepper ticks them done [catalog-01]. | audit UC-OFFER-REQUEST happy |
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
-| D-115 | sources | Connecting Argo CD stops at a stub; step 3 has no enabled Publish [catalog-20]. | audit UC-CONNECT-SOURCE happy |
-| D-116 | sources | An endpoint outside the allowed hosts is not refused at its field with ParameterOutOfRange [catalog-21]. | audit UC-CONNECT-SOURCE edge |
 | D-117 | services | Save draft on an inferred service does not add a draft the Drafts count shows [contracts-08]. | audit UC-DECLARE happy |
 | D-119 | services | Declare is not enabled for a signed-in person, or does not publish signed [contracts-07]. | audit UC-DECLARE happy |
-| D-120 | offerings | "Accept and sign" on an inferred offering does not end signed [catalog-14]. | audit UC-OFFER-ACCEPT happy |
-| D-121 | golden paths | Publishing from a golden path does not reach a declared service whose Download zip downloads [catalog-16]. | audit UC-GP-CREATE happy |
-| D-122 | golden paths | The created-service result has no `step=done` address and does not survive a reload [catalog-17]. | audit UC-GP-CREATE happy |
 | D-123 | contracts | The default Compare (running against latest) draws no diff [contracts-03]. | audit UC-VERSION-HISTORY happy |
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
 | D-126 | delivery | The approve dialog has no Impact, Consumers or Signer row [delivery-12, delivery-04]. | audit UC-APPROVE happy |
@@ -143,7 +132,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-133 | services | Deprecate service opens no dialog with a Deprecate confirm [contracts-16]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-134 | services | The remove request opens no dialog with a "Request: remove" confirm [contracts-17]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
-| D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
 | D-141 | copy | Stub copy ("arrives with ...") on a route or in a dialog. [home-12, build-04, build-22, contracts-10, catalog-01, catalog-04, catalog-20, catalog-29, metrics-09] | crawl lint:stub; journey lint (guard in journeys/lib.ts) |
 | D-142 | copy | A story id (510-S10, 515-S15, 508-S9) in the copy. [home-12, home-13, build-27, catalog-04, catalog-10, catalog-13, metrics-18] | crawl lint:story-id; journey lint (guard in journeys/lib.ts) |
@@ -164,7 +152,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |
 | D-164 | delivery | A decision link names a hashed id that changes on every boot of the engine: opened fresh, the page says "No decision <id>". [home-04, delivery-01] | crawl link targets |
 | D-165 | catalog | A link opens a page that says the entity is not found (a domain named after a registry path, "Domain unknown", pacto-dashboard, k8s-production-mesh, a cluster named prod). [catalog-36, build-18] | crawl link targets |
-| D-167 | errors | A page error (a Svelte each_key_duplicate) while the route draws. [contracts-34] | crawl route:pageerror |
 | D-168 | navigation | A link points at the page it is on where the mockup navigates. [delivery-03, metrics-06] | crawl |
 | D-180 | home | Home, its groupings and the map: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-10, home-12] | crawl; asym |
 | D-181 | home | The security lens on Home: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-13] | crawl; asym |
@@ -207,14 +194,12 @@ the journeys in `journeys/audit.spec.ts`.
 | D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
 | D-219 | contracts | An infrastructure claim names no digest it is pinned to and shows "phase unknown" [contracts-30]. | invariants UC-CONTRACT happy |
 | D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
-| D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
 | D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
 | D-225 | build | The Owner hint says an empty owner keeps the one Pacto read, yet Review and publish refuses it with OwnerRequired [build-24]. | invariants UC-BUILD-WRITE happy |
 | D-226 | delivery | Next step up opens "Ask: pay-agent goes to auto-nonbreaking": the title names the raw autonomy level, and Ask stays enabled although the plan says proposing it is refused [delivery-06]. | audit UC-AUTONOMY edge |
 | D-227 | delivery | Each ladder chip is captioned with its whole Needs you question after a leading comma (", payments-ledger 1.6.0 changes the refunds API ... Promote it to test?") [delivery-14]. | audit UC-FEED edge |
-| D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
 | D-231 | delivery | The delivery Code dialog names environments.yaml and "Published as delivery/environments" but no OCI reference to pull it from [delivery-22]. | audit UC-FEED edge |
-| D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
+| D-232 | sources | The sidebar's Data sources count ("18 of 20", sources that answered) counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
 | D-233 | home | Home's Agent prompts share one label per problem ("Agent prompt: Resolve: Its range excludes the provider's successor") instead of naming their service [catalog-38]. | audit UC-AGENT edge |
 | D-234 | home | The cause drill has no Owner or Provider column, says "2 findings fail" over 3 failing rows and runs "DEPENDENCY_UNDECLARED inprod" [home-08]. | audit UC-EXPLAIN-CAUSE edge |
 | D-235 | home | Home under a team scope heads two blocks "Waiting for you" with different counts (3 and 13) [home-11]. | audit UC-HOME edge |
@@ -247,3 +232,8 @@ a finding a journey title names that is neither in a row nor here.
 - [metrics-13] The Showing filter sits in the Metrics header row: audit `[UC-METRICS] edge: the Showing filter sits in the page header row`.
 - [metrics-10] A deep link to Metrics opens on the scope a click opens: audit `[UC-METRICS] edge: a deep link and a click give the same default scope`.
 - [metrics-07] Every percentage on Metrics agrees with its fraction: audit `[UC-METRICS] edge: every percentage agrees with the fraction beside it`.
+- [catalog-16] Publishing from a golden path declares the service and its Download zip downloads: audit `[UC-GP-CREATE] happy: publish from the golden path, then the zip downloads and the result survives a reload`.
+- [catalog-21] An endpoint outside the allowed hosts is refused at its field with HostNotAllowed: audit `[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code`.
+- [catalog-07] Every offering card can be requested or reviewed: audit `[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed`.
+- [metrics-12] The publish-to-promotion chart has an hours axis: audit `[UC-METRICS] edge: the publish-to-promotion chart has an axis`.
+- [metrics-15] The table view covers every change the chart counts: invariants `[UC-METRICS] edge: the table view covers every change the chart counts`.

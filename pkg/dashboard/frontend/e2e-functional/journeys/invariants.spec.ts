@@ -210,7 +210,7 @@ test.describe('UC-METRICS', () => {
     await view(page).getByText('Search / table view').first().click();
     const rows = await view(page).locator('table tbody tr').filter({ visible: true }).evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => +(td.textContent || 0)).reduce((a, b) => a + b, 0)));
     expect(rows.length, 'the table has rows').toBeGreaterThan(0);
-    await known('D-223', async () => expect(rows.reduce((a, b) => a + b, 0), `the table's changes equal the chart's ${n}`).toBe(n));
+    expect(rows.reduce((a, b) => a + b, 0), `the table's changes equal the chart's ${n}`).toBe(n);
   });
 });
 

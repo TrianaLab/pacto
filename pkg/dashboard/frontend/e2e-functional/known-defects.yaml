@@ -27,8 +27,6 @@ crawler:
   - { defect: D-20.13, match: '^settings@\d+ select:For$' }
   - { defect: D-20.14, match: '^settings@\d+ text:Reason$' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
-  - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
   - { defect: D-145, finding: contracts-15 contracts-29, match: '^(home|home-cluster|home-externals|home-security|home-team|me|service|x-home-inferred|x-home-scope|x-home-scope-team)@\d+ (.* > )?lint:example-host$' }
@@ -44,7 +42,6 @@ crawler:
   - { defect: D-151, finding: contracts-02, match: '^(service)@\d+ (.* > )?lint:href-broken$' }
   - { defect: D-148, finding: contracts-22, match: '^(audit|audit-chain|build-registry|changes|golden-path-create|service-changes)@\d+ (.* > )?lint:placeholder$' }
   - { defect: D-150, finding: contracts-01, match: '^(compare|contract|revision|x-contract-2|x-contract-dep)@\d+ (.* > )?lint:unnamed-env$' }
-  - { defect: D-167, finding: contracts-34, match: '^(offering)@\d+ (.* > )?route:pageerror$' }
   - { defect: D-159, finding: catalog-15, match: '^(golden-paths|x-clusters|x-settings-breakglass)@\d+ (.* > )?lint:href-legacy$' }
   - { defect: D-163, finding: build-16, match: '^(build-code)@\d+ (.* > )?layout:invisible-text$' }
   - { defect: D-162, finding: build-11 home-17, match: '^(x-build-env|x-build-gate|x-build-ladder)@\d+ (.* > )?layout:covered$' }
@@ -77,7 +74,6 @@ crawler:
   - { defect: D-206, finding: metrics-06 metrics-09 metrics-08, match: '^(x-metrics-cost@\d+ button:Agent prompt: Read the \* of the fleet by \* from  > text:Prompt text, editable)$' }
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
-  - { defect: D-139, finding: catalog-07, match: '^offerings@\d+ sibling:link:Request \(preview\)$' }
   - { defect: D-124, finding: delivery-02, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-decision|x-delivery-env)@\d+ button:Confirm perf > button:Confirm perf > end$' }
 asymmetry:
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
@@ -193,7 +189,6 @@ asymmetry:
   - { defect: D-206, finding: metrics-06 metrics-09 metrics-08, match: '^(x-metrics-cost extra button:Showing: Everything ▾|x-metrics-cost extra link:Connect a data source|x-metrics-cost missing button:<agent prompts>|x-metrics-cost missing button:Showing: \* \(your \*\) ▾|x-metrics-cost missing button:Why\?|x-metrics-cost missing link:Environment|x-metrics-cost missing link:Offering|x-metrics-cost missing link:Service|x-metrics-cost missing link:Team|x-metrics-cost missing link:configure Cloud costs|x-metrics-runs extra link:clear ×|x-metrics-runs missing button:<data rows>|x-metrics-runs missing button:Copy \*#aca#…)$' }
 # console[]   match: a regex over a journey's page or console error; defect: its DEFECTS.md row (journeys/lib.ts guard)
 console:
-  - { defect: D-167, finding: contracts-34, match: 'pageerror: .*each_key_duplicate' }
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
   - { defect: D-141, finding: home-12 build-04 build-22 catalog-01 catalog-20 contracts-10, match: '^#/(|build|build/new|graph|offerings/[^ ]+|services/[^ ]+|settings|sources|sources/connect|vulnerabilities/[^ ]+) lint:stub$' }
