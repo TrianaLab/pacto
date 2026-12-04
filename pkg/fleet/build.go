@@ -707,7 +707,7 @@ const maxLiveClusterNameLen = 253
 
 func validClusterName(name, nameSource string, maxLen int) bool {
 	return name != "" && len(name) <= maxLen && utf8.ValidString(name) && clusterNameRank[nameSource] > 0 &&
-		!strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) })
+		printable(name)
 }
 
 // clusterNameClaim is one source's claim on the name of a cluster.

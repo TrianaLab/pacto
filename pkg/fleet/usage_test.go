@@ -458,3 +458,15 @@ func buildSnap(t *testing.T, base *Collection, evidence ...*Collection) *FleetSn
 	}
 	return snap
 }
+
+// TestUsageRefusesUnprintableProducer: a usage report whose producer carries
+// a control or format (bidi, zero-width) character is dropped as invalid, as
+// provisioning and extension reports are (452-R1, go-pkg-02).
+func TestUsageRefusesUnprintableProducer(t *testing.T) {
+	for _, producer := range []string{"adapter\x1b[2J", "adap\u202eter", "adapter\u200b"} {
+		snap := usageSnap(t, 0, ordersFleet(), []RawUsage{usageReport(func(r *RawUsage) { r.Producer = producer })})
+		if len(snap.Usage) != 0 || !slices.ContainsFunc(snap.Limitations, func(l Limitation) bool { return l.Code == LimitationSourceRecordInvalid }) {
+			t.Errorf("producer %q: usage %+v, limitations %+v", producer, snap.Usage, snap.Limitations)
+		}
+	}
+}

@@ -114,6 +114,13 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 		Message: fmt.Sprintf("%d provisioning records were invalid and dropped", invalid)}}
 }
 
+// printable reports whether s holds only printable runes: no control
+// character a terminal would run and no format character (zero-width, bidi
+// override) that would make two values read the same.
+func printable(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
 // validProvisioning applies the ResourceProvisioned rules to a raw record: a
 // named consumer revision with a complete digest and entry, a producer with only printable characters, a known outcome, the payload (all but the
 // environment) only for an Observed outcome, and an observedAt no more than MaxProvisioningClockSkew
@@ -127,7 +134,7 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	// adapter's name, so a control character a terminal would run drops the record.
 	// Format characters (zero-width, bidi overrides) are refused too, as
 	// externalRef's are: they would make two producers read the same.
-	if strings.ContainsFunc(raw.Producer, func(r rune) bool { return !unicode.IsPrint(r) }) {
+	if !printable(raw.Producer) {
 		return false
 	}
 	if aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {

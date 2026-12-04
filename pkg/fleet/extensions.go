@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -110,7 +109,7 @@ func ingestExtensions(snap *FleetSnapshot, src Source, col *Collection, now time
 func validExtension(raw RawExtension, now time.Time) bool {
 	if !raw.Verified || raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || !contract.NamespacedRef(raw.Ref) ||
 		raw.ObservedAt.IsZero() || !evidence.Outcome(raw.Outcome).Valid() || raw.Producer == "" ||
-		strings.ContainsFunc(raw.Producer, func(r rune) bool { return !unicode.IsPrint(r) }) || aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
+		!printable(raw.Producer) || aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
 		return false
 	}
 	observed := raw.Outcome == string(evidence.Observed)
