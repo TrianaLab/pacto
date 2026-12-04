@@ -29,6 +29,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/sbom"
@@ -2369,13 +2370,10 @@ func reportedDomainsFrom(raw RawTarget) ([]string, bool) {
 	}
 }
 
-// businessDomainPattern is service.domain's slug rule in the contract schema.
-var businessDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
 // validBusinessDomain reports whether d can be a business domain, so a filter
 // value such as NoBusinessDomain never collides with one.
 func validBusinessDomain(d string) bool {
-	return len(d) <= 63 && businessDomainPattern.MatchString(d)
+	return k8sname.Label(d)
 }
 
 // deriveOwner sets a deterministic owner SUMMARY for a service — the owner

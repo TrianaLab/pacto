@@ -3,7 +3,6 @@ package fleet
 import (
 	"cmp"
 	"errors"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // ProductSchemaVersion is the wire version of the product-oriented dashboard API
@@ -1298,20 +1298,13 @@ func (a *NextAction) keepServed(served func(string) bool) *NextAction {
 	return &c
 }
 
-// k8sObjectName and k8sNamespace are the RFC 1123 subdomain and label
-// patterns. pkg/fleet stays free of k8s.io, so they are local copies.
-var (
-	k8sObjectName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
-	k8sNamespace  = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
-)
-
 // declareAction is the action of an item whose next step is a declared
 // contract for the workload name in namespace (empty when unknown). Names
 // come from observed data and end up in a command people copy and agents
 // run, so it is nil unless name is an RFC 1123 subdomain and namespace an
 // RFC 1123 label.
 func declareAction(name, namespace string) *NextAction {
-	if len(name) > 253 || !k8sObjectName.MatchString(name) || len(namespace) > 63 || namespace != "" && !k8sNamespace.MatchString(namespace) {
+	if !k8sname.Subdomain(name) || namespace != "" && !k8sname.Label(namespace) {
 		return nil
 	}
 	cli := "pacto block plan service --start workload:" + name

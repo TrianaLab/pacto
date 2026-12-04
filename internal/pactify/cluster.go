@@ -30,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/kubesink"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
@@ -941,7 +942,7 @@ func (cl *cluster) provider(svc unstructured.Unstructured) Inferred {
 			continue
 		}
 		f := description{pacto: pacto}
-		if n, _, _ := unstructured.NestedString(p.Object, "status", "contract", "serviceName"); nameRE.MatchString(n) {
+		if n, _, _ := unstructured.NestedString(p.Object, "status", "contract", "serviceName"); k8sname.Label(n) {
 			f.name = n
 		}
 		version, _, _ := unstructured.NestedString(p.Object, "status", "contract", "version")

@@ -29,7 +29,7 @@ func patternInsts(t *testing.T, re *regexp.Regexp) int {
 }
 
 func TestPatternsStayShallow(t *testing.T) {
-	res := []*regexp.Regexp{ociTagRe, ociDigestRe, serviceNameRE, nameSeparatorRE, surfacePortRE, surfaceClientRE,
+	res := []*regexp.Regexp{ociTagRe, ociDigestRe, nameSeparatorRE, surfacePortRE, surfaceClientRE,
 		surfaceSourceRE, inferredHostRE, inferredKeyRE, inferredCatalogRE, identitySegmentRE, clusterObjectRE,
 		clusterLabelKeyRE, clusterVersionsRE, coverageReasonRE, depRefKeyRE, depCompatKeyRE,
 		breakExpiresKeyRE, breakExpiresDateRE, inferredFromRE, pinnedRefRE, acceptanceFieldRE, draftTagRE,

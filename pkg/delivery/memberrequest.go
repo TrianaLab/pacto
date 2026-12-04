@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -93,7 +94,7 @@ func (r OperationRequest) Check() error {
 		return errors.New("no requester")
 	case r.Service.Name == "":
 		return errors.New("no service")
-	case !dnsLabel(r.Environment):
+	case !k8sname.Label(r.Environment):
 		return fmt.Errorf("environment %q is not a DNS label", r.Environment)
 	case !strings.HasPrefix(r.Digest, "sha256:") || !isDigest(r.Digest):
 		return fmt.Errorf("digest %q is not a sha256 manifest digest", r.Digest)
@@ -599,7 +600,7 @@ func CheckMemberRequest(req Request, registry string) error {
 		return HubRefusal(refusal.DigestRequired, req.To+" is not a sha256 manifest digest", req, registry)
 	case req.Service == "":
 		why = "name the service with --service"
-	case !dnsLabel(req.Environment):
+	case !k8sname.Label(req.Environment):
 		why = "environment " + strconv.Quote(req.Environment) + " is not a DNS label"
 	case CheckCorrelationID(req.CorrelationID) != nil:
 		why = CheckCorrelationID(req.CorrelationID).Error()

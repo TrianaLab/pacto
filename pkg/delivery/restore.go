@@ -3,11 +3,11 @@ package delivery
 import (
 	"cmp"
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -34,8 +34,6 @@ var RestoreKinds = []RestoreKind{
 	{"", "v1", "persistentvolumeclaims", "PersistentVolumeClaim"},
 }
 
-var dnsLabelRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
-
 // restoreRefusal is why a restore is rejected before any gate runs, or "".
 func restoreRefusal(spec OperationSpec) string {
 	r := spec.Params.Restore
@@ -46,7 +44,7 @@ func restoreRefusal(spec OperationSpec) string {
 		return "NoRestore: a restore names the configuration whose backup it restores"
 	case r.Snapshot != "" && r.PointInTime != "":
 		return "NoRestore: a restore takes a snapshot or a point in time, not both"
-	case r.TargetNamespace != "" && !dnsLabelRE.MatchString(r.TargetNamespace):
+	case r.TargetNamespace != "" && !k8sname.Label(r.TargetNamespace):
 		return "NoRestore: the target namespace " + r.TargetNamespace + " is no DNS label"
 	}
 	if r.PointInTime != "" {

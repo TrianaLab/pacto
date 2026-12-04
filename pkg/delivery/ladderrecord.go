@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // PredicateEnvironmentLadder is the predicate of a person's signed
@@ -98,7 +99,7 @@ func checkRungs(rungs []LadderRung) error {
 	seen := map[string]bool{}
 	chain, kept := 0, 0
 	for i, r := range rungs {
-		if !dnsLabel(r.Name) || seen[r.Name] {
+		if !k8sname.Label(r.Name) || seen[r.Name] {
 			return fmt.Errorf("rung %q is not a DNS label or is named twice", r.Name)
 		}
 		seen[r.Name] = true
@@ -147,7 +148,7 @@ func checkDropped(dropped []string, rungs []LadderRung) error {
 		return fmt.Errorf("%d dropped rungs, over the %d bound", len(dropped), MaxLadderRungs)
 	}
 	for _, d := range dropped {
-		if !dnsLabel(d) || slices.ContainsFunc(rungs, func(r LadderRung) bool { return r.Name == d }) {
+		if !k8sname.Label(d) || slices.ContainsFunc(rungs, func(r LadderRung) bool { return r.Name == d }) {
 			return fmt.Errorf("dropped rung %q is not a DNS label or is also kept", d)
 		}
 	}

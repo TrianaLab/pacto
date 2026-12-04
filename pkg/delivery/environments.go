@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // The provenance of an installation ladder rung.
@@ -104,7 +105,7 @@ func ProposeLadder(known []string, in LadderInput) LadderProposal {
 	found := map[string]string{}
 	add := func(name, source string) {
 		name = canonicalEnvironment(name)
-		if dnsLabel(name) && !taken[name] && found[name] == "" {
+		if k8sname.Label(name) && !taken[name] && found[name] == "" {
 			found[name] = source
 		}
 	}

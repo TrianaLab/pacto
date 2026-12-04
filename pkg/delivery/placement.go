@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -102,7 +103,7 @@ func OpenPlacementPolicy(bundle []byte, verify func(bundle []byte) error) (Place
 		return PlacementPolicy{}, errors.New("the placement policy carries no signed time (at, RFC 3339)")
 	}
 	for i, r := range p.Rules {
-		if len(r.Environments) == 0 || !dnsLabel(expandNamespace(r.Namespace, "a", "a")) {
+		if len(r.Environments) == 0 || !k8sname.Label(expandNamespace(r.Namespace, "a", "a")) {
 			return PlacementPolicy{}, fmt.Errorf("placement rule %d (%s) needs environments and a namespace that is a DNS label, with only {service} and {environment} filled in", i, r.Name)
 		}
 		for _, c := range r.ClusterUIDs {

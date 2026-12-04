@@ -12,6 +12,8 @@ import (
 	"unicode"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // The bounds of a trust list, charged before anything reads it.
@@ -57,7 +59,6 @@ type Catalog struct {
 }
 
 var (
-	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	// ociRef is host[:port]/path[:tag][@digest], with no scheme.
 	ociRef = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$`)
 )
@@ -142,7 +143,7 @@ func (c Catalog) validate() error {
 	if err := fields(map[string]string{"name": c.Name, "ref": c.Ref, "identity": c.Identity, "issuer": c.Issuer}); err != nil {
 		return err
 	}
-	if !dnsLabel.MatchString(c.Name) {
+	if !k8sname.Label(c.Name) {
 		return fmt.Errorf("name %q is not a DNS label", c.Name)
 	}
 	if !ociRef.MatchString(strings.TrimPrefix(c.Ref, "oci://")) {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and
@@ -100,7 +101,7 @@ func checkJoin(uid string, j SnapshotJoin) error {
 	if err := checkKeyID(j.PublicKey, j.KeyID); err != nil {
 		return err
 	}
-	if !dnsLabel(j.Name) {
+	if !k8sname.Label(j.Name) {
 		return fmt.Errorf("name %q is not a DNS label", j.Name)
 	}
 	if !slices.Contains(snapshotNameSources, j.NameSource) {
@@ -110,7 +111,7 @@ func checkJoin(uid string, j SnapshotJoin) error {
 		return fmt.Errorf("%d environments, over the %d bound", len(j.Environments), maxAdvertisedEnvironments)
 	}
 	for _, e := range j.Environments {
-		if !dnsLabel(e.Name) {
+		if !k8sname.Label(e.Name) {
 			return fmt.Errorf("environment name %q is not a DNS label", e.Name)
 		}
 		if e.Source == "" || len(e.Source) > maxEnvironmentSource || strings.ContainsFunc(e.Source, func(r rune) bool { return r < ' ' || r > '~' }) {
@@ -155,11 +156,11 @@ func checkJoinStreams(uid string, j SnapshotJoin) error {
 // that is not a DNS label.
 func (s JoinStream) Check(uid string) error {
 	parts := strings.Split(s.Stream, "/")
-	if len(parts) != 3 || parts[0] != uid || !dnsLabel(parts[1]) || parts[1] == TargetSnapshotRepository ||
+	if len(parts) != 3 || parts[0] != uid || !k8sname.Label(parts[1]) || parts[1] == TargetSnapshotRepository ||
 		len(parts[2]) > 253 || !stageNamePattern.MatchString(parts[2]) {
 		return fmt.Errorf("stream %q is not %s/<namespace>/<name> outside %s", s.Stream, uid, TargetSnapshotRepository)
 	}
-	if s.Service.Name == "" || !dnsLabel(s.Environment) {
+	if s.Service.Name == "" || !k8sname.Label(s.Environment) {
 		return fmt.Errorf("stream %s: needs a service and an environment that is a DNS label", s.Stream)
 	}
 	return nil
@@ -182,7 +183,7 @@ func (r *JoinRequests) Check() error {
 		}
 	}
 	for _, e := range r.Environments {
-		if !dnsLabel(e) {
+		if !k8sname.Label(e) {
 			return fmt.Errorf("requests environment %q is not a DNS label", e)
 		}
 	}
@@ -209,14 +210,6 @@ func checkKeyID(publicKey, keyID string) error {
 	return nil
 }
 
-// dnsLabelPattern is an RFC 1123 label.
-var dnsLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
-
-// dnsLabel reports whether s is an RFC 1123 label: at most 63 lower-case
-// letters, digits or dashes, starting and ending alphanumeric. No homoglyph,
-// bidi control or shell metacharacter fits.
-func dnsLabel(s string) bool { return len(s) <= 63 && dnsLabelPattern.MatchString(s) }
-
 // environmentTokens are the cluster-name tokens that name an environment.
 var environmentTokens = []string{"prod", "production", "staging", "stage", "dev", "development", "test", "qa"}
 
@@ -227,7 +220,7 @@ var environmentTokens = []string{"prod", "production", "staging", "stage", "dev"
 func AdvertisedEnvironments(pactos []PactoView, name, nameSource string) []AdvertisedEnvironment {
 	counts := map[string]int{}
 	for _, p := range pactos {
-		if env := p.Metadata.Labels[EnvironmentLabel]; dnsLabel(env) {
+		if env := p.Metadata.Labels[EnvironmentLabel]; k8sname.Label(env) {
 			counts[env]++
 		}
 	}
@@ -324,13 +317,13 @@ func (j ClusterJoin) Check() error {
 		return errors.New("no hub")
 	case j.Approver == "":
 		return errors.New("no approver")
-	case j.Name != "" && !dnsLabel(j.Name):
+	case j.Name != "" && !k8sname.Label(j.Name):
 		return fmt.Errorf("name %q is not a DNS label", j.Name)
 	case j.Decision != JoinApprove && j.Decision != JoinRemove:
 		return fmt.Errorf("decision %q: want approve or remove", j.Decision)
 	case (j.Provision != nil) != strings.HasPrefix(j.Approver, ProvisionApprover):
 		return fmt.Errorf("approver %q: a record names a provision exactly when its approver starts with %s", j.Approver, ProvisionApprover)
-	case j.Provision != nil && (!dnsLabel(j.Provision.Environment) || j.Provision.Operation == ""):
+	case j.Provision != nil && (!k8sname.Label(j.Provision.Environment) || j.Provision.Operation == ""):
 		return fmt.Errorf("provision names environment %q and operation %q: want a DNS label and an operation", j.Provision.Environment, j.Provision.Operation)
 	}
 	return checkKeyID(j.PublicKey, j.KeyID)

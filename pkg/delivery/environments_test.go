@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 var ladderServices = []string{"payments", "orders", "cart", "search", "payments-api"}
@@ -120,7 +121,7 @@ func TestRungNamesAreDNSLabels(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	for _, r := range got {
-		if !dnsLabel(r.Name) {
+		if !k8sname.Label(r.Name) {
 			t.Fatalf("%q is not a DNS label", r.Name)
 		}
 	}

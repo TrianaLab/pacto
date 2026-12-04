@@ -2,7 +2,6 @@ package detect
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // rowNames are the row names of every kind the operator's detector can emit
@@ -241,13 +241,10 @@ func status(c string, age time.Duration) fleet.SourceStatus {
 func inventoryHint(namespaces []string) string {
 	hint := "Set clusterInventory on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator" +
 		" --version <version> -n <namespace> --reset-then-reuse-values --set clusterInventory.enabled=true"
-	ns := slices.DeleteFunc(slices.Clone(namespaces), func(n string) bool { return !dnsLabel.MatchString(n) })
+	ns := slices.DeleteFunc(slices.Clone(namespaces), func(n string) bool { return !k8sname.Label(n) })
 	slices.Sort(ns)
 	if ns = slices.Compact(ns); len(ns) > 0 {
 		hint += " --set 'clusterInventory.secretNamespaces={" + strings.Join(ns, ",") + "}'"
 	}
 	return hint
 }
-
-// dnsLabel is a namespace name: a DNS label of at most 63 characters.
-var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)

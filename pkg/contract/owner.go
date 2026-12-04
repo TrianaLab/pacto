@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // Owner is the structured, provider-neutral ownership block for a service.
@@ -244,4 +246,4 @@ func ValidDRIName(s string) bool { return driNameRE.MatchString(s) }
 // ValidSlug reports whether s is a DNS label, the form of a service name, a
 // business domain and an environment name: lowercase letters, digits and
 // inner hyphens, at most 63 characters.
-func ValidSlug(s string) bool { return len(s) <= 63 && serviceNameRE.MatchString(s) }
+func ValidSlug(s string) bool { return k8sname.Label(s) }

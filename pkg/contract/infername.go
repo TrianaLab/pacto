@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // Inferred is one value Pacto implied rather than read from pacto.yaml, with
@@ -50,14 +52,13 @@ type Inferred struct {
 }
 
 var (
-	serviceNameRE   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 	nameSeparatorRE = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 // ValidServiceName reports whether s is a service name: the schema's
 // service.name pattern, at most 63 characters.
 func ValidServiceName(s string) bool {
-	return len(s) <= 63 && serviceNameRE.MatchString(s)
+	return k8sname.Label(s)
 }
 
 // SanitizeName turns s into a service name: lowercased, every run of other
@@ -102,7 +103,7 @@ func InferName(fsys fs.FS, dirName string) (Inferred, bool) {
 			return Inferred{Field: "service.name", Value: c.value, Source: c.source}, true
 		}
 	}
-	if name := SanitizeName(dirName); serviceNameRE.MatchString(name) {
+	if name := SanitizeName(dirName); k8sname.Label(name) {
 		return Inferred{Field: "service.name", Value: name, Source: "directory " + dirName}, true
 	}
 	return Inferred{}, false
@@ -332,7 +333,7 @@ func shallowest(cs []nameCandidate) []nameCandidate {
 // single is the first candidate when every candidate names the same valid
 // service name.
 func single(cs []nameCandidate) (nameCandidate, bool) {
-	if len(cs) == 0 || !serviceNameRE.MatchString(cs[0].value) {
+	if len(cs) == 0 || !k8sname.Label(cs[0].value) {
 		return nameCandidate{}, false
 	}
 	for _, c := range cs[1:] {

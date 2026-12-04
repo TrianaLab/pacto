@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // The engines a member install is generated for.
@@ -94,8 +95,7 @@ var (
 	hubURLPattern   = regexp.MustCompile(`^(https|wss)://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
 	chartVerPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 	// dataKey is a Secret or ConfigMap data key.
-	dataKey          = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
-	subdomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+	dataKey = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
 )
 
 // MemberInstall generates the files that install the Pacto chart on every
@@ -216,7 +216,7 @@ func argoInstall(o MemberInstallOptions) ([]installDoc, []string, error) {
 		return nil, nil, errors.New("a digest pins the Flux bootstrap; for Argo CD point an Application at the pushed reference")
 	}
 	ns, warns := argoNamespace(o)
-	if !dnsLabel(ns) {
+	if !k8sname.Label(ns) {
 		return nil, nil, fmt.Errorf("the Argo CD namespace %q is not a DNS label", ns)
 	}
 	chartRepo, chart := splitChart(o.Chart)
@@ -408,7 +408,7 @@ func fluxRefs(cands []detect.Candidate) ([]detect.KubeConfigRef, []string, error
 // checkKubeConfigRef refuses a ref that is not a Secret or ConfigMap with a
 // DNS name, or names a key that is not a data key.
 func checkKubeConfigRef(r detect.KubeConfigRef) error {
-	if (r.Kind != "Secret" && r.Kind != "ConfigMap") || !dnsLabel(r.Namespace) || !subdomainPattern.MatchString(r.Name) || len(r.Name) > 63-len("pacto-") {
+	if (r.Kind != "Secret" && r.Kind != "ConfigMap") || !k8sname.Label(r.Namespace) || !k8sname.Subdomain(r.Name) || len(r.Name) > 63-len("pacto-") {
 		return fmt.Errorf("the Flux kubeconfig %s %q in namespace %q: a Secret or ConfigMap with a DNS name of at most 57 characters", r.Kind, r.Name, r.Namespace)
 	}
 	if r.Key != "" && !dataKey.MatchString(r.Key) {
