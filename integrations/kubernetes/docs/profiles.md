@@ -273,7 +273,7 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
   `pacto block list --kind offering --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
-- Off: `platform.namespaceGuard.enabled=false`, profile default, scope namespace
+- Off: `platform.namespaceGuard.enabled=false`, profile observe or govern, scope namespace
   and uninstalling Pacto remove the two policies and their bindings and leave
   every resource in place.
 

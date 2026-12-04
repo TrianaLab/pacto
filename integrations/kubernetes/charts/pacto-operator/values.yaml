@@ -79,8 +79,8 @@ platform:
     # writing. The apiserver evaluates the ValidatingAdmissionPolicy; the operator gains
     # only get by name on the policy and its binding, for the Namespace guard row (a
     # ClusterRole, even under controller.watchNamespaces). Needs crossplane.adapter.enabled and the delivery
-    # recorder (without it there is no adapter ServiceAccount); never renders
-    # under profile default or hardened. Turning it off removes the policy and its
+    # recorder (without it there is no adapter ServiceAccount); renders only
+    # under profile platform with scope cluster. Turning it off removes the policy and its
     # binding and leaves every resource in place.
     enabled: true
     # -- The namespace Crossplane runs in when this release does not install it
@@ -267,7 +267,7 @@ hub:
   # member: the operator dials out to the hub, proves its installation key and
   # answers the hub's per-person reviews with this cluster's own
   # SubjectAccessReview. Nothing listens for the hub: no inbound port, Service
-  # or Ingress. Needs `registry`; profile hardened runs no review channel.
+  # or Ingress. Needs `registry`; scope namespace runs no review channel.
   url: ""
   # -- ConfigMap in the release namespace holding `ca.crt`, the PEM CAs the
   # hub's certificate may chain to beside the system pool.
@@ -601,7 +601,7 @@ dashboard:
     # -- Serve the dashboard without sign-in, only with tokenSignIn.enabled=false and no issuer. Everyone who reaches it reads every service the dashboard's ServiceAccount reads. With `false` and no sign-in the dashboard refuses to start
     allowAnonymous: false
   mcp:
-    # -- Serve MCP to AI agents at /mcp on the dashboard, in the same process and with the same sign-in. A ServiceAccount token minted with `--audience pacto-dashboard` reads the fleet; one also minted for the cluster's own audience proposes and cancels delivery operations as that ServiceAccount. Nobody approves over MCP. Off with the managed dashboard under `profile: hardened`
+    # -- Serve MCP to AI agents at /mcp on the dashboard, in the same process and with the same sign-in. A ServiceAccount token minted with `--audience pacto-dashboard` reads the fleet; one also minted for the cluster's own audience proposes and cancels delivery operations as that ServiceAccount. Nobody approves over MCP. Off with the managed dashboard under `scope: namespace`
     enabled: true
     # -- The /mcp URL as agents reach it, an absolute http(s) URL whose path is exactly `/mcp` (a path prefix is not supported; empty: derived from the Ingress or HTTPRoute host, else the address the agent used)
     url: ""
@@ -960,7 +960,7 @@ delivery:
     # placement gets it at once; any other once a person runs
     # `pacto delivery ladder confirm --create-namespaces`. Pacto labels it and keeps it unless
     # delivery.uninstall.deleteNamespaces is set.
-    # Refused with `profile: hardened`
+    # Refused with `profile: observe` or `scope: namespace`
     createNamespaces: false
     # -- How long a Stage Pacto created is kept after its environment leaves the installation ladder
     # or the contract, or a temporary environment expires, before Pacto deletes it with the Flux
@@ -1237,7 +1237,7 @@ delivery:
   # Every refusal and conclusion is a record signed with the installation key.
   remote:
     # -- (bool or `auto`) Take member requests. `auto` and `true` take them wherever delivery renders
-    # with a `registry` and a profile other than hardened; `false` turns them off
+    # with a `registry` under scope cluster; `false` turns them off
     enabled: auto
     allow:
       # -- Service name patterns (globs) member requests are taken for. Empty takes every service;
