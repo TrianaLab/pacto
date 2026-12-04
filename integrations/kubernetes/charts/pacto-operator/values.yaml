@@ -1157,7 +1157,8 @@ delivery:
       secretName: ""
     signing:
       ed25519:
-        # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests)
+        # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one
+        # (`pacto key generate --algorithm ml-dsa-65`) under a `requirePostQuantum` trust
         secretName: ""
         # -- The key in that Secret
         key: key.pem

@@ -34,6 +34,10 @@
 #     Ed25519 key is refused with PostQuantumSignatureRequired, even with that
 #     key listed, and one signed with an ML-DSA-65 key from pacto key generate
 #     creates the service (ledger SEC-C-091).
+#   operator_post_quantum_records: the operator's own delivery recorder, under
+#     a delivery.recorder.trust whose requirePostQuantum lists record, refuses
+#     to start with an Ed25519 key and runs once its key Secret holds an
+#     ML-DSA-65 key from pacto key generate (sec-c P13b).
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh, whose health phase
@@ -341,12 +345,37 @@ YAML
   ok post_quantum_trust_rule PostQuantumSignatureRequired
 }
 
+case_operator_post_quantum_records() {
+  section "operator_post_quantum_records"
+  local work rec=pacto-operator-delivery-recorder
+  work="$(mktemp -d)"
+  "$PACTO" key generate rec-ed --algorithm ed25519 --out "$work" >/dev/null || fail "pacto key generate --algorithm ed25519 failed"
+  "$PACTO" key generate rec-ml --algorithm ml-dsa-65 --out "$work" >/dev/null || fail "pacto key generate --algorithm ml-dsa-65 failed"
+  printf 'requirePostQuantum: [record]\nkeys:\n  - name: rotated\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$work/rec-ml.pub")" >"$work/trust.yaml"
+  kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$work/rec-ed.key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values \
+    --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
+    --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
+    --set-file delivery.recorder.trust="$work/trust.yaml" >/dev/null || fail "turning on the recorder under requirePostQuantum failed"
+  # A classical recorder key under the rule: the recorder stops at start.
+  eventually 60 sh -c "kubectl -n $DNS logs deploy/$rec --all-containers --tail=50 2>&1 | grep -q 'requirePostQuantum lists record'" \
+    || fail "the recorder started with an Ed25519 key under requirePostQuantum: $(kubectl -n "$DNS" logs "deploy/$rec" --all-containers --tail=20 2>&1)"
+  [ "$(kubectl -n "$DNS" get deploy "$rec" -o jsonpath='{.status.readyReplicas}')" != 1 ] || fail "the recorder is Ready with an Ed25519 key under requirePostQuantum"
+  # An ML-DSA-65 key meets the rule: the recorder runs.
+  kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$work/rec-ml.key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$DNS" rollout restart "deploy/$rec" >/dev/null
+  kubectl -n "$DNS" rollout status "deploy/$rec" --timeout=180s >/dev/null \
+    || fail "the recorder did not start with an ML-DSA-65 key: $(kubectl -n "$DNS" logs "deploy/$rec" --all-containers --tail=20 2>&1)"
+  ok operator_post_quantum_records requirePostQuantum
+}
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
 case_spec_verify_edit_refused
 case_no_canary_in_logs
 case_post_quantum_trust_rule
+case_operator_post_quantum_records
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo

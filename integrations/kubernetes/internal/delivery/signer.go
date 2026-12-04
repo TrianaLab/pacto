@@ -29,7 +29,7 @@ import (
 // SigningConfig is how the recorder signs, with sigstore-go: exactly one of a
 // private key file (kind), a KMS key or keyless signing.
 type SigningConfig struct {
-	// KeyFile is a PEM private key: Ed25519, ECDSA P-256 or RSA.
+	// KeyFile is a PEM private key: ML-DSA, Ed25519, ECDSA P-256 or RSA.
 	KeyFile string
 	// KMSKey is a KMS key URI (awskms://, gcpkms://, azurekms://, hashivault://).
 	KMSKey string

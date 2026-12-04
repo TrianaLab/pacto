@@ -640,7 +640,7 @@ func runRecorder(args []string) error {
 	poll := fs.Duration("poll", 30*time.Second, "How long a registry or signer failure backs off.")
 	streams := fs.String("streams-repository", "",
 		"The repository (host/path) that holds one anchor per stream. Required.")
-	keyFile := fs.String("signing-key-file", "", "A PEM private key to sign with (Ed25519, ECDSA P-256 or RSA).")
+	keyFile := fs.String("signing-key-file", "", "A PEM private key to sign with (ML-DSA, Ed25519, ECDSA P-256 or RSA).")
 	kmsKey := fs.String("kms-key", "",
 		"A KMS key URI to sign with (awskms://, gcpkms://, azurekms://, hashivault://).")
 	keyless := fs.Bool("keyless", false, "Sign keyless with a Fulcio certificate for the pod's identity.")
