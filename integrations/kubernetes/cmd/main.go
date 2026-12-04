@@ -744,7 +744,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	mgr, err := newManager(&o)
+	if len(o.namespaces) > 0 {
+		setupLog.Info("Watching namespaces", "namespaces", o.namespaces)
+	}
+	mgr, err := managerx.New(managerSettings(&o))
 	if err != nil {
 		setupLog.Error(err, "Failed to start manager")
 		os.Exit(1)
@@ -796,10 +799,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
-		setupLog.Error(err, "Failed to set up health check")
-		os.Exit(1)
-	}
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		setupLog.Error(err, "Failed to set up ready check")
 		os.Exit(1)
@@ -843,7 +842,9 @@ func registerControllers(mgr ctrl.Manager, o *options, namespace string, kc, loa
 		if err := mgr.Add(&controller.RevisionMirror{Reconciler: rec}); err != nil {
 			return fmt.Errorf("failed to add the revision mirror: %w", err)
 		}
-		addStorageMigration(mgr, o.namespaces)
+		if err := addStorageMigration(mgr, o.namespaces); err != nil {
+			return fmt.Errorf("failed to add the storage migration: %w", err)
+		}
 	}
 	addIdpInstalls(mgr, o, namespace)
 	if err := addFluxGate(mgr, o); err != nil {
@@ -906,9 +907,6 @@ func judgeWith(r client.Reader) func(context.Context) func(context.Context, core
 	}
 }
 
-// newManager builds the controller manager: metrics server, leader election, health probes and the cache.
-// No webhook server is configured: the operator registers no webhook, and controller-runtime only starts one
-// when something asks the manager for it.
 // servesServiceEntries reports whether the cluster serves Istio's networking.istio.io/v1 ServiceEntry at
 // startup. Without it the externals list reads no ServiceEntry and says so in its coverage.
 // ponytail: an Istio installed later is read after the operator restarts.
@@ -939,32 +937,12 @@ func gatewayLogs(mode string, cfg *rest.Config) *observer.GatewayLogs {
 	return observer.NewGatewayLogs(c)
 }
 
-func newManager(o *options) (ctrl.Manager, error) {
-	mgrOpts := ctrl.Options{
-		Scheme:                 scheme,
-		Metrics:                o.metrics.Options(),
-		HealthProbeBindAddress: o.probeAddr,
-		LeaderElection:         o.enableLeaderElection,
-		LeaderElectionID:       "a4917283.pacto.io",
-		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
-		// when the Manager ends. This requires the binary to immediately end when the
-		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
-		// speeds up voluntary leader transitions as the new leader don't have to wait
-		// LeaseDuration time first.
-		//
-		// In the default scaffold provided, the program ends immediately after
-		// the manager stops, so would be fine to enable this option. However,
-		// if you are doing or is intended to do any operation such as perform cleanups
-		// after the manager stops then its usage might be unsafe.
-		// LeaderElectionReleaseOnCancel: true,
-	}
-
-	mgrOpts.Cache = scope.CacheOptions(o.namespaces, o.kernelEvidenceNamespace, o.enableKernelEvidence)
-	if len(o.namespaces) > 0 {
-		setupLog.Info("Watching namespaces", "namespaces", o.namespaces)
-	}
-
-	return ctrl.NewManager(ctrl.GetConfigOrDie(), mgrOpts)
+// managerSettings are the operator's manager: its scheme, metrics, probes,
+// leader election and the namespaced cache.
+func managerSettings(o *options) managerx.Settings {
+	return managerx.Settings{Scheme: scheme, Metrics: o.metrics, ProbeAddr: o.probeAddr,
+		LeaderElect: o.enableLeaderElection, LeaderElectionID: "a4917283.pacto.io",
+		Cache: scope.CacheOptions(o.namespaces, o.kernelEvidenceNamespace, o.enableKernelEvidence)}
 }
 
 // addComponents validates the dashboard, Evidence Server and node agent configurations and registers each
@@ -1914,15 +1892,14 @@ func readClusterIdentity(mgr ctrl.Manager) kubecluster.Identity {
 // v1alpha1 as v1, then drops v1alpha1 from the CRDs' storedVersions. A scoped
 // operator cannot list other namespaces, so it leaves that to the documented
 // kubectl procedure.
-func addStorageMigration(mgr ctrl.Manager, namespaces []string) {
+func addStorageMigration(mgr ctrl.Manager, namespaces []string) error {
 	if len(namespaces) > 0 {
 		setupLog.Info("storage migration: skipped, the operator watches only some namespaces; see the installation guide")
-		return
+		return nil
 	}
-	if err := mgr.Add(&storagemigrate.Migrator{Client: dynamic.NewForConfigOrDie(mgr.GetConfig()),
-		Discovery: discovery.NewDiscoveryClientForConfigOrDie(mgr.GetConfig()), Targets: storagemigrate.PactoTargets(),
-		From: "v1alpha1", To: "v1", Log: ctrl.Log.WithName("storage-migration")}); err != nil {
-		setupLog.Error(err, "Failed to add the storage migration")
-		os.Exit(1)
+	dc, err := discovery.NewDiscoveryClientForConfig(mgr.GetConfig())
+	if err != nil {
+		return err
 	}
+	return managerx.AddStorageMigration(mgr, dc, storagemigrate.PactoTargets())
 }

@@ -220,8 +220,8 @@ func runPromoter(args []string) error {
 	}
 
 	watches := &delivery.WatchHealth{Now: time.Now}
-	mgr, err := newManager(metrics, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst,
-		watches.Handler())
+	mgr, err := managerx.New(managerSettings(metrics, *probeAddr, *leaderElect, "pacto-delivery-promoter",
+		float32(*qps), *burst, watches.Handler()))
 	if err != nil {
 		return err
 	}
@@ -471,18 +471,6 @@ func configuredGates(raw string) (map[string]core.Gate, error) {
 	return core.NewGates(providers, &http.Client{Timeout: 30 * time.Second}, signing.OpenKey)
 }
 
-// addStorageMigration adds the runnable that rewrites every delivery object
-// stored as v1alpha1 as v1, after which the CRDs stop listing v1alpha1 as
-// stored. It runs on every promoter, unconditionally.
-func addStorageMigration(mgr manager.Manager, dc discovery.DiscoveryInterface) error {
-	dyn, err := dynamic.NewForConfig(mgr.GetConfig())
-	if err != nil {
-		return err
-	}
-	return mgr.Add(&storagemigrate.Migrator{Client: dyn, Discovery: dc, Targets: storagemigrate.DeliveryTargets(),
-		From: "v1alpha1", To: "v1", Log: ctrl.Log.WithName("storage-migration")})
-}
-
 // infra reads the cluster's infrastructure objects and tells which APIs it
 // serves. Discovery is cached for the life of the process; Infra
 // invalidates it once on a kind it does not list, so a Crossplane kind
@@ -495,7 +483,7 @@ func infra(mgr manager.Manager) (core.InfraFunc, *delivery.Discovery, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := addStorageMigration(mgr, dc); err != nil {
+	if err := managerx.AddStorageMigration(mgr, dc, storagemigrate.DeliveryTargets()); err != nil {
 		return nil, nil, err
 	}
 	cached := memory.NewMemCacheClient(dc)
@@ -537,9 +525,6 @@ func startPromoter(mgr manager.Manager, user string) error {
 	if err := mgr.Add(&delivery.Heartbeat{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(),
 		Namespace: os.Getenv("POD_NAMESPACE"), Holder: os.Getenv("POD_NAME"),
 		Every: 30 * time.Second, Duration: 90 * time.Second, Now: time.Now}); err != nil {
-		return err
-	}
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return err
 	}
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
@@ -702,7 +687,7 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr, err := newManager(metrics, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil)
+	mgr, err := managerx.New(managerSettings(metrics, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -739,9 +724,6 @@ func runRecorder(args []string) error {
 	joins := &delivery.JoinProvisioner{Client: mgr.GetClient(), ClusterID: clusterID, Repository: *targetsRepo,
 		Registry: store.Options, Signer: signer, Verify: verify, Policy: policy}
 	if err := addJoinProvisioner(mgr, joins, *evidenceURL); err != nil {
-		return err
-	}
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return err
 	}
 	// Ready while the streams repository can be written and listed in
@@ -808,26 +790,16 @@ func newScheme() *runtime.Scheme {
 	return scheme
 }
 
-// newManager builds a manager serving metrics as the operator does (HTTP/2
-// off, authenticated under --metrics-secure) whose client makes qps requests a second,
-// bursting to burst; zero keeps client-go's 20 and 30. Its client reads
-// unstructured objects live (Cluster.Client). onWatchError, when set, sees
-// every watch its cache drops with an error.
-func newManager(metrics managerx.Metrics, probeAddr string, leaderElect bool, id string,
-	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) (ctrl.Manager, error) {
-	scheme := newScheme()
-	cfg := ctrl.GetConfigOrDie()
-	if qps > 0 {
-		cfg.QPS, cfg.Burst = qps, burst
-	}
-	return ctrl.NewManager(cfg, ctrl.Options{
-		Scheme:                 scheme,
-		Metrics:                metrics.Options(),
-		HealthProbeBindAddress: probeAddr,
-		LeaderElection:         leaderElect,
-		LeaderElectionID:       id,
-		Cache:                  cache.Options{DefaultWatchErrorHandler: onWatchError},
-	})
+// managerSettings are a delivery binary's manager, serving metrics as the
+// operator does (HTTP/2 off, authenticated under --metrics-secure), whose
+// client makes qps requests a second, bursting to burst; zero keeps
+// client-go's 20 and 30. Its client reads unstructured objects live
+// (Cluster.Client). onWatchError, when set, sees every watch its cache drops
+// with an error.
+func managerSettings(metrics managerx.Metrics, probeAddr string, leaderElect bool, id string,
+	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) managerx.Settings {
+	return managerx.Settings{Scheme: newScheme(), Metrics: metrics, ProbeAddr: probeAddr, LeaderElect: leaderElect,
+		LeaderElectionID: id, Cache: cache.Options{DefaultWatchErrorHandler: onWatchError}, QPS: qps, Burst: burst}
 }
 
 // kubeIdentity reads the cluster id and display name (kubecluster.Identify).

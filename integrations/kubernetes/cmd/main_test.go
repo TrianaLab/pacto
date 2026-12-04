@@ -380,3 +380,15 @@ func TestEveryCommaFlagSplitsTheSameWay(t *testing.T) {
 		t.Errorf("provider-config-resources %v %v", err, o.providerConfigResources)
 	}
 }
+
+// TestManagerSettings (452-R1, operator-05) pins what the operator asks of
+// its manager.
+func TestManagerSettings(t *testing.T) {
+	o := &options{probeAddr: ":8081", enableLeaderElection: true, namespaces: []string{"a", "b"}}
+	o.metrics.Addr = ":8443"
+	s := managerSettings(o)
+	if s.Scheme != scheme || s.Metrics.Addr != ":8443" || s.ProbeAddr != ":8081" || !s.LeaderElect ||
+		s.LeaderElectionID != "a4917283.pacto.io" || len(s.Cache.DefaultNamespaces) == 0 || s.QPS != 0 {
+		t.Fatalf("settings %+v", s)
+	}
+}
