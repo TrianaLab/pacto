@@ -351,7 +351,7 @@ func checkSourceURLs(miraURLs []string, backstageURL, backstageToken string) err
 	if backstageURL == "" {
 		return nil
 	}
-	return fleetsrc.CheckBackstageConfig(backstageURL, backstageToken)
+	return fleetsrc.CheckTokenURL("backstage", backstageURL, backstageToken)
 }
 
 // startReceiver starts the OTLP receiver at advertised (--otlp-receiver)
@@ -470,7 +470,7 @@ type dashboardSources struct {
 	miraURLs []string
 	// backstageURL is the Backstage catalog (--backstage-url,
 	// PACTO_DASHBOARD_BACKSTAGE_URL) and backstageToken its reader token
-	// (PACTO_BACKSTAGE_TOKEN), already checked by fleetsrc.CheckBackstageConfig.
+	// (PACTO_BACKSTAGE_TOKEN), already checked by fleetsrc.CheckTokenURL.
 	backstageURL, backstageToken string
 	// openCost are the OpenCost cost sources (--opencost,
 	// PACTO_DASHBOARD_OPENCOST), already checked, each with its token.

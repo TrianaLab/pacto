@@ -192,8 +192,8 @@ func TestBackstageTokenNeverLeaksFromSource(t *testing.T) {
 			t.Errorf("%d: state %s carries the token", code, data)
 		}
 	}
-	if err := CheckBackstageConfig("http://backstage.example.com", testToken); err == nil || strings.Contains(err.Error(), testToken) {
-		t.Errorf("CheckBackstageConfig error %v", err)
+	if err := CheckTokenURL("backstage", "http://backstage.example.com", testToken); err == nil || strings.Contains(err.Error(), testToken) {
+		t.Errorf("CheckTokenURL error %v", err)
 	}
 }
 
@@ -225,12 +225,12 @@ func TestBackstageTokenRefusedOverPlainHTTP(t *testing.T) {
 		{url: "ftp://backstage.example.com", refused: "backstage source"},
 	} {
 		inCluster = func() bool { return tc.cluster }
-		err := CheckBackstageConfig(tc.url, tc.token)
+		err := CheckTokenURL("backstage", tc.url, tc.token)
 		if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused)) {
-			t.Errorf("CheckBackstageConfig(%q, token %v, cluster %v) = %v, want %q", tc.url, tc.token != "", tc.cluster, err, tc.refused)
+			t.Errorf("CheckTokenURL(%q, token %v, cluster %v) = %v, want %q", tc.url, tc.token != "", tc.cluster, err, tc.refused)
 		}
 		if _, nerr := NewBackstageSource("catalog", tc.url, tc.token, time.Now); (nerr == nil) != (err == nil) {
-			t.Errorf("NewBackstageSource(%q) = %v, CheckBackstageConfig %v", tc.url, nerr, err)
+			t.Errorf("NewBackstageSource(%q) = %v, CheckTokenURL %v", tc.url, nerr, err)
 		}
 	}
 	t.Setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")

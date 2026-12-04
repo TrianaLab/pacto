@@ -31,13 +31,14 @@ var inCluster = inClusterEnv
 // inClusterEnv reads KUBERNETES_SERVICE_HOST, which the kubelet sets in every pod.
 func inClusterEnv() bool { return os.Getenv("KUBERNETES_SERVICE_HOST") != "" }
 
-// CheckBackstageConfig holds every rule on a Backstage catalog URL and its
-// reader token: the URL rules of [CheckSourceURL], and a token goes over plain
-// http only to a loopback host, or to an in-cluster Service name from inside
-// a cluster. A laptop that resolves a .svc name through its DNS search path
-// never sends the token in clear text. The error never contains the token.
-func CheckBackstageConfig(u, token string) error {
-	if err := CheckSourceURL("backstage", u); err != nil {
+// CheckTokenURL holds every rule on a source URL of kind (backstage,
+// opencost, pacto-installation) and the token sent with it: the URL rules of
+// [CheckSourceURL], and a token goes over plain http only to a loopback host,
+// or to an in-cluster Service name from inside a cluster. A laptop that
+// resolves a .svc name through its DNS search path never sends the token in
+// clear text. The error never contains the token.
+func CheckTokenURL(kind, u, token string) error {
+	if err := CheckSourceURL(kind, u); err != nil {
 		return err
 	}
 	p, _ := url.Parse(u) // CheckSourceURL parsed it
@@ -50,9 +51,9 @@ func CheckBackstageConfig(u, token string) error {
 		return nil
 	}
 	if in {
-		return fmt.Errorf("backstage source http://%s: a reader token travels only over https; use https or the in-cluster Service name http://<service>.<namespace>.svc:<port>", p.Hostname())
+		return fmt.Errorf("%s source http://%s: a reader token travels only over https; use https or the in-cluster Service name http://<service>.<namespace>.svc:<port>", kind, p.Hostname())
 	}
-	return fmt.Errorf("backstage source http://%s: a reader token travels only over https; use https or run inside the cluster", p.Hostname())
+	return fmt.Errorf("%s source http://%s: a reader token travels only over https; use https or run inside the cluster", kind, p.Hostname())
 }
 
 // loopback reports whether host is this machine.
@@ -78,9 +79,9 @@ type BackstageSource struct {
 
 // NewBackstageSource returns a Backstage source over baseURL that sends token,
 // when set, as a bearer token. The client refuses redirects and times out
-// after 10s. A URL or token [CheckBackstageConfig] refuses is an error.
+// after 10s. A URL or token [CheckTokenURL] refuses is an error.
 func NewBackstageSource(id, baseURL, token string, now func() time.Time) (*BackstageSource, error) {
-	if err := CheckBackstageConfig(baseURL, token); err != nil {
+	if err := CheckTokenURL("backstage", baseURL, token); err != nil {
 		return nil, err
 	}
 	return &BackstageSource{id: id, baseURL: strings.TrimRight(baseURL, "/"), token: token, now: now, client: &http.Client{

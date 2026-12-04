@@ -4,13 +4,14 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -82,6 +83,9 @@ func (s *InstallationSource) Collect(ctx context.Context) (*fleet.Collection, er
 // read GETs the child's federation answer; code is the refusal code it
 // answered with, if any.
 func (s *InstallationSource) read(ctx context.Context) (*fleet.FederationAnswer, string, error) {
+	if err := CheckTokenURL(fleet.SourceKindInstallation, s.spec.URL, s.spec.Token); err != nil {
+		return nil, "", fmt.Errorf("installation %s: %w", s.spec.Name, err)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.spec.URL, "/")+"/api/fleet/federation", nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("installation %s: %w", s.spec.Name, err)
@@ -95,17 +99,20 @@ func (s *InstallationSource) read(ctx context.Context) (*fleet.FederationAnswer,
 		return nil, "", fmt.Errorf("installation %s is unreachable", s.spec.Name)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body := io.LimitReader(resp.Body, maxFederationBytes)
+	body, err := boundio.ReadAll(resp.Body, maxFederationBytes)
 	if resp.StatusCode != http.StatusOK {
 		// The child's text is not trusted: only a code-shaped code is kept.
 		var r struct{ Code string }
-		if _ = json.NewDecoder(body).Decode(&r); !codeShape.MatchString(r.Code) {
+		if _ = json.Unmarshal(body, &r); !codeShape.MatchString(r.Code) {
 			r.Code = ""
 		}
 		return nil, r.Code, fmt.Errorf("installation %s answered %d %s", s.spec.Name, resp.StatusCode, r.Code)
 	}
+	if errors.Is(err, boundio.ErrTooLarge) {
+		return nil, "", fmt.Errorf("installation %s sent an answer %w", s.spec.Name, err)
+	}
 	var a fleet.FederationAnswer
-	if err := json.NewDecoder(body).Decode(&a); err != nil {
+	if err := json.Unmarshal(body, &a); err != nil {
 		return nil, "", fmt.Errorf("installation %s sent no federation answer", s.spec.Name)
 	}
 	return &a, "", nil

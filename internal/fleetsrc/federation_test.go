@@ -81,3 +81,54 @@ func TestSourceClientRefusesRedirects(t *testing.T) {
 		t.Fatalf("state = %+v, want unavailable", col.State)
 	}
 }
+
+// sentNothing is a client that fails the test when it sends a request.
+func sentNothing(t *testing.T) *http.Client {
+	return &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		t.Errorf("a request was sent to %s with Authorization %q", r.URL, r.Header.Get("Authorization"))
+		return nil, http.ErrHandlerTimeout
+	})}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestTokenNeverTravelsOverPlainHTTP (452-R1, go-internal-07, D10): a child
+// installation or OpenCost URL over plain http to a host that is neither
+// loopback nor an in-cluster Service name, read from inside the cluster, is
+// unavailable with the reason and no request carries the token; the same URL
+// with no token is read.
+func TestTokenNeverTravelsOverPlainHTTP(t *testing.T) {
+	defer func(f func() bool) { inCluster = f }(inCluster)
+	inCluster = func() bool { return false }
+	col, _ := NewInstallationSource(InstallationSpec{Name: "eu", URL: "http://child.example.com", Token: "fleet-read"}, nil, sentNothing(t), fedNow).Collect(context.Background())
+	if col.State == nil || col.State.Status != fleet.SourceUnavailable || !strings.Contains(col.State.Error.Message, "https") ||
+		strings.Contains(col.State.Error.Message, "fleet-read") {
+		t.Errorf("installation: %+v", col.State)
+	}
+	col, _ = NewOpenCostSource(OpenCostSpec{Name: "eu", URL: "http://opencost.example.com", Currency: "EUR", Token: "reader"}, sentNothing(t), costNow).Collect(context.Background())
+	if col.State == nil || col.State.Status != fleet.SourceUnavailable || !strings.Contains(col.State.Error.Message, "https") {
+		t.Errorf("opencost: %+v", col.State)
+	}
+	if err := CheckTokenURL("opencost", "http://opencost.opencost.svc:9003", "reader"); err == nil {
+		t.Error("a .svc name outside a cluster took the token over http")
+	}
+	inCluster = func() bool { return true }
+	if err := CheckTokenURL("opencost", "http://opencost.opencost.svc:9003", "reader"); err != nil {
+		t.Errorf("in-cluster Service name: %v", err)
+	}
+}
+
+// TestFederationAnswerOverTheBoundIsNamed: a child answer larger than the
+// bound is refused with the bound named, never read truncated.
+func TestFederationAnswerOverTheBoundIsNamed(t *testing.T) {
+	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"installation":"key-eu"}` + strings.Repeat(" ", maxFederationBytes)))
+	}))
+	defer child.Close()
+	col, _ := NewInstallationSource(InstallationSpec{Name: "eu", URL: child.URL}, nil, nil, fedNow).Collect(context.Background())
+	if col.Installation != nil || col.State == nil || !strings.Contains(col.State.Error.Message, "larger than") {
+		t.Fatalf("%+v %+v", col.Installation, col.State)
+	}
+}
