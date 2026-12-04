@@ -120,7 +120,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 func baseDashboardIdentity(cluster *rest.Config, d deps, trust *delivery.TrustConfig, policyNS string) *dashboardIdentity {
 	id := &dashboardIdentity{cluster: cluster, registry: d.newDeliveryRegistry, now: time.Now, served: d.served, state: authn.StateFrom,
 		newClient: d.dynamicFor, records: d.newRecordRepo, trust: trust,
-		revisions: map[string]delivery.Revision{}, stageNS: map[string]stageNamespaces{}, policyNS: policyNS, reads: newReadCache()}
+		stageNS: map[string]stageNamespaces{}, policyNS: policyNS, reads: newReadCache()}
 	id.scope, id.infra = app.DiscoveryScope(cluster)
 	return id
 }

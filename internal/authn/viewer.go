@@ -20,6 +20,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/memberlink"
 )
@@ -273,7 +274,7 @@ type Viewer struct {
 	watched map[string]bool
 
 	mu      sync.Mutex
-	answers map[string]verdict
+	answers boundedmap.Map[string, verdict]
 	// views are restricted queries of the snapshot viewsOf, one per set of
 	// visible pairs and access marks, so people who see the same share one.
 	viewsOf string
@@ -306,7 +307,7 @@ var clusterReviewTimeout = reviewTimeout
 
 // NewViewer asks each cluster's reviewer, keeping each answer a minute.
 func NewViewer(reviews Reviews) *Viewer {
-	return &Viewer{reviews: reviews, ttl: time.Minute, now: time.Now, answers: map[string]verdict{}, views: map[string]*fleet.Query{}}
+	return &Viewer{reviews: reviews, ttl: time.Minute, now: time.Now, views: map[string]*fleet.Query{}}
 }
 
 // NewScopedViewer asks each cluster's reviewer only about the watched
@@ -816,21 +817,13 @@ func (v *Viewer) Sees(ctx context.Context, p Person, cluster, namespace string) 
 func (v *Viewer) ask(ctx context.Context, w *clusterWork, p Person, who, ns string, res ResourceAttributes) (bool, error) {
 	key := w.key + "\x01" + who + "\x01" + res.Resource + "." + res.Group + "\x01" + cmp.Or(res.Verb, "list") + "\x01" + res.Name + "\x01" + ns
 	now := v.now()
-	v.mu.Lock()
-	a, ok := v.answers[key]
-	v.mu.Unlock()
-	if ok && now.Before(a.until) {
+	if a, ok := v.answers.Get(key); ok && now.Before(a.until) {
 		return a.allowed, nil
 	}
 	allowed, err := w.review(ctx, p, ns, res)
 	if err != nil {
 		return false, err
 	}
-	v.mu.Lock()
-	if len(v.answers) >= maxAnswers {
-		v.answers = map[string]verdict{}
-	}
-	v.answers[key] = verdict{allowed: allowed, until: now.Add(v.ttl)}
-	v.mu.Unlock()
+	v.answers.Put(key, verdict{allowed: allowed, until: now.Add(v.ttl)}, maxAnswers)
 	return allowed, nil
 }

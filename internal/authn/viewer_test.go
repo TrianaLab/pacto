@@ -17,6 +17,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/memberlink"
@@ -223,11 +224,13 @@ func TestViewerBoundsAndFailures(t *testing.T) {
 	if _, err := v.Query(context.Background(), Person{User: "x"}, q); err != nil || len(v.views) != 1 {
 		t.Errorf("a full view cache did not start over: %d views, %v", len(v.views), err)
 	}
+	v.answers = boundedmap.Map[string, verdict]{}
 	for i := range maxAnswers {
-		v.answers[string(rune(i))] = verdict{}
+		v.answers.Put(string(rune(i)), verdict{}, maxAnswers)
 	}
-	if _, err := v.Query(context.Background(), Person{User: "y"}, q); err != nil || len(v.answers) != 2 {
-		t.Errorf("a full answer cache did not start over: %d answers, %v", len(v.answers), err)
+	_, err = v.Query(context.Background(), Person{User: "y"}, q)
+	if _, kept := v.answers.Get(string(rune(0))); err != nil || kept {
+		t.Errorf("a full answer cache did not start over: %v", err)
 	}
 }
 

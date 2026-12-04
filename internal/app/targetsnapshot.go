@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -20,6 +19,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -70,31 +70,10 @@ const (
 )
 
 // targetSnapshotCache keeps the digest-verified bundle of each snapshot
-// manifest a process read. It keeps no verdict: verification and staleness
-// run on every read, so a removed key or an aging snapshot takes effect at once.
-type targetSnapshotCache struct {
-	mu      sync.Mutex
-	bundles map[digest.Digest][]byte
-}
-
-func (c *targetSnapshotCache) get(d digest.Digest) ([]byte, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	b, ok := c.bundles[d]
-	return b, ok
-}
-
-// put remembers b under d.
-// ponytail: cleared whole when full (64 snapshots, two full repositories); an
-// LRU when one process reads more clusters than that.
-func (c *targetSnapshotCache) put(d digest.Digest, b []byte) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.bundles == nil || len(c.bundles) >= maxTargetSnapshotCache {
-		c.bundles = map[digest.Digest][]byte{}
-	}
-	c.bundles[d] = b
-}
+// manifest a process read, at most maxTargetSnapshotCache (two full
+// repositories). It keeps no verdict: verification and staleness run on
+// every read, so a removed key or an aging snapshot takes effect at once.
+type targetSnapshotCache = boundedmap.Map[digest.Digest, []byte]
 
 // snapshotRef is one --target-snapshot value: a repository path, and the
 // cluster-<uid> tag or digest it pins (empty for every cluster tag).
@@ -262,14 +241,14 @@ func (r *snapshotReader) fetch(ctx context.Context, repo *remote.Repository, pat
 		return nil, "", err
 	}
 	ref := path + "@" + desc.Digest.String()
-	if b, ok := r.cache.get(desc.Digest); ok {
+	if b, ok := r.cache.Get(desc.Digest); ok {
 		return b, ref, nil
 	}
 	b, _, err := deliveryrecord.FetchTargetSnapshot(ctx, repo, desc.Digest.String())
 	if err != nil {
 		return nil, "", err
 	}
-	r.cache.put(desc.Digest, b)
+	r.cache.Put(desc.Digest, b, maxTargetSnapshotCache)
 	return b, ref, nil
 }
 

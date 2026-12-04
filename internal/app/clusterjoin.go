@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -14,6 +13,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -166,10 +166,7 @@ func openTargets(path string) (*remote.Repository, error) {
 }
 
 // joinVerdictCache remembers approve reviews by user and member.
-type joinVerdictCache struct {
-	mu sync.Mutex
-	m  map[string]joinVerdict
-}
+type joinVerdictCache = boundedmap.Map[string, joinVerdict]
 
 type joinVerdict struct {
 	allowed bool
@@ -180,12 +177,8 @@ type joinVerdict struct {
 // names none), may approve clusterjoins named uid in the hub. An answer is
 // remembered for a minute; an error never is.
 func (s *Service) authorizeRecord(ctx context.Context, review authn.Review, user, uid string, now time.Time) (bool, error) {
-	c := &s.joinVerdicts
 	key := user + "\x00" + uid
-	c.mu.Lock()
-	v, ok := c.m[key]
-	c.mu.Unlock()
-	if ok && now.Before(v.until) {
+	if v, ok := s.joinVerdicts.Get(key); ok && now.Before(v.until) {
 		return v.allowed, nil
 	}
 	res := authn.ClusterJoinResource
@@ -194,13 +187,7 @@ func (s *Service) authorizeRecord(ctx context.Context, review authn.Review, user
 	if err != nil {
 		return false, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	// ponytail: cleared whole when full; an LRU if a hub ever reviews more.
-	if c.m == nil || len(c.m) >= maxJoinVerdicts {
-		c.m = map[string]joinVerdict{}
-	}
-	c.m[key] = joinVerdict{allowed: allowed, until: now.Add(joinVerdictTTL)}
+	s.joinVerdicts.Put(key, joinVerdict{allowed: allowed, until: now.Add(joinVerdictTTL)}, maxJoinVerdicts)
 	return allowed, nil
 }
 
