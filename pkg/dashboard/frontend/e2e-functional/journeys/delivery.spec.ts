@@ -23,6 +23,10 @@ test.describe('UC-PROMOTE', () => {
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page), 'the confirm shows the plan').toContainText(/plan|will|step|promot|approv|hold/i);
   });
+  test('[UC-PROMOTE] happy: a ladder readiness gate names the minimum its contracts declare (readiness 70, or 70–90 by Stage)', async ({ page }) => {
+    await open(page, '#/delivery');
+    await expect(view(page).getByRole('button', { name: /^Gate into \S+: readiness \d+(–\d+)?$/ }).first(), 'Gate into <env>: readiness #').toBeVisible();
+  });
   test('[UC-PROMOTE] edge: planning a promotion into an unknown environment or without a namespace is refused', async ({ page }) => {
     await open(page, '#/delivery/stages');
     const noNs = await api(page, 'POST', '/api/delivery/plan', { type: 'promote', service: 'payments-service', to: 'prod-us' });

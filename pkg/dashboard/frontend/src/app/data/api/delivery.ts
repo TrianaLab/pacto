@@ -60,8 +60,8 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 // The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
 export function gateLabel(type: string, full: string): string {
   const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
-  // the minimum the Stages' contracts declare; Stages that differ have no one figure
-  if (type === 'readiness') { const m = rule.match(/(\d+)/); return m && !/other Stages differ/.test(rule) ? `readiness ${m[1]}` : 'readiness'; }
+  // the minimum the Stages' contracts declare, or the range they span ("of 70 to 90, by Stage")
+  if (type === 'readiness') { const m = rule.match(/(\d+)(?: to (\d+))?/); return m ? `readiness ${m[1]}${m[2] ? '–' + m[2] : ''}` : 'readiness'; }
   if (type === 'vuln') return 'vulnerabilities';
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
   return type;

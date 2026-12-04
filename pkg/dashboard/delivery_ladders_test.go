@@ -163,7 +163,11 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	}
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70", "readiness names its minimum: %+v", readiness())
 	mins[key(&newer)] = 80
-	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70 (other Stages differ)", "a differing minimum says so: %+v", readiness())
+	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70 to 80, by Stage", "differing minimums name their range: %+v", readiness())
+	// a contract with no readiness is unknown there and leaves the minimum the others declare
+	mins[key(&newer)] = 70
+	delete(mins, key(&loose))
+	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70; unknown on the 1 whose contract declares no readiness", "an undeclared readiness: %+v", readiness())
 
 	expect(t, stageGates(&loose, nil, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil, nil))
 	expect(t, stageGates(&newer, nil, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil, nil))

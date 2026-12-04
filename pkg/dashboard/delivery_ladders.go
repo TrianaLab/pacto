@@ -325,11 +325,22 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 	seg := LadderSegment{From: from, To: to, Stages: len(into), Gates: []SegmentGate{}}
 	byType := map[string]*SegmentGate{}
 	states, mixed := map[string]string{}, map[string]bool{}
+	// the readiness gate names the minimums its Stages' contracts declare, one
+	// figure or the range they span; a Stage whose contract declares no
+	// readiness has no minimum, so the gate is unknown there, said once
+	undeclared, lo, hi := 0, -1, -1
 	for _, st := range into {
 		for _, g := range stageGates(st, production, minScores) {
+			if g.Type == GateTypeReadiness {
+				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
+					undeclared++
+				} else {
+					lo, hi = minOr(lo, m), max(hi, m)
+				}
+			}
 			if have := byType[g.Type]; have != nil {
 				have.Stages++
-				mixed[g.Type] = mixed[g.Type] || have.Rule != g.Rule
+				mixed[g.Type] = mixed[g.Type] || (g.Type != GateTypeReadiness && have.Rule != g.Rule)
 				continue
 			}
 			g.Stages = 1
@@ -343,6 +354,15 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		g := byType[t]
 		if g == nil {
 			continue
+		}
+		if t == GateTypeReadiness && lo >= 0 {
+			g.Rule = readinessRule + " of " + strconv.Itoa(lo)
+			if hi != lo {
+				g.Rule += " to " + strconv.Itoa(hi) + ", by Stage"
+			}
+			if undeclared > 0 {
+				g.Rule += "; unknown on the " + strconv.Itoa(undeclared) + " whose contract declares no readiness"
+			}
 		}
 		switch {
 		case g.Stages < len(into):
@@ -399,6 +419,17 @@ func gateTypeOfVerdict(gate string) string {
 	return GateTypeVerify // a provider the Stage names
 }
 
+// minOr is the smaller of a and b, b when a is -1 (none yet).
+func minOr(a, b int) int {
+	if a < 0 {
+		return b
+	}
+	return min(a, b)
+}
+
+// readinessRule is a readiness gate whose contract declares no minimum.
+const readinessRule = "The declared readiness meets its minimum score"
+
 // stageGates are the gates a promotion into st passes, in gateTypeOrder.
 func stageGates(st *delivery.StageObject, production []string, minScores map[string]int) []SegmentGate {
 	g := []SegmentGate{{Type: GateTypeCheck, Rule: "The contract check passes"}}
@@ -408,7 +439,7 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No consumer breaks; a break with no consumer in sight waits for a person"})
 	}
 	if delivery.ProductionEnvironment(st.Spec.Environment, production) {
-		rule := "The declared readiness meets its minimum score"
+		rule := readinessRule
 		if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; ok {
 			rule += " of " + strconv.Itoa(m)
 		}
