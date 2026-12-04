@@ -49,7 +49,7 @@
   let xscope = $state('all'), xto = $state('folder'), xrepo = $state(''), xerr = $state<[string, string] | null>(null), xsaid = $state('');
   const XP_RE = /^oci:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?(\/[a-z0-9]+([._-][a-z0-9]+)*)+$/;
   const xpGo = () => {
-    xerr = xto === 'oci' ? (!xrepo ? ['ParameterRequired', 'Type the OCI repository to push to.'] : !XP_RE.test(xrepo) ? ['ArgumentInvalid', 'Use oci://<registry>/<repository> in lowercase, e.g. oci://registry.acme.io/platform/pacto-install.'] : null) : null;
+    xerr = xto === 'oci' ? (!xrepo ? ['ParameterRequired', 'Type the OCI repository to push to.'] : !XP_RE.test(xrepo) ? ['ArgumentInvalid', 'Use oci://<registry>/<repository> in lowercase, e.g. oci://registry.example.com/platform/pacto-install.'] : null) : null;
     xsaid = xerr ? '' : `${xto === 'oci' ? 'Pushing' : 'Downloading'} the installation as a chart arrives with the declarative platform update: nothing was exported.`;
   };
 
@@ -95,7 +95,7 @@
   <h3 class="h4" id="xp-h">Export as chart</h3><p class="more">Renders everything Pacto installed and governs as a Helm chart you can install again. A Pacto that starts against a cluster installed from it adopts those objects, so its diff is empty.</p>
   <div class="form xp-f" role="group" aria-labelledby="xp-h"><label class="fld"><span>Scope</span><select bind:value={xscope}><option value="all">Whole installation</option>{#each clusters ?? [] as c (c)}<option value={c}>Cluster {c}</option>{/each}</select></label>
     <fieldset class="fld"><legend>Target</legend><label class="chk"><input type="radio" name="xp-to" bind:group={xto} value="folder"> Download a folder</label><label class="chk"><input type="radio" name="xp-to" bind:group={xto} value="oci"> Push to an OCI repository</label></fieldset>
-    {#if xto === 'oci'}<label class="fld xp-repo"><span>OCI repository</span><input bind:value={xrepo} placeholder="oci://registry.acme.io/platform/pacto-install" autocomplete="off" spellcheck="false" aria-invalid={xerr ? 'true' : undefined} aria-describedby="xp-repo-h xp-repo-e"><small id="xp-repo-h">Signed like every Pacto artifact, versioned by the installation revision and recorded in the Audit log</small>{#if xerr}<p class="ferr" id="xp-repo-e"><b>{xerr[0]}</b> {xerr[1]}</p>{/if}</label>{/if}</div>
+    {#if xto === 'oci'}<label class="fld xp-repo"><span>OCI repository</span><input bind:value={xrepo} placeholder="oci://registry.example.com/platform/pacto-install" autocomplete="off" spellcheck="false" aria-invalid={xerr ? 'true' : undefined} aria-describedby="xp-repo-h xp-repo-e"><small id="xp-repo-h">Signed like every Pacto artifact, versioned by the installation revision and recorded in the Audit log</small>{#if xerr}<p class="ferr" id="xp-repo-e"><b>{xerr[0]}</b> {xerr[1]}</p>{/if}</label>{/if}</div>
   <h4 class="h4">What the chart holds</h4><p class="more">Which objects carry Pacto's ownership labels in {xscope === 'all' ? 'the installation' : xscope} is unknown until the export reads them.</p>
   <p class="callout info">Secrets are exported as references, never values: each one becomes a secret store path or a value the installer supplies.</p>
   <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status" data-arrives="511-S9">{xsaid}</p>{/if}
