@@ -433,3 +433,36 @@ func TestRecorderPushesRestoreIntent(t *testing.T) {
 		t.Fatalf("restore intent %+v", got[0].Intent)
 	}
 }
+
+// TestPushBuiltIntentErrors: an intent stream or a build that cannot be
+// read is an error, retried, and so is a mark of no intent on an operation
+// that is gone; none pushes an intent.
+func TestPushBuiltIntentErrors(t *testing.T) {
+	re := provisionRecEnv(t)
+	v1 := re.provisionConcluded("v1", 1, delivery.Succeeded)
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	none := func(error) error { t.Fatal("no intent owed"); return nil }
+	unread := func() (delivery.ProvisionIntent, error, error) {
+		return delivery.ProvisionIntent{}, nil, errors.New("registry down")
+	}
+	if err := w.pushBuiltIntent(context.Background(), v1, &stored{ID: "rec"}, unread, none); err == nil || err.Error() != "registry down" {
+		t.Fatalf("an unread build was no error: %v", err)
+	}
+	gone := v1.DeepCopy()
+	gone.Name = "gone"
+	why := func() (delivery.ProvisionIntent, error, error) {
+		return delivery.ProvisionIntent{}, errors.New("no intent owed"), nil
+	}
+	if err := w.pushBuiltIntent(context.Background(), gone, &stored{ID: "rec"}, why, none); err == nil || len(re.intents()) != 0 {
+		t.Fatalf("an unwritten mark was no error: %v", err)
+	}
+	// An intent stream that cannot be read is an error before any build.
+	re.rec.Store.Streams = "Not A Repository"
+	never := func() (delivery.ProvisionIntent, error, error) {
+		t.Fatal("built")
+		return delivery.ProvisionIntent{}, nil, nil
+	}
+	if err := w.pushBuiltIntent(context.Background(), v1, &stored{ID: "rec"}, never, none); err == nil {
+		t.Fatal("an unread intent stream was no error")
+	}
+}
