@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -556,10 +557,10 @@ func TestServiceTargets(t *testing.T) {
 }
 
 func TestSortedKeys(t *testing.T) {
-	if got := sortedKeys(map[string]bool{}); got != nil {
-		t.Errorf("sortedKeys(empty) = %v, want nil", got)
+	if got := slices.Sorted(maps.Keys(map[string]bool{})); got != nil {
+		t.Errorf("slices.Sorted(maps.Keys(empty)) = %v, want nil", got)
 	}
-	if got := sortedKeys(map[string]bool{"b": true, "a": true}); !reflect.DeepEqual(got, []string{"a", "b"}) {
+	if got := slices.Sorted(maps.Keys(map[string]bool{"b": true, "a": true})); !reflect.DeepEqual(got, []string{"a", "b"}) {
 		t.Errorf("sortedKeys = %v", got)
 	}
 }

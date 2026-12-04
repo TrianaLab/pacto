@@ -17,6 +17,7 @@ import (
 	"cmp"
 	"context"
 	"io/fs"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -1219,8 +1220,8 @@ func (r *Result) collectOwnersAndTargets(snap *fleet.FleetSnapshot, changed ...f
 			targets[tk] = true
 		}
 	}
-	r.Owners = sortedKeys(owners)
-	r.ActiveTargets = sortedKeys(targets)
+	r.Owners = slices.Sorted(maps.Keys(owners))
+	r.ActiveTargets = slices.Sorted(maps.Keys(targets))
 }
 
 // noteUnresolvedRefs makes the answer partial when configuration references,
@@ -1701,17 +1702,5 @@ func pathConsumerFirst(ks []fleet.ServiceKey) []string {
 	for i, k := range ks {
 		out[len(ks)-1-i] = string(k)
 	}
-	return out
-}
-
-func sortedKeys(m map[string]bool) []string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }

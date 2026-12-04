@@ -607,7 +607,7 @@ func (q *Query) ownerClaims(s *ServiceRecord, pred func(contract.Owner) bool) bo
 func matchEq(want, have string) bool { return want == "" || want == have }
 
 func matchSource(s *ServiceRecord, source string) bool {
-	return source == "" || containsStr(s.Sources, source)
+	return source == "" || slices.Contains(s.Sources, source)
 }
 
 func (q *Query) anyRevisionWorkload(s *ServiceRecord, workload string) bool {
@@ -668,17 +668,6 @@ func labelsMatch(have, want map[string]string) bool {
 
 func readinessPasses(rev *ContractRevision) bool {
 	return rev != nil && rev.Readiness != nil && rev.Readiness.Passing
-}
-
-// containsStr reports whether v is in s. Generic over comparable so it serves
-// both bare-string membership and domain-qualified ServiceKey membership.
-func containsStr[T comparable](s []T, v T) bool {
-	for _, e := range s {
-		if e == v {
-			return true
-		}
-	}
-	return false
 }
 
 // joinKeys renders a path of service keys into a single sortable string.
@@ -1158,7 +1147,7 @@ func graphCycles(root ServiceKey, neighbors func(ServiceKey) []ServiceKey, expan
 	var walk func(key ServiceKey, onPath []ServiceKey)
 	walk = func(key ServiceKey, onPath []ServiceKey) {
 		for _, next := range neighbors(key) {
-			if containsStr(onPath, next) {
+			if slices.Contains(onPath, next) {
 				cycles = append(cycles, append(append([]ServiceKey(nil), onPath...), next))
 				continue
 			}

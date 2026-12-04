@@ -2741,7 +2741,7 @@ type ownerClaimSet struct {
 // has reports whether o is already one of the claims, by the identity add uses.
 func (c *ownerClaimSet) has(o contract.Owner) bool {
 	if k := o.KeyString(); k != "" {
-		return containsStr(c.keys, k)
+		return slices.Contains(c.keys, k)
 	}
 	return ownerSeen(c.keyless, o)
 }
@@ -2751,7 +2751,7 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 		return
 	}
 	if k := o.KeyString(); k != "" {
-		if !containsStr(c.keys, k) {
+		if !slices.Contains(c.keys, k) {
 			c.keys = append(c.keys, k)
 		}
 		return
@@ -3826,7 +3826,7 @@ func revisionReadFrom(rev *ContractRevision, repo string) bool {
 func authoritativeRefIdentities(ref contract.ReferenceRef, locked *lock.Reference) []string {
 	var ids []string
 	add := func(id string) {
-		if id != "" && !containsStr(ids, id) {
+		if id != "" && !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}

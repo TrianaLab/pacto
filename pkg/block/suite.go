@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -267,22 +268,12 @@ func eachNode(b Block, f func(path string, node map[string]any)) {
 		}
 		f(path, m)
 		props, _ := m["properties"].(map[string]any)
-		for _, k := range sortedKeys(props) {
+		for _, k := range slices.Sorted(maps.Keys(props)) {
 			walk(path+".properties."+k, props[k])
 		}
 		walk(path+".items", m["items"])
 	}
 	walk("schema", map[string]any(b.Params))
-}
-
-// sortedKeys is m's keys in order.
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // tiersCheck: every tier a node declares is contract or tunable (a node
@@ -334,23 +325,13 @@ func sensitiveCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 			}
 		}
 	})
-	for _, name := range sortedFiles(b.Files) {
+	for _, name := range slices.Sorted(maps.Keys(b.Files)) {
 		tokens := strings.FieldsFunc(string(b.Files[name]), func(r rune) bool { return strings.ContainsRune(" \t\r\n\"',", r) })
 		if slices.ContainsFunc(tokens, schemax.SensitiveValue) {
 			out = append(out, *refusal.New(refusal.ParameterSensitive, name, name+" holds a URL that carries a credential"))
 		}
 	}
 	return out
-}
-
-// sortedFiles is the bundle's file names in order.
-func sortedFiles(files map[string][]byte) []string {
-	names := make([]string, 0, len(files))
-	for n := range files {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	return names
 }
 
 // outputsCheck: outputs name keys only, never a value, every external

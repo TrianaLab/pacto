@@ -420,11 +420,7 @@ func renderVariables(t *pactify.Template, values map[string]any) ([]string, erro
 	if refused = append(refused, bad...); len(refused) > 0 {
 		return nil, &refused[0]
 	}
-	out := fstest.MapFS{}
-	for name, data := range rendered {
-		out[name] = &fstest.MapFile{Data: data}
-	}
-	t.FS = out
+	t.FS = mapFS(rendered)
 	lines := make([]string, len(notes))
 	for i, n := range notes {
 		lines[i] = n.Path + ": " + n.Message

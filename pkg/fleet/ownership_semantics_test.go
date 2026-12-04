@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"testing"
 
@@ -142,7 +143,7 @@ func TestOwnerFilter_ReachesRevisionsAndTargetsOfADisputedService(t *testing.T) 
 			parents = append(parents, e.ParentService)
 		}
 		sort.Strings(parents)
-		if !containsStr(parents, "disputed") {
+		if !slices.Contains(parents, "disputed") {
 			t.Errorf("owner=%s reached targets %v, none of them the disputed service's", owner, parents)
 		}
 	}
@@ -167,7 +168,7 @@ func TestOwnerDetail_EstateIncludesEveryServiceARevisionClaims(t *testing.T) {
 		for _, ref := range d.Owner.Services.Items {
 			keys = append(keys, ref.Key)
 		}
-		if !containsStr(keys, "disputed") {
+		if !slices.Contains(keys, "disputed") {
 			t.Errorf("%s's estate omits the service it declares an owner for: %v", owner, keys)
 		}
 	}
@@ -230,7 +231,7 @@ func TestSearchText_FindsAServiceByAnyDeclaredOwner(t *testing.T) {
 		for _, s := range res.Services {
 			names = append(names, s.Name)
 		}
-		if !containsStr(names, "disputed") {
+		if !slices.Contains(names, "disputed") {
 			t.Errorf("searching %q found %v, not the service that declares it", owner, names)
 		}
 	}

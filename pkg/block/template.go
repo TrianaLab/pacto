@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -318,7 +319,7 @@ func probes(node map[string]any) []any {
 // filesKey is files as one comparable string.
 func filesKey(files map[string][]byte) string {
 	var b strings.Builder
-	for _, name := range sortedFiles(files) {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		b.WriteString(name + "\x00" + string(files[name]) + "\x00")
 	}
 	return b.String()

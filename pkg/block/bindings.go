@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -138,7 +139,7 @@ func leafParams(params schemax.Doc) []param {
 			out = append(out, param{strings.TrimPrefix(prefix, "."), node, writeOnly})
 			return
 		}
-		for _, name := range sortedKeys(props) {
+		for _, name := range slices.Sorted(maps.Keys(props)) {
 			if child, ok := props[name].(map[string]any); ok {
 				walk(prefix+"."+name, child, writeOnly)
 			}
@@ -281,7 +282,7 @@ func patchesOf(files map[string][]byte) []patch {
 				to, _ := x["toFieldPath"].(string)
 				out = append(out, patch{from, cmp.Or(to, from)})
 			}
-			for _, k := range sortedKeys(x) {
+			for _, k := range slices.Sorted(maps.Keys(x)) {
 				walk(x[k])
 			}
 		case []any:
@@ -290,7 +291,7 @@ func patchesOf(files map[string][]byte) []patch {
 			}
 		}
 	}
-	for _, name := range sortedFiles(files) {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if !strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".json") {
 			continue
 		}

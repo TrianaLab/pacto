@@ -1418,13 +1418,13 @@ func (q *Query) entityOwnedByKey(r EntityRef, key string, x crossKind) bool {
 func (q *Query) entityFromSource(r EntityRef, source string) bool {
 	switch r.Kind {
 	case KindService:
-		return containsStr(q.snap.Services[ServiceKey(r.Key)].Sources, source)
+		return slices.Contains(q.snap.Services[ServiceKey(r.Key)].Sources, source)
 	case KindRevision:
 		rev := q.snap.Revisions[RevisionKey(r.Key)]
-		return containsStr(rev.Sources, source) || rev.Source == source
+		return slices.Contains(rev.Sources, source) || rev.Source == source
 	case KindTarget:
 		t := q.snap.Targets[TargetKey(r.Key)]
-		return containsStr(t.Sources, source) || t.Source == source
+		return slices.Contains(t.Sources, source) || t.Source == source
 	case KindSource:
 		return r.Key == source
 	default:

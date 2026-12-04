@@ -1699,7 +1699,7 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 		if !claimed[sk] || s.Inferred() {
 			continue
 		}
-		if claims := q.ownerClaimsOf(s); !containsStr(claims.keys, key) {
+		if claims := q.ownerClaimsOf(s); !slices.Contains(claims.keys, key) {
 			continue
 		}
 		services = append(services, serviceEntityRef(s))
@@ -2485,17 +2485,17 @@ func evidenceForTargets(targets []*TargetRecord) []EvidenceItem {
 func (q *Query) entitiesFromSource(key string) []EntityRef {
 	var out []EntityRef
 	for _, s := range q.snap.Services {
-		if containsStr(s.Sources, key) {
+		if slices.Contains(s.Sources, key) {
 			out = append(out, serviceEntityRef(s))
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if containsStr(r.Sources, key) || r.Source == key {
+		if slices.Contains(r.Sources, key) || r.Source == key {
 			out = append(out, revisionEntityRef(r))
 		}
 	}
 	for _, t := range q.snap.Targets {
-		if containsStr(t.Sources, key) || t.Source == key {
+		if slices.Contains(t.Sources, key) || t.Source == key {
 			out = append(out, targetEntityRef(t))
 		}
 	}

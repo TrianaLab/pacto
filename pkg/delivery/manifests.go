@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"gopkg.in/yaml.v3"
@@ -193,7 +194,7 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 	switch refKind(ref) {
 	case ApplierHelmRelease:
 		t.HelmRelease = ref.Name
-		t.judgeApplier("HelmRelease "+ref.Name, str(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
+		t.judgeApplier("HelmRelease "+ref.Name, anypath.String(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
 	case ApplierArgoCD:
 		transforms := present(applier, []string{"spec", "source", "helm"}, []string{"spec", "source", "kustomize"}, []string{"spec", "source", "plugin"},
 			[]string{"spec", "source", "directory", "jsonnet"})
@@ -202,8 +203,8 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 			// values the inspector reads; it transforms nothing else.
 			transforms, t.valuesChart = slices.DeleteFunc(transforms, func(f string) bool { return f == "spec.source.helm" }), true
 		}
-		t.judgeApplier("Application "+ref.Name, str(applier, "spec", "destination", "namespace"), transforms)
-		t.Path = cleanPath(str(applier, "spec", "source", "path"))
+		t.judgeApplier("Application "+ref.Name, anypath.String(applier, "spec", "destination", "namespace"), transforms)
+		t.Path = cleanPath(anypath.String(applier, "spec", "source", "path"))
 	default:
 		t.judgeKustomizations(ref.Name, ks, ksErr)
 	}
@@ -261,27 +262,11 @@ func (t *ManifestTarget) judgeApplier(what, targetNS string, transforms []string
 	}
 }
 
-// field is the value at path in obj, nil when absent.
-func field(obj map[string]any, path ...string) any {
-	var cur any = obj
-	for _, p := range path {
-		m, _ := cur.(map[string]any)
-		cur = m[p]
-	}
-	return cur
-}
-
-// str is the string at path in obj, "" when absent.
-func str(obj map[string]any, path ...string) string {
-	s, _ := field(obj, path...).(string)
-	return s
-}
-
 // present lists, dotted, the paths set in obj.
 func present(obj map[string]any, paths ...[]string) []string {
 	var out []string
 	for _, p := range paths {
-		if field(obj, p...) != nil {
+		if anypath.Get(obj, p...) != nil {
 			out = append(out, strings.Join(p, "."))
 		}
 	}

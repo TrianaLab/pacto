@@ -1,6 +1,7 @@
 package impact
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -365,7 +366,7 @@ func observationSources(snap *fleet.FleetSnapshot, traces bool) []string {
 			seen[s.Source] = true
 		}
 	}
-	out := sortedKeys(seen)
+	out := slices.Sorted(maps.Keys(seen))
 	if traces {
 		out = append(out, tracesFileSource)
 	}

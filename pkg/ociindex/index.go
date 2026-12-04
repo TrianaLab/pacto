@@ -403,7 +403,7 @@ func (r *repo) derive() {
 	for _, e := range r.items {
 		e.Tags = nil
 	}
-	for _, t := range sortedKeys(r.tags) {
+	for _, t := range slices.Sorted(maps.Keys(r.tags)) {
 		if e := r.items[r.tags[t]]; e != nil {
 			e.Tags = append(e.Tags, t)
 		}

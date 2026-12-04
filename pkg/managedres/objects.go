@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -53,13 +54,13 @@ func FromObject(group, kind string, obj map[string]any, cat *externalcatalog.Cat
 		return fleet.RawManagedResource{}, ClaimCandidate{}, false
 	}
 	_, ref, _ := cat.Entry(m.Identity) // ponytail: a match always names an entry of cat
-	ns, name := str(obj, "metadata", "namespace"), str(obj, "metadata", "name")
+	ns, name := anypath.String(obj, "metadata", "namespace"), anypath.String(obj, "metadata", "name")
 	source, account, region, id := identityParts(group, obj)
 	r := fleet.RawManagedResource{Source: source, Entry: m.Entry, Catalog: ref.Digest, Type: group + "/" + kind,
 		Namespace: ns, Name: name, ObservedAt: &now}
 	identify(&r, m, strings.ToLower(account), strings.ToLower(region), strings.ToLower(id))
-	if secret := str(obj, "spec", "writeConnectionSecretToRef", "name"); secret != "" {
-		if sns := cmp.Or(str(obj, "spec", "writeConnectionSecretToRef", "namespace"), ns); sns != "" {
+	if secret := anypath.String(obj, "spec", "writeConnectionSecretToRef", "name"); secret != "" {
+		if sns := cmp.Or(anypath.String(obj, "spec", "writeConnectionSecretToRef", "namespace"), ns); sns != "" {
 			r.ConnectionSecrets = []string{sns + "/" + secret}
 		}
 	}
@@ -69,8 +70,8 @@ func FromObject(group, kind string, obj map[string]any, cat *externalcatalog.Cat
 	case EngineDesired:
 		r.EngineRequested = value
 	}
-	labels, _ := dig(obj, "metadata", "labels").(map[string]any)
-	c := ClaimCandidate{Namespace: text(labels[claimNamespaceLabel]), Name: text(labels[claimNameLabel])}
+	labels, _ := anypath.Get(obj, "metadata", "labels").(map[string]any)
+	c := ClaimCandidate{Namespace: anypath.String(labels[claimNamespaceLabel]), Name: anypath.String(labels[claimNameLabel])}
 	return r, c, true
 }
 
@@ -79,27 +80,27 @@ func FromObject(group, kind string, obj map[string]any, cat *externalcatalog.Cat
 func identityParts(group string, obj map[string]any) (source, account, region, id string) {
 	switch {
 	case strings.HasSuffix(group, ".services.k8s.aws"):
-		arn := str(obj, "status", "ackResourceMetadata", "arn")
+		arn := anypath.String(obj, "status", "ackResourceMetadata", "arn")
 		region, account = arnParts(arn)
-		return SourceACK, cmp.Or(str(obj, "status", "ackResourceMetadata", "ownerAccountID"), account),
-			cmp.Or(str(obj, "status", "ackResourceMetadata", "region"), region), arnID(arn)
+		return SourceACK, cmp.Or(anypath.String(obj, "status", "ackResourceMetadata", "ownerAccountID"), account),
+			cmp.Or(anypath.String(obj, "status", "ackResourceMetadata", "region"), region), arnID(arn)
 	case strings.HasSuffix(group, ".cnrm.cloud.google.com"):
-		annotations, _ := dig(obj, "metadata", "annotations").(map[string]any)
-		return SourceConfigConnector, text(annotations["cnrm.cloud.google.com/project-id"]),
-			cmp.Or(str(obj, "spec", "region"), str(obj, "spec", "location")), cmp.Or(str(obj, "spec", "resourceID"), str(obj, "metadata", "name"))
+		annotations, _ := anypath.Get(obj, "metadata", "annotations").(map[string]any)
+		return SourceConfigConnector, anypath.String(annotations["cnrm.cloud.google.com/project-id"]),
+			cmp.Or(anypath.String(obj, "spec", "region"), anypath.String(obj, "spec", "location")), cmp.Or(anypath.String(obj, "spec", "resourceID"), anypath.String(obj, "metadata", "name"))
 	case strings.HasSuffix(group, ".azure.com"):
-		account, id = azureParts(str(obj, "status", "id"))
-		return SourceASO, account, str(obj, "spec", "location"), id
+		account, id = azureParts(anypath.String(obj, "status", "id"))
+		return SourceASO, account, anypath.String(obj, "spec", "location"), id
 	}
 	// A Crossplane provider: the ARN or Azure id it observed, else what it
 	// was asked for and the external name.
-	arn := str(obj, "status", "atProvider", "arn")
+	arn := anypath.String(obj, "status", "atProvider", "arn")
 	region, account = arnParts(arn)
-	azAccount, azID := azureParts(str(obj, "status", "atProvider", "id"))
-	annotations, _ := dig(obj, "metadata", "annotations").(map[string]any)
-	return SourceCrossplane, cmp.Or(account, azAccount, str(obj, "spec", "forProvider", "project")),
-		cmp.Or(region, str(obj, "spec", "forProvider", "region"), str(obj, "spec", "forProvider", "location")),
-		cmp.Or(arnID(arn), azID, text(annotations["crossplane.io/external-name"]))
+	azAccount, azID := azureParts(anypath.String(obj, "status", "atProvider", "id"))
+	annotations, _ := anypath.Get(obj, "metadata", "annotations").(map[string]any)
+	return SourceCrossplane, cmp.Or(account, azAccount, anypath.String(obj, "spec", "forProvider", "project")),
+		cmp.Or(region, anypath.String(obj, "spec", "forProvider", "region"), anypath.String(obj, "spec", "forProvider", "location")),
+		cmp.Or(arnID(arn), azID, anypath.String(annotations["crossplane.io/external-name"]))
 }
 
 // arnID is the resource id of an AWS ARN, the last ':' or '/' segment of
@@ -132,7 +133,7 @@ func VerifiedClaim(obj map[string]any, c ClaimCandidate, composites map[string]C
 	if c.Name == "" || c.Namespace == "" {
 		return "", false
 	}
-	if ns := str(obj, "metadata", "namespace"); ns != "" && ns != c.Namespace {
+	if ns := anypath.String(obj, "metadata", "namespace"); ns != "" && ns != c.Namespace {
 		return "", false
 	}
 	owners, seen := ownerUIDs(obj), map[string]bool{}
@@ -159,10 +160,10 @@ func VerifiedClaim(obj map[string]any, c ClaimCandidate, composites map[string]C
 
 // ownerUIDs are the uids of obj's ownerReferences.
 func ownerUIDs(obj map[string]any) []string {
-	refs, _ := dig(obj, "metadata", "ownerReferences").([]any)
+	refs, _ := anypath.Get(obj, "metadata", "ownerReferences").([]any)
 	var out []string
 	for _, ref := range refs {
-		if uid := str(ref, "uid"); uid != "" {
+		if uid := anypath.String(ref, "uid"); uid != "" {
 			out = append(out, uid)
 		}
 	}
@@ -173,30 +174,9 @@ func ownerUIDs(obj map[string]any) []string {
 // writes to (empty when it names none) and the claim's ref, "<Kind>
 // <namespace>/<name>".
 func FromClaim(kind string, claim map[string]any) (secret, ref string) {
-	ns, name := str(claim, "metadata", "namespace"), str(claim, "metadata", "name")
-	if s := str(claim, "spec", "writeConnectionSecretToRef", "name"); s != "" {
+	ns, name := anypath.String(claim, "metadata", "namespace"), anypath.String(claim, "metadata", "name")
+	if s := anypath.String(claim, "spec", "writeConnectionSecretToRef", "name"); s != "" {
 		secret = ns + "/" + s
 	}
 	return secret, fleet.ManagedObjectRef(kind, ns, name)
-}
-
-// dig is the value at path in v, nil when any step is missing.
-func dig(v any, path ...string) any {
-	for _, k := range path {
-		m, ok := v.(map[string]any)
-		if !ok {
-			return nil
-		}
-		v = m[k]
-	}
-	return v
-}
-
-// str is the string at path in v, empty when it is missing or not a string.
-func str(v any, path ...string) string { return text(dig(v, path...)) }
-
-// text is v when it is a string, else empty.
-func text(v any) string {
-	s, _ := v.(string)
-	return s
 }

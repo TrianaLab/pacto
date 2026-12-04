@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -205,15 +206,15 @@ func liveSide(in AdoptionInput) DiffSide {
 func sourceOf(in AdoptionInput) SourceRef {
 	switch in.Object.Kind {
 	case KindApplication:
-		u := str(in.Obj, "spec", "source", "repoURL")
-		return SourceRef{Kind: sourceKind(u), URL: u, Revision: str(in.Obj, "spec", "source", "targetRevision"),
-			Path: str(in.Obj, "spec", "source", "path"), Chart: str(in.Obj, "spec", "source", "chart")}
+		u := anypath.String(in.Obj, "spec", "source", "repoURL")
+		return SourceRef{Kind: sourceKind(u), URL: u, Revision: anypath.String(in.Obj, "spec", "source", "targetRevision"),
+			Path: anypath.String(in.Obj, "spec", "source", "path"), Chart: anypath.String(in.Obj, "spec", "source", "chart")}
 	case KindHelmRelease:
-		u := str(in.Source, "spec", "url")
-		return SourceRef{Kind: sourceKind(u), URL: u, Revision: gitRevision(in.Source), Chart: str(in.Obj, "spec", "chart", "spec", "chart")}
+		u := anypath.String(in.Source, "spec", "url")
+		return SourceRef{Kind: sourceKind(u), URL: u, Revision: gitRevision(in.Source), Chart: anypath.String(in.Obj, "spec", "chart", "spec", "chart")}
 	}
-	u := str(in.Source, "spec", "url")
-	return SourceRef{Kind: sourceKind(u), URL: u, Revision: gitRevision(in.Source), Path: str(in.Obj, "spec", "path")}
+	u := anypath.String(in.Source, "spec", "url")
+	return SourceRef{Kind: sourceKind(u), URL: u, Revision: gitRevision(in.Source), Path: anypath.String(in.Obj, "spec", "path")}
 }
 
 // sourceKind is oci for an oci:// URL, else git.
@@ -228,7 +229,7 @@ func sourceKind(u string) string {
 // gitRevision is the ref a Flux GitRepository follows.
 func gitRevision(src map[string]any) string {
 	for _, k := range []string{"commit", "tag", "semver", "name", "branch"} {
-		if v := str(src, "spec", "ref", k); v != "" {
+		if v := anypath.String(src, "spec", "ref", k); v != "" {
 			return v
 		}
 	}
@@ -240,17 +241,17 @@ func gitRevision(src map[string]any) string {
 func isOCI(kind string, obj map[string]any) bool {
 	switch kind {
 	case KindApplication:
-		return strings.HasPrefix(str(obj, "spec", "source", "repoURL"), "oci://")
+		return strings.HasPrefix(anypath.String(obj, "spec", "source", "repoURL"), "oci://")
 	case KindHelmRelease:
-		return str(obj, "spec", "chartRef", "kind") == "OCIRepository"
+		return anypath.String(obj, "spec", "chartRef", "kind") == "OCIRepository"
 	}
-	return str(obj, "spec", "sourceRef", "kind") == "OCIRepository"
+	return anypath.String(obj, "spec", "sourceRef", "kind") == "OCIRepository"
 }
 
 // annotationsOf is the annotations of obj.
 func annotationsOf(obj map[string]any) map[string]string {
 	out := map[string]string{}
-	m, _ := field(obj, "metadata", "annotations").(map[string]any)
+	m, _ := anypath.Get(obj, "metadata", "annotations").(map[string]any)
 	for k, v := range m {
 		if s, ok := v.(string); ok {
 			out[k] = s

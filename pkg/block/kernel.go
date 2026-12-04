@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -453,12 +454,12 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
-		p.NeedsPerson = uniqueCodes(p.NeedsPerson)
+		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
 		return p, &p.Refusals[0]
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = uniqueCodes(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
+	planned.NeedsPerson = anypath.Unique(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
 		return planned, err
@@ -830,15 +831,4 @@ func NoStart(c Change) error {
 		return refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
 	}
 	return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
-}
-
-// uniqueCodes is codes with each code once, in first-seen order.
-func uniqueCodes(codes []refusal.Code) []refusal.Code {
-	var out []refusal.Code
-	for _, c := range codes {
-		if !slices.Contains(out, c) {
-			out = append(out, c)
-		}
-	}
-	return out
 }

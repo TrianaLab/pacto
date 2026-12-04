@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"reflect"
 	"regexp/syntax"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -1178,17 +1179,17 @@ func TestBuild_RevisionAndTargetMerge(t *testing.T) {
 		if r.Source != "a" {
 			t.Errorf("primary source should be a, got %q", r.Source)
 		}
-		if !containsStr(r.Sources, "a") || !containsStr(r.Sources, "b") {
+		if !slices.Contains(r.Sources, "a") || !slices.Contains(r.Sources, "b") {
 			t.Errorf("merged revision should retain both sources, got %v", r.Sources)
 		}
 	}
 	for _, tr := range snap.Targets {
-		if !containsStr(tr.Sources, "a") || !containsStr(tr.Sources, "b") {
+		if !slices.Contains(tr.Sources, "a") || !slices.Contains(tr.Sources, "b") {
 			t.Errorf("merged target should retain both sources, got %v", tr.Sources)
 		}
 	}
 	// The logical service records both contributing sources.
-	if s := snap.Service("leaf-svc"); !containsStr(s.Sources, "a") || !containsStr(s.Sources, "b") {
+	if s := snap.Service("leaf-svc"); !slices.Contains(s.Sources, "a") || !slices.Contains(s.Sources, "b") {
 		t.Errorf("service should record both sources, got %v", s.Sources)
 	}
 }

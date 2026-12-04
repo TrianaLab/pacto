@@ -9,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -58,20 +59,20 @@ func wantDefinition(t *testing.T, raw []byte) {
 	t.Helper()
 	var def map[string]any
 	_ = yaml.Unmarshal(raw, &def)
-	params := dig(def, "spec", "versions").([]any)[0].(map[string]any)
-	params = dig(params, "schema", "openAPIV3Schema", "properties", "spec", "properties", "parameters").(map[string]any)
-	instance := dig(params, "properties", "instance").(map[string]any)
-	region := dig(instance, "properties", "region").(map[string]any)
+	params := anypath.Get(def, "spec", "versions").([]any)[0].(map[string]any)
+	params = anypath.Get(params, "schema", "openAPIV3Schema", "properties", "spec", "properties", "parameters").(map[string]any)
+	instance := anypath.Get(params, "properties", "instance").(map[string]any)
+	region := anypath.Get(instance, "properties", "region").(map[string]any)
 	_, pa := params["additionalProperties"]
 	_, ia := instance["additionalProperties"]
 	if pa || ia || region["type"] != "string" || len(region["enum"].([]any)) != 2 {
 		t.Fatalf("%s", raw)
 	}
-	if fmt.Sprint(dig(instance, "properties", "allocatedStorage", "default")) != "20" || dig(instance, "properties", "engine", "type") != "string" ||
-		dig(instance, "properties", "tags") != nil {
+	if fmt.Sprint(anypath.Get(instance, "properties", "allocatedStorage", "default")) != "20" || anypath.Get(instance, "properties", "engine", "type") != "string" ||
+		anypath.Get(instance, "properties", "tags") != nil {
 		t.Fatalf("%s", raw)
 	}
-	if dig(def, "spec", "scope") != "Namespaced" || dig(def, "apiVersion") != "apiextensions.crossplane.io/v2" || dig(def, "spec", "names", "kind") != "RdsStarter" {
+	if anypath.Get(def, "spec", "scope") != "Namespaced" || anypath.Get(def, "apiVersion") != "apiextensions.crossplane.io/v2" || anypath.Get(def, "spec", "names", "kind") != "RdsStarter" {
 		t.Fatalf("%s", raw)
 	}
 }
