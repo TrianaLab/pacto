@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -57,13 +58,16 @@ type Query struct {
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
+	// affected keeps the items of the last Affected question asked (see
+	// affectedItems), so the pages of one answer read them once.
+	affected *atomic.Pointer[affectedMemo]
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
 // systems once, after any restriction, so the fold ranks on what the viewer
 // may see.
 func NewQuery(s *FleetSnapshot) *Query {
-	q := &Query{base: s, members: &sync.Map{}}
+	q := &Query{base: s, members: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}}
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)

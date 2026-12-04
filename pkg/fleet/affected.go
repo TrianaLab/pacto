@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -143,15 +144,7 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 			return AffectedAnswer{}, &InvalidQueryError{Field: "status", Value: st, Reason: "want affected, underInvestigation, unknown, notAffected or notFound"}
 		}
 	}
-	o := vuln.Options{Now: q.snap.GeneratedAt, MaxScanAge: aq.MaxScanAge}
-	running := q.runningByRevision()
-	var items []AffectedItem
-	for _, rev := range q.snap.Revisions {
-		if ts := running[rev.Key]; !aq.Running || len(ts) > 0 {
-			items = append(items, q.affectedItem(rev, ts, vq, o))
-		}
-	}
-	slices.SortFunc(items, compareAffected)
+	items := q.affectedItems(aq, vq)
 	out := AffectedAnswer{
 		Query: strings.TrimSpace(aq.Query), Kind: vq.Kind, AsOf: q.snap.GeneratedAt,
 		Completeness: CompletenessComplete, Summary: affectedSummary(items), Items: []AffectedItem{},
@@ -172,6 +165,41 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 		out.NextOffset = &next
 	}
 	return out, nil
+}
+
+// affectedMemo is the question Affected last judged and its sorted items.
+type affectedMemo struct {
+	key   string
+	items []AffectedItem
+}
+
+// affectedItems judges every revision (only those a target runs when
+// aq.Running) against vq, sorted. A budgeted read pages one answer by
+// asking again at smaller pages, so the last question's items are kept and
+// read again while the question is the same.
+//
+// ponytail: one remembered question per query; a small LRU if agents
+// interleave affected questions on one snapshot.
+func (q *Query) affectedItems(aq AffectedQuery, vq vuln.Query) []AffectedItem {
+	key := strings.Join([]string{strings.TrimSpace(aq.Query), aq.MaxScanAge.String(), strconv.FormatBool(aq.Running)}, "\x00")
+	if q.affected != nil {
+		if m := q.affected.Load(); m != nil && m.key == key {
+			return m.items
+		}
+	}
+	o := vuln.Options{Now: q.snap.GeneratedAt, MaxScanAge: aq.MaxScanAge}
+	running := q.runningByRevision()
+	var items []AffectedItem
+	for _, rev := range q.snap.Revisions {
+		if ts := running[rev.Key]; !aq.Running || len(ts) > 0 {
+			items = append(items, q.affectedItem(rev, ts, vq, o))
+		}
+	}
+	slices.SortFunc(items, compareAffected)
+	if q.affected != nil {
+		q.affected.Store(&affectedMemo{key: key, items: items})
+	}
+	return items
 }
 
 // runningByRevision lists the targets linked to each revision, by key.

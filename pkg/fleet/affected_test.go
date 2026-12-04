@@ -358,3 +358,19 @@ func TestAffectedPaged(t *testing.T) {
 		t.Errorf("past the end = %#v", past.Items)
 	}
 }
+
+// TestAffectedPagesOneJudgment: the pages of one question read the items it
+// judged once, and the same answer as one large page; another question is
+// judged anew.
+func TestAffectedPagesOneJudgment(t *testing.T) {
+	q := securityFleet(t)
+	all := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001"})
+	first := q.affected.Load()
+	page := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Offset: 1, Limit: 2})
+	if q.affected.Load() != first || page.Total != all.Total || !reflect.DeepEqual(page.Items, all.Items[1:3]) {
+		t.Fatalf("page %+v of %+v", page.Items, all.Items)
+	}
+	if secAffected(t, q, AffectedQuery{Query: "openssl@<3.0.8"}); q.affected.Load() == first {
+		t.Error("another question read the last one's items")
+	}
+}
