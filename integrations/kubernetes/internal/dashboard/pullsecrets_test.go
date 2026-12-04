@@ -12,7 +12,7 @@ import (
 func TestDashboardPullsWithTheImagePullSecrets(t *testing.T) {
 	want := []string{"regcred", "mirror"}
 	pod := deploymentAC(Config{Image: "img:v1", Namespace: "ns", ImagePullSecrets: want}).(*appsv1ac.DeploymentApplyConfiguration).Spec.Template.Spec
-	var got []string
+	got := make([]string, 0, len(pod.ImagePullSecrets))
 	for _, s := range pod.ImagePullSecrets {
 		got = append(got, *s.Name)
 	}

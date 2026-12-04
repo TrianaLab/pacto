@@ -8,7 +8,7 @@ import (
 )
 
 func pullNames(spec *corev1ac.PodSpecApplyConfiguration) []string {
-	var out []string
+	out := make([]string, 0, len(spec.ImagePullSecrets))
 	for _, s := range spec.ImagePullSecrets {
 		out = append(out, *s.Name)
 	}
@@ -32,7 +32,7 @@ func TestManagedWorkloadsPullWithTheImagePullSecrets(t *testing.T) {
 			t.Errorf("%s pulls with %v, want %v", name, got, want)
 		}
 	}
-	if got := pullNames(deploymentACFor(t, Config{Image: "img:v1", Namespace: "ns"}).Spec.Template.Spec); got != nil {
+	if got := pullNames(deploymentACFor(t, Config{Image: "img:v1", Namespace: "ns"}).Spec.Template.Spec); len(got) != 0 {
 		t.Errorf("no pull secrets configured, got %v", got)
 	}
 }

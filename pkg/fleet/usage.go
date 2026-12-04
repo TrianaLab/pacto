@@ -48,8 +48,8 @@ func ingestUsage(snap *FleetSnapshot, src Source, raws []RawUsage, now time.Time
 // validProvisioning does for ResourceProvisioned.
 func validUsage(raw RawUsage, now time.Time) bool {
 	if raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
-		(raw.Kind != provisioningConfiguration && raw.Kind != provisioningDependency) || !evidence.Outcome(raw.Outcome).Valid() ||
-		!printable(raw.Producer) {
+		!slices.Contains([]string{provisioningConfiguration, provisioningDependency}, raw.Kind) ||
+		!evidence.Outcome(raw.Outcome).Valid() || !printable(raw.Producer) {
 		return false
 	}
 	if aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
