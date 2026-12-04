@@ -378,7 +378,7 @@ func evals(t *testing.T, passed, total int) delivery.Verdict {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return delivery.Revision{ContractRef: "oci://registry.example/story/pay-agent@sha256:c0", Bundle: b}
+		return delivery.Revision{ContractRef: "oci://registry.pacto.demo/story/pay-agent@sha256:c0", Bundle: b}
 	}
 	verify, err := delivery.RunnersOf([]delivery.TrustedKey{RunnerTrust()}, signing.OpenKey)
 	if err != nil {

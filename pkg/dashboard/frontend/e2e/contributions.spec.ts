@@ -20,7 +20,7 @@ test('Data sources lists the producer row with its status', async ({ page }) => 
   if (await showAll.isVisible()) await showAll.click();
   const row = block.getByTestId('provider-row').filter({ hasText: 'acme-idp' });
   await expect(row).toHaveCount(1, { timeout: T });
-  await expect(row).toContainText('contributes inferred services from registry.example/story/pacto-inferred/acme-idp/services');
+  await expect(row).toContainText('contributes inferred services from registry.pacto.demo/story/pacto-inferred/acme-idp/services');
   await expect(row).toContainText('reported targets, contributed records');
   // Available: the status word is read by assistive technology only.
   await expect(row.locator('.dp-status')).toHaveText('Available');
@@ -34,7 +34,7 @@ test('the contributed service shows one mark with its producer and no Declare ac
   await mark.getByRole('button', { name: 'Inferred: contributed by acme-idp' }).click();
   const tip = mark.locator('.prov-tip');
   await expect(tip).toBeVisible();
-  await expect(tip).toContainText('registry.example/story/pacto-inferred/acme-idp/services@sha256:');
+  await expect(tip).toContainText('registry.pacto.demo/story/pacto-inferred/acme-idp/services@sha256:');
   await expect(tip).toContainText('signed by key acme-idp-2026');
   await expect(tip).toContainText('never clears a gate');
   await expect(page.getByRole('button', { name: /^Declare/ })).toHaveCount(0);

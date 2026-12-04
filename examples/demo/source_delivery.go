@@ -361,7 +361,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 		for _, env := range []string{story.Test, story.Prod} {
 			s := newStage(svc, env)
 			if svc != "fraud" {
-				s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.example/story/records@sha256:" + svc + env, RegistryMode: "native"}
+				s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + svc, Anchor: "registry.pacto.demo/story/records@sha256:" + svc + env, RegistryMode: "native"}
 				s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 				d.streams[stageKey(env, svc)] = &stream{}
 			} else {
@@ -463,7 +463,7 @@ func (d *demoDelivery) raiseRamp() {
 		if env == story.Test { // fed through a Flux OCIRepository, so no registry watch judges it
 			s.Spec.Candidates = delivery.Candidates{OCIRepositoryRef: &delivery.LocalRef{Name: rampService + "-candidates"}}
 		}
-		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + rampService, Anchor: "registry.example/story/records@sha256:" + rampService + env, RegistryMode: "native"}
+		s.Status.Stream = delivery.Stream{ID: clusterID + "/" + env + "/" + rampService, Anchor: "registry.pacto.demo/story/records@sha256:" + rampService + env, RegistryMode: "native"}
 		s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 		s.Status.Applier = adoptedApplier(s, d.clock())
 		d.streams[stageKey(env, rampService)] = &stream{}
@@ -951,7 +951,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted = &p, p.Verdicts, stamp(t)
 	if st.Status.Stream.Anchor != "" { // the recorder writes an intent record for every admitted operation
 		id := recordID(o.Metadata.UID)
-		o.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: "registry.example/story/records@" + id}
+		o.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: "registry.pacto.demo/story/records@" + id}
 	}
 	d.ops = append(d.ops, o)
 	switch p.Predicted {
@@ -1642,7 +1642,7 @@ func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView
 	view := &delivery.EnvironmentsView{Declared: declared, Proposal: proposal, ProposalDigest: delivery.ProposalDigest(proposal),
 		Confirmed: []delivery.LadderRung{{Name: demoLeaf, Source: "namespaces *-preview, 2 found", Provenance: delivery.RungConfirmed}},
 		Record:    recordID("ladder"), ConfirmedBy: story.Alice.User, ConfirmedAt: stamp(now.Add(-24 * time.Hour)),
-		Repository: "registry.example/story/approvals", Stream: clusterID + "/pacto-delivery/ladder",
+		Repository: "registry.pacto.demo/story/approvals", Stream: clusterID + "/pacto-delivery/ladder",
 		UnplacedCount: 2, AsOf: stamp(now), Completeness: "complete"}
 	rows := []delivery.PlacementRow{
 		{Service: "payments", Environment: story.Test, Source: delivery.DesiredFromLadder, Stage: stageKey(story.Test, "payments")},

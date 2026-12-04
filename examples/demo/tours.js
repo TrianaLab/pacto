@@ -209,7 +209,7 @@
     // test listed it as failed and rolled it back, and the section cites both.
     title: "What did delivery record against it?",
     text: "Named by its artifact digest, the payments 2.4.2 the story shipped to test has Delivery evidence: test lists it as failed and rolled it back after its check found a call its contract never declares.",
-    hash: "#/fleet/changes/registry.example%252Fstory%2Fpayments?event=regressed&rev=sha256:8a546c97f01eaf63f347bc82363161ac374198d6fc023845b98278b64027676c",
+    hash: "#/fleet/changes/registry.pacto.demo%252Fstory%2Fpayments?event=regressed&rev=sha256:8a546c97f01eaf63f347bc82363161ac374198d6fc023845b98278b64027676c",
     target: "#sec-delivery-evidence"
   }, {
     title: "Who does a change reach?",
@@ -242,7 +242,7 @@
     title: "When did a change reach production?",
     text: "On the story's payments service each change says when its revision reached a Stage, from signed delivery records: 2.3.0 reached prod and 3.0.0 reached test.",
     target: '#sec-changes [data-testid="service-change-reached"]',
-    hash: "#/fleet/services/registry.example%252Fstory%2Fpayments?section=changes"
+    hash: "#/fleet/services/registry.pacto.demo%252Fstory%2Fpayments?section=changes"
   }, {
     // Nothing to do here, only something to read, so it keeps a real button like the
     // opening notice: an auto-advance would flash the rows past unread.
