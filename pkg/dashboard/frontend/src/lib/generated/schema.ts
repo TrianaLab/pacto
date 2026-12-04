@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Read one building block
-         * @description Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph or suite). Detail schema answers one page of the block's fields, narrowed by path.
+         * @description Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph, suite, install, consumers or history). Detail schema answers one page of the block's fields, narrowed by path; consumers one page of who uses the block; history one page of its published versions.
          */
         get: operations["block-get"];
         put?: never;
@@ -1713,6 +1713,33 @@ export interface components {
              */
             state: "installed" | "missing" | "unread";
         };
+        "Block.Consumer": {
+            /** @description The consumer's revision is older than the block's version read */
+            behind?: boolean;
+            environment?: string;
+            place?: string;
+            /** @description The block's version the consumer was made from, when the kind records it (a golden path's service.origin) */
+            revision?: string;
+            service?: string;
+        };
+        "Block.ConsumersDetail": {
+            asOf: string;
+            /**
+             * @description partial when what uses the block could not be read: the list is then unknown, never empty
+             * @enum {string}
+             */
+            completeness: "complete" | "partial";
+            consumers: components["schemas"]["Block.Consumer"][] | null;
+            /**
+             * Format: int64
+             * @description The uses you may not see, counted and never named
+             */
+            hidden?: number;
+            /** @description The cursor of the next page; absent on the last one */
+            next?: string;
+            /** @description What was not read, when completeness is partial */
+            partial?: string;
+        };
         "Block.FieldDetail": {
             binding?: string;
             default?: unknown;
@@ -1732,6 +1759,21 @@ export interface components {
             group?: string;
             kind: string;
             version: string;
+        };
+        "Block.HistoryDetail": {
+            asOf: string;
+            /**
+             * @description partial when the registry could not be read whole: older versions are then unknown
+             * @enum {string}
+             */
+            completeness: "complete" | "partial";
+            /** @description The digest of the repository's newest version; differs from the block's when a newer one is published */
+            head?: string;
+            /** @description The cursor of the next page; absent on the last one */
+            next?: string;
+            /** @description What was not read, when completeness is partial */
+            partial?: string;
+            versions: components["schemas"]["Block.Published"][] | null;
         };
         "Block.InstallDetail": {
             asOf: string;
@@ -1769,6 +1811,11 @@ export interface components {
             message: string;
             next?: string;
             path?: string;
+        };
+        "Block.Published": {
+            digest: string;
+            ref: string;
+            version: string;
         };
         "Block.SchemaDetail": {
             asOf: string;
@@ -1885,8 +1932,12 @@ export interface components {
         BlockDetail: {
             /** @description With source catalogs: the catalog the entry is listed in */
             catalog?: string;
+            /** @description With detail consumers: one page of who uses any revision of the block; one outside your view is counted, never named */
+            consumers?: components["schemas"]["Block.ConsumersDetail"];
             /** @description With detail code: the block's declarations as published */
             declarations?: string;
+            /** @description With detail history: one page of the block's published versions with their digests, newest first */
+            history?: components["schemas"]["Block.HistoryDetail"];
             /** @description With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference */
             inputSchema?: {
                 [key: string]: unknown;
@@ -12505,16 +12556,16 @@ export interface operations {
                 /** @description The block's reference, oci://repo:version@digest */
                 ref: string;
                 /** @description The one view to answer; the summary when absent */
-                detail?: "schema" | "input_schema" | "setup" | "code" | "graph" | "suite" | "install";
+                detail?: "schema" | "input_schema" | "setup" | "code" | "graph" | "suite" | "install" | "consumers" | "history";
                 /** @description With detail setup: the provider whose setup steps to answer */
                 provider?: string;
                 /** @description With detail install: the one member to read */
                 cluster?: string;
                 /** @description With detail schema: the field to explain and the fields under it */
                 path?: string;
-                /** @description With detail schema: the next page of schemaFields, as schemaFields.next gave it, with the same ref and path */
+                /** @description With detail schema, consumers or history: the next page, as its next gave it, with the same ref, detail and path */
                 cursor?: string;
-                /** @description With detail schema: the most fields per page (0 = the default) */
+                /** @description With detail schema, consumers or history: the most entries per page (0 = the default) */
                 limit?: number;
             };
             header?: never;

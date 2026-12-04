@@ -75,10 +75,13 @@ type Target struct {
 
 // Use is one place that uses a block: a service in an environment, or a
 // place named otherwise (a ladder, a cluster). A Hidden use is one the
-// caller may not see: it is counted, never named.
+// caller may not see: it is counted, never named. Revision is the block's
+// version the use was made from, when the kind records one (a golden
+// path's service.origin).
 type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
+	Revision                    string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing

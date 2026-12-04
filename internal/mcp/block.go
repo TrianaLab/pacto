@@ -79,7 +79,7 @@ func blockToolNames(b *BlockMode) []string {
 }
 
 // blockGetDetails are the views pacto_block_get answers besides its summary.
-var blockGetDetails = []string{"schema", "input_schema", "setup", "code", "graph", "suite", "install"}
+var blockGetDetails = []string{"schema", "input_schema", "setup", "code", "graph", "suite", "install", "consumers", "history"}
 
 // blockView is a block as the block tools answer it, the shape pacto block
 // list and pacto block get print with -o json.
@@ -260,7 +260,10 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"code (its declarations as published), graph (what it produces and requires; for a platform map, ref#<block path> such as " +
 			"#environments.staging.offerings.postgresql answers what the platform map says there), suite (its own checks) or, for a producer, " +
 			"install: per member (cluster narrows to one) whether it holds the producer, what installing it takes at this installation's " +
-			"level and the cloud identity it runs under with the generated least-privilege policy. It never returns a credential; at the " +
+			"level and the cloud identity it runs under with the generated least-privilege policy, consumers (one page of who uses any " +
+			"revision of the block, each with the revision it was made from and behind when that is older than the one read; over HTTP a " +
+			"consumer outside your view is counted in hidden, never named; partial means unknown, never unused) or history (one page of " +
+			"its published versions with their digests, newest first from the block read, and head, the newest digest). It never returns a credential; at the " +
 			"platform level the producer installer installs a producer once it is published. schema also answers schemaFields, one page " +
 			"of field details (type, enum, bounds, default, description, deprecation, reference) from the kind's schema at the block's version, " +
 			"in field order; schemaFields.next is the nextCursor: pass it as cursor, with the same ref and path, for the next page; page_size sets the fields per page.",
@@ -480,14 +483,14 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 	if err != nil {
 		return nil, nil, err
 	}
-	if a.Cluster != "" && a.Detail != "install" || (a.Path != "" || a.Cursor != "" || a.PageSize != 0) && a.Detail != "schema" {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "detail", "cluster narrows detail install; path, cursor and page_size page detail schema")
+	if a.Cluster != "" && a.Detail != "install" || a.Path != "" && a.Detail != "schema" || (a.Cursor != "" || a.PageSize != 0) && !pagedDetail(a.Detail) {
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "detail", "cluster narrows detail install, path detail schema; cursor and page_size page detail schema, consumers and history")
 	}
 	b, idx, err := bm.Kernel.Get(ctx, r)
 	if err != nil {
 		return nil, nil, err
 	}
-	out, err := blockDetail(ctx, bm, r, b, idx, a, focus)
+	out, err := blockDetail(ctx, bm, req, r, b, idx, a, focus)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -498,7 +501,7 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 // blockDetail is the one view a.detail names of block b, read at r: its
 // summary when a names none; with detail graph, focus (a #<block path>)
 // answers what the block says there.
-func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block, idx block.SetupIndex, a blockGetArgs, focus string) (any, error) {
+func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest, r block.Ref, b block.Block, idx block.SetupIndex, a blockGetArgs, focus string) (any, error) {
 	ref := b.Ref.String()
 	switch a.Detail {
 	case "schema":
@@ -515,6 +518,8 @@ func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block,
 	case "install":
 		in, err := bm.Kernel.Install(ctx, r, a.Cluster, time.Now())
 		return map[string]any{"ref": ref, "install": in}, err
+	case "consumers", "history":
+		return blockPaged(ctx, bm, req, r, a)
 	case "input_schema":
 		return map[string]any{"ref": ref, "inputSchema": json.RawMessage(block.InputSchema(b))}, nil
 	case "setup":
@@ -536,6 +541,41 @@ func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block,
 	v := viewOfBlock(b)
 	v.Setup = idx.Providers
 	return v, nil
+}
+
+// pagedDetail says detail d pages with cursor and page_size.
+func pagedDetail(d string) bool { return d == "schema" || d == "consumers" || d == "history" }
+
+// blockPaged is one page of the consumers or the history of the block r
+// pins. Over HTTP a consumer outside the caller's view is counted, never
+// named: the uses are read with this server's credentials.
+func blockPaged(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest, r block.Ref, a blockGetArgs) (any, error) {
+	// a cursor pages only the ref and detail it came from ("detail" is a paging key to QueryDigest)
+	digest := fleet.QueryDigest(map[string]string{"ref": a.Ref, "view": a.Detail})
+	p, err := livePage(a.pageArgs, digest)
+	if err != nil {
+		return nil, err
+	}
+	if a.Detail == "history" {
+		h, err := bm.Kernel.History(ctx, r, p, time.Now())
+		if h.Next != "" {
+			h.Next = fleet.EncodeCursor(h.Next, 0, digest)
+		}
+		return map[string]any{"ref": r.String(), "history": h}, err
+	}
+	var visible func(block.Use) bool
+	if bm.scope != nil {
+		scope, err := bm.scope(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		visible = block.UseIn(scope)
+	}
+	c, err := bm.Kernel.Consumers(ctx, r, p, visible, time.Now())
+	if c.Next != "" {
+		c.Next = fleet.EncodeCursor(c.Next, 0, digest)
+	}
+	return map[string]any{"ref": r.String(), "consumers": c}, err
 }
 
 // blockSetup is a block's setup providers, or with provider that

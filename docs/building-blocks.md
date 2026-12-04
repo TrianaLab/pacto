@@ -38,7 +38,10 @@ An agent may publish a change that narrows it.
 the kind's schema: its type, enum, bounds, default, description, deprecation,
 the field a parameter binds to and the reference page its schema source
 declares. `pacto block plan --explain <field>` answers the same for the block
-a start pins, and plans nothing.
+a start pins, and plans nothing. `--detail consumers` pages who uses any
+revision of a block, each with the revision it was made from, and
+`--detail history` pages its published versions with their digests.
+Agents read both with `pacto_block_get`.
 
 ## Data sources are source blocks
 

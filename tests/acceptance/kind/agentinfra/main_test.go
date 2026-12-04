@@ -669,3 +669,32 @@ func TestAdmissionAppliesAsThePerson(t *testing.T) {
 		t.Fatal("a hand apply with no person ran as the admin")
 	}
 }
+
+// TestElsewhereSuitesAssertTheirCode: a row another kind suite runs names a
+// script CI runs (ci.mk) that asserts the row's kind code, so a kind cell
+// never points at a suite that does not check it.
+func TestElsewhereSuitesAssertTheirCode(t *testing.T) {
+	b, err := planBattery(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ci, err := os.ReadFile("../../../../ci.mk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range b.Elsewhere {
+		suite := elsewhere[r.Name]
+		if !strings.HasSuffix(suite, ".sh") {
+			suite = "agent-infra.sh" // a phase of this harness's own script
+		}
+		raw, err := os.ReadFile(filepath.Join("..", suite))
+		switch {
+		case err != nil:
+			t.Errorf("row %q runs in %s: %v", r.Name, suite, err)
+		case !strings.Contains(string(raw), r.Kind):
+			t.Errorf("row %q runs in %s, which never asserts %s", r.Name, suite, r.Kind)
+		case !strings.Contains(string(ci), "tests/acceptance/kind/"+suite):
+			t.Errorf("row %q runs in %s, which ci.mk never runs", r.Name, suite)
+		}
+	}
+}
