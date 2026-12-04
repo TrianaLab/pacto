@@ -68,12 +68,13 @@ repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tag
 # (release/mirror) are pushed byte for byte to $LREG/mirror, and the tree is
 # built from a copy whose Compositions read them from $REG_HOST/mirror at the
 # same digest: the release mirror under ghcr.io exists only once released.
+# IDP_CATALOG_DIR builds the pack from another copy of the tree instead.
 idp_catalog_push() {
-  local out dir="$_PACTO_ROOT/catalog/starter"
+  local out dir="${IDP_CATALOG_DIR:-$_PACTO_ROOT/catalog/starter}"
   if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
     bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    rm -rf "$WORK/starter-mirrored" && cp -R "$dir" "$WORK/starter-mirrored"
     dir="$WORK/starter-mirrored"
-    rm -rf "$dir" && cp -R "$_PACTO_ROOT/catalog/starter" "$dir"
     grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
       perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/mirror/(.*)$|$1url: oci://'"$REG_HOST"'/mirror/$2\n$1insecure: true|' "$f"
     done
@@ -81,6 +82,15 @@ idp_catalog_push() {
   out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --dir "$dir" --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
     || { echo "$out" >&2; fail "gencatalogpack push to $1 failed"; }
   echo "$1/starter-catalog:$2"
+}
+
+# pack_push REPO NAME ENTRY_NAME ENTRY_REF — push a catalog pack named NAME
+# listing one offering to REPO:1.0.0 in the forwarded registry; prints its
+# digest.
+pack_push() {
+  jq -n --arg n "$2" --arg e "$3" --arg r "$4" '{name: $n, version: "1.0.0", entries: [{name: $e, kind: "offering", ref: $r, version: "1.0.0"}]}' > "$WORK/$2-pack.json"
+  oras push --plain-http --disable-path-validation --artifact-type application/vnd.pacto.catalog.v1+json --format go-template='{{.digest}}' \
+    "$LREG/$1:1.0.0" "$WORK/$2-pack.json:application/vnd.pacto.catalog.v1+json"
 }
 
 # idp_catalog_plan PACK REGISTRY TRUST OUT — plan copying the catalog PACK
