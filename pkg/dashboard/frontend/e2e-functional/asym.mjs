@@ -27,7 +27,10 @@ if (!files.length) { console.log('asym: no real crawl output in e2e-functional/.
 const REAL = {};
 for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD, f), 'utf8')).results || []) {
   if (/^(route|link-target|lint|layout)$/.test(x.kind)) continue;
-  ((REAL[`${x.route}@${x.vp}`] ||= {})[x.key] = { kind: x.kind, label: x.label, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens });
+  // a Needs-you row's link reads the server's question or evidence (its title): the fleet's data, as the mockup's rows,
+  // whose counts and versions fold them into <data rows>
+  const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key;
+  ((REAL[`${x.route}@${x.vp}`] ||= {})[key] = { kind: x.kind, label: x.label, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
 // each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
@@ -42,7 +45,8 @@ const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|ed
 const LADDER = /^(Gate into|Move|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
 // "N change(s) · N target(s)" (the narrow layout's environment rows) counts the fleet's data: its plural follows the count
-const counts = (k) => k.replace(/# (change|target)s\b/g, '# $1');
+// a date names the fleet's clock: the mockup's "Oct 15 – Nov 14", the demo's own month (the crawler already folds its day)
+const counts = (k) => k.replace(/# (change|target)s\b/g, '# $1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 const fold = (key0) => {
   const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
@@ -52,7 +56,10 @@ const fold = (key0) => {
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
   if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
-  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]/.test(l)) return k + ':<data rows>';
+  // a chain ghost names the digest of the subject the filters hide, a few hex letters or none (before <data rows>)
+  if (k === 'button' && /^subject hidden by the filters/.test(l)) return 'button:subject hidden by the filters';
+  // a digest of digits only folds to sha#, with no hex letter left to say it is one
+  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]|\bsha#/.test(l)) return k + ':<data rows>';
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
   if (key.includes(' > ')) return key;
@@ -76,6 +83,20 @@ const sim = (a, b) => { const g = (s) => { const o = new Map(); for (let i = 0; 
 const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
 
+// what a control opens names the fleet's data too (the mockup's billing and dev → staging, the demo's own services and
+// test → prod): environment names and the words the crawler took for data (*) match any one word, on either side, and a
+// long label matches without its last few characters (cut at 48 before a name was folded to *, so its folded length varies)
+const same = (a, b) => {
+  if (a === b) return true;
+  const n = (x) => x.replace(ENV, '*');
+  const re = (x) => { const cut = x.length >= 36, c = cut ? x.slice(0, -8) : x; return new RegExp('^' + c.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$')); };
+  const A = n(a), B = n(b);
+  if (re(A).test(B) || re(B).test(A)) return true;
+  // one service name the crawler did not take for data (the mockup's payments, the demo's receipts): the same copy with one
+  // other lower-case name in it, never its first word
+  const x = A.split(' '), y = B.split(' '), d = x.map((w, i) => (w === y[i] ? -1 : i)).filter((i) => i >= 0);
+  return x.length === y.length && d.length === 1 && d[0] > 0 && /^[a-z][a-z0-9-]*$/.test(x[d[0]]) && /^[a-z][a-z0-9-]*$/.test(y[d[0]]);
+};
 const items = new Map(); // line -> Set(widths)
 const add = (route, type, key, w, why) => { const line = `${route} ${type} ${key}${why ? ` (${why})` : ''}`; (items.get(line) || items.set(line, new Set()).get(line)).add(w); };
 const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort();
@@ -115,9 +136,9 @@ for (const rk of Object.keys(REAL).sort()) {
       const o = b.opens || { title: '', buttons: [], headings: [] };
       if (!b.opens) add(route, 'missing', `${k} > opens`, w);
       else {
-        if (a.opens.title && a.opens.title !== o.title) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
-        for (const x of a.opens.buttons) if (!o.buttons.includes(x)) add(route, 'missing', `${k} > opens-button:${x}`, w);
-        for (const x of a.opens.headings) if (!o.headings.includes(x)) add(route, 'missing', `${k} > opens-heading:${x}`, w);
+        if (a.opens.title && !same(a.opens.title, o.title)) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
+        for (const x of a.opens.buttons) if (!o.buttons.some((y) => same(x, y))) add(route, 'missing', `${k} > opens-button:${x}`, w);
+        for (const x of a.opens.headings) if (!o.headings.some((y) => same(x, y))) add(route, 'missing', `${k} > opens-heading:${x}`, w);
       }
     }
   }

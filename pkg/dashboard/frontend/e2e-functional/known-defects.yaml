@@ -46,7 +46,7 @@ crawler:
   - { defect: D-206, finding: metrics-06 metrics-09 metrics-08, match: '^(x-metrics-cost@\d+ button:Agent prompt: Read the \* of the fleet by \* from  > text:Prompt text, editable)$' }
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
-  - { defect: D-124, finding: delivery-02, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-decision|x-delivery-env)@\d+ button:Confirm perf > button:Confirm perf > end$' }
+  - { defect: D-124, finding: delivery-02, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-decision|x-delivery-env)@\d+ button:Confirm perf > button:Confirm > end$' }
   - { defect: D-191, finding: build-04, match: '^build@\d+ link-target:#/build/new\?goal=environment&step=1$' }
 asymmetry:
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
@@ -96,7 +96,6 @@ asymmetry:
   - { defect: D-93, match: '^golden-path-create extra text:(Namespace|Owner)' }
   - { defect: D-94, match: '^offering-create missing button:Environments: ' }
   - { defect: D-95, match: '^welcome missing button:Why\?' }
-  - { defect: D-96, match: '^audit extra button:Copy digest' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
   # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,

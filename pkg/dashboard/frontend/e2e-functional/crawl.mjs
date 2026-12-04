@@ -145,6 +145,9 @@ async function endState(p) {
   for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  // a field the write needs and the crawler left empty is refused with its code beside the field: the result it names, as
+  // the mockup's own Scale and Break-glass end without a reason
+  const r = t.match(/\bParameter(Required|OutOfRange)\b/); if (r) return 'named: ' + t.slice(r.index, r.index + 80).replace(/\s+/g, ' ');
   return 'no end: ' + (last || 'no toast and no signed state in the view').slice(0, 100);
 }
 // a toast that says the click did not do its job is a failure, never an effect
@@ -320,7 +323,7 @@ for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
   if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
-  if (x.end && x.end !== 'signed') F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
+  if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];
