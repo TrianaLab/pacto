@@ -186,6 +186,19 @@ func (d Detector) Detect(o Object) Manager {
 	return pickManager(hits, o)
 }
 
+// GitOps is the GitOps tool that applies o from Git, read from its own
+// strong signals alone (an Argo CD tracking id for o, Flux's labels): a
+// Helm release Argo CD or Flux took over keeps Helm's release annotations,
+// which Detect reads ambiguous beside them. ok is false when none does.
+func GitOps(o Object) (m Manager, ok bool) {
+	for _, f := range []fingerprint{argoTracking, fluxHelmRelease, fluxKustomization} {
+		if m, ok = f(o); ok && m.Name != Unsupported {
+			return m, true
+		}
+	}
+	return Manager{}, false
+}
+
 // Split is what the delivery promoter reads from fp: the manager detector's
 // fingerprints, which are the managers plus the promoters' label and
 // annotation fingerprints (a workload a promoter marks reads external), and
