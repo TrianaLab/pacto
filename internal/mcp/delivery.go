@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -128,7 +129,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		}
 		t, ok := delivery.TypeByID(a.Type)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "type", fmt.Sprintf("unknown operation type %q", a.Type))
+			return nil, nil, refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", a.Type))
 		}
 		r, err := jsonResult(struct {
 			delivery.OperationType
@@ -489,11 +490,15 @@ func requestSchema(extra ...string) map[string]any {
 		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
 		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +
 			"Only a person names a new namespace; an existing other namespace is refused (RestoreNotAllowed). A restore that replaces objects lists them and asks a person (DestructiveNeedsPerson)"},
-		"replicas":        {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
-		"expires_at":      {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
-		"claim":           {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
-		"key":             {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
-		"role":            {Type: "string", Enum: delivery.BreakGlassRoles, Description: "break-glass: the fixed role to elevate to in the Stage's namespace"},
+		"replicas":   {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
+		"expires_at": {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
+		"claim":      {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
+		"key":        {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
+		// No enum: the core refuses a role outside the set with ParameterOutOfRange,
+		// as the CLI and the dashboard answer it; a schema enum would refuse it
+		// first with ArgumentInvalid, a second code for one mistake.
+		"role": {Type: "string", Description: "break-glass: the fixed role to elevate to in the Stage's namespace, " +
+			strings.Join(delivery.BreakGlassRoles, " or ")},
 		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, at most the installation's window"},
 		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}

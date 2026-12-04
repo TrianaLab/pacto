@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -391,6 +392,9 @@ func TestTemplateStrictValidation(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the contract created from oci://p is not valid:\nCONFIG_REF_UNRESOLVED configurations[1].ref: cannot resolve") {
 		t.Fatalf("err = %v", err)
 	}
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || r.Path != "pacto.yaml" {
+		t.Fatalf("an uncatalogued code is ContractInvalid: %+v", r)
+	}
 	if _, serr := os.Stat(dir); serr == nil {
 		t.Error("the folder was created")
 	}
@@ -603,5 +607,20 @@ func TestTemplateDropsEnvironmentExpiryAndOwner(t *testing.T) {
 	r, _ = mustFromPath(t, goldenPath(""), Options{}, override.Overrides{})
 	if hasLine(r.Next, "environment expiry and owner were dropped") {
 		t.Fatalf("nothing dropped: %v", r.Next)
+	}
+}
+
+// TestTemplateValidationRefusalCode: a contract created from a golden path
+// that fails with a catalog code is refused with that code at its field,
+// as pacto_block_plan and the dashboard's create page answer it.
+func TestTemplateValidationRefusalCode(t *testing.T) {
+	validate := func(context.Context, *contract.Contract, []byte, fs.FS) []validation.Stage {
+		return []validation.Stage{{Name: "offerings", Status: validation.StageFail,
+			Errors: []contract.ValidationError{{Code: string(refusal.ParameterOutOfRange), Path: "configurations[0].values", Message: "storageGB is outside"}}}}
+	}
+	_, err := Init(context.Background(), Options{Dir: filepath.Join(t.TempDir(), "gift-cards"), Owner: "checkout", Template: &Template{FS: goldenPath(""), Ref: "oci://p", Validate: validate}},
+		func(string, []byte, os.FileMode) error { t.Fatal("wrote a file"); return nil })
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || r.Path != "configurations[0].values" {
+		t.Fatalf("%v", err)
 	}
 }

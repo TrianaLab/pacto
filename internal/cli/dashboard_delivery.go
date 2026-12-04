@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -384,6 +385,10 @@ func deliveryRefusalOf(err error) error {
 	var who *app.PrincipalError
 	if errors.As(err, &who) {
 		return dashboard.Refuse(http.StatusForbidden, who.Code, who.Message)
+	}
+	if r, ok := refusal.Of(err); ok {
+		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
+		return dashboard.FromRefusal(http.StatusUnprocessableEntity, r)
 	}
 	var api apierrors.APIStatus
 	if errors.As(err, &api) {

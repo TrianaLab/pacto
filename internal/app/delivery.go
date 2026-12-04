@@ -774,13 +774,13 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	}
 	t, ok := delivery.TypeByID(typ)
 	if !ok {
-		return delivery.OperationSpec{}, fmt.Errorf("unknown operation type %q; see `pacto delivery types`", typ)
+		return delivery.OperationSpec{}, refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", typ))
 	}
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
 		return delivery.OperationSpec{}, err
 	}
 	if req.Sandbox != nil && t.Facet != delivery.FacetProvision {
-		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
+		return delivery.OperationSpec{}, refusal.New(refusal.ArgumentInvalid, "sandbox", fmt.Sprintf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ))
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
 		IdempotencyKey: req.IdempotencyKey, Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
@@ -908,7 +908,7 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return to, nil
 	}
 	if to == "" {
-		return "", errors.New("to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; " + delivery.CandidatesHint)
+		return "", refusal.New(refusal.ParameterRequired, "to", "to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; "+delivery.CandidatesHint)
 	}
 	to = strings.TrimPrefix(to, ":")
 	c, err := d.candidates(ctx, stage)
@@ -916,8 +916,9 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return "", err
 	}
 	resolved, err := c.Resolve(to, d.tagDigest(ctx, stage, to))
-	if err != nil {
-		return "", fmt.Errorf("%w; %s", err, delivery.CandidatesHint)
+	if r, ok := refusal.As(err); ok {
+		r.Message += "; " + delivery.CandidatesHint
+		return "", r
 	}
 	return resolved, nil
 }
