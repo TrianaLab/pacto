@@ -358,7 +358,13 @@ pass "the member pulled provider-kubernetes by digest and kube-secret's Composit
 section "case_claim_renders_on_member"
 TIMING_PHASE=claim_renders
 xr_ready() { mk -n "$APP_NS" get "$XR" "$RES" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
-eventually 200 xr_ready || fail "the XR $APP_NS/$RES never read Ready on the member: $(mk -n "$APP_NS" get "$XR" "$RES" -o jsonpath='{.status}' 2>&1)"
+# member_object_diag — what the composed Object and the provider say when the XR stays unready.
+member_object_diag() {
+  echo "  -- member Objects:"; mk get objects.kubernetes.m.crossplane.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", ref: .spec.providerConfigRef, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>&1 | sed 's/^/    /'
+  echo "  -- member provider-kubernetes pods:"; mk -n "$NS" get pods -o wide 2>&1 | grep -i kubernetes | sed 's/^/    /'
+  echo "  -- member provider-kubernetes log:"; mk -n "$NS" logs -l pkg.crossplane.io/provider=provider-kubernetes --tail=40 2>&1 | sed 's/^/    /'
+}
+eventually 200 xr_ready || { member_object_diag; fail "the XR $APP_NS/$RES never read Ready on the member: $(mk -n "$APP_NS" get "$XR" "$RES" -o jsonpath='{.status}' 2>&1)"; }
 ! hk get "$XR" -A >/dev/null 2>&1 || [ -z "$(hk get "$XR" -A -o name 2>/dev/null)" ] || fail "the hub holds an XR of $XR"
 pass "invoices' claim rendered $RES on the member, Ready"
 

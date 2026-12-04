@@ -21,6 +21,7 @@ spec:
               metadata:
                 labels: {app.kubernetes.io/managed-by: pacto, pacto.trianalab.io/block: kube-secret}
               spec:
+                providerConfigRef: {kind: ClusterProviderConfig, name: default}
                 forProvider:
                   manifest:
                     apiVersion: v1
