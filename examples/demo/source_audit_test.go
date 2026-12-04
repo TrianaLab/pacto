@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func TestDemoAuditCarriesEveryState(t *testing.T) {
 	if len(services) == 0 {
 		t.Fatal("the demo fleet declares no services")
 	}
-	rd, check := demoAudit(time.Now(), services)
+	rd, check := demoAudit(time.Now(), services, nil)
 	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +55,7 @@ func TestDemoAuditCarriesEveryState(t *testing.T) {
 // the demo history keep their own events (one repository each, so one
 // object's versions never replace another's).
 func TestDemoAuditKeepsEachCatalogObject(t *testing.T) {
-	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))))
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))), nil)
 	for _, o := range []string{"postgresql", "bucket", "queue", "http-service"} {
 		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
 		if err != nil {
@@ -70,7 +71,7 @@ func TestDemoAuditKeepsEachCatalogObject(t *testing.T) {
 // did something today, so Home's Done today fold has what it lists.
 func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
 	now := time.Now()
-	rd, _ := demoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))))
+	rd, _ := demoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))), nil)
 	day := now.UTC().Truncate(24 * time.Hour)
 	for actor, want := range map[string]int{story.Alice.User: 2, story.PayAgent.User: 1, story.Carol.User: 1} {
 		p, err := rd.Read(auditlog.Filter{Actors: []string{actor}, Since: day, Limit: auditlog.MaxLimit}, nil)
@@ -80,10 +81,29 @@ func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
 	}
 }
 
+// TestDemoAuditPublishesFleetVersions: a service publishes the newest of the
+// versions the fleet holds for it, so each version the Audit log names opens
+// its revision (D-213).
+func TestDemoAuditPublishesFleetVersions(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"a", "orders"}, map[string][]string{"orders": {"0.9.0", "1.4.0", "2.0.0"}})
+	p, err := rd.Read(auditlog.Filter{Objects: []string{"orders"}, Actions: []string{"published"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tags []string
+	for _, e := range p.Events {
+		tags = append(tags, e.Tags...)
+	}
+	slices.Sort(tags)
+	if !slices.Equal(tags, []string{"0.9.0", "1.4.0", "2.0.0"}) {
+		t.Fatalf("published %v, want the fleet's three versions", tags)
+	}
+}
+
 // TestDemoAuditRecordsVulnerabilityEvidence: the SBOM, scan and VEX statement
 // the demo attaches to its images are Audit log events with their action ids.
 func TestDemoAuditRecordsVulnerabilityEvidence(t *testing.T) {
-	rd, _ := demoAudit(time.Now(), []string{"orders"})
+	rd, _ := demoAudit(time.Now(), []string{"orders"}, nil)
 	p, err := rd.Read(auditlog.Filter{Actions: []string{"sbomAttached", "scanAttached", "vexAttached"}, Limit: auditlog.MaxLimit}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +121,7 @@ func TestDemoAuditRecordsVulnerabilityEvidence(t *testing.T) {
 // tag schema, as a registry without the Referrers API holds it, so no event
 // reads object@ref-1.1.0-2 and every event names who wrote it (delivery-26).
 func TestDemoAuditNamesNoMadeUpVersion(t *testing.T) {
-	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))))
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))), nil)
 	p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +142,7 @@ func TestDemoAuditNamesNoMadeUpVersion(t *testing.T) {
 // after its earlier one, so a revision timeline reads in date order
 // (catalog-11).
 func TestDemoAuditRevisionsInDateOrder(t *testing.T) {
-	rd, _ := demoAudit(time.Now(), []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"})
+	rd, _ := demoAudit(time.Now(), []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}, nil)
 	p, err := rd.Read(auditlog.Filter{Actions: []string{"published"}, Limit: auditlog.MaxLimit}, nil)
 	if err != nil {
 		t.Fatal(err)

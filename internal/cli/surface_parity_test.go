@@ -509,6 +509,7 @@ func authoringRows() []surfaceRow {
 			{"explain --environments", "pacto_check.environments", "", "pacto explain compares environments; pacto_check adds the comparison to its validation"},
 			{"", "pacto_schema", "", "the CLI has no schema command; the JSON Schema is published with the docs"},
 			{"", "pacto_capabilities", "GET /api/capabilities", "the CLI is the local user with every command; MCP and the dashboard report what they serve"},
+			{"", "", "GET /api/agent-tools", "covered by pacto_capabilities: the dashboard reads which tools this version registers, an agent reads them from tools/list and pacto_capabilities"},
 		},
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),
 		alike("validate", "", "", whyProfile, "profile"),

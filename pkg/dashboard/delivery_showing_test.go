@@ -45,6 +45,23 @@ func TestDeliveryShowing(t *testing.T) {
 		expect(t, s == "ledger" || s == "pacto-operator", "autonomy keeps ledger's Stages: %v", s)
 	}
 
+	// History and Published keep the scope the reader chose on Now (delivery-19)
+	_, hist := call(t, http.MethodGet, base+"/api/delivery/history"+ledger, nil)
+	hs, _ := hist["histories"].([]any)
+	expect(t, len(hs) > 0, "history keeps some Stages: %v", hist)
+	for _, h := range hs {
+		s, _ := h.(map[string]any)["stage"].(map[string]any)["name"].(string)
+		expect(t, s == "books/ledger" || s == "pacto-system/pacto-operator", "history keeps ledger's Stages: %v", s)
+	}
+	expect(t, hist["scope"] != nil, "history says what it covers: %v", hist["scope"])
+	_, pub := call(t, http.MethodGet, base+"/api/delivery/published"+ledger, nil)
+	ps, _ := pub["services"].([]any)
+	for _, p := range ps {
+		s := p.(map[string]any)["service"]
+		expect(t, s == "ledger" || s == "pacto-operator", "published keeps ledger's services: %v", s)
+	}
+	expect(t, pub["scope"] != nil, "published says what it covers: %v", pub["scope"])
+
 	_, whole := call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
 	expect(t, whole["atGate"] == float64(3) && whole["scope"] == nil, "no scope is every Stage: %v", whole)
 

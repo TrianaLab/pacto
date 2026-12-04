@@ -79,7 +79,7 @@ const CASES: Record<string, Case> = {
   bus: [Bus, { items: [{ node: raw('<a href="#/a">a</a>') }, { cls: 'muted', wire: 'dash', node: raw('b') }], side: 'l', title: 'Calls' }],
   term: [Term, { k: 'stage' }],
   'term-text': [Term, { k: 'offering', text: 'offerings' }],
-  tv: [Tv, { n: 4, children: raw('<p>x</p>') }],
+  tv: [Tv, { n: '4', children: raw('<p>x</p>') }],
   'tv-open': [Tv, { n: '12 rows', children: raw('<p>x</p>') }],
   fig: [Fig, { question: 'Who breaks?', answer: '3 consumers', children: raw('<p>body</p>') }],
   'fig-long': [Fig, { question: 'Q', answer: 'one two three four five six seven eight nine ten eleven twelve thirteen', children: raw('<p>b</p>'), aside: raw('<p>a</p>'), foot: 'f', cls: 'wide', key: false }],

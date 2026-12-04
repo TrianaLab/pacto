@@ -163,6 +163,7 @@ describe('the Delivery data layer', () => {
   it('says the gate in the mockup words', () => {
     expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
     expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
+    expect(gateLabel('readiness', 'The declared readiness meets its minimum score of 70 to 90, by Stage; unknown on the 5 whose contract declares no readiness')).toBe('readiness 70–90');
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
     expect(gateLabel('person', 'one approver')).toBe('person');
     expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
@@ -389,7 +390,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod 2 targets');
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
     // the mockup's opsGroup: the first changing service's Operations are requested from the card
-    expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod');
+    expect(document.querySelector('.mt-card .ops h3')!.textContent).toBe('Operations payments-service in prod · level govern');
     expect([...document.querySelectorAll('.mt-card .ops [data-op]')].map((b) => b.textContent)).toEqual(['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass']);
   });
 

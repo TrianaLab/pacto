@@ -4,6 +4,7 @@
   // its source block's closed fields (SRC_DOC); Review and publish plans the block (POST /api/block/plan, kind source),
   // which checks the document, the allowed hosts and applier overlaps, and Publish writes the plan you reviewed by its
   // intent digest. The result's address carries the reference, so it survives a reload.
+  import { untrack } from 'svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { withQ, pathOf } from '../../kit/kit.ts';
@@ -30,10 +31,22 @@
   const scl = $derived(p.get('scl') || members[0] || '');
   const sns = $derived(p.get('sns') || '*');
   const name = $derived(k ? sourceName(k.id, p) : '');
+  let epRef = $state<{ code: string; message: string } | null>(null);
+  let epSeq = 0;
   const bad = $derived(!k ? null
     : !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) ? { code: 'NameInvalid', msg: 'Name it in lower-case letters, digits and dashes.' }
-    : (doc?.ep ? connectCheck(ep, doc.ep) : null) ?? (doc?.scope && !scl ? { code: 'ParameterRequired', msg: 'Pick a member cluster.' } : null));
+    : (doc?.ep ? connectCheck(ep, doc.ep) : null) ?? (epRef ? { code: epRef.code, msg: epRef.message } : null) ?? (doc?.scope && !scl ? { code: 'ParameterRequired', msg: 'Pick a member cluster.' } : null));
   const found = $derived(srcFound(src));
+  // Choices: once the endpoint has the shape the schema states, Pacto checks it (POST /api/block/plan, kind source), so a
+  // host outside the installation's sources.allowedHosts is refused at its field with its code, not first at Review
+  $effect(() => {
+    const my = ++epSeq;
+    if (step !== 2 || !k || !doc?.ep || connectCheck(ep, doc.ep)) { epRef = null; return; }
+    // the endpoint's refusal: one at its path, or HostNotAllowed, which the plan may answer as a refused request
+    const at = 'values.' + doc.ep;
+    const mine = (rs: { code: string; path?: string; message: string }[]) => { if (my === epSeq) epRef = rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null; };
+    api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? []), (e) => mine(why(e)));
+  });
   const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
   const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (el?.dataset?.f) location.hash = withQ(pathOf(), { [el.dataset.f]: el.value, page: '' }); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setF(e.target); } };
@@ -71,8 +84,8 @@
 {:else if step === 2 && doc}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="form scr" onchange={(e) => setF(e.target)} onkeydown={key}>
-    <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" value={name} spellcheck="false" autocomplete="off"><small>The source's name in Pacto: lower-case letters, digits and dashes</small></label>
     {#if doc.ep}<label class="fld"><span>Endpoint <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={bad ? 'true' : undefined}><small>Where Pacto reads it from; sets <span class="mono">{doc.ep}</span></small><p class="ferr" id="src-ep-e" hidden={!bad}>{#if bad}<b>{bad.code}</b> {bad.msg}{/if}</p></label>{/if}
+    <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" value={name} spellcheck="false" autocomplete="off"><small>The source's name in Pacto: lower-case letters, digits and dashes</small></label>
     {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}
     {#each doc.f as [f, l, ph, sets, opts] (f)}<label class="fld"><span>{l} <b class="req" aria-hidden="true">*</b></span>{#if opts}<select data-f={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}<small>sets <span class="mono">{sets}</span></small></label>{/each}

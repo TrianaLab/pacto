@@ -1290,11 +1290,15 @@ describe('agent parity', () => {
   });
 });
 
-// Svelte drops the space that opens a block's text ({#if x} · y renders "x· y", M12d): in the port a separator that opens a block
-// is written {' · '}, so the reader always sees "x · y".
-describe('no separator space lost at the start of a block', () => {
-  it('writes {\' · \'} where a block opens with a separator', () => {
-    const bad = files.filter((f) => PORT.test(f.rel) && f.rel.endsWith('.svelte') && /\{(#if [^}]*|:else[^}]*|#each [^}]*)\} · /.test(f.body)).map((f) => f.rel);
-    expect(bad).toEqual([]);
-  });
+// Svelte drops the spaces that open or close a block's text ({#if x} · y renders "x· y", M12d). svelte.config.js keeps the
+// spaces written on one line beside a block tag, once for every file, so a view writes its copy as the mockup does.
+describe('no copy space lost at a block edge', () => {
+  it('keeps the spaces beside a block tag and leaves layout whitespace to Svelte', async () => {
+    const { preprocess, compile } = await import('svelte/compiler');
+    // @ts-expect-error — the config is plain JavaScript with no declaration file
+    const { keepBlockSpace } = await import('../../svelte.config.js');
+    const src = `<b>{a}</b>{#if a} · {a}{/if}{#if a}<b>p</b> · {/if}{#each [a] as c, i (c)}{#if i}, {/if}{c} {/each}{#if a}\n  <b>q</b>\n{/if}{#if a} <i>r</i>{/if}`;
+    const out = compile((await preprocess(src, keepBlockSpace)).code, { generate: 'server' }).js.code;
+    for (const t of ['--> · ${', '<b>p</b> · `', '-->, `', '(c)} `', '--><b>q</b>`', '--><i>r</i>`']) expect(out).toContain(t);
+  }, 30000); // the compiler import is slow on a loaded runner
 });

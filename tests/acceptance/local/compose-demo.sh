@@ -1076,10 +1076,11 @@ pass "the stack is up and healthy"
 
 # The seed's `pacto push` of each version writes one entry to the demo's
 # organization index, registry:5000/demo/pacto-index, with no seed change.
-# TestDemoIndexTagsMatchPlan (tests/acceptance/scenario/indextags_test.go) keeps
-# this count equal to the distinct service versions the plan pushes plus the
-# organization's revisions (the browser demo's teams, ComposeOrgFile).
-EXPECTED_INDEX_TAGS=177
+# The count is the distinct service versions the plan pushes plus the
+# organization's revisions (the browser demo's teams, ComposeOrgFile), asked of
+# the scenario rather than pinned here.
+EXPECTED_INDEX_TAGS="$(cd "$ROOT" && go run ./tests/acceptance/scenario/project index-tags)" ||
+	fail "the scenario did not say how many entries the organization index holds"
 index_tags="$(curl -fsS http://127.0.0.1:15051/v2/demo/pacto-index/tags/list | jq -r '.tags[]')" ||
 	fail "the demo's registry has no organization index at demo/pacto-index"
 bad_tags="$(grep -cvE '^[0-9a-f]{16}-' <<<"$index_tags" || true)"

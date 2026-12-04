@@ -142,13 +142,13 @@ test.describe('UC-CONTRACT sections', () => {
     test(`[UC-CONTRACT] happy: ${hash} folds every section under its summary`, async ({ page }) => {
       await open(page, hash);
       const sum = (t: string) => view(page).locator('details.fold > summary').filter({ hasText: t }).first();
-      await expect(sum('Configuration and policies')).toContainText(/\d+ blocks · \d+ keys · \d+ secret refs · \d+ policies/);
-      await expect(sum('Validation and checks')).toContainText(/(valid|invalid) · \d+ checks · \d+ findings/);
+      await expect(sum('Configuration and policies')).toContainText(/\d+ blocks? · \d+ keys? · \d+ secret refs? · \d+ polic(y|ies)/);
+      await expect(sum('Validation and checks')).toContainText(/(valid|invalid) · \d+ checks? · \d+ findings?/);
       await expect(sum('Workload, state and capabilities')).toContainText(/ declared · .+ observed · state /);
       await expect(sum('What Pacto cannot see')).toContainText(/\d+ limitations?/);
       await expect(sum('Provenance, signature and software inventory')).toContainText(/^Provenance, signature and software inventory(verified|unverified|unsigned|unknown) · /);
-      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges · \d+ breaks/);
-      await expect(sum('Field provenance')).toContainText(/\d+ fields · \d+ declared|unknown for this revision/);
+      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges? · \d+ breaks?/);
+      await expect(sum('Field provenance')).toContainText(/\d+ fields? · \d+ declared|unknown for this revision/);
       await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);
       await sum('Workload, state and capabilities').click();
       await expect(view(page).locator('#c-runtime')).toContainText(/workload[\s\S]*declared[\s\S]*state/);
@@ -163,9 +163,9 @@ test.describe('UC-CONTRACT sections', () => {
 test.describe('UC-EXTERNAL', () => {
   test('[UC-EXTERNAL] happy: an external shows who depends on it and who a change reaches', async ({ page }) => {
     await open(page, '#/externals/stripe');
-    await expect(view(page)).toContainText('Who depends on stripe');
+    await expect(view(page)).toContainText(/Who depends on stripe\b/i); // the page names it by its label, Stripe (catalog-28)
     await open(page, '#/externals/stripe/changes');
-    await expect(view(page)).toContainText('Who does a change to stripe reach?');
+    await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
   });
   test('[UC-EXTERNAL] edge: an unknown external is said so', async ({ page }) => {
     await unknownEntity(page, '#/externals/no-such-external-e2e');
@@ -189,7 +189,7 @@ test.describe('UC-OWNERS', () => {
     // the mockup's summary names its own seeded offerings; the port draws the same "<offering> <n>" summary from the demo's
     const fold = view(page).locator('details', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
     await open(page, '#/owners/payments-team');
-    const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services$/, ' $1').trim());
+    const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services?$/, ' $1').trim());
     expect(chips.length, 'the demo payments team uses at least one offering').toBeGreaterThan(0);
     await expect(fold.locator('summary')).toContainText(chips.join(' · '));
   });
