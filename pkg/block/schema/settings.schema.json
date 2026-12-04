@@ -833,7 +833,7 @@
     },
     "blocks": {
       "additionalProperties": false,
-      "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the ConfigMap <fullname>-blocks.",
+      "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the release's -blocks ConfigMap.",
       "properties": {
         "catalogs": {
           "description": "Catalogs blocks are listed from: {name, ref, identity, issuer}; each entry is still judged by publishers.",
@@ -1083,7 +1083,7 @@
           "type": "string"
         },
         "terraformStates": {
-          "description": "Remote Terraform or OpenTofu states the operator reads managed resources from through its workload identity: s3://<bucket>/<key>?region=<region>, gs://<bucket>/<object> or azurerm://<account>/<container>/<key>.",
+          "description": "Remote Terraform or OpenTofu states the operator reads managed resources from through its workload identity, each an s3:// URL (bucket, key and its region parameter), a gs:// URL (bucket and object) or an azurerm:// URL (account, container and key).",
           "items": {
             "pattern": "^(s3|gs|azurerm)://[A-Za-z0-9._/?=-]+$",
             "type": "string"
@@ -1192,7 +1192,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services; needs registry and a cluster-wide operator.",
+              "description": "Push each Crossplane XRD as an inferred offering to the registry under pacto-inferred, one repository per cluster; needs registry and a cluster-wide operator.",
               "type": "boolean"
             }
           },
@@ -1208,7 +1208,7 @@
           "additionalProperties": false,
           "properties": {
             "repositories": {
-              "description": "Repositories (<registry>/<path>, no scheme or tag) the Audit log reads beside the dashboard's sources and the stats repository.",
+              "description": "Repositories (registry host and path, no scheme or tag) the Audit log reads beside the dashboard's sources and the stats repository.",
               "items": {
                 "pattern": "^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$",
                 "type": "string"
@@ -1546,7 +1546,7 @@
           "type": "object"
         },
         "index": {
-          "description": "The organization index the dashboard reads: auto reads <registry>/pacto-index when registry is set, none reads none.",
+          "description": "The organization index the dashboard reads: auto reads pacto-index in the installation registry when registry is set, none reads none.",
           "enum": [
             "auto",
             "none"
@@ -4296,7 +4296,7 @@
               "type": "string"
             },
             "subjectPrefixes": {
-              "description": "Registry prefixes, each oci://<registry>/<path>/ ending in /, whose immutable revisions evidence may be stored on.",
+              "description": "Registry prefixes, each an oci:// registry and path ending in /, whose immutable revisions evidence may be stored on.",
               "items": {
                 "pattern": "^oci://[^@/]+/([^@/]+/)*$",
                 "type": "string"
@@ -4855,7 +4855,7 @@
           "type": "string"
         },
         "memberRecorderKeySecret": {
-          "description": "The name of a Secret (key key.pem, an Ed25519 key) the organization provisions in pacto-environments for each produced cluster's delivery recorder.",
+          "description": "The name of a Secret holding an Ed25519 key in key.pem, which the organization provisions in pacto-environments for each produced cluster's delivery recorder.",
           "type": "string"
         },
         "publicCAConfigMap": {
@@ -5639,7 +5639,7 @@
       "x-pacto-tier": "sensitive-person"
     },
     "registry": {
-      "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
+      "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to its pacto-targets repository.",
       "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
       "type": "string",
       "x-pacto-restart": true
@@ -5868,10 +5868,10 @@
     },
     "sources": {
       "additionalProperties": false,
-      "description": "The data source settings, rendered with the building-block trust list into the ConfigMap <fullname>-blocks.",
+      "description": "The data source settings, rendered with the building-block trust list into the release's -blocks ConfigMap.",
       "properties": {
         "allowedHosts": {
-          "description": "Hosts a data source URL may name: a host or *.<domain>, with an optional :port.",
+          "description": "Hosts a data source URL may name: a host or a *. wildcard over a domain, with an optional :port.",
           "items": {
             "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?(:[0-9]{1,5})?$",
             "type": "string"
