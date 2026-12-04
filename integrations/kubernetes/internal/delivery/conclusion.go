@@ -32,6 +32,7 @@ import (
 // between the failure and the rollback.
 func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, c conclusion) (reconcile.Result, error) {
 	code, msg, _ := strings.Cut(c.reason, ": ")
+	at := r.now()
 	// A stale cached read can show an operation that already concluded as
 	// still running: concluding it again would take a second seq. Decide on
 	// the stored operation only.
@@ -48,7 +49,7 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 			return reconcile.Result{}, err
 		}
 		if err := r.casStage(ctx, stage, func(s *dv1.Stage) error {
-			c = concludeOn(s, op, c, squat)
+			c = concludeOn(s, op, c, squat, at)
 			return nil
 		}); err != nil {
 			return reconcile.Result{}, err
@@ -63,7 +64,7 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 	}
 	op.Status.Phase, op.Status.Outcome, op.Status.Verification = delivery.PhaseConcluded, c.outcome, c.verification
 	op.Status.Reason, op.Status.Message, op.Status.Question = code, msg, ""
-	op.Status.Times.Finished = ts(r.now())
+	op.Status.Times.Finished = ts(at)
 	if err := r.writeConcluded(ctx, op); err != nil {
 		return reconcile.Result{}, err
 	}
@@ -81,7 +82,7 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 // freeze, auto-hold and digest memories. An operation that took its seq
 // already keeps the conclusion it had; one a rollback or override took over
 // concludes Preempted; a level change the Stage no longer allows is refused.
-func concludeOn(s *dv1.Stage, op *dv1.Operation, c conclusion, squat string) conclusion {
+func concludeOn(s *dv1.Stage, op *dv1.Operation, c conclusion, squat string, at time.Time) conclusion {
 	// Decided on the fresh Stage: a verdict reached on a cached one
 	// never concludes an operation whose lock was taken meanwhile.
 	taken := op.Status.Applied && preempted(op, s)
@@ -118,7 +119,7 @@ func concludeOn(s *dv1.Stage, op *dv1.Operation, c conclusion, squat string) con
 	s.Status.Stream.Concluded = append(s.Status.Stream.Concluded, done)
 	s.Status.Stream.Concluded = s.Status.Stream.Concluded[max(0, len(s.Status.Stream.Concluded)-delivery.MaxConcluded):]
 	delivery.ApplyEffects(&s.Status, op.Name, string(op.UID), op.Spec, op.Status,
-		delivery.Conclusion{Outcome: c.outcome, Verification: c.verification, Reason: c.reason, Freeze: c.freeze})
+		delivery.Conclusion{Outcome: c.outcome, Verification: c.verification, Reason: c.reason, Freeze: c.freeze, At: at})
 	if op.Spec.Type == delivery.TypeAutonomy {
 		// Leaving observe adopts the pointer; the record shows it.
 		op.Status.Pointer = delivery.PointerChange{}
