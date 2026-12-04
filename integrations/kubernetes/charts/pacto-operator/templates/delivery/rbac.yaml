@@ -338,4 +338,30 @@ rules:
   - apiGroups: [delivery.pacto.trianalab.io]
     resources: [environments]
     verbs: [update]
+---
+# Read-only: what a plan lists across the cluster to find every consumer (the
+# Pactos and the Flux objects that place them), which neither view nor edit
+# carries. Bind it cluster-wide to the people and the agent ServiceAccounts
+# that plan, so an agent's plan over /mcp sees what a person's plan sees
+# instead of holding on an unknown consumer. It grants no write verb.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" . }}-planner
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos]
+    verbs: [list]
+  {{- if include "pacto-operator.delivery.flux" . }}
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [list]
+  {{- end }}
+  {{- if include "pacto-operator.delivery.fluxHelm" . }}
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [list]
+  {{- end }}
 {{- end }}

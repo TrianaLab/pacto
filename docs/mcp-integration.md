@@ -142,11 +142,14 @@ issuer are exchanged and must name the MCP URL as their audience.
 Nobody gets an approve tool.
 
 **Agents that propose.** Give the agent its own ServiceAccount, bind it to
-`pacto-operator-delivery-agent` and mint its token for both audiences:
+`pacto-operator-delivery-agent` and the read-only
+`pacto-operator-delivery-planner`, and mint its token for both audiences:
 
 ```bash
 kubectl create clusterrolebinding my-agent-delivery \
   --clusterrole=pacto-operator-delivery-agent --serviceaccount=agents:my-agent
+kubectl create clusterrolebinding my-agent-planner \
+  --clusterrole=pacto-operator-delivery-planner --serviceaccount=agents:my-agent
 AUD=$(kubectl -n agents create token my-agent |
   jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]')
 export PACTO_TOKEN=$(kubectl -n agents create token my-agent \
@@ -287,7 +290,7 @@ delete that is not a declared expiry. See
 | Tools | Mode | Read or write |
 |---|---|---|
 | `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
-| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` answers every kind as a draft that waits for a person and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |
