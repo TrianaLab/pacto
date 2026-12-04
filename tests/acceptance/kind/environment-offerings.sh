@@ -358,7 +358,10 @@ add_signer() { # hub|member ISSUER ROOT_FILE
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
   fi
 }
-member_lists_signer() { vc -n "$NS" get deploy pacto-operator-delivery -o json 2>/dev/null | jq -e --arg i "$1" 'tostring | contains($i)' >/dev/null; }
+# member_lists_signer ISSUER — the member's published identity policy lists
+# a request signer of ISSUER (the chart renders delivery.identities.signers
+# there, in the delivery namespace, never in the promoter's Deployment).
+member_lists_signer() { vc -n pacto-delivery get configmap pacto-delivery-identities -o json 2>/dev/null | jq -e --arg i "$1" '.data["policy.json"] // "" | contains($i)' >/dev/null; }
 joinsign_run() { local cmd="$1"; shift; reg "$JOINSIGN" "$cmd" -registry "$REG_HOST/acme" -context "kind-$CLUSTER" "$@"; }
 
 # --- the produced cluster --------------------------------------------------------
