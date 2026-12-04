@@ -185,13 +185,20 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
 });
 
 // maintainer preview 2026-12-04: Settings as the mockup draws it: one Agent prompt in the header, one Security group (its
-// settings, then where the gates sit), the declaration's version and history, and rows a platform admin edits
+// settings, then where the gates sit), the settings declaration's version and its History (pacto block list --kind
+// settings), each row's value from it with where it comes from; the demo is a shared dashboard without settingsWrite,
+// so it reads every value and says where a change is made (a local dashboard)
 test('[UC-SETTINGS] happy: Settings matches the mockup', async ({ page }) => {
   await open(page, '#/settings');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
-  await known('D-240', async () => {
-    await expect(page.locator('.ph .n')).toContainText(/version \d+/, { timeout: 3000 });
-    await expect(view(page).locator('details[data-sg="profile"] select, details[data-sg="profile"] [role=combobox]').first()).toBeVisible({ timeout: 3000 });
-  });
+  await expect(page.locator('.ph .n')).toContainText(/version 3/);
+  await expect(view(page).locator('[data-skey="replicaCount"] .set-ro')).toHaveText('2');
+  await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
+  await expect(view(page).locator('.set-ctx .callout.warn')).toContainText('local dashboard');
+  const hist = view(page).locator('details[data-sg="history"]');
+  await hist.locator('summary').click();
+  await expect(hist.locator('summary')).toContainText('version 3 is current · 3 versions');
+  await expect(hist).toContainText('replicaCount: 1 → 2');
+  await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);
 });

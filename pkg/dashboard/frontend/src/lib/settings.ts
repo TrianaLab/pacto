@@ -24,6 +24,8 @@ export interface Field {
   sensitive: boolean;
   /** The schema marks it readOnly: another document holds it, so the page shows it and edits nothing. */
   readOnly: boolean;
+  /** An enum that mixes booleans with strings (auto, true, false): its true and false options set booleans. */
+  enumBool?: boolean;
 }
 
 export interface Group {
@@ -55,10 +57,11 @@ export function needsPerson(sensitive: string[], key: string): boolean {
   return sensitive.some((s) => s === '' || s === key || key.startsWith(`${s}.`) || s.startsWith(`${key}.`));
 }
 
-function controlOf(node: Schema): Pick<Field, 'control' | 'options' | 'min' | 'max'> {
+function controlOf(node: Schema): Pick<Field, 'control' | 'options' | 'min' | 'max' | 'enumBool'> {
   const types = (Array.isArray(node.type) ? node.type : [node.type]).filter((t: unknown) => t && t !== 'null');
-  const enumOf = (Array.isArray(node.enum) ? node.enum : []).filter((v: unknown) => v !== null).map(String);
-  if (enumOf.length && types.every((t: string) => t === 'string')) return { control: 'enum', options: enumOf };
+  const raw = (Array.isArray(node.enum) ? node.enum : []).filter((v: unknown) => v !== null);
+  const enumOf = [...new Set(raw.map(String))];
+  if (enumOf.length && types.every((t: string) => t === 'string')) return { control: 'enum', options: enumOf, enumBool: raw.some((v: unknown) => typeof v === 'boolean') || undefined };
   if (types.length === 1 && types[0] === 'boolean') return { control: 'bool', options: [] };
   if (types.length === 1 && (types[0] === 'integer' || types[0] === 'number')) return { control: 'number', options: [], min: node.minimum, max: node.maximum };
   if (types.length === 1 && types[0] === 'string') return { control: 'text', options: [] };
@@ -152,6 +155,7 @@ export function parseInput(f: Field, raw: string | boolean): unknown {
   if (f.control === 'bool') return raw === true;
   if (f.control === 'number') return raw === '' ? undefined : Number(raw);
   if (f.control === 'list') return String(raw).split(',').map((s) => s.trim()).filter(Boolean);
+  if (f.enumBool && (raw === 'true' || raw === 'false')) return raw === 'true';
   return raw;
 }
 

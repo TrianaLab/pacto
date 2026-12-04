@@ -28,7 +28,7 @@ vi.mock('./lib/api.ts', async (importOriginal) => {
       fleetEntities: (...a: unknown[]) => entitiesFn(...a),
       fleetOverview: (...a: unknown[]) => overviewFn(...a),
       // The Overview's figures and map: never answered here.
-      stats: () => new Promise(() => {}), fleetMap: () => new Promise(() => {}), fleetAttention: () => new Promise(() => {}),
+      stats: () => new Promise(() => {}), fleetMap: () => new Promise(() => {}), fleetAttention: () => new Promise(() => {}), fleetFeed: () => new Promise(() => {}),
       fleetNeighborhood: (...a: unknown[]) => neighborhoodFn(...a),
     },
   };

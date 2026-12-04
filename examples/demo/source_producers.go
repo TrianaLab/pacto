@@ -69,7 +69,8 @@ func demoPostgresOffering(producers []block.Block) block.Block {
 		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
 }
 
-// producerBlocks is the tab's block registry: the producers, then postgresql.
+// producerBlocks is the tab's block registry: the producers, then postgresql,
+// then the settings history (source_settings.go).
 type producerBlocks []block.Block
 
 func (r producerBlocks) Resolve(_ context.Context, ref block.Ref) (block.Block, error) {
@@ -113,7 +114,7 @@ func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
 // producers' packages, eu-prod none.
 func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := tabBlocks{own: append(producerBlocks(producers), demoPostgresOffering(producers))}
+	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), demoSettingsHistory()...)}
 	if byRef != nil {
 		reg.fleet = embedBlocks(byRef)
 	}

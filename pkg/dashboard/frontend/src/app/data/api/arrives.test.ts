@@ -13,10 +13,13 @@ const api = vi.hoisted(() => ({
   fleetClusters: vi.fn(),
   fleetEntityDetail: vi.fn(),
   fleetAffected: vi.fn(),
+  blockGet: vi.fn(),
+  blockList: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { setValuesOf, setShow, setCode, SETI, SETG } from './settings.ts';
+import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
+import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
 import { load, srcWord, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
@@ -150,44 +153,96 @@ describe('the arrives-with routes (M10)', () => {
     expect(badgeLine('https://p.io/', 'pay[x]', 'github.com/o/r')).toBe('[![Pacto ci-plan for pay\\[x\\]](https://p.io/badge/pay%5Bx%5D/ci-plan.svg)](https://p.io/#/repositories/github.com/o/r)');
   });
 
-  it('says unknown for a setting the host has not read, never a default', () => {
+  it('says unknown for a setting the host has not read and the chart default only beside a declaration', () => {
     const f = (x: object) => ({ provenance: 'host', source: 'chart', completeness: 'unknown', asOf: null, ...x });
-    const v = setValuesOf({ profile: f({ value: null }), registry: f({ value: 'ghcr.io/o' }), delivery: f({ enabled: null, appliers: [{ manager: 'flux', mode: 'adopted' }] }), provisioning: f({ engine: 'unknown' }), mcp: f({ served: true }), clusters: f({}) } as never);
-    expect(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.v]))).toEqual({ profile: null, 'registry.url': 'ghcr.io/o', 'mcp.enabled': 'on', 'integrations.flux.enabled': 'on' });
-    expect(setShow(SETI.find((x) => x.key === 'logging.level')!, null)).toBe('unknown');
-    const y = setCode(v);
-    expect(y).toContain('registry:\n  url: ghcr.io/o');
-    expect(y).toContain('# profile: unknown');
-    expect(y).not.toContain('logging:\n  level: info');
+    const host = setValuesOf({ profile: f({ value: null }), registry: f({ value: 'ghcr.io/o' }), delivery: f({ enabled: null, appliers: [{ manager: 'flux', mode: 'adopted' }] }), provisioning: f({ engine: 'unknown' }), mcp: f({ served: true }), clusters: f({}) } as never);
+    expect(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v]))).toEqual({ registry: 'ghcr.io/o', 'dashboard.mcp.enabled': true, 'delivery.flux.enabled': true });
+    const fm = fieldMap(SCHEMA);
+    const rc = fm.get('replicaCount')!;
+    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('unknown');
+    const decl = { kind: 'settings', name: 'pacto-settings', ref: 'r/pacto-settings:settings-2@sha256:b', signer: 'alice', values: { profile: 'platform', delivery: { breakGlass: { windowMinutes: 60 } } } };
+    expect(versionOf(decl)).toBe('2');
+    expect(valueAt('profile', fm.get('profile'), decl, host)).toMatchObject({ v: 'platform', src: 'declared' });
+    expect(valueAt('scope', fm.get('scope'), decl, host)).toMatchObject({ src: 'chart default' });
+    expect(setShow({ unit: 'min' }, valueAt('delivery.breakGlass.windowMinutes', undefined, decl, host))).toBe('60 min');
+    expect(setShow({ labels: { cluster: 'Whole cluster' } }, { v: 'cluster', prov: '', src: '', tip: '' })).toBe('Whole cluster');
+    expect(diffOf({ a: { b: 1 }, c: 2 }, { a: { b: 2 }, c: 2, d: true })).toEqual([['a.b', 1, 2], ['d', undefined, true]]);
+    expect(setYaml({ registry: 'ghcr.io/o', dashboard: { mcp: { enabled: true } }, x: 'a b' })).toBe('registry: ghcr.io/o\ndashboard:\n  mcp:\n    enabled: true\nx: "a b"');
+    // every curated row is a key of the chart's values.schema.json, and the rest sit under Every chart value
+    expect(SETI.filter((it) => !fm.has(it.key)).map((it) => it.key)).toEqual([]);
+    expect(restOf(SCHEMA).flatMap((g) => g.fields).some((x) => SETI.some((it) => it.key === x.key))).toBe(false);
   });
 
-  it('draws Settings in the mockup groups, filters them, shows them as code and refuses a request with no reason', () => {
+  const HIST = [
+    { kind: 'settings', name: 'pacto-settings', ref: 'reg/pacto-settings:settings-2@sha256:bbbb', signer: 'oidc:alice', values: { profile: 'platform', scope: 'cluster', replicaCount: 2 } },
+    { kind: 'settings', name: 'pacto-settings', ref: 'reg/pacto-settings:settings-1@sha256:aaaa', signer: 'helm install', values: { profile: 'platform', scope: 'cluster', replicaCount: 1 } },
+  ];
+  const declOf = (write: boolean): SetDecl => ({ schema: SCHEMA, history: HIST, write, agents: [] });
+
+  it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
     location.hash = '#/settings';
-    const f = (x: object) => ({ provenance: 'host', source: 'chart', completeness: 'complete', asOf: null, ...x });
-    const inst = { profile: f({ value: ['govern'] }), registry: f({ value: 'ghcr.io/o' }), delivery: f({ enabled: true, appliers: [] }), provisioning: f({ engine: 'none' }), mcp: f({ served: false }), clusters: f({}) };
-    const app = mount(Page, { target: document.body, props: { route: at('#/settings'), inst, audit: null, clusters: ['hub'] } }); flushSync();
+    const app = mount(Page, { target: document.body, props: { route: at('#/settings'), inst: null, audit: null, clusters: ['hub'], decl: declOf(false) } }); flushSync();
     const b = document.body;
-    expect(b.querySelectorAll('.set-g')).toHaveLength(SETG_N);
-    expect(b.querySelector('#set-qn')!.textContent).toBe(`${SETI.length} settings in ${SETG_N} groups`);
-    expect(b.querySelector('[data-skey="registry.url"] .set-ro')!.textContent).toBe('ghcr.io/o');
-    expect(b.querySelector('[data-skey="logging.level"] .set-ro')!.textContent).toBe('unknown');
-    const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'log level'; qi.dispatchEvent(new Event('input')); flushSync();
+    expect(b.querySelector('.ph .n')!.textContent).toContain('version 2');
+    expect(b.querySelectorAll('.set-g[data-sg]:not([data-sg="all"])')).toHaveLength(SETG.length);
+    expect(b.querySelector('#set-qn')!.textContent).toMatch(new RegExp(`^${SETI.length} settings in ${SETG.length} groups, \\d+ more under Every chart value$`));
+    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('2');
+    expect(b.querySelector('[data-skey="replicaCount"] .set-meta')!.textContent).toContain('declared');
+    expect(b.querySelector('[data-skey="dashboard.mcp.enabled"] .set-meta')!.textContent).toContain('chart default');
+    expect(b.querySelector('details[data-sg="profile"] select')).toBeNull();
+    expect(b.querySelector('.set-ctx .callout.warn')!.textContent).toContain('local dashboard');
+    const hist = b.querySelector('details[data-sg="history"]')!;
+    expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current · 2 versions');
+    expect(hist.textContent).toContain('replicaCount: 1 → 2');
+    expect(hist.querySelector('button')).toBeNull();
+    const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'leader election'; qi.dispatchEvent(new Event('input')); flushSync();
     expect(b.querySelector('#set-qn')!.textContent).toBe('1 setting match');
-    expect(b.querySelector<HTMLElement>('[data-skey="registry.url"]')!.hidden).toBe(true);
+    expect(b.querySelector<HTMLElement>('[data-skey="registry"]')!.hidden).toBe(true);
+    qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
+    expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
     (b.querySelector('[data-bg-req]') as HTMLButtonElement).click(); flushSync();
     expect(b.querySelector('#bg-err')!.textContent).toContain('ParameterRequired');
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
     expect(b.querySelector('#xp-repo-e')!.textContent).toContain('ParameterRequired');
-    expect(b.querySelector('a[href="#/build/new?goal=agent&step=1"]')).not.toBeNull();
+    expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
+    expect(b.querySelector('.selfm')!.textContent).toContain('version 2 is current');
     expect(b.querySelector('.selfm .xu-d > summary')?.textContent).toBe('Expose the dashboard');
     unmount(app);
-    const lv = mount(Page, { target: document.body, props: { route: at('#/settings?q=level'), inst, audit: null, clusters: null } }); flushSync();
-    expect(b.querySelector('#set-qn')!.textContent).toBe('2 settings match');
-    unmount(lv);
-    const code = mount(Page, { target: document.body, props: { route: at('#/settings?code=1'), inst, audit: null, clusters: null } }); flushSync();
-    expect(b.querySelector('.fc-code pre')!.textContent).toContain('mcp:\n  enabled: false');
-    unmount(code); document.body.innerHTML = '';
+    const code = mount(Page, { target: document.body, props: { route: at('#/settings?code=1'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
+    expect(b.querySelector('.fc-code pre')!.textContent).toContain('replicaCount: 2');
+    unmount(code);
+    const none = mount(Page, { target: document.body, props: { route: at('#/settings'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
+    expect(b.querySelector('.ph .n')!.textContent).toContain('no version published');
+    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown');
+    unmount(none); document.body.innerHTML = '';
+  });
+
+  it('edits a setting, previews the plan and publishes it as the next version when the caller may write settings', async () => {
+    location.hash = '#/settings';
+    api.blockPlan.mockResolvedValue({ kind: 'settings', changed: ['replicaCount'], intentDigest: 'sha256:i', declarations: 'replicaCount: 3\n' });
+    api.blockPublish.mockResolvedValue({ ref: 'reg/pacto-settings:settings-3@sha256:c', draft: false });
+    api.blockGet.mockResolvedValue({ inputSchema: SCHEMA });
+    api.blockList.mockResolvedValue({ blocks: HIST, hidden: 0, pinned: false });
+    api.capabilities.mockResolvedValue({ settingsWrite: true });
+    const app = mount(Page, { target: document.body, props: { route: at('#/settings'), inst: null, audit: null, clusters: null, decl: declOf(true) } }); flushSync();
+    const b = document.body;
+    expect(b.querySelector('details[data-sg="profile"] select')).not.toBeNull();
+    const n = b.querySelector<HTMLInputElement>('[data-skey="replicaCount"] input[type=number]')!;
+    n.value = '3'; n.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(b.querySelector('#set-pend')!.textContent).toContain('replicaCount: 2 → 3');
+    (b.querySelector('#set-pend .btn.primary') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#pv-h')).not.toBeNull());
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 } });
+    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Apply the change')!.click(); flushSync();
+    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Confirm and publish')!.click();
+    await vi.waitFor(() => expect(b.querySelector('[role=status].callout')?.textContent).toContain('settings-3'));
+    expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
+    expect(b.querySelector('#set-pend')).toBeNull();
+    // Promote an earlier version: its whole document is the change
+    [...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Promote version 1')!.click(); flushSync();
+    expect(b.querySelector('#set-pend h2')!.textContent).toContain('Promote version 1');
+    unmount(app); document.body.innerHTML = '';
   });
 
   it('keeps the create step between 1 and 4 and knows the goals', () => {
@@ -199,7 +254,6 @@ describe('the arrives-with routes (M10)', () => {
 
   it('draws each route with the arrives-with block naming its story, and API strings as text', () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(Page, { target: document.body, props: { route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
-    expect(draw('#/settings')).toContain('data-arrives="511-S9"');
     expect(draw('#/settings')).toContain('which gates judge vulnerabilities is unknown');
     expect(draw('#/settings', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
     expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');

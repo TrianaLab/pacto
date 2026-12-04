@@ -12,6 +12,7 @@ import { resolve, detail } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
 import { ownsToday } from './home.ts';
 import type { RepositoryEntityDetail } from '../../../lib/api.ts';
+import type { SetDecl } from './settings.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
@@ -22,8 +23,6 @@ export type Arrival = { story: string; text: string; hint: string };
 // waivers; the reader sees the product words.
 export const ARRIVES = {
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
-  settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
-  agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
 } as const satisfies Record<string, Arrival>;
 export type ArrivalKey = keyof typeof ARRIVES;
 
@@ -340,6 +339,12 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
 // Settings page reads its values from the first; a read that fails leaves every value unknown.
 export const readInstallation = (): Promise<Installation | null> => cached('arr:install', () => soft(api.capabilities().then((c) => c.installation ?? null)));
 export const readSettingsAudit = () => cached('arr:set-aud', () => soft(api.audit({ object: ['pacto-settings'], limit: 6 })));
+// The settings kind (511-S9): its input schema, the newest signed declarations (newest first), whether this caller
+// may plan and publish settings here, and the agent access documents (null when they could not be read). Not cached: a publish shows the next version on the next read.
+export async function readSettingsDecl(): Promise<SetDecl> {
+  const [g, l, c, a] = await Promise.all([soft(api.blockGet({ ref: 'settings', detail: 'input_schema' })), soft(api.blockList({ kind: 'settings', pageSize: 10 })), soft(api.capabilities()), soft(api.blockList({ kind: 'agent-access' }))]);
+  return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
+}
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
 const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
@@ -391,7 +396,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
-  if (a === 'settings') { const [inst, audit, clusters, gates] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates()]); return { inst, audit, clusters, gates }; }
+  if (a === 'settings') { const [inst, audit, clusters, gates, decl] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl()]); return { inst, audit, clusters, gates, decl }; }
   if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); return { adv, gates }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
   return {};
