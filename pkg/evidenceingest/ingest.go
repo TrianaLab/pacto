@@ -108,7 +108,7 @@ func CheckContractRef(ref string) error { return validateContractRef(ref, nil) }
 // producer's contribution or anything else below its grant. None is ever a
 // compliance subject.
 func underInferred(ref string) bool {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	return len(segs) >= 3 && slices.Contains(segs[2:len(segs)-1], contract.InferredRepository)
 }
@@ -152,7 +152,7 @@ func providerRepo(ref string) (string, bool) {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return "", false
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo, repo != ""
 }
 

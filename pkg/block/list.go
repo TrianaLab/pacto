@@ -143,7 +143,7 @@ func (k *Kernel) catalogsUnread(f Facts) string {
 // read, does not verify or lists more than MaxCatalogEntries.
 func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]Block, string, bool) {
 	at := "catalog " + c.Name + ": "
-	if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.Ref)); !q.Sees(repo) {
+	if repo := contract.OCIRepository(c.Ref); !q.Sees(repo) {
 		return nil, at + "outside your view, so its entries are not listed", true
 	}
 	entries, err := k.o.Catalogs.Entries(ctx, c)

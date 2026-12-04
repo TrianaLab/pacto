@@ -3661,7 +3661,7 @@ func ociRepository(ref string) string {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return ""
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo
 }
 
@@ -3810,7 +3810,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 // revisionReadFrom reports whether rev was read from repo.
 func revisionReadFrom(rev *ContractRevision, repo string) bool {
 	for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
-		if r, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); r == repo {
+		if r := contract.OCIRepository(ref); r == repo {
 			return true
 		}
 	}

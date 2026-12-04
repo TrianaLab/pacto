@@ -25,7 +25,7 @@ const InferredRepository = "pacto-inferred"
 // organization of that name on a shared registry) or when the path below it
 // is no external identity. Only the location marks a contract inferred.
 func InferredRef(ref string) (identity string, ok bool) {
-	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	repo := OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	for i := 2; i < len(segs)-1; i++ { // segs[0] is the registry host
 		if segs[i] == InferredRepository {
@@ -54,7 +54,7 @@ func ContributionRepository(registryPath, producer string) string {
 // false for any other ref, including one where pacto-inferred is the first
 // path segment, as for [InferredRef], which still reports such a ref inferred.
 func ContributionRef(ref string) (producer string, ok bool) {
-	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	repo := OCIRepository(ref)
 	segs := strings.Split(repo, "/")
 	for i := 2; i < len(segs)-1; i++ { // segs[0] is the registry host
 		if segs[i] == InferredRepository {
@@ -248,7 +248,7 @@ func OCIDomain(ref string) string {
 	if strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "~") {
 		return ""
 	}
-	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	repo := OCIRepository(ref)
 	if slash := strings.LastIndex(repo, "/"); slash >= 0 {
 		return repo[:slash]
 	}

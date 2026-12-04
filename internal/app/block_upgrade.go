@@ -69,7 +69,7 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 	case !strings.HasPrefix(o.Ref, contract.OCIScheme):
 		return nil, refusal.New(refusal.ArgumentInvalid, "service.origin", localOrigin)
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(o.Ref))
+	repo := contract.OCIRepository(o.Ref)
 	to, err = s.upgradeTarget(ctx, repo, to)
 	if err != nil {
 		return nil, err

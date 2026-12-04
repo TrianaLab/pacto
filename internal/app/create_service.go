@@ -458,7 +458,7 @@ func (d *createDoc) readEnvFiles(fsys fs.FS) error {
 // configRefRepo is the repository a configuration ref names, "" for none.
 func configRefRepo(cfg map[string]any) string {
 	ref, _ := cfg["ref"].(string)
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo
 }
 

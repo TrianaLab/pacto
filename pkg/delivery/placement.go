@@ -364,7 +364,7 @@ func placeByPacto(in PlacementInput) (Placement, bool, string) {
 		if c == nil || c.ServiceName != in.Service.Name || c.Owner == nil || c.Owner.Team != in.Owner {
 			continue
 		}
-		if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.ResolvedRef)); repo != in.BundleRepository {
+		if repo := contract.OCIRepository(c.ResolvedRef); repo != in.BundleRepository {
 			continue
 		}
 		if !rungEnvironment(in, ns) {

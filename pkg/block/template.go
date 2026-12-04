@@ -360,7 +360,7 @@ func relationVariables(b Block) []refusal.Refusal {
 	}
 	for _, cfg := range c.Configurations {
 		if strings.HasPrefix(cfg.Ref, contract.OCIScheme) {
-			repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cfg.Ref))
+			repo := contract.OCIRepository(cfg.Ref)
 			names, values = append(names, strings.ToLower(cfg.Name)), append(values, path.Base(repo))
 		}
 	}

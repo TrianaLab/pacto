@@ -651,7 +651,7 @@ func bundlesOf(c *contract.Contract) []string {
 		if !strings.HasPrefix(cfg.Ref, contract.OCIScheme) {
 			continue
 		}
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cfg.Ref))
+		repo := contract.OCIRepository(cfg.Ref)
 		out = append(out, path.Base(repo))
 	}
 	slices.Sort(out)

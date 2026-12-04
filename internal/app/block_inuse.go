@@ -173,7 +173,7 @@ func originUses(snap *fleet.FleetSnapshot, key fleet.ServiceKey, repo string) []
 		if s.Template || s.Inferred() || s.Origin == nil {
 			continue
 		}
-		at, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Origin.Ref))
+		at := contract.OCIRepository(s.Origin.Ref)
 		if s.Origin.GoldenPath == key || at == repo {
 			names = append(names, s.Name)
 		}

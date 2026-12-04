@@ -2001,7 +2001,7 @@ func (q *Query) inferredOfferings(unresolved []UnresolvedDependency) []InferredO
 	}
 	// ponytail: bounded by the unresolved preview.
 	for _, u := range unresolved {
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cmp.Or(u.RequestedRef, u.Ref)))
+		repo := contract.OCIRepository(cmp.Or(u.RequestedRef, u.Ref))
 		name := strings.ToLower(path.Base(repo))
 		switch p := providers[name]; {
 		case offerings[name]:

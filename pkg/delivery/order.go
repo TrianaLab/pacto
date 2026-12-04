@@ -331,9 +331,9 @@ func readFrom(rev *fleet.ContractRevision, ref string) bool {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return false
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	for _, r := range []string{rev.RequestedRef, rev.ResolvedRef} {
-		if got, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(r)); got == repo {
+		if got := contract.OCIRepository(r); got == repo {
 			return true
 		}
 	}

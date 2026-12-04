@@ -171,7 +171,7 @@ func (q *Query) BundleRepos() map[string]bool {
 	repos := map[string]bool{}
 	for _, r := range q.base.Revisions {
 		for _, ref := range []string{r.ResolvedRef, r.RequestedRef} {
-			if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); repo != "" {
+			if repo := contract.OCIRepository(ref); repo != "" {
 				repos[repo] = true
 			}
 		}

@@ -350,7 +350,7 @@ func (q *Query) behind(s *ServiceRecord, r *ContractRevision) *OriginBehind {
 	if newest == nil || semver.Compare(newest.Version, r.Version) <= 0 {
 		return nil
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Origin.Ref))
+	repo := contract.OCIRepository(s.Origin.Ref)
 	return &OriginBehind{Version: r.Version, Newest: newest.Version,
 		Upgrade: "pacto block plan golden-path/" + s.Name + " --start upgrade-origin:" + repo + ":" + newest.Version + " --dir <checkout of " + s.Name + ">"}
 }

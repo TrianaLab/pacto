@@ -551,7 +551,7 @@ func bundleRefs(c *contract.Contract) []string {
 // packTarget is the copy of the pack entry ref names, "" when ref names a
 // repository no entry of the pack comes from.
 func packTarget(d catalogDraft, ref string) string {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	for _, e := range d.pack.Entries {
 		if e.Repo() == repo {
 			return contract.OCIScheme + targetRepo(d.registry, e) + ":" + e.Version + "@" + e.Digest()

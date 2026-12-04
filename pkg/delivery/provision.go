@@ -235,7 +235,7 @@ func labelledRevision(stage StageObject, pactos []PactoView) (ref, why string) {
 		// pointer path names oci://repo@digest refs, and one revision must read
 		// the same either way or each spelling raises, and supersedes, its own
 		// provision.
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(p.Status.Contract.ResolvedRef))
+		repo := contract.OCIRepository(p.Status.Contract.ResolvedRef)
 		refs["oci://"+repo+"@"+p.Status.EvaluatedRevision.ContractDigest] = true
 	}
 	switch len(refs) {
