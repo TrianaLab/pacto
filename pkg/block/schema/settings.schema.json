@@ -3211,6 +3211,9 @@
             "enabled": {
               "type": "boolean"
             },
+            "secure": {
+              "type": "boolean"
+            },
             "serviceMonitor": {
               "additionalProperties": false,
               "properties": {
