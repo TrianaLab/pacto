@@ -9,6 +9,8 @@
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Pv from '../../kit/Pv.svelte';
+  import Term from '../../kit/Term.svelte';
+  import DelMenu, { type DelItem } from '../entity/DelMenu.svelte';
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AudSection from '../ops/AudSection.svelte';
@@ -18,7 +20,7 @@
   import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
   import { readSettingsDecl } from '../../data/api/arrives.ts';
-  import { SETG, SETI, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl } from '../../data/api/settings.ts';
+  import { SETG, SETI, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../../data/api/settings.ts';
   import type { components } from '../../../lib/generated/schema';
   import type { AuditPage } from '../ops/ops.ts';
   import type { Route } from '../../router.ts';
@@ -75,7 +77,24 @@
   const yaml = $derived(cur ? `# settings version ${ver}, ${cur.ref}\n${setYaml(current)}` : `# No settings declaration is published yet: what the host reads, every other key unknown\n${setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v])))}`);
   const spec = promptOf({ kind: 'installation settings', name: 'pacto', goal: 'Explain and change how this Pacto installation runs', cmd: 'pacto block list --kind settings', mcp: 'pacto_block_get {ref: settings}', scope: 'read-only',
     steps: ['Read the newest settings declaration with pacto_block_list (kind settings) and the keys it may carry with pacto_block_get (ref settings, detail input_schema).', 'Plan a change with pacto_block_plan (kind settings); a person publishes it, and a sensitive key needs a second person.'] });
-  const codeSpec = $derived({ title: 'settings.yaml', ref: cur?.ref ?? 'settings/pacto', cmd: 'pacto block list --kind settings', mcp: 'pacto_block_get {ref: settings}', files: [{ name: 'settings.yaml', kind: cur ? `settings version ${ver}` : 'as the installation reads them', text: yaml }] });
+  // the mockup's codeFor('settings'): the values and the snippet for each tool that may apply them, as the CLI's
+  // settingsAsCode writes them (pacto block plan settings)
+  const ind = (t: string, n: number) => t.split('\n').map((l) => ' '.repeat(n) + l).join('\n');
+  const vals = $derived(cur ? setYaml(current) : setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v]))));
+  const codeSpec = $derived({ title: 'installation settings', ref: cur ? `oci://${cur.ref.split('@')[0]}` : 'settings/pacto', digest: cur?.ref.split('@')[1], cmd: 'pacto block list --kind settings', mcp: 'pacto_block_get {ref: settings}',
+    files: [{ name: 'settings.yaml', kind: cur ? `settings version ${ver}` : 'as the installation reads them', text: yaml },
+      { name: 'helm-upgrade.sh', kind: 'Helm', text: 'helm upgrade pacto oci://ghcr.io/trianalab/charts/pacto-operator --reuse-values -f settings.yaml' },
+      { name: 'helmrelease.yaml', kind: 'Flux HelmRelease', text: `# the HelmRelease that applies Pacto's release\nspec:\n  values:\n${ind(vals, 4)}` },
+      { name: 'application.yaml', kind: 'Argo CD Application', text: `# the Application that applies Pacto's release\nspec:\n  source:\n    helm:\n      valuesObject:\n${ind(vals, 8)}` }] });
+  // the mockup's delItems for settings: Reset overrides to default plans an empty declaration, every key back to the chart
+  // default; the dialog shows what the server answers (pacto block plan settings --values settings.yaml)
+  const dels = $derived<DelItem[]>(cur && Object.keys(current).length ? [{ key: 'settings:overrides', label: 'Reset overrides to default', verb: 'Reset', kind: 'settings', name: 'overrides',
+    uses: diffOf(current, {}).map(([k, a]) => `${k} ${show(a)} → default ${fields.get(k)?.def === undefined ? 'unknown' : show(fields.get(k)?.def)}`), usesLabel: 'What goes back to the default', sensitive: true, change: { kind: 'settings', values: {} } }] : []);
+  // the mockup's agent-scope delItem: Revoke plans removing that agent access document (pacto block plan
+  // agent-access/<name> --action delete); a person decides it, and the dialog shows what the kernel answers
+  const scopeOf = (g: BlockView) => `${g.name.charAt(0).toUpperCase()}${g.name.slice(1)} scope`;
+  const revokeOf = (g: BlockView): DelItem => ({ key: 'agent-scope:' + g.name, label: 'Revoke agent access', verb: 'Revoke', kind: 'agent access', name: scopeOf(g), short: 'Revoke', sensitive: true, usesLabel: 'Impact',
+    uses: ['agents with this scope lose its tools at their next call', 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: g.name, action: 'delete' } });
   const applyPrompt = $derived(promptOf({ kind: 'installation settings', name: 'pacto', goal: `Apply ${plural(pending.length, 'settings change')} to the installation`, cmd: 'pacto block plan settings --values settings.yaml && pacto block publish settings', mcp: 'pacto_block_plan {kind: settings}, then pacto_block_publish', scope: 'plan',
     steps: [`Changes: ${pending.map(([k, a, b]) => `${k} ${show(a)} -> ${show(b)}`).join('; ')}`, 'Run pacto_block_plan (kind settings) and show the diff and its impact.', 'Publish with pacto_block_publish only after a person reviewed it; sensitive settings wait for a second person.'] }));
 
@@ -86,17 +105,24 @@
   const matches = $derived(shownItems.filter(hit).length + (find.trim() ? rest.reduce((n, g) => n + g.fields.map(item).filter(hit).length, 0) : 0));
   let restOpen = $state(false);
 
-  // Export as chart: the mockup's form; the chart itself arrives with the declarative platform update
+  // Export as chart: the mockup's form. pacto export helm reads every cluster with the caller's own kubeconfig, which
+  // the dashboard does not hold, so the form writes that command (the agent runs the same) instead of a chart
   let xscope = $state('all'), xto = $state('folder'), xrepo = $state(''), xerr = $state<[string, string] | null>(null), xsaid = $state('');
+  const xcmd = $derived(`pacto export helm ${xto === 'oci' ? `--push ${xrepo}` : '-o pacto-installation'}${xscope === 'all' ? '' : ` --context ${xscope} --cluster ${xscope}`}`);
   const XP_RE = /^oci:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?(\/[a-z0-9]+([._-][a-z0-9]+)*)+$/;
   const xpGo = () => {
     xerr = xto === 'oci' ? (!xrepo ? ['ParameterRequired', 'Type the OCI repository to push to.'] : !XP_RE.test(xrepo) ? ['ArgumentInvalid', 'Use oci://<registry>/<repository> in lowercase, e.g. oci://registry.example.com/platform/pacto-install.'] : null) : null;
-    xsaid = xerr ? '' : `${xto === 'oci' ? 'Pushing' : 'Downloading'} the installation as a chart arrives with the declarative platform update: nothing was exported.`;
+    xsaid = xerr ? '' : xcmd;
+    if (!xerr) copyText(xcmd, 'pacto export helm copied: run it where your kubeconfig reaches the clusters');
   };
 
   // Break-glass: the mockup's request form; requesting a grant arrives with the declarative platform update
   let bgWho = $state(''), bgDur = $state('60'), bgReason = $state(''), bgErr = $state(''), bgSaid = $state('');
   let bgIn = $state<HTMLInputElement>();
+  // the agent identities the agent access documents name: the identities a grant may be for
+  const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);
+  const agentIds = $derived([...new Set((D.agents ?? []).flatMap(idsOf))]);
+  $effect(() => { if (!bgWho && agentIds.length) bgWho = agentIds[0]; });
   const bgReq = () => {
     if (!bgWho.trim()) { bgErr = 'Name the agent identity the grant is for.'; bgSaid = ''; return; }
     if (!bgReason.trim()) { bgErr = 'Say why: the incident and why Pacto operations are not enough.'; bgSaid = ''; bgIn?.focus(); return; }
@@ -120,8 +146,9 @@
     <div class="set-c">{@render ctl(it, f, x, id)}</div></div>
 {/snippet}
 
-<PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
-<p class="more schema-src">{#if cur}Values from settings version {ver}{cur.signer ? `, signed by ${cur.signer}` : ''} · <span class="mono">{cur.ref}</span>{:else}No settings declaration is published yet: values from the installation facts Pacto reads, {Object.keys(host).length} read, every other one unknown{/if} · <a href="https://pacto.run/latest/installation/" target="_blank" rel="noopener">Reference</a></p>
+<PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
+<p class="more schema-src"><Term k="schema" /> from Pacto's settings schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/installation/" target="_blank" rel="noopener">Reference</a></p>
+<p class="more">{#if cur}Values from settings version {ver}{cur.signer ? `, signed by ${cur.signer}` : ''} · <span class="mono">{cur.ref}</span>{:else}No settings declaration is published yet: values from the installation facts Pacto reads, {Object.keys(host).length} read, every other one unknown{/if}</p>
 <div class="set-ctx">
   {#if gitops}<p class="callout info">When Argo CD manages this installation (the release carries <span class="mono">app.kubernetes.io/managed-by: argocd</span>), the dashboard does not apply changes here: it gives you the change as code to commit to your Git repository. <a href={withQ(here, { via: '' })}>Back to the Helm installation</a></p>
   {:else}<p class="more">Helm release <span class="mono">pacto</span> · <span class="mono" title="oci://…/pacto-settings, a signed declaration the operator reconciles">signed to OCI</span> · <a href={withQ(here, { via: 'argocd' })}>With Argo CD</a></p>{/if}
@@ -146,8 +173,8 @@
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}
 {#if published}<p class="callout info" role="status">{published.draft ? 'Written as a draft a person accepts with their own signature' : 'Published and signed'}: <span class="mono">{published.ref}</span></p>{/if}
-<SelfBanner settings version={cur ? ver : ''} />
-<div class="fc-bar"><span class="seg fc-sw" role="group" aria-label="Show as"><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the settings declaration as YAML' : 'the same values as YAML'}</span></div>
+<SelfBanner settings version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />
+<div class="fc-bar"><span class="seg fc-sw" role="group" aria-label={viewer ? 'Show as' : 'Edit as'}><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the settings declaration as YAML' : 'the same values as YAML'}</span></div>
 {#if code}<div class="fc-code"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="settings.yaml">{yaml}</pre><div class="actions"><button type="button" class="btn sm" onclick={() => copyText(yaml, 'settings.yaml copied')}>Copy</button><button type="button" class="btn sm" onclick={dl}>Download</button></div></div>
 {:else}
   <div class="set-find"><label class="fld"><span>Find a setting</span><input type="search" id="set-q" bind:value={find} placeholder="e.g. OIDC, replicas, break glass" autocomplete="off" aria-describedby="set-qn"></label><span class="more" id="set-qn" role="status">{find.trim() ? `${plural(matches, 'setting')} match` : `${plural(shownItems.length, 'setting')} in ${SETG.length} groups${restN ? `, ${restN} more under Every chart value` : ''}`}</span></div>
@@ -169,12 +196,12 @@
     {#if xto === 'oci'}<label class="fld xp-repo"><span>OCI repository</span><input bind:value={xrepo} placeholder="oci://registry.example.com/platform/pacto-install" autocomplete="off" spellcheck="false" aria-invalid={xerr ? 'true' : undefined} aria-describedby="xp-repo-h xp-repo-e"><small id="xp-repo-h">Signed like every Pacto artifact, versioned by the installation revision and recorded in the Audit log</small>{#if xerr}<p class="ferr" id="xp-repo-e"><b>{xerr[0]}</b> {xerr[1]}</p>{/if}</label>{/if}</div>
   <h4 class="h4">What the chart holds</h4><p class="more">Which objects carry Pacto's ownership labels in {xscope === 'all' ? 'the installation' : xscope} is unknown until the export reads them.</p>
   <p class="callout info">Secrets are exported as references, never values: each one becomes a secret store path or a value the installer supplies.</p>
-  <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status" data-arrives="511-S9">{xsaid}</p>{/if}
+  <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status">The export reads each cluster with your own credentials, so it runs where your kubeconfig reaches them: <span class="mono">{xsaid}</span></p>{/if}
 </section>
 
-<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows">{#each D.agents as g (g.ref)}<li><span class="t1"><b>{g.name}</b>{g.signer ? ` · ${g.signer}` : ''}</span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
+<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}<li class="src-i"><span class="t1"><b>{scopeOf(g)}</b></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'} · operates through Pacto</span><span class="actions"><DelMenu items={[revokeOf(g)]} /></span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
   <section class="card bg" id="breakglass" aria-labelledby="bg-h"><h3 class="h4" id="bg-h">Break-glass <span class="more">elevated cluster access, time-boxed</span></h3><p class="more">Agents operate through Pacto. When nothing else works, request elevated access: a person approves it, it revokes itself and every step lands in the Audit log.</p>
-    <div class="form bg-f"><label class="fld"><span>Agent identity</span><input bind:value={bgWho} autocomplete="off" spellcheck="false" placeholder="system:serviceaccount:agents:reviewer"></label><label class="fld"><span>For</span><select bind:value={bgDur}><option value="15">15 min</option><option value="60">1 hour</option><option value="240">4 hours</option></select></label><label class="fld bg-r"><span>Reason</span><input bind:this={bgIn} bind:value={bgReason} autocomplete="off" placeholder="the incident and why Pacto operations are not enough" aria-invalid={bgErr ? 'true' : undefined} aria-describedby="bg-err"></label></div><div class="actions"><button type="button" class="btn" data-bg-req="1" onclick={bgReq}>Request break-glass</button></div>{#if bgErr}<p class="ferr" id="bg-err"><b>ParameterRequired</b> {bgErr}</p>{/if}{#if bgSaid}<p class="more" role="status" data-arrives="511-S9">{bgSaid}</p>{/if}
+    <div class="form bg-f"><label class="fld"><span>Agent identity</span>{#if agentIds.length}<select bind:value={bgWho}>{#each agentIds as a (a)}<option value={a}>{a}</option>{/each}</select>{:else}<input bind:value={bgWho} autocomplete="off" spellcheck="false" placeholder="system:serviceaccount:agents:reviewer">{/if}</label><label class="fld"><span>For</span><select bind:value={bgDur}><option value="15">15 min</option><option value="60">1 hour</option><option value="240">4 hours</option></select></label><label class="fld bg-r"><span>Reason</span><input bind:this={bgIn} bind:value={bgReason} autocomplete="off" placeholder="the incident and why Pacto operations are not enough" aria-invalid={bgErr ? 'true' : undefined} aria-describedby="bg-err"></label></div><div class="actions"><button type="button" class="btn" data-bg-req="1" onclick={bgReq}>Request break-glass</button></div>{#if bgErr}<p class="ferr" id="bg-err"><b>ParameterRequired</b> {bgErr}</p>{/if}{#if bgSaid}<p class="more" role="status" data-arrives="511-S9">{bgSaid}</p>{/if}
     <h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto does not read break-glass grants yet, so whether one is open is unknown.</p></section>
 </section>
 <AudSection page={audit} objs={['pacto-settings']} label="the installation settings" />

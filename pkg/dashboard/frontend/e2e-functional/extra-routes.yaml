@@ -47,7 +47,8 @@ routes:
   - { id: x-metrics-cost, uc: UC-METRICS, mock: '#/metrics?lens=cost', dashboard: '#/metrics?lens=cost' }
   - { id: x-delivery-env, uc: UC-PROMOTE, mock: '#/delivery?focus=env:production', dashboard: '#/delivery?focus=env:prod' }
   - { id: x-contract-dep, uc: UC-CONTRACT, mock: '#/services/invoices/contract?dep=ledger', dashboard: '#/services/orders-service/contract?dep=payments-service' }
-  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings#breakglass', dashboard: '#/settings#breakglass' }
+  # the mockup routes no anchor (its own link to #/settings#breakglass draws its not-found page): its break-glass card is on Settings
+  - { id: x-settings-breakglass, uc: UC-SETTINGS, mock: '#/settings', dashboard: '#/settings#breakglass' }
   - { id: x-clusters, uc: UC-ADD-CLUSTER, mock: '#/clusters', dashboard: '#/clusters' }
   # a second entity per entity route, so a page that only works for the journeys' pinned names fails
   - { id: x-service-2, uc: UC-SERVICE, mock: '#/services/shipping-quote-3', dashboard: '#/services/orders-service' }

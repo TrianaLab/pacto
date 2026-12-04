@@ -22,7 +22,7 @@ const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { 
 const navigates = async (page: Page, fn: () => Promise<unknown>) => { const h = await page.evaluate(() => location.hash); await fn(); await expect.poll(() => page.evaluate(() => location.hash), { timeout: 3000 }).not.toBe(h); };
 // a field of a dialog or form, by its visible label
 const fld = (scope: Locator, label: string | RegExp) => scope.getByLabel(label).first();
-const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3000 }); const tag = await s.evaluate((x) => x.tagName); if (tag === 'SELECT') { const o = await s.evaluate((x: HTMLSelectElement) => [...x.options].filter((p) => !p.disabled && p.value !== x.value).map((p) => p.value)); expect(o.length, 'the select offers another choice').toBeGreaterThan(0); await s.selectOption(o[0]); await expect(s).toHaveValue(o[0]); } else { const b = await s.innerText(); await s.click(); const lb = await s.getAttribute('aria-controls'); await s.page().locator(`${lb ? '#' + lb : '[role=listbox]:visible'} [role=option]:not([aria-selected=true]):not([aria-disabled=true])`).first().click(); await expect.poll(() => s.innerText()).not.toBe(b); } };
+const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3000 }); const tag = await s.evaluate((x) => x.tagName); if (tag === 'SELECT') { const o = await s.evaluate((x: HTMLSelectElement) => [...x.options].filter((p) => !p.disabled && p.value !== x.value).map((p) => p.value)); expect(o.length, 'the select offers another choice').toBeGreaterThan(0); await s.selectOption(o[0]); await expect(s).toHaveValue(o[0]); } else { const b = await s.innerText(); await s.click(); const lb = await s.getAttribute('aria-controls'); await s.page().locator(lb ? `[id="${lb}"]:visible [role=option]:not([aria-selected=true]):not([aria-disabled=true])` : '[role=option]:visible:not([aria-selected=true]):not([aria-disabled=true])').first().click(); await expect.poll(() => s.innerText()).not.toBe(b); } };
 const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ timeout: 3000 }); await f.fill(v); await expect(f).toHaveValue(v); };
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
@@ -235,33 +235,39 @@ test.describe('UC-SEARCH-SUGGEST', () => {
 
 // ---- Settings and its overlays (#/settings) ----
 test.describe('UC-SETTINGS', () => {
-  test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, and switches Form, Code, Schema and History', async ({ page }) => {
+  test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, and switches Form, Code and History', async ({ page }) => {
     await open(page, '#/settings');
     await expect(title(page)).toContainText('Settings');
     await expect(view(page)).toContainText('Pacto governs itself');
-    await known('D-20.1', async () => { const f = fld(view(page), 'Find a setting'); await edits(f, 'scope'); await expect(view(page)).toContainText(/Whole cluster|One namespace/); });
-    await known('D-20.2', async () => expect(view(page), 'the settings come in groups with their counts').toContainText(/\d+ settings in \d+ groups/, { timeout: 3000 }));
-    await known('D-20.3', async () => selects(fld(view(page), /^Level$/)));
-    await known('D-20.4', async () => selects(fld(view(page), /^Scope$/)));
-    await known('D-20.5', async () => { for (const v of ['Code', 'Schema', 'Form']) await btn(view(page), new RegExp(`^${v}$`)).click({ timeout: 3000 }); });
-    await known('D-20.6', async () => { await btn(view(page), /^History/).click({ timeout: 3000 }); await expect(view(page).or(dlg(page)).first()).toContainText(/version \d+ is current/); });
-    await known('D-20.7', async () => { await btn(view(page), 'Reset overrides to default').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); });
+    const find = fld(view(page), 'Find a setting'); await edits(find, 'scope'); await expect(view(page)).toContainText(/Whole cluster|One namespace/); await find.fill('');
+    await expect(view(page), 'the settings come in groups with their counts').toContainText(/\d+ settings in \d+ groups/, { timeout: 3000 });
+    const level = view(page).locator('[data-sg=profile]');
+    await selects(level.getByRole('combobox', { name: /^Level$/ }));
+    await selects(level.getByRole('combobox', { name: /^Scope$/ }));
+    // the mockup's switch is Form and Code ("Edit as"); the schema is read from the chart, named in the line above it
+    const sw = view(page).getByRole('group', { name: /^(Edit|Show) as$/ });
+    for (const v of ['Code', 'Form']) await sw.getByRole('button', { name: new RegExp(`^${v}$`) }).click({ timeout: 3000 });
+    await view(page).locator('[data-sg=history] summary').click({ timeout: 3000 }); await expect(view(page).locator('[data-sg=history]')).toContainText(/version \d+ is current/);
+    await btn(view(page), 'Reset overrides to default').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
   });
   test('[UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access and break-glass', async ({ page }) => {
     await open(page, '#/settings');
-    await known('D-20.8', async () => { await btn(view(page), 'Expose the dashboard').click({ timeout: 3000 }); await expect(view(page).or(dlg(page)).first()).toContainText(/login|UIExposedWithoutLogin|ingress/i); });
+    await view(page).locator('summary', { hasText: 'Expose the dashboard' }).click({ timeout: 3000 });
+    await toggles(view(page).getByRole('checkbox', { name: /^Expose the UI/ })); await expect(view(page).locator('[data-xu]')).toContainText(/login/i);
     await open(page, '#/settings');
-    await known('D-20.9', async () => { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), btn(view(page), 'Download the chart').click({ timeout: 3000 })]); expect(dl).toBeTruthy(); });
-    await known('D-20.10', async () => { await btn(view(page), /^Revoke .* scope$/).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); });
+    // the chart is read from every cluster with the caller's own kubeconfig, so Download gives the command that writes it
+    await btn(view(page), 'Download the chart').click({ timeout: 3000 }); await expect(view(page).locator('#set-export')).toContainText('pacto export helm -o pacto-installation');
+    await btn(view(page), /^Revoke .* scope$/).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await open(page, '#/settings');
-    await known('D-20.11', async () => navigates(page, () => view(page).getByRole('link', { name: /New .* access/ }).click({ timeout: 3000 })));
+    await navigates(page, () => view(page).getByRole('link', { name: /New .* access/ }).click({ timeout: 3000 }));
     await open(page, '#/settings');
-    await known('D-20.12', async () => selects(fld(view(page), 'Agent identity')));
-    await known('D-20.13', async () => selects(fld(view(page), /^For/)));
-    await known('D-20.14', async () => edits(fld(view(page), /^Reason/), 'incident e2e'));
-    await known('D-20.15', async () => expect(btn(view(page), /^Request (break-glass|\w+)/), 'Request break-glass').toBeEnabled({ timeout: 3000 }));
+    const bg = view(page).locator('#breakglass');
+    await selects(bg.getByRole('combobox', { name: 'Agent identity' }));
+    await selects(bg.getByRole('combobox', { name: /^For$/ }));
+    await edits(fld(bg, /^Reason/), 'incident e2e');
+    await expect(btn(bg, /^Request break-glass/), 'Request break-glass').toBeEnabled({ timeout: 3000 });
     await known('D-20.16', async () => expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 }));
-    await known('D-20.17', async () => expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 }));
+    await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
   });
 });
 

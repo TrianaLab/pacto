@@ -27,26 +27,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-17.1 | build | Build > Registry: "Remove imported catalog" cannot be clicked or opens nothing. | UC-SHARE-CATALOG edge; gaps |
 | D-17.2 | build | Remove imported catalog does not list the blocks from it in use. | gaps UC-SHARE-CATALOG edge |
 | D-17.3 | build | Remove imported catalog is not refused with CatalogInUse while its blocks are in use. | gaps UC-SHARE-CATALOG edge |
-| D-20.1 | settings | Settings has no "Find a setting" filter. | crawl settings; UC-SETTINGS happy; gaps |
-| D-20.2 | settings | Settings does not group its settings ("N settings in N groups"). | gaps UC-SETTINGS happy |
-| D-20.3 | settings | Settings has no editable Level setting. | crawl settings; gaps |
-| D-20.4 | settings | Settings has no editable Scope setting. | crawl settings; gaps |
-| D-20.5 | settings | Settings has no Form / Code / Schema switch. | crawl settings; gaps |
-| D-20.6 | settings | Settings has no History overlay ("version N is current"). | crawl settings; gaps |
-| D-20.7 | settings | "Reset overrides to default" opens no confirm. | crawl settings; gaps |
-| D-20.8 | settings | "Expose the dashboard" opens no overlay about the login it needs. | crawl settings; gaps |
-| D-20.9 | settings | Export as chart: "Download the chart" downloads nothing. | crawl settings; gaps |
-| D-20.10 | settings | Agent access: "Revoke <scope>" opens no confirm. | crawl settings; gaps |
-| D-20.11 | settings | Agent access: "+ New agent access" goes nowhere. | crawl settings; gaps |
-| D-20.12 | settings | Break-glass in Settings: no "Agent identity" select. | crawl settings; gaps |
-| D-20.13 | settings | Break-glass in Settings: no "For" duration select. | crawl settings; gaps |
-| D-20.14 | settings | Break-glass in Settings: no Reason field. | crawl settings; gaps |
-| D-20.15 | settings | Break-glass in Settings: no "Request break-glass" button. | crawl settings; gaps |
 | D-20.16 | settings | Settings lists no open break-glass grants. | gaps UC-SETTINGS edge |
-| D-20.17 | settings | Settings has no audit log of the installation settings. | gaps UC-SETTINGS edge |
-| D-20.18 | settings | Settings header links are missing: "Reference" (schema docs), "See the page as a reader", "With Argo CD". | asym settings |
-| D-20.19 | settings | Settings has no "{ } Code" view. | asym settings |
-| D-20.20 | settings | Export as chart has no target choice (Download a folder / Push to an OCI repository). | asym settings toggle:xp-to |
 | D-31.5 | detail pages | The problem marks (▲ ? ✕ "explain cause") on cluster are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.6 | detail pages | The problem marks (▲ ? ✕ "explain cause") on external are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.7 | detail pages | The problem marks (▲ ? ✕ "explain cause") on golden-path are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
@@ -161,7 +142,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-199 | services | The service pages (both services): controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [contracts-16, contracts-17, contracts-29, contracts-33] | crawl; asym |
 | D-200 | services | The inferred service and its declaration: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [contracts-10, contracts-11] | crawl; asym |
 | D-201 | catalog | The cluster, domain, external, owner, person, repository, source and advisory pages: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-34, catalog-35, catalog-36, catalog-37, build-28] | asym |
-| D-202 | settings | Settings and the first run: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-02, build-29, metrics-19] | crawl; asym |
+| D-202 | settings | Settings against the mockup, what is left (.out/asymmetry.txt lists each): the mockup's rows whose key the operator chart does not carry (log level and format, vulnerability threshold and scan freshness, registry retention, request limits, operator CPU and memory, dashboard replicas, OpenCost currency, the CI version, the identity-provider groups and owner-policy toggles, a Backstage toggle) have no control, and the Advanced and Security groups say what the chart's keys hold instead; Default approvers and OIDC issuers are typed lists, not chips with Add and Remove; Promote version N opens the pending change and its plan, not the mockup's confirm dialog; the drift fold's Adopt live and Fix are missing; Revoke opens its dialog but the kernel refuses removing agent access (it cannot check what uses it), so it has no Request: revoke button; the 1440 crawl finds controller.egressGatewayLogs under the top bar. [metrics-02, build-29, metrics-19] | crawl; asym |
 | D-203 | sources | Add a cluster and the clusters list: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-30, catalog-31, catalog-32] | crawl; asym |
 | D-204 | sources | Data sources and each connect flow: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-20, catalog-22, catalog-23, catalog-24] | crawl; asym |
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
