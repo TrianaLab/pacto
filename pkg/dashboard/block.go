@@ -366,7 +366,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		if err != nil {
-			return nil, planError(err, p.Refusals)
+			return nil, planError(err, p.Refusals, p.Impact...)
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
 		documentDetail(p.Detail, &out)
@@ -676,11 +676,14 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 
 // planError is a refused plan's error carrying every refusal the plan
 // holds, as the CLI and MCP answer them.
-func planError(err error, refused []refusal.Refusal) error {
+func planError(err error, refused []refusal.Refusal, impact ...block.Affected) error {
 	err = blockError(err)
 	var de *DeliveryError
 	if errors.As(err, &de) && len(refused) > 0 {
 		de.Refusals = refused
+		for _, a := range impact {
+			de.Impact = append(de.Impact, a.Service)
+		}
 	}
 	return err
 }
