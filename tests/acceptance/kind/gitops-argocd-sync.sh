@@ -403,6 +403,15 @@ eventually 60 synced_at 1.1.0 || fail "payments never went back to 1.1.0: sync=$
 declare_gate
 republish
 eventually 40 listed YES || fail "the adoptions statement never listed the annotated payments: $(adoptions)"
+# The operator hard-refreshes the live Application once for the new gate
+# value as it publishes the statement. Retarget only after Argo CD consumed
+# that refresh: a retarget that lands while it is pending is served the
+# cached undeclared render of breaking.
+gate_refreshed() {
+  [ "$(app_get payments '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}')" = impact ] &&
+    [ -z "$(app_get payments '{.metadata.annotations.argocd\.argoproj\.io/refresh}')" ]
+}
+eventually 60 gate_refreshed || fail "the operator's refresh for gate impact never reached payments: $(app_get payments '{.metadata.annotations}')"
 retarget breaking
 # The skip would have synced 2.0.0: blocking it also shows ARGOCD_APP_NAME is
 # the bare name for an Application in the control-plane namespace.

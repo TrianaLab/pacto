@@ -195,21 +195,34 @@ not_written() { [ "$(ks_spec)" = "$DECLARED" ] && [ "$(ks_source)" = GitReposito
 always 10 not_written || fail "Pacto wrote to the Kustomization before anyone approved"
 APPROVAL="$(person_approve alice team-payments "$APP_NS" "$OP")"
 [ -n "$APPROVAL" ] || fail "the adopt $OP records no approval by alice"
-wait_concluded "$APP_NS" "$OP" Succeeded/Unverified
 ptr_json() { kubectl -n "$APP_NS" get ocirepository "$STAGE" -o json 2>/dev/null; }
+has_root() { ptr_json | jq -e '.spec.verify.provider == "cosign" and .spec.verify.trustedRootSecretRef.name != null' >/dev/null; }
+eventually 60 has_root || fail "the adopt created no pointer $APP_NS/$STAGE verifying against a trusted root: $(ptr_json | jq -c .spec.verify)"
+root="$(ptr_json | jq -r '.spec.verify.trustedRootSecretRef.name // empty')"
+kubectl -n "$APP_NS" get secret "$root" >/dev/null 2>&1 \
+  || fail "the pointer's spec.verify.trustedRootSecretRef names no Secret in $APP_NS: $(ptr_json | jq -c .spec.verify)"
+# As in day-one: with a custom trusted root source-controller wants a Rekor
+# log in it, and the private Sigstore keylesssign runs has only a timestamp
+# authority. Break-glass drops spec.verify once the run has read it; the
+# promoter checked the same signature against this root before it raised the
+# adopt. It is the one harness write to the pointer.
+WHOAMI="$(kubectl auth whoami -o json)"
+ADMIN_GROUP_FLAGS=()
+while IFS= read -r g; do ADMIN_GROUP_FLAGS+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$WHOAMI")
+kubectl --as "$(jq -r .status.userInfo.username <<<"$WHOAMI")" --as-group pacto:break-glass "${ADMIN_GROUP_FLAGS[@]}" -n "$APP_NS" \
+  patch ocirepository "$STAGE" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
+  || fail "the break-glass drop of spec.verify from $APP_NS/$STAGE failed"
+wait_concluded "$APP_NS" "$OP" Succeeded/Unverified
 ptr_json | jq -e --arg d "$P140" --arg s "$STAGE" --arg r "oci://${REG_HOST}/acme/apps/payments" \
   '.spec.ref.digest == $d and .spec.url == $r and .metadata.labels["delivery.pacto.trianalab.io/apply-ref"] == $s and
    .metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto"' >/dev/null \
   || fail "the pointer $APP_NS/$STAGE does not pin the signed 1.4.0 digest: $(ptr_json | jq -c '{l: .metadata.labels, s: .spec}')"
-root="$(ptr_json | jq -r '.spec.verify.trustedRootSecretRef.name // empty')"
-{ [ -n "$root" ] && kubectl -n "$APP_NS" get secret "$root" >/dev/null 2>&1; } \
-  || fail "the pointer's spec.verify.trustedRootSecretRef names no Secret in $APP_NS: $(ptr_json | jq -c .spec.verify)"
 [ "$(ks_source)" = "OCIRepository/$STAGE:./" ] || fail "the Kustomization does not read the pointer: $(ks_source)"
 echo "  write: Kustomization $APP_NS/payments -> $(ks_source), after approval $APPROVAL by alice on $OP"
 on_digest() { ks_ready && ks_json | jq -e --arg d "${P140#sha256:}" '.status.lastAppliedRevision // "" | contains($d)' >/dev/null; }
 eventually 90 on_digest || fail "Flux never applied the signed bundle: $(ks_json | jq -c '{r: .status.lastAppliedRevision, c: .status.conditions}')"
 kubectl -n "$APP_NS" get deploy payments >/dev/null || fail "the workload payments is gone after the switch"
-pass "oci_apply: Flux applies $P140 through the pointer, which verifies against Secret $root, after approval $APPROVAL"
+pass "oci_apply: Flux applies $P140 through the pointer, which named the trusted root Secret $root, after approval $APPROVAL"
 
 section "LEG revert: removing the annotation raises a release that waits; alice approves"
 kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/delivery- >/dev/null

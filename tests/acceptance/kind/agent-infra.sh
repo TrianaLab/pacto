@@ -420,15 +420,19 @@ phase_happy() {
   C_invoices_0_1_0="oci://$REG_HOST/acme/invoices@$(bundle "$INVOICES" invoices:0.1.0)"
   flux invoices advise
   # The dashboard rebuilds its fleet view every 30 seconds, and the agent's
-  # impact names 0.1.0 as its old revision: an HTTP caller may name only a
-  # revision its view holds. Hand the draft over once the view reads it.
+  # impact names 0.1.0 as its old revision: over HTTP a digest passes only
+  # when a revision the caller sees lives in its repository. The index source
+  # reads each service's newest entry (0.3.0, which CI indexed), never the
+  # older 0.1.0, so hand the draft over once the view holds a revision of
+  # invoices.
   # The view is read through the agent's own /mcp: the dashboard takes a
   # bearer token on /mcp and /api/backstage/ only.
   # shellcheck disable=SC2329  # eventually runs it
   dashboard_sees() {
-    mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | grep -qF "${1##*@}"
+    mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' |
+      jq -e 'any(.entities[]?; .kind == "revision" and (.label | startswith("invoices ")))' >/dev/null
   }
-  eventually 60 dashboard_sees "$(c invoices 0.1.0)" || fail "the dashboard's fleet view never read invoices 0.1.0 ($(c invoices 0.1.0)), which carol pushed and indexed; the agent's view answered: $(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | head -c 4000)"
+  eventually 60 dashboard_sees || fail "the agent's fleet view holds no revision of invoices, so its impact of $(c invoices 0.1.0) would be refused; the agent's view answered: $(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | head -c 4000)"
   c invoices 0.1.0 > "$HS/ACCEPTED"
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
   op="$(request OP)"
