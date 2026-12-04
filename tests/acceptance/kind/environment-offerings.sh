@@ -747,6 +747,10 @@ phase_ci() {
   # The organization's CI signs what the pull request published; the hub
   # then accepts the revision that declares $ENV and the promoter creates it.
   ci_sign "${OFFERINGS_SIGNED[@]}" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
+  # The platform team lists who approves member requests before the build
+  # waits: a member takes requests only once it lists an approver, and the
+  # environment is not ready for deliveries until it does.
+  MEMBER_SIGNERS="$(jq -nc --rawfile r "$KEYS/trusted_root.json" '[{issuer: "https://idp-platform.acme.test", usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
   trust --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust
   created "$ENV"
   wait "$pid" || rc=$?
