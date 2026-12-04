@@ -66,6 +66,17 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 	return tier, declared
 }
 
+// NodeAt is the node of the schema doc at path, following
+// properties.<segment> at each step; nil when the schema does not name it.
+func NodeAt(doc any, path []string) map[string]any {
+	node, _ := doc.(map[string]any)
+	for _, seg := range path {
+		props, _ := node["properties"].(map[string]any)
+		node, _ = props[seg].(map[string]any)
+	}
+	return node
+}
+
 // onlyRules is an allOf whose members hold nothing but if, then and else
 // (and their description): conditions on values, never a field's tier.
 func onlyRules(allOf any) bool {
