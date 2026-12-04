@@ -634,6 +634,8 @@ dashboard:
     registryCredentials:
       # -- A `kubernetes.io/dockerconfigjson` Secret in the operator namespace with push access to the bundle repositories under `registry`. Only the dashboard's Declare writer uses it; `dashboard.ociSecrets` stays read-only. Empty: the dashboard plans declarations and shows the CLI command
       secretName: ""
+    # -- How long a draft an agent plans over the dashboard's `/mcp` stays pending in `<registry>/pacto-drafts` before it expires, as a Go duration of at most 744h (31 days), such as `72h`. Empty: 168h (7 days). Drafts are stored only with `registryCredentials`
+    draftsTTL: ""
   # -- The organization index the dashboard reads every published service from: `auto` reads `<registry>/pacto-index` when `registry` is set, `none` reads none. The dashboard reads it with `dashboard.ociSecrets`
   index: auto
   # -- Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only when the dashboard admits anonymous readers

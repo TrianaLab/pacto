@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -244,6 +245,21 @@ func TestDashboardBackstageFlags(t *testing.T) {
 	want := dashboard.KeyRef{Name: "reader", Key: "t"}
 	if o.dashboardBackstageURL != "https://b.example.com" || o.dashboardBackstageToken != want {
 		t.Errorf("backstage options = %q %+v", o.dashboardBackstageURL, o.dashboardBackstageToken)
+	}
+}
+
+// TestDashboardDraftsTTLFlag: the chart's dashboard.declare.draftsTTL
+// reaches the dashboard config as a duration; unset leaves zero, the
+// dashboard's own default.
+func TestDashboardDraftsTTLFlag(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	if o.dashboardDeclare.DraftsTTL != 0 {
+		t.Fatalf("default = %v", o.dashboardDeclare.DraftsTTL)
+	}
+	if err := fs.Parse([]string{"--dashboard-drafts-ttl=72h"}); err != nil || o.dashboardDeclare.DraftsTTL != 72*time.Hour {
+		t.Fatalf("drafts ttl = %v %v", o.dashboardDeclare.DraftsTTL, err)
 	}
 }
 

@@ -3,21 +3,23 @@ package cli
 import (
 	"cmp"
 	"context"
-	"github.com/spf13/viper"
-	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"strings"
 
+	"github.com/spf13/viper"
+
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -296,16 +298,21 @@ var subjectStarts = map[string]func(w dashboard.DeclareWorkload, c *block.Change
 // dashboardDrafts is the store of the drafts agents plan over /mcp: the
 // dashboard's registry, written with its push credential alone, nil for a
 // dashboard that writes nothing. A registry the store refuses stores none:
-// the dashboard checked --registry at start (dashboardRegistry).
-func dashboardDrafts(v *viper.Viper, d dashboard.Declarer) *draftstore.Store {
+// the dashboard checked --registry at start (dashboardRegistry). A drafts
+// TTL out of bounds fails the start.
+func dashboardDrafts(v *viper.Viper, d dashboard.Declarer) (*draftstore.Store, error) {
 	dd, ok := d.(*dashboardDeclarer)
 	if !ok || !dd.CanWrite() {
-		return nil
+		return nil, nil
+	}
+	ttl := v.GetDuration("dashboard.drafts-ttl")
+	if err := draftstore.CheckTTL(ttl); err != nil {
+		return nil, fmt.Errorf("--drafts-ttl: %w", err)
 	}
 	s, err := draftstore.Open(dd.registry, dd.push, oci.EnvInsecureRegistries())
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	s.TTL = v.GetDuration("dashboard.drafts-ttl")
-	return s
+	s.TTL = ttl
+	return s, nil
 }

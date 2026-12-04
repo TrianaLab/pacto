@@ -167,6 +167,9 @@ type Config struct {
 	// dashboard's Declare writer reads it, from its own mount; OCISecrets stay
 	// read-only. Empty: the dashboard plans declarations only.
 	DeclareRegistrySecret string
+	// DraftsTTL is how long a draft an agent plans over the dashboard's /mcp
+	// stays pending; zero leaves the dashboard's default.
+	DraftsTTL time.Duration
 }
 
 // KeyRef names one key of a ConfigMap or a Secret in the operator namespace.

@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -151,15 +152,21 @@ func TestBlockDraftsRefusals(t *testing.T) {
 func TestDraftStoresWiring(t *testing.T) {
 	v := viper.New()
 	v.Set("dashboard.drafts-ttl", time.Hour)
-	if dashboardDrafts(v, nil) != nil || dashboardDrafts(v, &dashboardDeclarer{registry: "reg.io/acme"}) != nil {
-		t.Fatal("a dashboard that writes nothing stores drafts")
+	for _, d := range []dashboard.Declarer{nil, &dashboardDeclarer{registry: "reg.io/acme"}} {
+		if s, err := dashboardDrafts(v, d); s != nil || err != nil {
+			t.Fatal("a dashboard that writes nothing stores drafts", s, err)
+		}
 	}
 	kc := oci.NewKeychain(oci.EnvCredentialOptions())
-	if dashboardDrafts(v, &dashboardDeclarer{registry: "UPPER CASE", push: kc}) != nil {
-		t.Fatal("a registry the store refuses stores drafts")
+	if s, err := dashboardDrafts(v, &dashboardDeclarer{registry: "UPPER CASE", push: kc}); s != nil || err != nil {
+		t.Fatal("a registry the store refuses stores drafts", s, err)
 	}
-	if s := dashboardDrafts(v, &dashboardDeclarer{registry: "reg.io/acme", push: kc}); s == nil || s.TTL != time.Hour || s.Repository != "reg.io/acme/pacto-drafts" {
-		t.Fatalf("%+v", s)
+	if s, err := dashboardDrafts(v, &dashboardDeclarer{registry: "reg.io/acme", push: kc}); err != nil || s.TTL != time.Hour || s.Repository != "reg.io/acme/pacto-drafts" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	v.Set("dashboard.drafts-ttl", 32*24*time.Hour)
+	if _, err := dashboardDrafts(v, &dashboardDeclarer{registry: "reg.io/acme", push: kc}); err == nil || !strings.Contains(err.Error(), "--drafts-ttl") {
+		t.Fatalf("a drafts TTL past the bound: %v", err)
 	}
 	cmd := &cobra.Command{}
 	cmd.Flags().String("drafts-registry", "", "")
@@ -172,6 +179,11 @@ func TestDraftStoresWiring(t *testing.T) {
 	if s, err := mcpDrafts(cmd); err != nil || s.TTL != 2*time.Hour {
 		t.Fatal(s, err)
 	}
+	_ = cmd.Flags().Set("drafts-ttl", "0s")
+	if _, err := mcpDrafts(cmd); err == nil {
+		t.Fatal("a zero --drafts-ttl opened")
+	}
+	_ = cmd.Flags().Set("drafts-ttl", "2h")
 	_ = cmd.Flags().Set("drafts-registry", "UPPER CASE")
 	if _, err := mcpDrafts(cmd); err == nil {
 		t.Fatal("a bad --drafts-registry opened")

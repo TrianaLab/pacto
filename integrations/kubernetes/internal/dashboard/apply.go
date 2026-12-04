@@ -195,6 +195,9 @@ func declareEnv(cfg Config) []*corev1ac.EnvVarApplyConfiguration {
 			env = append(env, corev1ac.EnvVar().WithName(kv[0]).WithValue(kv[1]))
 		}
 	}
+	if cfg.DraftsTTL > 0 {
+		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_DRAFTS_TTL").WithValue(cfg.DraftsTTL.String()))
+	}
 	if a.SignClientSecretName != "" {
 		env = append(env, corev1ac.EnvVar().WithName("PACTO_DASHBOARD_SIGN_CLIENT_SECRET").WithValueFrom(corev1ac.EnvVarSource().
 			WithSecretKeyRef(corev1ac.SecretKeySelector().WithName(a.SignClientSecretName).

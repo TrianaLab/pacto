@@ -383,3 +383,11 @@ func TestRefusedDelete(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckTTL(t *testing.T) {
+	for ttl, ok := range map[time.Duration]bool{0: false, -time.Hour: false, time.Hour: true, MaxTTL: true, MaxTTL + time.Second: false} {
+		if (CheckTTL(ttl) == nil) != ok {
+			t.Errorf("CheckTTL(%s) = %v", ttl, CheckTTL(ttl))
+		}
+	}
+}

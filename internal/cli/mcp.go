@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"io"
 	"net"
 	"net/http"
@@ -24,6 +22,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -171,7 +171,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
 	cmd.Flags().String("drafts-registry", "", "over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, "+
 		"written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending")
-	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "with --drafts-registry: how long a draft stays pending before it expires")
+	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "with --drafts-registry: how long a draft stays pending before it expires, at most 744h")
 	cmd.Flags().Bool("feedback-keep-message", false, "with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input")
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
 	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; "+
@@ -301,9 +301,13 @@ func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
 	if registry == "" {
 		return nil, nil
 	}
+	ttl, _ := cmd.Flags().GetDuration("drafts-ttl")
+	if err := draftstore.CheckTTL(ttl); err != nil {
+		return nil, fmt.Errorf("--drafts-ttl: %w", err)
+	}
 	s, err := openDrafts(registry)
 	if s != nil {
-		s.TTL, _ = cmd.Flags().GetDuration("drafts-ttl")
+		s.TTL = ttl
 	}
 	return s, err
 }

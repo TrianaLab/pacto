@@ -738,6 +738,19 @@ func TestDashboardDeclarePushSecretMounted(t *testing.T) {
 	}
 }
 
+// TestDashboardDraftsTTLEnv: a drafts TTL reaches the dashboard as
+// PACTO_DASHBOARD_DRAFTS_TTL; zero sets nothing, so the dashboard keeps its
+// default.
+func TestDashboardDraftsTTLEnv(t *testing.T) {
+	if _, ok := envByName(podSpec(Config{Image: "i", Namespace: "n"}))["PACTO_DASHBOARD_DRAFTS_TTL"]; ok {
+		t.Error("a drafts TTL env with none set")
+	}
+	e := envByName(podSpec(Config{Image: "i", Namespace: "n", DraftsTTL: 72 * time.Hour}))["PACTO_DASHBOARD_DRAFTS_TTL"]
+	if e.Value == nil || *e.Value != "72h0m0s" {
+		t.Fatalf("PACTO_DASHBOARD_DRAFTS_TTL: %+v", e)
+	}
+}
+
 func TestNoDeclarePushSecretNoVolume(t *testing.T) {
 	pod := podSpec(Config{Image: "i", Namespace: "n", OCISecrets: []string{"read"}})
 	if _, ok := envByName(pod)["PACTO_DASHBOARD_DECLARE_REGISTRY_CONFIG"]; ok {

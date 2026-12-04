@@ -225,6 +225,11 @@ author as an agent, never applied. A draft stays pending until a person
 publishes it with their own signature (pacto block publish --pending &lt;id&gt;),
 its author or a person withdraws it (--withdraw &lt;id&gt;), or it expires.
 
+A withdraw records who you are as the apiserver says it through your
+kubeconfig, never a local user name: a person withdraws any draft, and an
+agent (classed so by the delivery identity policy, or a run PACTO_AGENT
+marks) only its own.
+
 ```
 pacto block drafts [flags]
 ```
@@ -1196,7 +1201,7 @@ pacto dashboard [sources...] [flags]
       --delivery-namespace string         namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
       --delivery-trust string             the trust config delivery records are verified with, so History reads signed records (the recorder's PEM public key or a YAML trust config; default $PACTO_DELIVERY_TRUST)
       --detected string                   what the operator detected, shown as inferred rows, and the workloads it linked to a published contract, shown as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON with linked.json beside it (also PACTO_DASHBOARD_DETECTED)
-      --drafts-ttl duration               how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires; the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL) (default 168h0m0s)
+      --drafts-ttl duration               how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires, at most 744h; the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL; the chart's dashboard.declare.draftsTTL) (default 168h0m0s)
       --external-catalog string           organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_DASHBOARD_EXTERNAL_CATALOG)
       --fingerprints string               a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers (also PACTO_DASHBOARD_FINGERPRINTS)
       --fulcio-url string                 Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
@@ -3225,7 +3230,7 @@ pacto mcp [bundle-ref] [flags]
       --detected string                      add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
       --discover stringArray                 registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
       --drafts-registry string               over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending
-      --drafts-ttl duration                  with --drafts-registry: how long a draft stays pending before it expires (default 168h0m0s)
+      --drafts-ttl duration                  with --drafts-registry: how long a draft stays pending before it expires, at most 744h (default 168h0m0s)
       --evidence-url stringArray             base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
       --exchange-audience string             with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts (default "pacto-cli")
       --exchange-client-id string            with --fleet or --delivery over HTTP with --auth-issuer: the server's own OAuth client, which exchanges each caller's token for the cluster (RFC 8693); its secret comes from PACTO_MCP_EXCHANGE_CLIENT_SECRET

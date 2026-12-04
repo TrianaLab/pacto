@@ -148,7 +148,7 @@ type options struct {
 	dashboardExternalCatalog string
 	dashboardFingerprints    string
 	dashboardOwnerPolicy     string
-	dashboardDeclare         dashboard.Config // the Sigstore, TrustedRootConfigMap, Registry, DeclareRegistrySecret
+	dashboardDeclare         dashboard.Config // the Sigstore, TrustedRootConfigMap, Registry, DeclareRegistrySecret, DraftsTTL
 
 	enableEvidence            bool
 	evidenceAuto              bool
@@ -262,6 +262,9 @@ func bindDashboardDeclareFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.dashboardDeclare.DeclareRegistrySecret, "dashboard-declare-registry-secret", "",
 		"An existing kubernetes.io/dockerconfigjson Secret in the operator namespace with push access to "+
 			"--dashboard-registry, mounted for the dashboard's Declare writer only. Empty: the dashboard plans only.")
+	fs.DurationVar(&o.dashboardDeclare.DraftsTTL, "dashboard-drafts-ttl", 0,
+		"How long a draft an agent plans over the dashboard's /mcp stays pending before it expires (at most 744h). "+
+			"Zero: the dashboard's default, 168h.")
 }
 
 // bindFlags registers every operator flag on fs.
@@ -1102,6 +1105,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		TrustedRootConfigMap:  o.dashboardDeclare.TrustedRootConfigMap,
 		Registry:              o.dashboardDeclare.Registry,
 		DeclareRegistrySecret: o.dashboardDeclare.DeclareRegistrySecret,
+		DraftsTTL:             o.dashboardDeclare.DraftsTTL,
 		// Profile observe: Helm rendered the dashboard's ClusterRole, so the reconciler applies and prunes none.
 		ChartOwnsClusterRole: o.readOnly(),
 	}

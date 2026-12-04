@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"net"
 	"net/http"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 
 	"github.com/spf13/cobra"
@@ -228,7 +228,9 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Declare = declarer
 			opts.Blocks = d.blockKernel(svc)
 			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
-			if identity.drafts = dashboardDrafts(v, declarer); identity.drafts != nil {
+			if identity.drafts, err = dashboardDrafts(v, declarer); err != nil {
+				return err
+			} else if identity.drafts != nil {
 				opts.Drafts = identity.drafts
 			}
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
@@ -285,8 +287,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 		"and declarations made in the dashboard are published there; without it the dashboard offers no Declare (also PACTO_DASHBOARD_REGISTRY)")
 	cmd.Flags().String("declare-registry-config", "", "a Docker config.json with push access to --registry: a shared dashboard writes declarations and drafts only with this credential of its own, "+
 		"never with the credentials it reads registries with (also PACTO_DASHBOARD_DECLARE_REGISTRY_CONFIG)")
-	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires; "+
-		"the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL)")
+	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires, at most 744h; "+
+		"the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL; the chart's dashboard.declare.draftsTTL)")
 	cmd.Flags().Var(new(indexFlag), "index", "organization index whose every service the dashboard reads, as <registry>/pacto-index; none or unset reads none "+
 		"(also PACTO_DASHBOARD_INDEX; the operator sets it from its registry)")
 	cmd.Flags().Duration("session-idle-timeout", 0, "a session without a request for this long ends (default 1h)")

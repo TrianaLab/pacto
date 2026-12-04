@@ -1876,7 +1876,7 @@
             "null"
           ],
           "additionalProperties": false,
-          "description": "Declare in the dashboard: the push Secret its writer alone uses.",
+          "description": "Declare in the dashboard: the push Secret its writer alone uses, and how long an agent's draft stays pending.",
           "properties": {
             "registryCredentials": {
               "type": [
@@ -1892,6 +1892,14 @@
                   ]
                 }
               }
+            },
+            "draftsTTL": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^(|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$",
+              "description": "A Go duration such as 72h; empty keeps the dashboard's 168h."
             }
           }
         },

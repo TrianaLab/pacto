@@ -63,6 +63,18 @@ var (
 	MaxPerAuthor = 50
 )
 
+// MaxTTL bounds how long a draft stays pending: a put writes one day
+// anchor for every day of it.
+const MaxTTL = 31 * day
+
+// CheckTTL refuses a draft TTL that is not positive or past MaxTTL.
+func CheckTTL(ttl time.Duration) error {
+	if ttl <= 0 || ttl > MaxTTL {
+		return fmt.Errorf("a draft stays pending more than 0s and at most %s, not %s", MaxTTL, ttl)
+	}
+	return nil
+}
+
 // Store is the drafts repository of one registry.
 type Store struct {
 	repo *remote.Repository
