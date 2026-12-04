@@ -32,8 +32,9 @@ import (
 type Service struct {
 	BundleStore  oci.BundleStore
 	PluginRunner PluginRunner
-	// Availability reads the platform map: the offerings each environment
-	// of each ladder offers. Nil reads none, so availability is unknown.
+	// Availability, when set, replaces the platform map's offerings per
+	// environment of each ladder; nil reads the map the caller read, or the
+	// one published under the caller's registry.
 	Availability func(context.Context) (block.Availability, error)
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".

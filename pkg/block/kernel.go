@@ -573,6 +573,9 @@ func (k *Kernel) availability(ctx context.Context, name string) ([]string, error
 	if err != nil {
 		return nil, err
 	}
+	if env := av.unlisted(); env != "" {
+		return nil, errors.New("the platform map lists no offerings for " + env)
+	}
 	var out []string
 	for _, ladder := range sortedLadders(av) {
 		for _, e := range av[ladder] {
