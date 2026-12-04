@@ -14,7 +14,8 @@ import (
 // story's own domain, so the demo's Stages join the fleet: the contract a Stage
 // runs (story.Revision) is a revision here with the same digest, and the
 // dashboard links the Stage row to its revision page. The bundles are indexed by
-// resolved ref for the impact provider, as the embedded ones are.
+// resolved ref for the impact provider, as the embedded ones are. They are
+// dated as the embedded ones are, so their history draws its strip and window.
 func storyRevisions() ([]fleet.RawRevision, map[string]*contract.Bundle, error) {
 	services, err := fs.ReadDir(story.Files, "contracts")
 	if err != nil {
@@ -38,6 +39,7 @@ func storyRevisions() ([]fleet.RawRevision, map[string]*contract.Bundle, error) 
 			byRef[r.ContractRef] = r.Bundle
 		}
 	}
+	withFetchDates(out)
 	withStoryProvenance(out)
 	return slices.Clip(out), byRef, nil
 }
@@ -60,7 +62,8 @@ func withStoryProvenance(revs []fleet.RawRevision) {
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: subject,
 				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: repo, SignerRef: story.CIRef, Bundles: 1,
 				Reason: "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
-			Source: story.Domain, CheckedAt: demoNow(),
+			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: "https://token.actions.githubusercontent.com"}},
+			Source:  story.Domain, CheckedAt: demoNow(),
 		}
 	}
 }

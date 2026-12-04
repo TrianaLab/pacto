@@ -121,3 +121,28 @@ func synthetic(t *testing.T, st delivery.StageObject, r delivery.Revision, dg st
 	}
 	return true
 }
+
+// TestStoryRevisionsAreDatedAndSigned: the story's revisions carry a read
+// date, so a story service's history draws its strip and window, and the
+// newest of each service names its verified signer, so Signed by lists it
+// (contracts-33).
+func TestStoryRevisionsAreDatedAndSigned(t *testing.T) {
+	revs, _, err := storyRevisions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := map[string]bool{}
+	for _, r := range revs {
+		if r.FetchedAt == nil {
+			t.Errorf("%s@%s has no read date", r.Bundle.Contract.Service.Name, r.Bundle.Contract.Service.Version)
+		}
+		if r.Provenance != nil && len(r.Provenance.Signers) > 0 {
+			signed[r.Bundle.Contract.Service.Name] = true
+		}
+	}
+	for _, r := range revs {
+		if n := r.Bundle.Contract.Service.Name; !signed[n] {
+			t.Errorf("%s names no verified signer", n)
+		}
+	}
+}
