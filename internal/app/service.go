@@ -60,6 +60,15 @@ type Service struct {
 	sys sysDeps
 	// catalogs remembers the external catalog checks and pulls across builds.
 	catalogs catalogLoader
+	// fleetState is what the fleet build remembers across builds.
+	fleetState
+}
+
+// fleetState holds the caches the operational-graph build reads through: the
+// fleet sub-service of Service. Its zero value is ready, so a Service built as
+// a struct literal has it; the methods that orchestrate a build stay on
+// Service because they read its exported dependencies.
+type fleetState struct {
 	// snapshots remembers the target snapshot bundles read across builds.
 	snapshots targetSnapshotCache
 	// joinRecords remembers the cluster join records read across builds, and

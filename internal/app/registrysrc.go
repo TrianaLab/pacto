@@ -16,6 +16,7 @@ import (
 	"oras.land/oras-go/v2/registry"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -210,7 +211,9 @@ type registryListing struct {
 type registryMemo struct {
 	mu       sync.Mutex
 	listings map[string]*registryListing
-	kinds    map[string]string
+	// kinds remembers bundle kinds per digest: content is immutable, so a
+	// kind never changes.
+	kinds boundedmap.Map[string, string]
 }
 
 // maxKinds bounds the kinds a process remembers.
@@ -359,7 +362,7 @@ func (s *Service) classifyAll(ctx context.Context, cands []candidate) (refs []st
 // classify is c's bundle pinned by digest and its kind, "" with no error
 // for a repository that holds no bundle version.
 func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, err error) {
-	if k, ok := s.cachedKind(c.ref); ok {
+	if k, ok := s.registryListings.kinds.Get(c.ref); ok {
 		return contract.OCIScheme + c.repo + "@" + c.ref, k, nil
 	}
 	r, err := s.env().refusalRepo(c.repo)
@@ -380,7 +383,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		return "", "", err
 	}
 	ref = contract.OCIScheme + c.repo + "@" + desc.Digest.String()
-	if k, ok := s.cachedKind(desc.Digest.String()); ok {
+	if k, ok := s.registryListings.kinds.Get(desc.Digest.String()); ok {
 		return ref, k, nil
 	}
 	kind, err = s.bundleKind(ctx, r, ref, desc)
@@ -388,7 +391,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		kind, err = "", nil
 	}
 	if err == nil {
-		s.keepKind(desc.Digest.String(), kind)
+		s.registryListings.kinds.Put(desc.Digest.String(), kind, maxKinds)
 	}
 	return ref, kind, err
 }
@@ -444,31 +447,6 @@ func newestTag(tags []string) string {
 		return versions[0]
 	}
 	return ""
-}
-
-// cachedKind is the remembered kind of the bundle with digest d.
-func (s *Service) cachedKind(d string) (string, bool) {
-	s.registryListings.mu.Lock()
-	defer s.registryListings.mu.Unlock()
-	k, ok := s.registryListings.kinds[d]
-	return k, ok
-}
-
-// keepKind remembers the kind of the bundle with digest d: content is
-// immutable, so the kind never changes.
-//
-// ponytail: one map under a mutex, cleared when it passes maxKinds; an LRU
-// if a registry ever lists more bundles than that per refresh.
-func (s *Service) keepKind(d, kind string) {
-	s.registryListings.mu.Lock()
-	defer s.registryListings.mu.Unlock()
-	if len(s.registryListings.kinds) >= maxKinds {
-		s.registryListings.kinds = nil
-	}
-	if s.registryListings.kinds == nil {
-		s.registryListings.kinds = map[string]string{}
-	}
-	s.registryListings.kinds[d] = kind
 }
 
 // limitations are what the listing of prefix leaves unknown, filed under
