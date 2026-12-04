@@ -243,6 +243,7 @@ a finding a journey title names that is neither in a row nor here.
 - [delivery-11] A waiting chip previews its impact, readiness and what it waits for: invariants `[UC-FEED] happy: a waiting chip previews its impact`.
 - [delivery-12] The approve dialog names its impact, consumers and signer: audit `[UC-APPROVE] happy: the approve dialog names the change`.
 - [delivery-14] A ladder chip names its state, the question stays in its preview: audit `[UC-FEED] edge: a ladder chip names its state`.
+- [delivery-19] The Showing scope chosen on Now stays on History and Published: invariants `[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs`.
 - [delivery-18] Delivery names its ladder rule in words: invariants `[UC-FEED] edge: Delivery names its ladder rule in words`.
 - [delivery-20] The sidebar's Delivery badge equals the page's "N need you": audit `[UC-PROMOTE] edge: the sidebar badge equals the changes that need you`.
 - [delivery-22] The delivery Code dialog names environments.yaml and the settings declaration it is published in: audit `[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference`.
