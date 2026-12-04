@@ -3,6 +3,7 @@ package contract
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -384,6 +385,21 @@ func TestContract_DuplicateDeclarations(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("duplicate[%d] = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+func TestContract_DuplicateDeclarations_InterfacesAndDependencies(t *testing.T) {
+	c := &Contract{
+		Interfaces:   []Interface{{Name: "api"}, {Name: "grpc"}, {Name: "api"}},
+		Dependencies: []Dependency{{Name: "db"}, {Name: "db"}},
+		Policies:     []Policy{{Name: "api"}},
+	}
+	want := []Duplicate{
+		{Kind: DeclarationKindInterface, Name: "api", Index: 2, First: 0},
+		{Kind: DeclarationKindDependency, Name: "db", Index: 1, First: 0},
+	}
+	if got := c.DuplicateDeclarations(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 
