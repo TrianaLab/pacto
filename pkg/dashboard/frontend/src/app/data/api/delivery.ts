@@ -186,12 +186,15 @@ export function needTitle(h: Pick<Held, 'type' | 'service' | 'toVersion' | 'deci
   if (h.decision === 'accept-unknown') return `${what} → ${env}: accept the unknown`;
   return `${what} → ${env}: ${approveVerb(h.type).toLowerCase()}`;
 }
+// In the mockup's order: a placement to confirm, then an autonomy raise, then every other decision. A raise only asks
+// Approve (the mockup's raise row has no Hold): leaving it unanswered keeps the Stage as it is.
+const needRank = (h: Held) => (approveVerb(h.type) === 'Confirm placement' ? 0 : isRaise(h.type) ? 1 : 2);
 export function needsOf(held: Held[]): NeedsYou[] {
-  return held.filter((h) => !h.readOnly).map((h) => ({
+  return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
     key: opKey(h.namespace, h.name),
     title: needTitle(h, envOfHeld(h)),
     ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
-    acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
+    acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Hold'] as [string, string]])],
   }));
 }
 
@@ -235,6 +238,41 @@ export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows
   });
 }
 
+// A Stage whose promoter is down or degraded (the board row's paused, from the promoter heartbeat or the DeliveryPaused it
+// reported): a held chip on the map that says why first, and that what it shows is Unknown, never counted as passed (the
+// mockup's "paused: promoter not seen" tok).
+const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${new Date(t).toISOString().slice(11, 16)})`; };
+export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, string>): Tok[] {
+  const idx = new Map(rungs.map((r, i) => [r.id, i]));
+  return rows.flatMap((r): Tok[] => {
+    const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
+    const lad = ladders.find((l) => l.path.includes(r.environment));
+    const why = p.reason === 'PromoterNotSeen' ? `paused: promoter not seen${mins(p.asOf)}` : `paused: ${p.message}`;
+    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
+      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until the promoter reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', r.frozenReason || 'frozen'] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
+      ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+  });
+}
+
+// A Stage whose newest candidate the promoter's plan refuses (the progress read's PlanRejected: a readiness below the
+// minimum, a version rule): the change waits there until its cause is fixed, so the map draws it held, with why, the impact
+// the plan read and the fix (the mockup's "held: readiness 72 below 75" tok).
+export type Blocked = { row: Row; p: DeliveryProgress };
+export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+  const idx = new Map(rungs.map((r, i) => [r.id, i]));
+  return blocked.flatMap(({ row: r, p }): Tok[] => {
+    const why = p.reasons?.find((x) => x.code === 'PlanRejected'); const k = idx.get(r.environment); if (!why || k == null) return [];
+    const lad = ladders.find((l) => l.path.includes(r.environment)); const pi = lad ? lad.path.indexOf(r.environment) : -1;
+    const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); const imp = p.plan?.verdicts?.find((x) => x.gate === 'pacto.impact');
+    const ver = r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '';
+    const cause = v?.gate === 'pacto.readiness' && v.citation?.score ? `readiness ${v.citation.score} below ${v.citation.minScore}` : (v?.message || why.message);
+    return [{ id: `${r.service}@${ver || r.stage}:blocked`, svc: r.service, ver, st: 'held', why: `held: ${cause}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
+      you: false, key: `blocked:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`,
+      pv: [['Why', v?.message || why.message], ['Impact', imp ? `${imp.result === 'Pass' ? '✓' : '?'} ${imp.message}` : 'not read: the plan judged no impact'], ['Fix', v?.gate === 'pacto.readiness' ? `finish the readiness claims${v.citation?.missing ? ` (${v.citation.missing})` : ''}, then it promotes` : why.fix || 'fix the cause, then it promotes']], ns: r.namespace, name: r.stage,
+      ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+  });
+}
+
 // One per temporary environment: several services can run in the same one (a shared preview), so a name is listed once,
 // with its earliest declared end.
 export function tempOf(env: Env): Temp[] {
@@ -267,7 +305,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     return { ...t, pv: [...ask, ...t.pv] };
   });
 }
-export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string } = {}): DlvModel {
+export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[] } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null));
@@ -279,7 +317,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
-    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...frozenToks(inbox?.frozen ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
+    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...pausedToks(env.environments ?? [], rungs, ladders, proposals), ...frozenToks((inbox?.frozen ?? []).filter((r) => !r.paused && !env.environments?.some((x) => x.paused && x.namespace === r.namespace && x.stage === r.stage)), rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',
@@ -324,12 +362,16 @@ const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; re
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
   const [env, inbox, inflight, autonomy, , clusters, decl] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => '')]);
-  return { env, inbox, inflight, autonomy, clusters, decl };
+  // the Stages whose newest candidate waits, read for why (bounded: the progress read plans each one)
+  // ponytail: the first 12 such Stages; page them if a fleet holds more changes than that at once
+  const waiting = (env.environments ?? []).filter((r) => r.candidate && r.candidate !== r.pointer && !r.paused && !r.frozen).slice(0, 12);
+  const blocked = (await Promise.all(waiting.map((r) => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
+  return { env, inbox, inflight, autonomy, clusters, decl, blocked };
 }); };
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters, decl } = await readRaw(scoped);
+  const { env, inbox, inflight, autonomy, clusters, decl, blocked } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
-  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters, decl }));
+  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked }));
   return { model: last, inbox, env };
 };
 
@@ -668,8 +710,10 @@ export function planOf(id: string): ActionPlan | null {
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const facts: [string, string][] = [['Consumers', isRaise(h.type) ? 'none change: this raises autonomy only' : h.consumers?.length ? h.consumers.join(', ') : 'not listed by the decision'], ['Stage', h.stage]];
+  const facts: [string, string][] = [['Consumers', isRaise(h.type) ? 'none change: this raises autonomy only' : h.consumers?.length ? h.consumers.join(', ') : 'not listed by the decision'], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
+  // a placement says whose approvals it waits for (the mockup's Approvals fact): the promoter's question, else its teams
+  if (p.verb === 'approve' && approveVerb(h.type) === 'Confirm placement') facts.push(['Approvals', h.question || (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
   facts.push(...gateFacts(opKey(p.ns, p.name)));
   facts.push(signerOf(caller));
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
@@ -743,7 +787,9 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
 export function ladderPlan(id: string): ActionPlan | null {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
   const names = (l.proposal ?? []).map((r) => r.name).join(', ');
-  return { title: `Confirm ${names}: add it to the installation ladder`, plan: ['Copy the command that signs one confirmation of exactly this proposal as you, and run it', `${names} becomes an environment Stages can promote to`], impact: 'No service moves until a Stage in it promotes.', why: 'You may confirm the installation ladder; the apiserver checks the record when it is applied.', signed: false, done: 'Copied the command', facts: (l.proposal ?? []).map((r) => [r.name, r.source] as [string, string]) };
+  // the mockup's approve:ladder-perf: Consumers, Gate and Signer; the Confirm button copies the command that signs it
+  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Copy the command that signs one confirmation of exactly this proposal as you, and run it'], impact: `No service moves now; ${names} becomes an environment Stages can promote to.`, why: 'You may confirm the installation ladder; the apiserver checks the record when it is applied.', signed: false, done: 'Copied the command',
+    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Gate', 'the gates its Stages declare'], ['Signer', `${caller?.user || 'you'}, keyless, when you run the command`]] };
 }
 async function ladderConfirm(id: string): Promise<Done> {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');

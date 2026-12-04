@@ -49,7 +49,7 @@
   let fail = $state('');
   const F0 = () => ({ replicas: '', expires: '4h', reason: '', restart: true, from: 'snapshot', snap: '', pitr: '', dur: '1 hour', config: '', claim: '', key: '', role: 'view' });
   let f = $state(F0());
-  const prod = $derived((at || env) === 'production');
+  const prod = $derived(/prod/i.test(at || env));
   const runs = (o: Op) => o[0] !== 'rollback';
   // the installation level (the mockup's LEVEL): observe shows the command and the prompt and runs nothing
   const level = $derived(frame.level || 'govern');
@@ -127,6 +127,12 @@
     busy = true; fail = '';
     try { plan = await api.deliveryPlan(req(o) as never); } catch (e) { plan = null; fail = why(e); } finally { busy = false; }
   }
+  // the mockup's one button: Pacto plans the operation, then proposes it as you with the plan's intent digest; a plan it
+  // predicts rejected stops there and shows its verdicts
+  async function go(o: Op) {
+    if (!plan?.intentDigest) await doPlan(o);
+    if (plan?.intentDigest && plan.predicted !== 'Rejected') await doPropose(o);
+  }
   async function doPropose(o: Op) {
     if (!stage || !plan?.intentDigest || busy) return;
     busy = true; fail = '';
@@ -151,7 +157,7 @@
   {#if plan}<dl class="kv"><dt>predicted</dt><dd>{plan.predicted || 'unknown'}</dd>{#if plan.question}<dt>a person decides</dt><dd>{plan.question}</dd>{/if}{#each plan.verdicts ?? [] as v, i (i)}<dt>{v.gate} gate</dt><dd>{v.result}{v.message ? ': ' + v.message : ''}</dd>{/each}{#each plan.next ?? [] as n, i (i)}<dt>{i ? '' : 'next'}</dt><dd>{n}</dd>{/each}</dl>{/if}
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions">{#if level !== 'observe'}{#if runs(op)}{#if plan?.intentDigest}<button type="button" class="btn primary" disabled={busy} onclick={() => op && doPropose(op)}>{prod ? 'Request approval' : 'Confirm'}</button>{:else}<button type="button" class="btn primary" disabled={busy} onclick={() => op && doPlan(op)}>Plan {op[1].toLowerCase()}</button>{/if}{:else}<a class="btn primary" href="#/delivery/stages" data-dclose="1">Open the Stages</a>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions">{#if level !== 'observe'}{#if runs(op)}<button type="button" class="btn primary" disabled={busy} onclick={() => op && go(op)}>{prod ? 'Request approval' : 'Confirm'}</button>{:else}<a class="btn primary" href="#/delivery/stages" data-dclose="1">Open the Stages</a>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env} · level {level}</span></h3><p class="more">Every operation is planned, shows its impact, follows the operation policy and lands in the Audit log. Agents may prepare; {env === 'production' ? 'production waits for an approval where the Stage asks for one' : 'a person confirms'}. No shell, no exec.</p>

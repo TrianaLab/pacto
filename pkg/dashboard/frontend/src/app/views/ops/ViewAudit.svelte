@@ -48,7 +48,7 @@
   const lo = $derived(q2.since ? Date.parse(q2.since) : span[0]);
   const hi = $derived(q2.until ? Date.parse(q2.until) : span[1]);
   const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${new Date(lo).toISOString().slice(11, 16)} – ${q2.until ? new Date(hi).toISOString().slice(11, 16) : 'now'}` : `${day(lo)} – ${q2.until ? day(hi) : 'now'}`);
+  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${new Date(lo).toISOString().slice(11, 16)} – ${q2.until ? new Date(hi).toISOString().slice(11, 16) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
 
   const ags = (k: string, flag: string) => (sel(k).length ? ` --${flag} ${sel(k).join(',')}` : '');
   const sinceArg = $derived(q2.since ? ` --since ${q2.since.slice(0, 16)}` : '');
