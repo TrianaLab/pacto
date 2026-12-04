@@ -142,7 +142,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
 | D-133 | services | Deprecate service opens no dialog with a Deprecate confirm [contracts-16]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-134 | services | The remove request opens no dialog with a "Request: remove" confirm [contracts-17]. | audit UC-SERVICE-LIFECYCLE edge |
-| D-135 | offerings | Retire offering opens a dialog with Close only, no Retire confirm [catalog-13, catalog-18]. | audit UC-OFFER-AUTHOR edge |
 | D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
 | D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
@@ -207,16 +206,12 @@ the journeys in `journeys/audit.spec.ts`.
 | D-217 | home | The inferred lens (`?lens=inferred`) adds its banner but leaves everything Home lists unchanged [contracts-14]. | invariants UC-HOME edge |
 | D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
 | D-219 | contracts | An infrastructure claim names no digest it is pinned to and shows "phase unknown" [contracts-30]. | invariants UC-CONTRACT happy |
-| D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
 | D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
-| D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |
 | D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
 | D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
 | D-225 | build | The Owner hint says an empty owner keeps the one Pacto read, yet Review and publish refuses it with OwnerRequired [build-24]. | invariants UC-BUILD-WRITE happy |
 | D-226 | delivery | Next step up opens "Ask: pay-agent goes to auto-nonbreaking": the title names the raw autonomy level, and Ask stays enabled although the plan says proposing it is refused [delivery-06]. | audit UC-AUTONOMY edge |
 | D-227 | delivery | Each ladder chip is captioned with its whole Needs you question after a leading comma (", payments-ledger 1.6.0 changes the refunds API ... Promote it to test?") [delivery-14]. | audit UC-FEED edge |
-| D-228 | catalog | The inferred golden path springboot-service, listed under Golden paths, opens "No golden path named springboot-service", whose copy runs "see it.Back to golden paths" [catalog-19]. | audit UC-GP-ACCEPT edge |
-| D-229 | metrics | The Showing filter on Metrics sits on its own row under the page title instead of in the header row [metrics-13]. | audit UC-METRICS edge |
 | D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
 | D-231 | delivery | The delivery Code dialog names environments.yaml and "Published as delivery/environments" but no OCI reference to pull it from [delivery-22]. | audit UC-FEED edge |
 | D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
@@ -232,9 +227,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
 | D-243 | home | Group by Team keeps the map on the Names level of the highlighted item instead of returning to Groups [home-18]. | audit UC-MAP edge |
 | D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
-| D-245 | metrics | A deep link to Metrics opens on another scope than a click on Metrics when the sign-in answers late [metrics-10]. | audit UC-METRICS edge |
 | D-246 | build | An engine that fails to load on Build leaves the page with no message and no retry [build-33]. | audit UC-BUILD-WRITE edge |
-| D-247 | metrics | Contract completeness reads 75% over "39 of 111 fully described" (35%) [metrics-07]. | audit UC-METRICS edge |
 
 ## Audit findings whose check passes on this demo
 
@@ -247,3 +240,10 @@ a finding a journey title names that is neither in a row nor here.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [catalog-13, catalog-18] Retire offering opens a confirm with a Retire button: audit `[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire`.
+- [catalog-11] An offering's revisions are in version and publish order: invariants `[UC-OFFER-AUTHOR] edge: an offering's revisions are in version and date order`.
+- [metrics-11] The coverage chart draws the records its tiles read: invariants `[UC-METRICS] edge: the coverage chart is not empty while its tiles show the series`.
+- [catalog-19] The inferred golden path the list shows opens its own page: audit `[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page`.
+- [metrics-13] The Showing filter sits in the Metrics header row: audit `[UC-METRICS] edge: the Showing filter sits in the page header row`.
+- [metrics-10] A deep link to Metrics opens on the scope a click opens: audit `[UC-METRICS] edge: a deep link and a click give the same default scope`.
+- [metrics-07] Every percentage on Metrics agrees with its fraction: audit `[UC-METRICS] edge: every percentage agrees with the fraction beside it`.

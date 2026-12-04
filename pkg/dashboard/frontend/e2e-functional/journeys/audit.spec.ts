@@ -261,7 +261,7 @@ test.describe('UC-METRICS', () => {
     // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
     const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
     expect(t, 'the tiles draw a percentage over its fraction').toMatch(/\d+%\s+\d+ of \d+/);
-    await known('D-247', async () => expect(bad, 'percentages that disagree with their fraction').toEqual([]));
+    expect(bad, 'percentages that disagree with their fraction').toEqual([]);
   });
 });
 
@@ -311,10 +311,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/offerings/postgresql');
     const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
     if (await more.count()) await more.click();
-    await known('D-135', async () => {
-      await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
-      await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
-    });
+    await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
@@ -367,10 +365,8 @@ test.describe('UC-GP-ACCEPT', () => {
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();
-    await known('D-228', async () => {
-      expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
-      expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
-    });
+    expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
+    expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
   });
 });
 
@@ -379,7 +375,7 @@ test.describe('UC-METRICS', () => {
     await open(page, '#/metrics');
     const show = view(page).getByRole('button', { name: /^Showing:/ }).first();
     const [s, h] = [await show.boundingBox(), await title(page).boundingBox()];
-    await known('D-229', async () => expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height));
+    expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height);
   });
   test('[UC-METRICS] edge: the publish-to-promotion chart has an axis (metrics-12)', async ({ page }) => {
     await open(page, '#/metrics');
@@ -586,7 +582,7 @@ test.describe('UC-METRICS', () => {
     await expect(view(page).locator('h1')).toHaveText(/Metrics/);
     const clicked = await shown();
     await open(page, '#/metrics');
-    await known('D-245', async () => expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked));
+    expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked);
   });
 });
 
