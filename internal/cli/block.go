@@ -240,7 +240,9 @@ a parameter binds to and the reference page its schema source declares
 the fields under it. --detail install, for a producer, answers per member it
 installs on (--cluster narrows to one) whether the member holds it, the
 manifests the installer applies there and the cloud identity it runs under,
-never a credential.`,
+never a credential. The bare name of a whole-document kind (settings,
+policy, agent-access or ladder) reads that kind's own document, with no
+registry.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
 
@@ -248,7 +250,10 @@ never a credential.`,
   pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
 
   # Read what installing a producer takes on one member
-  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml`,
+  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml
+
+  # Every installation setting, its type and its tier
+  pacto block get settings --detail schema`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {

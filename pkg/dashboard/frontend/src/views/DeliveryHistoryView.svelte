@@ -367,7 +367,7 @@
                 <td data-label="Newest change">
                   {#if en}
                     <div class="cell-stack">
-                      <span>{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}</span>
+                      <span class="cell-clip" title={changeLabel(en)}>{#if en.operation}<svelte:element this={h.cluster ? 'span' : 'a'} href={h.cluster ? undefined : deliveryChangeUrl(h.namespace, en.operation)} title={elsewhere(h)}>{changeLabel(en)}</svelte:element>{:else}{changeLabel(en)}{/if}</span>
                       {#if en.from || en.to}<span class="t-meta cell-clip" title={moveTitle(en)}>{move(en)}</span>{/if}
                       {@render undoCell(h, en)}
                     </div>

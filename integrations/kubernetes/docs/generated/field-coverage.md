@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 142 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 143 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -191,6 +191,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `publish.artifacts[].build.command` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `publish.artifacts[].build.command[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `publish.artifacts[].sbom` | `static-only` | - | - | - | PUBLISH_SBOM_NOT_IMAGE |
+| `publish.artifacts[].scan` | `static-only` | - | - | - | SCHEMA_VIOLATION; ScanTooOld when the file was written before the build |
 | `publish.sign` | `static-only` | - | - | - | SCHEMA_VIOLATION; pacto publish refuses when omitted |
 | `publish.sign.keyless` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `publish.sign.identity` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -2459,6 +2460,18 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | PUBLISH_SBOM_NOT_IMAGE |
 | Limitations | Pacto never makes the SBOM; publish refuses a missing file or one that is not the format its name says |
 | Tests | unit: `pkg/validation/crossfield_test.go:TestValidatePublish`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].sbom/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].sbom/invalid` |
+
+### `publish.artifacts[].scan`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The scan result the build writes, attached and signed like the SBOM, or none to turn off SBOM generation and scanning. |
+| Runtime | `static-only` |
+| Evidence | none: pacto publish reads it; nothing at runtime does |
+| Rule | schema: none, or a .json or .sarif path |
+| Outcomes | SCHEMA_VIOLATION; ScanTooOld when the file was written before the build |
+| Limitations | Pacto never scans; absent, publish runs a scanner on PATH and attaches nothing when none is there |
+| Tests | unit: `pkg/publish/scan_test.go:TestScanNoneOptsOut`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].scan/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/publish.artifacts[].scan/invalid` |
 
 ### `publish.sign`
 

@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // OCISource resolves a set of registry references into contract revisions. It is
@@ -37,9 +38,18 @@ type OCISource struct {
 	// OwnerRights, when set with Provenance, stamps the owner rule's verdict
 	// on the provenance of each revision whose owner it checks.
 	OwnerRights OwnerRightsFunc
+	// Evidence, when set with Provenance, reads the vulnerability evidence
+	// of each revision's images and its exceptions once the provenance
+	// checks are done, under a budget of its own as long as theirs. Nil
+	// leaves revisions without evidence.
+	Evidence EvidenceFunc
 	// RegistryProbe, when set, probes each registry host the refs resolved
 	// on and adds one Registry row per host. Nil adds no rows.
 	RegistryProbe RegistryProbe
+	// ProvenanceBudget bounds the provenance and owner checks of one
+	// Collect, and on its own the evidence reads after them; zero is
+	// defaultProvenanceBudget.
+	ProvenanceBudget time.Duration
 	// probeBudget bounds every probe of one Collect; zero is defaultProbeBudget.
 	probeBudget time.Duration
 }
@@ -55,14 +65,19 @@ const defaultProbeBudget = 10 * time.Second
 // cannot check it reports as unknown.
 type ProvenanceFunc func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance
 
+// EvidenceFunc reads the vulnerability evidence of the images the revision
+// read from ref by source deploys, whose bundle is b, and the exceptions
+// attached to it. What it cannot read is unknown in the evidence.
+type EvidenceFunc func(ctx context.Context, source, ref string, b *contract.Bundle) (*vuln.Evidence, []vuln.Exception)
+
 // OwnerRightsFunc judges the owner changes among the revisions read by
 // source, in place: it stamps BundleProvenance.OwnerRight through each
 // revision's shared provenance.
 type OwnerRightsFunc func(ctx context.Context, source string, revs []fleet.ContractRevision)
 
-// provenanceBudget bounds all provenance checks of one Collect, so an
+// defaultProvenanceBudget bounds all provenance checks of one Collect, so an
 // unreachable registry costs a refresh at most this long.
-const provenanceBudget = 20 * time.Second
+const defaultProvenanceBudget = 20 * time.Second
 
 // provenanceWorkers is how many provenance checks of one Collect run at once.
 const provenanceWorkers = 8
@@ -84,7 +99,7 @@ func (s *OCISource) Kind() string { return "oci" }
 // Collect resolves each configured ref into a revision, then probes each
 // registry host a ref resolved on.
 func (s *OCISource) Collect(ctx context.Context) (*fleet.Collection, error) {
-	col, err := collectRefs(ctx, s.id, s.resolver, s.store, s.refs, s.Provenance, s.OwnerRights)
+	col, err := collectRefs(ctx, s)
 	if err != nil || s.RegistryProbe == nil {
 		return col, err
 	}
@@ -236,7 +251,8 @@ func (s *CacheSource) Collect(ctx context.Context) (*fleet.Collection, error) {
 
 // collectRefs resolves refs into revisions, turning per-ref failures into
 // record-level limitations so a partial result is never mistaken for empty.
-func collectRefs(ctx context.Context, id string, resolver *oci.Resolver, store oci.BundleStore, refs []string, check ProvenanceFunc, owners OwnerRightsFunc) (*fleet.Collection, error) {
+func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
+	id, resolver, store, refs, check, owners := s.id, s.resolver, s.store, s.refs, s.Provenance, s.OwnerRights
 	col := &fleet.Collection{}
 	var contracts []*contract.Contract
 	for _, ref := range refs {
@@ -266,7 +282,7 @@ func collectRefs(ctx context.Context, id string, resolver *oci.Resolver, store o
 	}
 	// The budget starts only once every ref is resolved: charging resolution to it
 	// would leave the later refs past the deadline on every refresh, unknown forever.
-	pctx, cancel := context.WithTimeout(ctx, provenanceBudget)
+	pctx, cancel := context.WithTimeout(ctx, cmp.Or(s.ProvenanceBudget, defaultProvenanceBudget))
 	defer cancel()
 	// provenanceWorkers checks at a time: one after another, a few dozen
 	// revisions over a slow registry outlast the budget and the later ones
@@ -289,7 +305,37 @@ func collectRefs(ctx context.Context, id string, resolver *oci.Resolver, store o
 		}
 		owners(pctx, id, views)
 	}
+	s.readEvidence(ctx, col)
 	return col, nil
+}
+
+// readEvidence fills each revision's evidence and exceptions,
+// provenanceWorkers at a time, under a budget of its own: sharing the
+// provenance checks' budget, a refresh of eight revisions that spent it on
+// signatures read every image's index coverage unknown (indexIncomplete).
+//
+// ponytail: one budget per pass, so a refresh takes at most twice
+// ProvenanceBudget. Measured over the in-process test registry, eight
+// revisions read their evidence (an images record, one signed scan and
+// their exceptions each) in 29ms cold and 14ms warm, at once; 20s leaves a
+// slow registry three orders of magnitude of room. Sync each image
+// repository once per refresh if a registry ever spends it.
+func (s *OCISource) readEvidence(ctx context.Context, col *fleet.Collection) {
+	if s.Evidence == nil {
+		return
+	}
+	ectx, cancel := context.WithTimeout(ctx, cmp.Or(s.ProvenanceBudget, defaultProvenanceBudget))
+	defer cancel()
+	var g errgroup.Group
+	g.SetLimit(provenanceWorkers)
+	for i := range col.Revisions {
+		g.Go(func() error {
+			r := &col.Revisions[i]
+			r.Evidence, r.Exceptions = s.Evidence(ectx, s.id, r.ResolvedRef, r.Bundle)
+			return nil
+		})
+	}
+	_ = g.Wait() // every goroutine returns nil
 }
 
 // maxInferredRevisionsRead is how many tags of an untagged inferred

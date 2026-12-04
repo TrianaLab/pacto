@@ -1,4 +1,4 @@
-# The member baseline (profile idp with the adapter on): the operator writes
+# The member baseline (profile platform with the adapter on): the operator writes
 # the one EnvironmentConfig pacto-member-baseline with the hub's public URL,
 # may write no other EnvironmentConfig, and the promoter creates the
 # pacto-environments namespace.
@@ -17,7 +17,7 @@ capabilities:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     - apiextensions.crossplane.io/v1
 set:
-  profile: idp
+  profile: platform
   registry: ghcr.io/acme
   delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
 tests:
@@ -89,11 +89,11 @@ tests:
             resources: [environmentconfigs]
             verbs: [create]
 
-  - it: outside profile idp the operator writes no EnvironmentConfig
+  - it: outside profile platform the operator writes no EnvironmentConfig
     template: templates/clusterrole.yaml
     documentSelector: {path: kind, value: ClusterRole}
     set:
-      profile: default
+      profile: govern
     asserts:
       - notContains:
           path: rules
@@ -102,7 +102,7 @@ tests:
             resources: [environmentconfigs]
             verbs: [create]
 
-  - it: under profile idp the promoter may create the pacto-environments namespace
+  - it: under profile platform the promoter may create the pacto-environments namespace
     template: templates/delivery/rbac.yaml
     documentIndex: 1
     asserts:

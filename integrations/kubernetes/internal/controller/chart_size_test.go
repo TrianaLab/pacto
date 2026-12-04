@@ -22,7 +22,7 @@ import (
 const helmReleaseBudget = 900 << 10
 
 // TestChartReleaseFitsHelmLimit packages the chart and renders it with every
-// idp install on, and checks that base64(gzip(chart archive + manifest)) stays
+// platform install on, and checks that base64(gzip(chart archive + manifest)) stays
 // under the budget. The release Secret stores the templates and files/ (the
 // vendored Flux and Crossplane payloads) as well as the manifest, gzipped and
 // base64-encoded.
@@ -38,8 +38,8 @@ func TestChartReleaseFitsHelmLimit(t *testing.T) {
 	}
 	manifest, err := exec.Command(helm, "template", "pacto", chart, "-n", "pacto",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy",
-		"--set", "profile=idp", "--set", "idp.flux.install=true", "--set", "idp.crossplane.install=true",
-		"--set", "idp.gateway.install=true", "--set", "idp.certManager.install=true").Output()
+		"--set", "profile=platform", "--set", "platform.flux.install=true", "--set", "platform.crossplane.install=true",
+		"--set", "platform.gateway.install=true", "--set", "platform.certManager.install=true").Output()
 	if err != nil {
 		t.Fatalf("helm template: %v", err)
 	}

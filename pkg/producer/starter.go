@@ -31,8 +31,9 @@ const (
 const starterGroup = "producers.pacto.trianalab.io"
 
 // Starter is the first draft of the hosted producer name on base. For a
-// Composition: a namespaced v2 XRD whose spec.parameters is closed, one
-// object per picked kind with its top-level spec.forProvider fields typed,
+// Composition: a namespaced v2 XRD whose spec.parameters is structural
+// (Kubernetes refuses additionalProperties beside properties in a CRD, and
+// prunes unknown fields anyway), one object per picked kind with its top-level spec.forProvider fields typed,
 // enumerated and defaulted as the provider's schema s reads them, and a
 // patch-and-transform Composition composing each kind from a base that
 // carries labels, patched from those parameters. For a chart: Chart.yaml,
@@ -63,7 +64,7 @@ func Starter(name, base string, s Schema, kinds []string, labels map[string]stri
 			patches = append(patches, map[string]any{"type": "FromCompositeFieldPath",
 				"fromFieldPath": "spec.parameters." + key + "." + f.name, "toFieldPath": "spec.forProvider." + f.name})
 		}
-		params[key] = closed(props)
+		params[key] = object(props)
 		apiVersion := k[:strings.LastIndex(k, "/")]
 		resources = append(resources, map[string]any{"name": key, "patches": patches, "base": map[string]any{"apiVersion": apiVersion,
 			"kind": k[len(apiVersion)+1:], "metadata": map[string]any{"labels": labels}, "spec": map[string]any{"forProvider": map[string]any{}}}})
@@ -76,7 +77,7 @@ func Starter(name, base string, s Schema, kinds []string, labels map[string]stri
 		"metadata": map[string]any{"name": plural + "." + starterGroup},
 		"spec": map[string]any{"scope": "Namespaced", "group": starterGroup, "names": map[string]any{"kind": kind, "plural": plural},
 			"versions": []any{map[string]any{"name": "v1alpha1", "served": true, "referenceable": true, "schema": map[string]any{"openAPIV3Schema": map[string]any{
-				"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object", "properties": map[string]any{"parameters": closed(params)}}}}}}}}}
+				"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object", "properties": map[string]any{"parameters": object(params)}}}}}}}}}
 	composition := map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "kind": "Composition", "metadata": map[string]any{"name": name},
 		"spec": map[string]any{"compositeTypeRef": map[string]any{"apiVersion": starterGroup + "/v1alpha1", "kind": kind}, "mode": "Pipeline",
 			"pipeline": []any{map[string]any{"step": "patch-and-transform", "functionRef": map[string]any{"name": "function-patch-and-transform"},
@@ -115,9 +116,17 @@ func forProviderFields(s Schema, kind string) []starterField {
 	return out
 }
 
-// closed is an object schema node with props and no other property.
+// object is a CRD object schema node with props: a CRD refuses
+// additionalProperties beside them, and prunes unknown fields anyway.
+func object(props map[string]any) map[string]any {
+	return map[string]any{"type": "object", "properties": props}
+}
+
+// closed is a JSON Schema object node with props and no other property.
 func closed(props map[string]any) map[string]any {
-	return map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+	n := object(props)
+	n["additionalProperties"] = false
+	return n
 }
 
 // starterNames are the kind and plural of the composite a starter for
@@ -155,11 +164,13 @@ func yamlOf(v any) []byte {
 
 // CheckHosted is the line-level refusals of a hosted producer's files on
 // base: every kind its Compositions (or, for a chart, its templates)
-// create that grants access, at the file and path it is read at
-// (ProducerResourceNotAllowed), what cannot be inventoried, and every
-// composed base that lacks a label of labels (ObjectNotLabeled). A
-// chart's labels are set when it renders, so they are not read here.
-func CheckHosted(base string, files map[string][]byte, charts ChartReader, labels map[string]string) []refusal.Refusal {
+// create that grants access or is a Secret, at the file and path it is
+// read at (ProducerResourceNotAllowed), what cannot be inventoried, and
+// every composed base that lacks a label of labels (ObjectNotLabeled).
+// The one Secret allowed is the connection Secret outputs (the outputs of
+// the offering the producer makes) declares (ConnectionSecret). A chart's
+// labels are set when it renders, so they are not read here.
+func CheckHosted(base string, files map[string][]byte, charts ChartReader, labels map[string]string, outputs Outputs) []refusal.Refusal {
 	var found []Found
 	var out []refusal.Refusal
 	if base == BaseChart {
@@ -169,7 +180,7 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 	}
 	for _, f := range found {
 		at := f.File + ":" + f.Path
-		if why := Denied(f.GVK); why != "" {
+		if why := Denied(f.GVK); why != "" && !ConnectionSecret(f, outputs) {
 			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why))
 		}
 		if f.Object == nil || !strings.HasSuffix(f.Path, ".base") {
@@ -184,4 +195,63 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 		}
 	}
 	return out
+}
+
+// ConnectionSecret reports whether f is the connection Secret outputs
+// declares: a composed core Secret, read as an object, named from the
+// composite's metadata.name (the resource name Pacto gives the use, which
+// the workload reads) in the composite's namespace, whose keys are exactly
+// outputs.keys. Anything Pacto cannot read for certain (a patch set, a
+// combine or transform on the name, a whole data map patched) is not it.
+func ConnectionSecret(f Found, outputs Outputs) bool {
+	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || dig(f.Object, "metadata", "namespace") != nil {
+		return false
+	}
+	keys, named := patchedSecret(f)
+	if !named {
+		return false
+	}
+	for _, field := range []string{"data", "stringData"} {
+		m, _ := f.Object[field].(map[string]any)
+		for k := range m {
+			keys[k] = true
+		}
+	}
+	return len(keys) == len(outputs.Keys) && !slices.ContainsFunc(outputs.Keys, func(k string) bool { return !keys[k] })
+}
+
+// patchedSecret is the keys the patches of f's resource write into the
+// Secret f, and whether one names it from the composite's metadata.name and
+// none writes what Pacto cannot read for certain (a patch set, a combine or
+// transform on the name, its namespace, a whole data map).
+func patchedSecret(f Found) (map[string]bool, bool) {
+	keys := map[string]bool{}
+	prefix := f.Rel
+	if prefix != "" {
+		prefix += "."
+	}
+	named := false
+	for _, p := range f.Patches {
+		typ, _ := p["type"].(string)
+		from, _ := p["fromFieldPath"].(string)
+		to, _ := p["toFieldPath"].(string)
+		rest, ok := strings.CutPrefix(cmp.Or(to, from), prefix)
+		switch {
+		case typ == "PatchSet":
+			return nil, false
+		case !ok:
+		case rest == "metadata.name":
+			if cmp.Or(typ, "FromCompositeFieldPath") != "FromCompositeFieldPath" || from != "metadata.name" || p["transforms"] != nil {
+				return nil, false
+			}
+			named = true
+		case strings.HasPrefix(rest, "metadata.namespace"), rest == "data", rest == "stringData", rest == "metadata", rest == "":
+			return nil, false
+		case strings.HasPrefix(rest, "data."):
+			keys[strings.TrimPrefix(rest, "data.")] = true
+		case strings.HasPrefix(rest, "stringData."):
+			keys[strings.TrimPrefix(rest, "stringData.")] = true
+		}
+	}
+	return keys, named
 }

@@ -219,6 +219,10 @@ type Facts struct {
 	// Allowed are the lists of the installation the values target; nil when
 	// none was read, which leaves every field closed against one unchecked.
 	Allowed *validation.AllowedLists
+	// Map is the installation's platform map, which says the offerings each
+	// environment makes available; nil when none was read, which leaves
+	// every environment unjudged.
+	Map *PlatformMap
 }
 
 // InstalledProducer is one package a member's inventory reports installed,

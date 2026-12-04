@@ -1,5 +1,5 @@
 {{- /*
-The Crossplane provider adapter's identity and privileges (profile idp,
+The Crossplane provider adapter's identity and privileges (profile platform,
 crossplane.adapter.enabled, the delivery recorder on; never under hardened).
 The operator applies the Deployment only while Crossplane is served and the
 Evidence Server runs; the chart renders what it runs as:

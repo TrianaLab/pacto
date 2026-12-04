@@ -131,6 +131,10 @@ type Row struct {
 	// Compliance is the changed service's compliance as the snapshot read it
 	// (a Compliance constant), "" when no snapshot was read.
 	Compliance string `json:"compliance,omitempty"`
+	// Vulnerabilities is the vulnerability verdict of the published revision
+	// the change replaces (its baseline) as the snapshot read it; nil when no
+	// snapshot was read.
+	Vulnerabilities *Vulnerabilities `json:"vulnerabilities,omitempty"`
 	// Refusals are the catalog refusals behind a blocked row and Suggestions
 	// the fixes Pacto knows for its pacto.yaml, each at most MaxRefusals and
 	// MaxSuggestions.
@@ -278,6 +282,29 @@ const (
 	// ComplianceNotRunning: the snapshot holds a record of the changed
 	// service that lists no target. Its badge reads "not running".
 	ComplianceNotRunning = "notRunning"
+)
+
+// Vulnerabilities is a row's vulnerability verdict: affected (Open
+// vulnerabilities no VEX or exception covers in trusted evidence),
+// notAffected (none in the scan of LastScan) or unknown, with Reason
+// (vuln's reasons, or notPublished for a service with no baseline in the
+// snapshot and notRead for one no evidence was read for). Revision is the
+// baseline's version.
+type Vulnerabilities struct {
+	Status   string    `json:"status"`
+	Reason   string    `json:"reason,omitempty"`
+	Revision string    `json:"revision,omitempty"`
+	Open     int       `json:"open,omitempty"`
+	LastScan time.Time `json:"lastScan,omitzero"`
+}
+
+// The statuses and the reasons of their own of Vulnerabilities.
+const (
+	VulnAffected     = "affected"
+	VulnNotAffected  = "notAffected"
+	VulnUnknown      = "unknown"
+	VulnNotPublished = "notPublished"
+	VulnNotRead      = "notRead"
 )
 
 // Changes is a row's semantic diff: breaking, compatible and potentially

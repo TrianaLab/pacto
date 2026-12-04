@@ -1,18 +1,18 @@
 {{- /*
-The installation's lists under profile idp (idp.allowed), for the reference
+The installation's lists under profile platform (platform.allowed), for the reference
 compositions, which re-check every value they read against them: a raw XR
 outside the lists composes nothing. Names, issuer URLs, client IDs and the
 client Secret's name and key; never a secret value. Beside them, the operator
-chart a member environment installs (idp.member: at this chart's version or
+chart a member environment installs (platform.member: at this chart's version or
 its digest, over plain HTTP from an insecure registry, with the platform's
 extra values) and the publisher rule a child installation inherits.
 Crossplane's ServiceAccount may get only these two ConfigMaps and the listed
 client Secrets, by name.
 */}}
-{{- if include "pacto-operator.idp" . }}
+{{- if include "pacto-operator.platform" . }}
 {{- $fullname := include "pacto-operator.fullname" . }}
 {{- $labels := include "pacto-operator.labels" . }}
-{{- $idp := .Values.idp | default dict }}
+{{- $idp := .Values.platform | default dict }}
 {{- $a := dig "allowed" dict $idp }}
 {{- $providers := list }}
 {{- $secrets := list }}

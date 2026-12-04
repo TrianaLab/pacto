@@ -80,17 +80,25 @@ func TestManifestsGateCitesCatalogCode(t *testing.T) {
 	}
 }
 
-// TestParameterRefusalCitesCatalogCode: the first parameter-space code is
-// the catalog's; other codes refuse nothing.
+// TestParameterRefusalCitesCatalogCode: each parameter-space code is the
+// catalog's, with its next step; other codes refuse nothing.
 func TestParameterRefusalCitesCatalogCode(t *testing.T) {
 	for _, c := range []refusal.Code{refusal.TierNotTunable, refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered,
 		refusal.ParameterRequired, refusal.ParameterSensitive} {
-		if got, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID", string(c)}); !ok || got != c {
-			t.Errorf("%s: %q %v", c, got, ok)
+		e, _ := refusal.Lookup(c)
+		if got, next, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID", string(c)}); !ok || got != string(c) || next != e.Next {
+			t.Errorf("%s: %q %q %v", c, got, next, ok)
 		}
 	}
-	if got, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID", string(refusal.OfferingAcceptanceUnknown)}); ok || got != "" {
+	if got, _, ok := parameterRefusal([]string{"ENVIRONMENT_VALUES_INVALID", string(refusal.OfferingAcceptanceUnknown)}); ok || got != "" {
 		t.Errorf("a code outside the parameter space refused it: %q", got)
+	}
+	// Every code is cited once, in order, with every next step.
+	in := []string{string(refusal.ParameterOutOfRange), string(refusal.TierNotTunable), string(refusal.ParameterOutOfRange)}
+	out, _ := refusal.Lookup(refusal.ParameterOutOfRange)
+	tier, _ := refusal.Lookup(refusal.TierNotTunable)
+	if got, next, ok := parameterRefusal(in); !ok || got != "ParameterOutOfRange,TierNotTunable" || next != out.Next+"; "+tier.Next {
+		t.Errorf("got %q %q %v", got, next, ok)
 	}
 }
 

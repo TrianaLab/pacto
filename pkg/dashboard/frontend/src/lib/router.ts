@@ -27,7 +27,8 @@ export interface Route {
     | 'delivery-change'       // /delivery/changes/:namespace/:name
     | 'delivery-history'      // /delivery/history[?namespace=&stage=]
     | 'delivery-publish'      // /delivery/publish
-    | 'metrics';              // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    | 'metrics'               // /metrics[?window=&metric=&environment=&offset=&limit=&servicesOffset=&servicesLimit=&depth=]
+    | 'settings';             // /settings[?q=]  the installation's settings (no nav item: the palette reaches it)
   params: Record<string, string>;
 }
 
@@ -122,6 +123,9 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/metrics: Pacto's outcomes over time. `offset` and `limit` page the records panel,
   // `servicesOffset` and `servicesLimit` the services table, `depth` the promotion-depth filter.
   if (path === 'metrics') return { view: 'metrics', params: pick(query, METRICS_QUERY) };
+
+  // #/settings: the installation's settings, `q` the key search.
+  if (path === 'settings') return { view: 'settings', params: pick(query, ['q']) };
 
   // #/impact?svc=&old=&new=&observed=1 — the superseded standalone impact deep link.
   // It parses to the Change analysis workspace so an old bookmark still lands on the
@@ -314,6 +318,11 @@ function pick(query: string, keys: readonly string[]): Record<string, string> {
     if (v) params[k] = v;
   }
   return params;
+}
+
+// settingsUrl builds the Settings route, q the key search.
+export function settingsUrl(q = ''): string {
+  return q ? `#/settings?q=${encodeURIComponent(q)}` : '#/settings';
 }
 
 // metricsUrl builds the Metrics route; every key is optional and empty ones are dropped.

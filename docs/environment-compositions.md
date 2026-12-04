@@ -33,7 +33,7 @@ pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
 The plan is one provision Operation with the offering pinned, its values
 checked against the offering's closed parameters and the impact and
 destructive gates. A temporary, non-production environment on a target in
-`idp.environments.unattendedTargets`, or on one that needs no ProviderConfig,
+`platform.environments.unattendedTargets`, or on one that needs no ProviderConfig,
 proceeds with no person; production, a rung and any other target wait for a
 person. An agent drafts the same request with `pacto_edit add_environments`
 and `pacto_block_plan`. A rung of the installation ladder comes from the chart
@@ -67,8 +67,10 @@ the hub's CA ConfigMap and the registry pull Secret, the publisher rule, the
 signed delivery policy with its signers' public keys and, when the hub
 verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
 The organization provisions what the baseline names: the CA ConfigMap and the
-pull Secret in the produced cluster, and the trusted-root Secret (key
-`trusted_root.json`) in the namespace of the composite. The composition
+pull Secret in the produced cluster, and the trusted-root Secret
+`member-trusted-root` (key `trusted_root.json`) in the namespace of the
+composite. It is a Secret of its own because only the promoter or
+break-glass writes `pacto-trusted-root` in a namespace Pacto manages. The composition
 passes the trusted root and the policy to the member chart
 (`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
 member accepts the same publishers as the hub and the OCIRepositories its
@@ -88,11 +90,13 @@ composition has vcluster sync both into the member by name, without reading
 them. Every produced cluster signs with that one recorder key.
 
 The member chart is pulled from OCI by digest only: set
-`idp.member.chartDigest` on the hub. Without it the vcluster composition
+`platform.member.chartDigest` on the hub. Without it the vcluster composition
 composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
 `<environment>-kubeconfig` stay in the namespace of the composite, where
-Pacto reads no Secret; the composition binds only its installer
-ServiceAccount there.
+Pacto reads no Secret; the composition composes no RBAC. Its HelmReleases run
+as `pacto-composition-installer`, which the chart renders there with its Role
+and RoleBinding (list other namespaces in
+`platform.compositionInstaller.namespaces`).
 
 ## The vcluster reference composition
 
@@ -174,11 +178,11 @@ object into `status.cluster`.
 Pacto never holds a cloud credential. The platform admin creates each
 ProviderConfig with a federated credential source, such as `IRSA`,
 `WebIdentity`, `PodIdentity` or `InjectedIdentity`, and lists its resource in
-the chart value `idp.environments.providerConfigResources` so Pacto may read
+the chart value `platform.environments.providerConfigResources` so Pacto may read
 its name and `spec.credentials.source`. A ProviderConfig that is missing
 makes its target unavailable (`ProviderConfigMissing`). Under profile `idp` a
 ProviderConfig with `source: Secret` is refused (`StaticCredentialsRefused`)
-unless `idp.environments.allowStaticCredentials` lists it.
+unless `platform.environments.allowStaticCredentials` lists it.
 
 The provider's identity needs only the permissions the managed cluster
 takes. A minimal AWS policy for the sketch above:

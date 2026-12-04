@@ -29,7 +29,6 @@ import (
 	"k8s.io/client-go/util/retry"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	cevent "sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -187,7 +186,8 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.streamConflict(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	if err := r.witness(ctx, stage); err != nil {
+	expires, err := r.witnessAndRevert(ctx, stage)
+	if err != nil {
 		return reconcile.Result{}, err
 	}
 	if err := r.recheck(ctx, stage); err != nil {
@@ -212,7 +212,29 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.raiseProvision(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	return reconcile.Result{RequeueAfter: r.resync(stage)}, nil
+	return reconcile.Result{RequeueAfter: r.resyncBy(stage, expires)}, nil
+}
+
+// witnessAndRevert witnesses edits made outside Pacto and reverts a
+// scale-override that expired, also one a promoter that restarted since
+// set: the record lives in the Stage's status. It returns how long until
+// the override still running expires (zero for none).
+func (r *StageReconciler) witnessAndRevert(ctx context.Context, stage *dv1.Stage) (time.Duration, error) {
+	if err := r.witness(ctx, stage); err != nil {
+		return 0, err
+	}
+	if err := r.witnessWorkload(ctx, stage); err != nil {
+		return 0, err
+	}
+	return RevertScaleOverride(ctx, r.Client, r.APIReader, stage, r.Now().UTC())
+}
+
+// resyncBy is resync, or sooner when a scale-override expires first.
+func (r *StageReconciler) resyncBy(stage *dv1.Stage, expires time.Duration) time.Duration {
+	if expires > 0 {
+		return min(r.resync(stage), expires)
+	}
+	return r.resync(stage)
 }
 
 // advance proposes the Stage's next level, raises its automatic promote
@@ -393,11 +415,11 @@ func (r *StageReconciler) autoPromote(ctx context.Context, stage *dv1.Stage) err
 		return err
 	}
 	for _, o := range ops {
-		// A trust, provision or restore operation never moves the pointer,
-		// so a person's open question about a new signer, a resource change
-		// or a restore holds no promote back.
+		// A trust, provision, restore or day-2 operation never moves the
+		// pointer, so a person's open question about a new signer, a
+		// resource change or a restore holds no promote back.
 		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision &&
-			o.Spec.Facet != delivery.FacetRestore {
+			o.Spec.Facet != delivery.FacetRestore && !delivery.IsDay2(o.Spec.Type) {
 			return nil
 		}
 	}
@@ -831,13 +853,7 @@ func (r *StageReconciler) raise(ctx context.Context, stage *dv1.Stage, kind stri
 // one it raised under that name before; one someone else took freezes the
 // Stage.
 func (r *StageReconciler) raiseNamed(ctx context.Context, stage *dv1.Stage, name string, spec delivery.OperationSpec) error {
-	op := &dv1.Operation{}
-	op.Namespace, op.Name = stage.Namespace, name
-	op.Labels = map[string]string{StageLabel: stage.Name}
-	controllerutil.AddFinalizer(op, dv1.RecordFinalizer)
-	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
-	op.Spec = spec
-	squat, err := createRaised(ctx, r.Client, op)
+	squat, err := raiseOperation(ctx, r.Client, stage, name, spec)
 	if err != nil {
 		return err
 	}
@@ -902,7 +918,7 @@ func (r *StageReconciler) recheck(ctx context.Context, stage *dv1.Stage) error {
 	if applied := parseOr(shipped.Status.Times.Applied); applied.After(from) {
 		from = applied
 	}
-	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), gateInput(shipped, stage, from, now))
+	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(shipped, stage, from, now), stage, r.Policy))
 	countVerdicts(vs)
 	check := &delivery.Recheck{Operation: s.LastOp, Digest: s.Pointer, At: ts(now), Verdicts: vs}
 	f := failing(vs)

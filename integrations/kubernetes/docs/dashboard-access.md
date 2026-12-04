@@ -22,7 +22,7 @@ that is not on loopback accepts only references to revisions in your view and
 reads each at its digest-pinned reference; it refuses a local path. A service known
 only from a registry, with no Pacto in any namespace, belongs to no namespace:
 only people who may list Pactos in every namespace see it, and for everyone
-else it is hidden like the rest. A provider of a platform offering is the
+else it is hidden, unless a Stage in a namespace you read delivers it. A provider of a platform offering is the
 exception when its contract declares the offering and every Kubernetes source
 answered: every signed-in person sees its owner, offering and versions, with
 all its targets hidden. Its consumers follow their own namespaces, and the

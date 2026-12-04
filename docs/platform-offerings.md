@@ -139,21 +139,21 @@ newest readable revision:
 - a `policies` entry named after the provider when the provider declares a
   policy or ships `policy/schema.json`, and neither entry above applies.
 
-The snippet carries the same entries twice: as YAML in `yaml` and as
-structured contract entries in `entries` (`dependency`, `configurations` and
-`policy`), so an agent can add them without parsing YAML. The dependency `ref`
-is the provider's registry repository without a tag or
-digest. A deprecated current revision adds a comment saying so. A provider
+The snippet carries its entries as YAML in `yaml` and, on the offering page
+and in `pacto_fleet_entity`, as contract entries in `entries` (`dependency`,
+`configurations` and `policy`) an agent adds without parsing YAML. The
+dependency `ref` is the provider's registry repository without a tag or
+digest. A deprecated current revision adds a comment. A provider
 no registry publishes has no snippet.
 
 ## Offerings you may consume
 
-List consumable offerings with
+List them with
 `pacto block list --kind offering --consumable` (details:
 `pacto fleet offerings --consumable`), `pacto_fleet_entities` with
-`consumable: true`, or the Offerings view's **Only offerings you may
+`consumable: true` or the Offerings view's **Only offerings you may
 consume** filter. Each row lists the
-providers in your view whose newest revision is accepted, with:
+providers in your view whose newest revision is accepted:
 
 - `acceptance` and `publisher`: `declaration` for a person's verified
   declaration the signer policy allows, `publisher` for a verified signer an
@@ -165,8 +165,8 @@ providers in your view whose newest revision is accepted, with:
   bounds. A field with no `x-pacto-tier` reads `contract`;
 - `classes`: the enum of the `class` property;
 - `guarantees`: the interfaces that declare guarantees;
-- `snippet`: the [consume snippet](#consume-snippet), which `pacto validate`
-  accepts as is once every field in `missingValues` has a value.
+- `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
+  `pacto validate` accepts once every field its comments ask for has a value.
 
 Acceptance covers the listed digest; run pacto lock to pin it.
 

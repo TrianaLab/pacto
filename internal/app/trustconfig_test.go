@@ -14,11 +14,11 @@ import (
 func loadContributionTrust(t *testing.T, repo string) error {
 	t.Helper()
 	dir := t.TempDir()
-	if _, err := (&Service{}).GenerateKey(dir, "", "idp", "", false); err != nil {
+	if _, err := (&Service{}).GenerateKey(dir, "", "platform", "", false); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, "trust.yaml")
-	body := "apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n  - {keyId: idp-2026, producerId: my-idp, publicKeyFile: idp.pub, allowedContractRepos: [ghcr.io/acme/contracts, " + repo + "]}\n"
+	body := "apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n  - {keyId: idp-2026, producerId: my-idp, publicKeyFile: platform.pub, allowedContractRepos: [ghcr.io/acme/contracts, " + repo + "]}\n"
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}

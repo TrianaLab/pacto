@@ -54,7 +54,7 @@ func fakeIdP(t *testing.T) *httptest.Server {
 	return srv
 }
 
-func fakeDashboard(t *testing.T, idp string) *httptest.Server {
+func fakeDashboard(t *testing.T, platform string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	var srv *httptest.Server
@@ -64,7 +64,7 @@ func fakeDashboard(t *testing.T, idp string) *httptest.Server {
 			prompt = "&prompt=login"
 		}
 		http.SetCookie(w, &http.Cookie{Name: "__Host-pacto-login", Value: "st"})
-		http.Redirect(w, r, idp+"/auth?state=st&redirect_uri="+url.QueryEscape(srv.URL+"/auth/callback")+prompt, http.StatusFound)
+		http.Redirect(w, r, platform+"/auth?state=st&redirect_uri="+url.QueryEscape(srv.URL+"/auth/callback")+prompt, http.StatusFound)
 	})
 	mux.HandleFunc("/auth/callback", func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie("__Host-pacto-login"); err != nil || c.Value != "st" {
@@ -92,8 +92,8 @@ func runOut(t *testing.T, args ...string) (string, error) {
 }
 
 func TestDashboardLoginSingleSignOnAndFresh(t *testing.T) {
-	idp := fakeIdP(t)
-	dash := fakeDashboard(t, idp.URL)
+	platform := fakeIdP(t)
+	dash := fakeDashboard(t, platform.URL)
 	jar := filepath.Join(t.TempDir(), "jar")
 	first, err := runOut(t, "dashboard", "-dashboard", dash.URL, "-user", "alice", "-password", "pw", "-jar", jar)
 	if err != nil || first != "session-c1" {
@@ -115,13 +115,13 @@ func TestDashboardLoginSingleSignOnAndFresh(t *testing.T) {
 }
 
 func TestToken(t *testing.T) {
-	idp := fakeIdP(t)
-	tok, err := runOut(t, "token", "-issuer", idp.URL, "-client", "client", "-secret", "s", "-redirect", "http://127.0.0.1:1/cb",
+	platform := fakeIdP(t)
+	tok, err := runOut(t, "token", "-issuer", platform.URL, "-client", "client", "-secret", "s", "-redirect", "http://127.0.0.1:1/cb",
 		"-user", "alice", "-password", "pw")
 	if err != nil || tok != "id-c1" {
 		t.Fatalf("token: %q %v", tok, err)
 	}
-	if _, err := runOut(t, "token", "-issuer", idp.URL, "-client", "client", "-secret", "x", "-redirect", "http://127.0.0.1:1/cb",
+	if _, err := runOut(t, "token", "-issuer", platform.URL, "-client", "client", "-secret", "x", "-redirect", "http://127.0.0.1:1/cb",
 		"-user", "alice", "-password", "pw"); err == nil {
 		t.Fatal("a refused client gets no token")
 	}
@@ -145,7 +145,7 @@ func TestUsage(t *testing.T) {
 }
 
 func TestOpen(t *testing.T) {
-	idp := fakeIdP(t)
+	platform := fakeIdP(t)
 	var got url.Values
 	listener := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL.Query()
@@ -156,7 +156,7 @@ func TestOpen(t *testing.T) {
 		_, _ = w.Write([]byte("Logged in.\n"))
 	}))
 	t.Cleanup(listener.Close)
-	login := idp.URL + "/auth?prompt=login&state=s1&redirect_uri=" + url.QueryEscape(listener.URL+"/callback")
+	login := platform.URL + "/auth?prompt=login&state=s1&redirect_uri=" + url.QueryEscape(listener.URL+"/callback")
 	out, err := runOut(t, "open", "-url", login, "-user", "alice", "-password", "pw")
 	if err != nil || out != "Logged in." || got.Get("state") != "s1" {
 		t.Fatalf("open: %q %v %v", out, err, got)
@@ -168,7 +168,7 @@ func TestOpen(t *testing.T) {
 		!strings.Contains(err.Error(), "the command refused the login") {
 		t.Fatalf("a refused login: %v", err)
 	}
-	for _, bad := range []string{"%zz", "http://x/?redirect_uri=%zz", idp.URL + "/auth?redirect_uri=" + url.QueryEscape("http://127.0.0.1:1/cb") + "&x=1"} {
+	for _, bad := range []string{"%zz", "http://x/?redirect_uri=%zz", platform.URL + "/auth?redirect_uri=" + url.QueryEscape("http://127.0.0.1:1/cb") + "&x=1"} {
 		if _, err := runOut(t, "open", "-url", bad, "-user", "alice", "-password", "wrong"); err == nil {
 			t.Fatalf("%s: no error", bad)
 		}

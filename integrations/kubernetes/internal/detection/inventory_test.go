@@ -393,7 +393,7 @@ func TestInventoryHardenedOnlyFromProfile(t *testing.T) {
 		want    string
 	}{
 		{nil, "the operator may not list clusters.cluster.x-k8s.io"},
-		{[]string{"hardened"}, "the operator may not list clusters.cluster.x-k8s.io; profile hardened renders no ClusterRole"},
+		{[]string{"namespace"}, "the operator may not list clusters.cluster.x-k8s.io; scope namespace renders no ClusterRole"},
 	} {
 		f := &inv{t: t, errs: map[string]error{capiGroup + "/ClusterList": forbidden}}
 		c := newClient(f.funcs(), operatorDeployment())

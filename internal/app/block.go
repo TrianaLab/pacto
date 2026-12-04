@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"k8s.io/client-go/dynamic"
+
 	"github.com/trianalab/pacto/v4/internal/producerpkg"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -21,19 +23,30 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path, producer), its registry, who
-// uses a block in the caller's fleet view, the reader of producer schemas,
-// the render of an offering that hosts its producer, the objects Pacto
-// wrote and the sandbox instances a test starts.
+// planners (service, offering, golden path, producer, adoption and the
+// installation's own documents), its registry, who uses a block in the
+// caller's fleet view, the reader of producer schemas, the render of an
+// offering that hosts its producer, the objects Pacto wrote and the sandbox
+// instances a test starts.
 func (s *Service) BlockKernel() *block.Kernel {
 	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
 		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: func(ctx context.Context) block.Facts { return BlockCallerOf(ctx).Facts }})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts})
+}
+
+// blockFacts are the installation facts of the caller: what its surface
+// read, with the platform map it read.
+func blockFacts(ctx context.Context) block.Facts {
+	bc := BlockCallerOf(ctx)
+	f := bc.Facts
+	f.Map = bc.Map
+	return f
 }
 
 // errNoPlatformMap is why availability is unknown: the platform map, which
@@ -71,7 +84,10 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
 		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
 			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
-		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s}}
+		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
+		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
+		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
+		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -82,8 +98,9 @@ type BlockCaller struct {
 	Declare DeclareRequest
 	Accept  AcceptOptions
 	// Delivery is the caller's delivery client on the hub: an environment
-	// plan reads its policy and ladder, and its publish proposes there.
-	// Nil plans with the default policy and no ladder, and publishes
+	// plan reads its policy and ladder, and its publish proposes there; an
+	// adoption plan reads the cluster with it, as the caller. Nil plans
+	// with the default policy and no ladder, reads none and publishes
 	// nothing.
 	Delivery *Delivery
 	// RunTrust is whom the person trusts for this run, on an import or a
@@ -100,6 +117,34 @@ type BlockCaller struct {
 	// file, or the advertisement of the installation --detected names):
 	// none when the surface read none.
 	Facts block.Facts
+	// Map is the installation's platform map the caller read, which an
+	// offering's values per environment and a ladder plan are checked
+	// against; nil when none was.
+	Map *block.PlatformMap
+	// MapBase is the digest of the declaration Map was read from, "" when
+	// none was published: a ladder publish over another map is refused.
+	MapBase string
+	// Gates is the type of each gate block the caller read, by name, which
+	// one gate of each type per ladder step is checked against; a gate it
+	// does not name counts for no type.
+	Gates map[string]string
+	// Release is the operator Deployment of the installation as the caller
+	// read it (PactoRelease), whose managers tell whether a GitOps tool
+	// applies Pacto's release; nil when none was read.
+	Release *workloadmanager.Object
+	// Managed reads the objects Pacto manages (relation managed) a
+	// settings plan that lowers the profile must hand over first; nil when
+	// no inventory is configured, which refuses the lowering.
+	Managed func(context.Context) (block.TouchedPage, error)
+	// OpenAPI reads the target cluster's OpenAPI a placement's limits are
+	// judged against; nil leaves them unchecked.
+	OpenAPI block.OpenAPIReader
+	// Objects reads the target cluster's dynamic client a placement's
+	// objects are compared with (their drift); nil leaves the drift unknown.
+	Objects dynamic.Interface
+	// Live is what Pacto's release runs with, for a settings plan's
+	// declared-versus-live drift; nil when it was not read.
+	Live *LiveValues
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
@@ -298,7 +343,8 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // filtered by kind. A page reads at most q.Limit entries, matching or not,
 // so a kind filter answers a short page with Next rather than pulling the
 // whole index. An index read in part, or a listed bundle that cannot be
-// read, makes the page partial.
+// read, makes the page partial. The settings kind lists the settings
+// history instead (settingsHistory).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
 // the caller may consume in the fleet the registry publishes.
@@ -308,6 +354,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Kind == block.KindSource {
 		return g.s.listSources(ctx, q)
+	}
+	if q.Kind == block.KindSettings {
+		return g.s.settingsHistory(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool

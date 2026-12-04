@@ -92,9 +92,18 @@ var mcpElsewhere = map[string]string{
 	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
 	"source in use":                            "internal/app TestSourceDeleteInUse",
+	"member in use":                            "internal/app TestMemberPlan",
 	// A federated read answers in pacto_fleet_status, never a block plan.
 	"federation cycle":    "internal/mcp TestStatusFederationRefusals",
 	"federation too deep": "internal/mcp TestStatusFederationRefusals",
+	// The installation's own kinds and the adoption plan answer on pacto_block_plan.
+	"settings owned by GitOps":        "internal/app TestSettingsGitOpsOwnedReturnsCode",
+	"adoption target ambiguous":       "internal/app TestAdoptPlanAmbiguousName; internal/cli TestAdoptPlanShapesMatch",
+	"settings key not declared":       "TestSettingsRowsOverMCP",
+	"settings value out of range":     "TestSettingsRowsOverMCP",
+	"setting needs a person":          "TestSettingsRowsOverMCP",
+	"gate declaration open":           "TestSettingsRowsOverMCP",
+	"placement in a system namespace": "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

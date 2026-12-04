@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // The acceptance record: a person accepts proposed dependency fields of a
@@ -37,6 +38,10 @@ const (
 	AcceptanceDraftTagPrefix = "pacto-accept-draft-"
 	AcceptKindRanges         = "ranges"
 	AcceptKindBreak          = "break"
+	// AcceptKindVulnerability is a person's exception for one vulnerability
+	// in the accepting version, until a date: what pacto.vulnerabilities
+	// reads as a cover.
+	AcceptKindVulnerability = "vulnerability"
 	// MaxAcceptances is the most acceptance records a reader opens per
 	// subject; MaxAcceptanceBytes the largest record layer it fetches.
 	MaxAcceptances     = 50
@@ -49,10 +54,11 @@ type AcceptanceRecord struct {
 	// of the bundle the record is attached to.
 	Service string `json:"service"`
 	Version string `json:"version"`
-	// Kind is ranges or break.
-	Kind   string          `json:"kind"`
-	Ranges []AcceptedRange `json:"ranges,omitempty"`
-	Break  *AcceptedBreak  `json:"break,omitempty"`
+	// Kind is ranges, break or vulnerability.
+	Kind          string                 `json:"kind"`
+	Ranges        []AcceptedRange        `json:"ranges,omitempty"`
+	Break         *AcceptedBreak         `json:"break,omitempty"`
+	Vulnerability *AcceptedVulnerability `json:"vulnerability,omitempty"`
 	// Intent is AcceptanceIntent of the record and its subject.
 	Intent string `json:"intent,omitempty"`
 }
@@ -74,6 +80,24 @@ type AcceptedBreak struct {
 	Version      string `json:"version"`
 	Announcement string `json:"announcement"`
 	Bundle       string `json:"bundle,omitempty"`
+}
+
+// AcceptedVulnerability is one accepted vulnerability: its id (a CVE or the
+// scanner's own id), the last day it is accepted (YYYY-MM-DD, UTC) and why.
+type AcceptedVulnerability struct {
+	ID     string `json:"id"`
+	Until  string `json:"until"`
+	Reason string `json:"reason"`
+}
+
+// Expires is when v stops covering: the start of the day after Until, UTC.
+// An unreadable Until is the zero time, so it covers nothing.
+func (v AcceptedVulnerability) Expires() time.Time {
+	at, err := time.Parse(time.DateOnly, v.Until)
+	if err != nil {
+		return time.Time{}
+	}
+	return at.AddDate(0, 0, 1)
 }
 
 // AcceptanceStatement is an in-toto Statement v1 carrying an acceptance.
@@ -246,12 +270,74 @@ func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []S
 		}
 		return impact.AcceptRouted, route
 	}
-	if st.Predicate.Kind == AcceptKindBreak {
+	switch v := st.Predicate.Vulnerability; st.Predicate.Kind {
+	case AcceptKindBreak:
 		if why := impact.ExpiredBreak(expires, asOf); why != "" {
 			return impact.AcceptExpired, why
 		}
+	case AcceptKindVulnerability:
+		if v == nil {
+			return impact.AcceptExpired, "the exception names no vulnerability"
+		}
+		if !asOf.Before(v.Expires()) {
+			return impact.AcceptExpired, "the exception expired on " + v.Until
+		}
 	}
 	return impact.AcceptCounted, ""
+}
+
+// Exception is j as pacto.vulnerabilities reads it: a vulnerability record
+// a person who owns the service signed, unexpired when it was judged. Any
+// other record, a draft or a routed one, is no exception.
+func (j JudgedAcceptance) Exception() (vuln.Exception, bool) {
+	v := j.Record.Vulnerability
+	if j.Record.Kind != AcceptKindVulnerability || v == nil || j.State != impact.AcceptCounted {
+		return vuln.Exception{}, false
+	}
+	return vuln.Exception{ID: v.ID, Until: v.Expires(), Signer: j.Signer}, true
+}
+
+// JudgeException opens bundle, an acceptance record attached to subject
+// (sha256:<hex>), with verify and judges it as a pacto.vulnerabilities
+// exception of service (a service key) at version: one only for a
+// vulnerability record that belongs to that subject, service and version,
+// signed by a person owner lets accept, unexpired at asOf. Any other
+// record, or one that does not verify, covers nothing. A client and the
+// promoter judge every exception through it.
+func JudgeException(bundle []byte, verify func([]byte) (PublisherIdentity, time.Time, error), subject, service, version string, rules []SignerClassRule, owner AcceptanceOwner, asOf time.Time) (vuln.Exception, bool) {
+	var signer PublisherIdentity
+	st, _, err := OpenAcceptance(bundle, func(b []byte) (err error) {
+		signer, _, err = verify(b)
+		return err
+	})
+	if err != nil || ForeignAcceptance(st, service, version, subject) != "" {
+		return vuln.Exception{}, false
+	}
+	state, _ := JudgeAcceptance(st, signer, rules, owner, "", asOf)
+	return JudgedAcceptance{Record: st.Predicate, Signer: signer.Subject, State: state}.Exception()
+}
+
+// ForeignAcceptance says why a verified statement does not belong to
+// subject (sha256:<hex>) of service (a service key) at version, "" when it
+// does.
+func ForeignAcceptance(st AcceptanceStatement, service, version, subject string) string {
+	algo, hex, _ := strings.Cut(subject, ":")
+	if len(st.Subject) != 1 || st.Subject[0].Digest[algo] != hex {
+		return "its statement names another subject"
+	}
+	if st.Predicate.Service != service || st.Predicate.Version != version {
+		return fmt.Sprintf("it accepts for %s %s, not %s %s", st.Predicate.Service, st.Predicate.Version, service, version)
+	}
+	return ""
+}
+
+// DeclaredOwner is c's owner unless rec, its bundle's record, says the
+// owner was inferred: an inferred owner never accepts.
+func DeclaredOwner(c *contract.Contract, rec *contract.InferredRecord) contract.Owner {
+	if rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return strings.HasPrefix(f.Field, "service.owner") }) {
+		return contract.Owner{}
+	}
+	return c.Service.Owner
 }
 
 // HoldsOwnerRight reports whether the person signer may accept for service:

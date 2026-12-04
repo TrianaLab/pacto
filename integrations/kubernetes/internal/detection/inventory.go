@@ -21,6 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // The inventory reads are list only: detection is uncached and opens no
@@ -57,7 +58,7 @@ type InventoryConfig struct {
 // source reads unknown, never absent.
 func (d *Detector) inventory(ctx context.Context, argoServed, fluxServed, helmServed bool, argoErr, fluxErr error) ([]detect.Entry, *detect.Clusters) {
 	in := detect.InventoryInput{AsOf: d.Now().UTC(), Cluster: d.Cluster, Granted: d.Inventory.SecretNamespaces, Errs: map[string]error{},
-		Hardened: d.Installation != nil && slices.Contains(d.Installation.Profile, "hardened")}
+		Hardened: d.Installation != nil && slices.Contains(d.Installation.Profile, fleet.ScopeNamespace)}
 	if len(d.Namespaces) > 0 {
 		in.Scoped = scopedReason
 	}

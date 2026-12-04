@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -73,6 +74,10 @@ func (pl environmentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 // floor options.
 func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*EnvironmentPlan, error) {
 	bc := BlockCallerOf(ctx)
+	if s.scopeNamespaced(ctx, bc.Declare.Detected) {
+		return nil, refusal.New(refusal.EnvironmentNeedsPlatform, "environments["+c.Name+"]", "the installation "+bc.Declare.Detected+
+			" runs at scope namespace, with no promoter to propose the environment and no adapter to create it: environment offerings need profile platform at scope cluster")
+	}
 	snap, err := s.environmentFleet(ctx, cmp.Or(c.Registry, bc.Declare.Registry), bc.Declare.Detected)
 	if err != nil {
 		return nil, err
@@ -116,19 +121,51 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 	return ep, nil
 }
 
+// scopeNamespaced says the installation detected names advertises scope
+// namespace (formerly profile hardened, still read for an older operator),
+// where no environment is provisioned. An installation it cannot read is
+// no refusal: the plan reads the rest and the promoter decides.
+func (s *Service) scopeNamespaced(ctx context.Context, detected string) bool {
+	if detected == "" {
+		return false
+	}
+	read := s.InstallationConfig(detected)
+	if read == nil {
+		return false
+	}
+	d, _ := read(ctx)
+	return d != nil && (slices.Contains(d.Profile, fleet.ScopeNamespace) || slices.Contains(d.Profile, "hardened"))
+}
+
 // environmentFleet is the caller's fleet view: the declare request's
 // fleet, else the fleet the registry publishes with the operator's
 // detection at detected (k8s:<namespace>/<name> or a file), whose
 // ProviderConfigs judge the targets; empty reads none, so a target with a
 // ProviderConfig reads unknown.
 func (s *Service) environmentFleet(ctx context.Context, registry, detected string) (*fleet.FleetSnapshot, error) {
-	if snap := BlockCallerOf(ctx).Declare.Fleet; snap != nil {
+	bc := BlockCallerOf(ctx)
+	if snap := bc.Declare.Fleet; snap != nil {
 		return snap, nil
 	}
 	if registry == "" {
 		return nil, refusal.New(refusal.NoRegistry, "registry", "planning an environment reads the accepted revisions of a registry: pass --registry")
 	}
-	return s.Fleet(ctx, FleetOptions{Discover: []string{registry}, Detected: detected})
+	return s.Fleet(ctx, environmentFleetOptions(bc.Delivery, registry, detected))
+}
+
+// environmentFleetOptions read the services of registry's organization
+// index (a declaring service is no offering, so the listing drops it) and
+// its offerings. With a hub client d each revision's signature is judged
+// under the installation's trust, as the promoter accepts it; with none no
+// revision is accepted.
+func environmentFleetOptions(d *Delivery, registry, detected string) FleetOptions {
+	registry = strings.TrimSuffix(contract.TrimOCIScheme(registry), "/")
+	opts := FleetOptions{ReadIndex: oci.InstallationRepository(registry, oci.IndexRepository), Discover: []string{registry}, Detected: detected}
+	if d != nil {
+		opts.Provenance = NewProvenanceChecker()
+		opts.Provenance.Trust, opts.Provenance.TrustedRoot = d.InstallationTrust, d.TrustedRoot
+	}
+	return opts
 }
 
 // environmentSpec is the operation an environment plan proposes.

@@ -1,10 +1,10 @@
-# Delivery reference: IDP mode
+# Delivery reference: platform mode
 
-This page covers what the promoter creates under `profile: idp`, on top of the
+This page covers what the promoter creates under `profile: platform`, on top of the
 placement and Stages in
 [Delivery reference: environments](delivery-environments.md).
 
-Under `profile: idp` with Flux (`idp.flux.install`), a service no applier runs
+Under `profile: platform` with Flux (`platform.flux.install`), a service no applier runs
 yet gets, in each placed environment, an `OCIRepository` and a Kustomization
 or HelmRelease named `<service>-<environment>`. They are created suspended,
 and the pointer has no `spec.ref`, so nothing applies before a person.
@@ -51,12 +51,51 @@ change to `spec.verify` itself needs break-glass (see
 
 ## Namespaces
 
-With `delivery.environments.createNamespaces=true` in IDP mode, the promoter
+With `delivery.environments.createNamespaces=true` in platform mode, the promoter
 creates a missing namespace at once for a declared or observed placement. Any
 other waits until a person runs
 `pacto delivery ladder confirm --create-namespaces`, which signs the list of
 candidates that person may read. Pacto labels the namespaces it creates and
 deletes one only on `helm uninstall` with
 `delivery.uninstall.deleteNamespaces=true`, and only when its private state
-records it ([Leave Pacto delivery](delivery-exit.md)). `profile: hardened`
+records it ([Leave Pacto delivery](delivery-exit.md)). `scope: namespace`
 refuses the value.
+
+## Environment targets and limits
+
+An environment runs on one or more targets: a cluster member, a namespace on
+one, or an environment offering such as a vcluster, pinned by digest. Each
+target is one placement, planned with `pacto block plan placement/<name>`:
+
+```yaml
+environment: staging
+target: {cluster: team-a, namespace: team-a-staging}
+```
+
+An environment's `limits` in the platform map say what its namespace carries:
+`resourceQuota.hard`, `limitRange`, `defaultDeny`, `nodeSelector` and
+`namespaceLabels`. `ingressClassName` names the IngressClass its services
+use, and the plan refuses one the target cluster does not serve with
+`NotFound`. The plan renders those objects, judged against the target
+cluster's OpenAPI when a kubeconfig context named like the cluster reaches it.
+Otherwise the plan notes them as `LIMITS_UNCHECKED`. Under `profile: platform`
+the promoter creates them with each namespace it creates. Under `govern` the
+plan's objects are the code you apply. Through the same context the plan also
+reports each object as `missing`, `differs` or `same` on the cluster, which is
+all it does under `observe`. When the cluster cannot be read, the drift is
+unknown. A system namespace is refused with
+`NamespaceNotOwned`. On an environment offering target, `limits.offering`
+holds the offering's own values, checked against its schema.
+
+### Publish a placement
+
+`pacto block publish placement/<name>` signs the placement as you and pushes
+it to `<registry>/pacto-placements`. Only a person publishes one. The
+promoter of the cluster named in `target.cluster` reads it and places every
+service of that environment in `target.namespace`, as a declared placement.
+When a placement cannot be read or does not verify, the placement of that
+environment reads unknown until it does.
+
+The platform map's `maxLifetime` (such as `14d`) caps temporary
+environments. The promoter retires one once that time has passed since its
+first Stage was created, even when the contract's `expires` is later.

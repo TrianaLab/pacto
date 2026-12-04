@@ -95,7 +95,7 @@ type OfferingPick struct {
 type CreateOffering struct {
 	Repository   string
 	Repositories []string
-	Snippet      *fleet.ConsumeSnippet
+	Snippet      *fleet.ConsumableSnippet
 }
 
 // provides says repo is one of o's consumable providers.

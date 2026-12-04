@@ -22,6 +22,8 @@ var toolUse = map[string]string{
 		"Use pacto_fleet_entity instead when you know the service and want the revision the fleet runs.",
 	"pacto_check": "Use it when a contract on disk was written or edited and must validate before it is published. " +
 		"Use pacto_publish_plan instead when the contract validates and you want what publishing it needs.",
+	"pacto_export": "Use it when you need what Pacto installed and governs as a chart a person can review, push and reinstall. " +
+		"Use pacto_fleet_clusters instead when you only need which member clusters joined.",
 	"pacto_fleet_clusters": "Use it when you need the member clusters of this hub and why one is pending. " +
 		"Use pacto_fleet_entities instead when you need the services those clusters run.",
 	"pacto_delivery_autonomy": "Use it when you report how much delivery runs without a person and what blocks the next level. " +
@@ -71,6 +73,7 @@ var toolUse = map[string]string{
 		"Use pacto_fleet_entity instead when you need the revision's contract, configuration or policy.",
 	"pacto_fleet_search":   "Use it when you look services up by text, owner or status. Use pacto_fleet_entities instead when you need other kinds or totals.",
 	"pacto_fleet_status":   "Use it when you need the services and targets that fail a check, each with its code. Use pacto_fleet_attention instead when you triage by severity with next steps.",
+	"pacto_fleet_affected": "Use it when you need which services a vulnerability or a package range affects and who to tell. Use pacto_fleet_entity instead when you need one service's security state.",
 	"pacto_fleet_versions": "Use it when you pick a provider version of an offering that satisfies a range. Use pacto_fleet_entity instead when you need the offering's providers and consumers.",
 	"pacto_impact": "Use it when you need which consumers a change from one revision to another affects before it ships. " +
 		"Use pacto_check instead when you only validate one contract.",

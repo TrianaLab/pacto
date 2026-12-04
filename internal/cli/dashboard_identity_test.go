@@ -354,12 +354,12 @@ func TestLocalDashboardNamesTheKubeconfigUser(t *testing.T) {
 // The dashboard and the MCP server read one claim mapping from the same flags.
 func TestClaimsFlags(t *testing.T) {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", defaultDeps())
-	for f, v := range map[string]string{"oidc-username-claim": "email", "oidc-groups-claim": "roles", "oidc-groups-prefix": "idp:", "oidc-username-prefix": "-"} {
+	for f, v := range map[string]string{"oidc-username-claim": "email", "oidc-groups-claim": "roles", "oidc-groups-prefix": "platform:", "oidc-username-prefix": "-"} {
 		_ = cmd.Flags().Set(f, v)
 	}
 	tok := "h." + base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"https://idp","sub":"u","email":"carol@example.com","roles":["orders"]}`)) + ".s"
 	p := claimsFlags(flagString(cmd)).Person(tok)
-	expect(t, p.User == "carol@example.com" && len(p.Groups) == 1 && p.Groups[0] == "idp:orders", "the MCP server maps claims as its flags say: %+v", p)
+	expect(t, p.User == "carol@example.com" && len(p.Groups) == 1 && p.Groups[0] == "platform:orders", "the MCP server maps claims as its flags say: %+v", p)
 	v := viper.New()
 	v.Set("dashboard.oidc-username-claim", "email")
 	expect(t, claimsFlags(func(n string) string { return v.GetString("dashboard." + n) }).Person(tok).User == "carol@example.com", "the dashboard reads the same names")

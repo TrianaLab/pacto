@@ -70,6 +70,11 @@ type ProvenanceChecker struct {
 	rootErr error
 	rootAt  time.Time
 	trust   *installTrust
+	// evidence reads vulnerability evidence under this checker's trust, and
+	// sys the exceptions attached to a bundle (the zero value reads with the
+	// CLI's registry credentials).
+	evidence evidenceReader
+	sys      sysDeps
 
 	// TrustedRoot, when set, is the Sigstore trusted_root.json file the
 	// signatures are verified with instead of public-good Sigstore's, as an
@@ -81,6 +86,11 @@ type ProvenanceChecker struct {
 	// config it cannot read, judges against the rule inferred from the
 	// revision's own registry, which never reads verified.
 	Trust func(ctx context.Context) (Installation, error)
+
+	// Budget bounds every check of one fleet refresh: past it, what is left
+	// reads unknown until the next refresh. Zero is the registry source's
+	// default (20s).
+	Budget time.Duration
 }
 
 // NewProvenanceChecker returns a checker over the CLI's registry credentials
@@ -112,7 +122,20 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 	if c != nil {
 		service.Name = c.Service.Name
 	}
-	return p.check(ctx, source, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.checkFor(ctx, source, ref, service)
+}
+
+// checkFor is Check judging ref's signers as service's, a pin of service
+// counting: an evidence document attached to an image is judged as the
+// service whose revision deploys the image, in that bundle's domain
+// (service.Domain; empty is ref's own). Each service's outcome is
+// remembered apart, so an image two services deploy reads each one's pins.
+func (p *ProvenanceChecker) checkFor(ctx context.Context, source, ref string, service delivery.ServiceRef) *fleet.BundleProvenance {
+	key := ref
+	if service.Domain != "" {
+		key += " " + service.Domain + "/" + service.Name
+	}
+	return p.check(ctx, source, ref, key, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.judgeSignature(ctx, repo, digest, tm, sig, service)
 	})
 }
@@ -121,13 +144,14 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 // Pacto release signer of the default external catalog: a match is verified
 // with source release.
 func (p *ProvenanceChecker) CheckSigner(ctx context.Context, source, ref, identity, issuer string) *fleet.BundleProvenance {
-	return p.check(ctx, source, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.check(ctx, source, ref, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.verifySigner(ctx, repo, digest, tm, sig, identity, issuer), nil
 	})
 }
 
-func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge signatureJudge) *fleet.BundleProvenance {
-	if hit := p.recall(ref); hit != nil {
+// check checks ref with judge, remembered under key.
+func (p *ProvenanceChecker) check(ctx context.Context, source, ref, key string, judge signatureJudge) *fleet.BundleProvenance {
+	if hit := p.recall(key); hit != nil {
 		return hit
 	}
 	if ctx.Err() != nil {
@@ -136,7 +160,7 @@ func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge
 		return res // the next refresh checks again
 	}
 	res := p.compute(ctx, source, ref, judge)
-	p.remember(ref, res)
+	p.remember(key, res)
 	return cloneProvenance(res)
 }
 
@@ -270,7 +294,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 			t.rules = []delivery.PublisherRule{rule}
 		}
 	}
-	service.Domain = contract.OCIDomain(repo)
+	service.Domain = cmp.Or(service.Domain, contract.OCIDomain(repo))
 	pins, why, cut := t.pinsOf(ctx, service)
 	v, signers, commit := publish.CheckPublisher(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
 	keyHint := ""

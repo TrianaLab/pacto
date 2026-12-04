@@ -168,6 +168,12 @@ func TestObservedPactoPlacesOnAdoptedApplier(t *testing.T) {
 		!strings.Contains(p.Evidence, "applied by Argo CD") {
 		t.Fatalf("placement %+v", p)
 	}
+	// The operator records the ref the Pacto names, a tag as often as a
+	// digest: the repository is compared either way.
+	in.Pactos[0].Status.Contract.ResolvedRef = "oci://reg.example/acme/payments:1.4.0"
+	if p := ResolvePlacement(in); p.Namespace != "payments-staging" || p.Source != PlacementFromPacto {
+		t.Fatalf("tagged ref %+v", p)
+	}
 	// With no manager the Pacto is evidence only: inferred, for a person.
 	in.Managers = nil
 	if p := ResolvePlacement(in); p.Provenance != PlacementInferred || !p.Confirm {

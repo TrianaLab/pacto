@@ -42,7 +42,7 @@ var HostedKinds = []string{"CompositeResourceDefinition", "Composition"}
 // dependency as a pinned package object with dependency resolution off, a
 // provider's DeploymentRuntimeConfig pinning its ServiceAccount name, and a
 // hosted producer's CompositeResourceDefinition and Composition read from
-// files. A chart, or a hosted producer whose base is a chart, installs
+// files, whether its base is composition or own. A chart, or a hosted producer whose base is a chart, installs
 // nothing: its chart renders per claim. A hosted file of any other kind is
 // why nothing installs.
 func Manifests(d Doc, files map[string][]byte, source string) ([]map[string]any, error) {
@@ -53,7 +53,7 @@ func Manifests(d Doc, files map[string][]byte, source string) ([]map[string]any,
 	for _, dep := range d.Spec.Dependencies {
 		out = append(out, pkgObjects(packageKinds[dep.Type], depName(dep.Package), dep.Package)...)
 	}
-	if h := d.Spec.Hosted; h != nil && h.Base == "composition" {
+	if h := d.Spec.Hosted; h != nil && h.Base != BaseChart { // composition or own: XRDs and Compositions from files
 		hosted, err := hostedObjects(files, h.Files)
 		if err != nil {
 			return nil, err

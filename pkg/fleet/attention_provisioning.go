@@ -116,11 +116,6 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 		return severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
 	case st.Conformance == conformanceMismatch:
 		return mismatchItemKind(st)
-	case st.Wired == wiredNo:
-		// No new code: an unwired Secret is the provisioning family's
-		// nonconformance, with its own reason line.
-		return severityWarning, codeProvisioningNonconformant, "Workload does not read its connection Secret",
-			" is Ready, and no workload of " + consumer + " references its connection Secret"
 	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
 		return severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	case st.ExpiresAt != nil && !st.ExpiresAt.After(now):
@@ -133,6 +128,12 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 		// A hidden provider's reason is dropped by Restrict, so this never
 		// names it.
 		return severityWarning, codeProvisioningNotReady, "Resource is not ready", " is not ready: " + st.Reason
+	case st.Wired == wiredNo:
+		// No new code: an unwired Secret is the provisioning family's
+		// nonconformance, with its own reason line. Last, so it never hides
+		// an expiry or a stale or not-ready report about the same resource.
+		return severityWarning, codeProvisioningNonconformant, "Workload does not read its connection Secret",
+			" is Ready, and no workload of " + consumer + " references its connection Secret"
 	}
 	return "", "", "", ""
 }

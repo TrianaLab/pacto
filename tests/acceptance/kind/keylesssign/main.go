@@ -15,15 +15,17 @@
 // runs, so every digest it should vouch for is signed in one call; the
 // trusted root it wrote keeps verifying them afterwards.
 //
-//	keylesssign -serve FILE -root FILE -person EMAIL:PASSWORD
+//	keylesssign -serve FILE -root FILE [-person EMAIL:PASSWORD]
 //
-// keeps a private Sigstore running until it is stopped, beside the run's
-// identity provider for one test person (person.go), whose verified login
-// alone gets a person's certificate from its Fulcio. It writes the trusted
-// root, then FULCIO_URL, TSA_URL and OIDC_ISSUER as shell assignments to the
-// -serve FILE, so a person's `pacto block publish` logs in and signs through
-// it. -fulcio URL -tsa URL then sign the digests as the CI identity through
-// that running Sigstore, whose root -root already holds.
+// keeps a private Sigstore running until it is stopped. With -person it runs
+// beside the run's identity provider for one test person (person.go), whose
+// verified login alone gets a person's certificate from its Fulcio; without
+// it the Fulcio issues for the token's "sub" claim and checks no signature,
+// so a person's pacto command signs with SIGSTORE_ID_TOKEN. It writes the
+// trusted root, then FULCIO_URL, TSA_URL and (with -person) OIDC_ISSUER as
+// shell assignments to the -serve FILE. -fulcio URL -tsa URL then sign the
+// digests as the CI identity through that running Sigstore, whose root -root
+// already holds.
 package main
 
 import (
@@ -60,8 +62,8 @@ func main() {
 	issuer := flag.String("issuer", "https://token.actions.githubusercontent.com", "the OIDC issuer the certificate attests")
 	repository := flag.String("repository", "", "the source repository the certificate attests")
 	ref := flag.String("ref", "refs/heads/main", "the source ref the certificate attests")
-	serveTo := flag.String("serve", "", "keep the Sigstore and the person's identity provider running; write their URLs to this file")
-	person := flag.String("person", "", "with -serve, the test person as EMAIL:PASSWORD")
+	serveTo := flag.String("serve", "", "keep the Sigstore (and with -person the person's identity provider) running; write their URLs to this file")
+	person := flag.String("person", "", "with -serve, the test person as EMAIL:PASSWORD; without it the Fulcio checks no token signature")
 	fulcio := flag.String("fulcio", "", "sign through the served Fulcio at this URL, with the root -root holds")
 	tsa := flag.String("tsa", "", "with -fulcio, the served timestamp authority")
 	flag.Parse()
@@ -97,22 +99,26 @@ func sigstore(root, fulcio, tsa string) (*testutil.Sigstore, error) {
 	return &testutil.Sigstore{Fulcio: fulcio, TSA: tsa, Root: tr, RootJSON: raw}, nil
 }
 
-// serve starts a private Sigstore whose Fulcio issues a person's certificate
-// only for a login the person's identity provider verifies, writes its root
+// serve starts a private Sigstore whose Fulcio, with person set, issues a
+// person's certificate only for a login the person's identity provider
+// verifies (without it, for any token's sub), writes its root
 // to root, then the URLs to env (renamed into place, so a reader never sees
 // half of it).
 func serve(env, root, person string) error {
 	email, password, ok := strings.Cut(person, ":")
-	if root == "" || !ok || email == "" || password == "" {
-		return errors.New("usage: keylesssign -serve FILE -root FILE -person EMAIL:PASSWORD")
+	if root == "" || person != "" && (!ok || email == "" || password == "") {
+		return errors.New("usage: keylesssign -serve FILE -root FILE [-person EMAIL:PASSWORD]")
 	}
 	ss := testutil.New(tb{})
-	idp := newIdentityProvider(email, password)
-	ss.Person = idp.verify
+	vars := fmt.Sprintf("FULCIO_URL=%s\nTSA_URL=%s\n", ss.Fulcio, ss.TSA)
+	if person != "" {
+		idp := newIdentityProvider(email, password)
+		ss.Person = idp.verify
+		vars += "OIDC_ISSUER=" + idp.URL + "\n"
+	}
 	if err := os.WriteFile(root, ss.RootJSON, 0o600); err != nil {
 		return err
 	}
-	vars := fmt.Sprintf("FULCIO_URL=%s\nTSA_URL=%s\nOIDC_ISSUER=%s\n", ss.Fulcio, ss.TSA, idp.URL)
 	if err := os.WriteFile(env+".tmp", []byte(vars), 0o600); err != nil {
 		return err
 	}

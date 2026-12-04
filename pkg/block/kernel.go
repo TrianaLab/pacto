@@ -101,9 +101,19 @@ const (
 // differs from the proposed one.
 type AcceptRange struct{ Field, Range string }
 
+// AcceptVulnerability is one vulnerability a service owner accepts for
+// the service's newest published version: its id, the last day it is
+// accepted (YYYY-MM-DD) and why.
+type AcceptVulnerability struct {
+	ID     string `json:"id"`
+	Until  string `json:"until"`
+	Reason string `json:"reason"`
+}
+
 // Edit is a change to a block's values: once and per environment, against
 // the parameters of Block (the block they fill, such as the offering a
-// service consumes), the ranges it accepts and an overlay.
+// service consumes), the ranges or the vulnerability it accepts and an
+// overlay.
 type Edit struct {
 	Values       map[string]any
 	Environments map[string]map[string]any
@@ -116,6 +126,8 @@ type Edit struct {
 	// whose row says Live.
 	Set   map[string]any
 	Reset []string
+	// Vulnerability is an accept edit's exception for one vulnerability.
+	Vulnerability *AcceptVulnerability
 }
 
 // Change is one change to a block: its kind and name, the registry it is
@@ -172,9 +184,14 @@ type Plan struct {
 	// and publish compares it.
 	FactsDigest string
 	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed; nil with no renderer.
+	// value scrubbed; nil with no renderer. A planner that knows the
+	// objects itself (a placement's namespace and limits) sets them.
 	Render   []Object
 	Refusals []refusal.Refusal
+	// Detail is the planner's own plan when it says more than the
+	// declarations (an adoption's source switch and objects diff), which
+	// every surface answers whole; nil for none.
+	Detail any
 	// plannerIntent is the planner's own intent digest, before the kernel
 	// bound the head and facts to it.
 	plannerIntent string
@@ -451,7 +468,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
-		planned.Render, refused = k.render(ctx, draftOf(planned))
+		planned.Render, refused = k.renderOf(ctx, planned)
 		planned.Refusals = append(planned.Refusals, refused...)
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
@@ -760,8 +777,13 @@ func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 
 // resolve reads the block r pins: a reference with no digest is
 // BlockRefNotPinned and an unreadable one RegistryUnreadable, unless the
-// registry answered a refusal of its own.
+// registry answered a refusal of its own. The bare name of a whole-document
+// kind (settings, policy, agent-access, ladder) is that kind's own
+// document as the parameters, read with no registry.
 func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
+	if doc := DocumentRef(r); doc != nil {
+		return Block{Ref: r, Kind: Kind(r.Repo), Name: r.Repo, Params: doc}, nil
+	}
 	if k.o.Registry == nil {
 		return Block{}, noRegistry()
 	}

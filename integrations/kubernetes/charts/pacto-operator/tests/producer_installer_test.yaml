@@ -1,5 +1,5 @@
 # The producer installer (KB-S5-2, KB-S5-3): only at the platform level
-# (profile idp), exactly six resources, bounded by two admission policies.
+# (profile platform), exactly six resources, bounded by two admission policies.
 suite: producer installer
 templates:
   - templates/idp/producer-installer.yaml
@@ -15,40 +15,32 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 set:
-  profile: idp
+  profile: platform
   registry: ghcr.io/acme
 tests:
   - it: installer only at platform
     template: templates/idp/producer-installer.yaml
     asserts:
       - hasDocuments:
-          count: 7
+          count: 6
       - equal:
           path: metadata.name
           value: pacto-operator-producer-installer
         documentIndex: 0
-      # The accepted ConfigMap exists from install, empty: its binding denies
-      # every Crossplane write while its params are missing.
-      - equal:
-          path: metadata.name
-          value: pacto-operator-producer-installer-accepted
-        documentIndex: 6
-      - notExists:
-          path: data
-        documentIndex: 6
 
-  - it: no installer under hardened or default
+  - it: no installer under govern
     template: templates/idp/producer-installer.yaml
     set:
-      profile: default
+      profile: govern
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: no installer under hardened even with idp
+  - it: no installer under scope namespace even with platform
     template: templates/idp/producer-installer-admission.yaml
     set:
-      profile: [hardened, idp]
+      profile: platform
+      scope: namespace
       controller.watchNamespaces: [team-a]
     asserts:
       - hasDocuments:
@@ -157,7 +149,7 @@ tests:
     template: templates/idp/producer-installer-admission.yaml
     documentIndex: 2
     set:
-      idp.crossplane.install: true
+      platform.crossplane.install: true
     asserts:
       - contains:
           path: spec.matchConstraints.resourceRules[0].apiGroups

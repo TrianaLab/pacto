@@ -33,9 +33,9 @@ Workload ID, so no client secret is stored in the cluster.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.externalDNS.install=true --set idp.externalDNS.provider=azure \
-     --set 'idp.allowed.domains={apps.example.com}' \
-     --set-string "idp.externalDNS.serviceAccountAnnotations.azure\.workload\.identity/client-id=$CLIENT_ID"
+     --set platform.externalDNS.install=true --set platform.externalDNS.provider=azure \
+     --set 'platform.allowed.domains={apps.example.com}' \
+     --set-string "platform.externalDNS.serviceAccountAnnotations.azure\.workload\.identity/client-id=$CLIENT_ID"
    ```
 
 ## Check the setup

@@ -99,23 +99,23 @@ pacto block publish --plan import.plan.json
 ```
 
 An agent plans the same import with `pacto_block_plan` and the start
-`{import: "a/team-cache"}`; the CLI and MCP answer the same intent digest.
-`import:<ref>` names a block by its reference instead of a catalog entry.
+`{import: "a/team-cache"}` on `pacto mcp --transport stdio`; the CLI and MCP
+answer the same intent digest. Over HTTP it is refused `ExecuteNeedsStdio`:
+it would borrow the server's registry credentials.
+`import:<ref>` names a block by reference, not by catalog entry.
 A golden path imports the same way, as a template
 (`golden-path/go-http --start import:a/go-http`); a block of another kind is
 refused.
 
 The plan resolves the reference to a digest, verifies the signature, judges
 the signer against `blocks.publishers` and runs `pacto block test` locally.
-It shows the local verdict, the publisher's verdict and who trusts the
-publisher. Each failed check refuses with its own code, whatever verdict the
-publisher attached.
+It shows both verdicts and who trusts the publisher. Each failed check refuses with its own code.
 
 `pacto block publish` copies the block by digest with its signature
-referrers, byte for byte, so the publisher's signature still verifies on
+referrers, so the publisher's signature still verifies on
 your copy. It then writes the overlay and, last, your acceptance, both
 signed by the person who publishes. A block is consumable only once that
-acceptance exists. An acceptance whose overlay is missing reads as not
+acceptance exists. An acceptance without its overlay is not
 accepted.
 
 The overlay is a JSON Schema that may only refuse more. Pacto checks values

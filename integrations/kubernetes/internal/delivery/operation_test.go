@@ -1268,6 +1268,41 @@ func TestConclusionConflictTakesOneSeq(t *testing.T) {
 	}
 }
 
+// TestConclusionConflictKeepsRecorderFields: the recorder writes the intent
+// record between the Stage taking the seq and the conclusion write; the retry
+// keeps it beside the plan instead of erasing it (the delivery-records policy
+// would refuse that write, and the plan would be lost with it).
+func TestConclusionConflictKeepsRecorderFields(t *testing.T) {
+	e := baseEnv(t, opObj("p1", delivery.TypePromote, dA, dB, bot))
+	delete(e.reg.contracts, dB)
+	intent := &delivery.ApprovalRecordRef{Digest: "sha256:intent", Ref: "reg/streams@sha256:intent"}
+	conflicted := false
+	r := *e.op
+	r.Client = interceptor.NewClient(e.c, interceptor.Funcs{
+		SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+			if o, ok := obj.(*dv1.Operation); ok && o.Status.Phase == delivery.PhaseConcluded && !conflicted {
+				conflicted = true
+				var stored dv1.Operation
+				if err := c.Get(ctx, client.ObjectKeyFromObject(o), &stored); err != nil {
+					return err
+				}
+				stored.Status.IntentRecord = intent
+				if err := c.Status().Update(ctx, &stored, opts...); err != nil {
+					return err
+				}
+				return apierrors.NewConflict(schema.GroupResource{Group: dv1.GroupVersion.Group, Resource: "operations"}, o.Name, errors.New("modified"))
+			}
+			return c.Status().Update(ctx, obj, opts...)
+		},
+	})
+	e.op = &r
+	o := e.drive("p1")
+	wantOutcome(t, o, delivery.Rejected, "NotPublished")
+	if !conflicted || o.Status.IntentRecord == nil || *o.Status.IntentRecord != *intent || o.Status.Plan == nil {
+		t.Fatalf("the retry must keep the recorder's intent record and the plan: conflicted %v, intent %v, plan %v", conflicted, o.Status.IntentRecord, o.Status.Plan != nil)
+	}
+}
+
 // TestConclusionWriteFailureTakesOneSeq: the Stage took the seq, then the
 // operation's status write failed for a reason that is not a conflict. The
 // next reconcile finds the lock released, but the operation concludes from

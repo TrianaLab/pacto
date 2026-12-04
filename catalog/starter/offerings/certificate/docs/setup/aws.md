@@ -10,7 +10,7 @@ stored in the cluster.
 
    ```bash
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set idp.certManager.install=true
+     --set platform.certManager.install=true
    ```
 
 2. Create a policy that lets cert-manager answer challenges in the zone and
@@ -45,7 +45,7 @@ stored in the cluster.
          - dns01: {route53: {region: us-east-1}}
    EOF
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set 'idp.allowed.issuers={letsencrypt}' --set 'idp.allowed.domains={apps.example.com}'
+     --set 'platform.allowed.issuers={letsencrypt}' --set 'platform.allowed.domains={apps.example.com}'
    ```
 
 ## Check the setup

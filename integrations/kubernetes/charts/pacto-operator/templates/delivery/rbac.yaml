@@ -47,9 +47,12 @@ rules:
     resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
     verbs: [get, list, watch]
   {{- if include "pacto-operator.delivery.flux" . }}
+  # It creates the pointer of a declared Kustomization or HelmRelease it
+  # switches to the signed bundle, and deletes it on the way back; admission
+  # holds it to pointers labelled managed-by=pacto.
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [ocirepositories]
-    verbs: [get, list, watch, patch]
+    verbs: [get, list, watch, create, patch, delete]
   {{- end }}
   # It emits Events on the operations and Stages it holds, concludes, rolls
   # back and freezes.
@@ -65,16 +68,23 @@ rules:
   - apiGroups: [argoproj.io]
     resources: [applications]
     verbs: [get, list, watch, patch]
+  # It reads the AppProject of an Application declaring the OCI switch, so
+  # the plan says whether its sourceRepos allow the signed bundle.
+  - apiGroups: [argoproj.io]
+    resources: [appprojects]
+    verbs: [get]
   {{- end }}
   {{- if include "pacto-operator.delivery.flux" . }}
+  # It switches the source of a declared Kustomization or HelmRelease and
+  # back: admission holds the patch to sourceRef and path (chart and chartRef).
   - apiGroups: [kustomize.toolkit.fluxcd.io]
     resources: [kustomizations]
-    verbs: [get, list, watch]
+    verbs: [get, list, watch, patch]
   {{- end }}
   {{- if include "pacto-operator.delivery.fluxHelm" . }}
   - apiGroups: [helm.toolkit.fluxcd.io]
     resources: [helmreleases]
-    verbs: [get, list, watch]
+    verbs: [get, list, watch, patch]
   {{- end }}
   - apiGroups: [pacto.trianalab.io]
     resources: [pactos]
@@ -82,6 +92,15 @@ rules:
   - apiGroups: [apps]
     resources: [deployments, statefulsets, replicasets, daemonsets]
     verbs: [get]
+  {{- if include "pacto-operator.platform" . }}
+  # Profile platform runs day-2 operations: a restart sets the pod template's
+  # restartedAt and a scale-override a temporary spec.replicas on the Stage's
+  # workload. It never creates or deletes one. Under govern Pacto writes no
+  # workload and a day-2 operation that would is refused with the command.
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [patch]
+  {{- end }}
   - apiGroups: [batch]
     resources: [jobs, cronjobs]
     verbs: [get]
@@ -110,8 +129,8 @@ rules:
     resources: [gitrepositories]
     verbs: [get, list, watch]
   {{- end }}
-  {{- if or (include "pacto-operator.delivery.createNamespaces" .) (include "pacto-operator.idp" .) }}
-  # It creates the namespace a service is placed in and, under profile idp,
+  {{- if or (include "pacto-operator.delivery.createNamespaces" .) (include "pacto-operator.platform" .) }}
+  # It creates the namespace a service is placed in and, under profile platform,
   # pacto-environments, where the adapter writes the composites of
   # environments, labelled managed-by=pacto (the promoter-managed policy holds
   # it to that). It never deletes one.
@@ -119,8 +138,19 @@ rules:
     resources: [namespaces]
     verbs: [create]
   {{- end }}
+  {{- if include "pacto-operator.delivery.createNamespaces" . }}
+  # In a namespace it creates, it creates the quota, limit range and
+  # default-deny policy the platform map's limits set for the environment.
+  # It never updates or deletes one.
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges]
+    verbs: [get, create]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, create]
+  {{- end }}
   {{- if include "pacto-operator.delivery.createAppliers" . }}
-  # Under profile idp it creates, for a service no applier runs, the suspended
+  # Under profile platform it creates, for a service no applier runs, the suspended
   # Flux objects of each environment and the service's deployer account,
   # bound to the -deployer ClusterRole alone: bind on that one role, never
   # escalate. promoter-managed holds every write to labelled objects.
@@ -180,7 +210,7 @@ rules:
 ---
 # What a service's deployer account may touch in its own namespace: the
 # promoter binds it there with a RoleBinding when it creates the Flux objects
-# of a service no applier runs (profile idp), and Flux applies each version as
+# of a service no applier runs (profile platform), and Flux applies each version as
 # that account. Namespaced workload kinds only: nothing cluster-wide and
 # nothing of Pacto delivery, Flux or RBAC. No ClusterRole names Secrets: a
 # version that ships one applies once a person grants it with a Role there. Without it Flux applies as the
@@ -287,7 +317,9 @@ rules:
 # Whoever may edit a namespace (the built-in edit and admin roles, which also
 # update its workloads) may approve and propose there. The promoter counts an
 # approval only when a SubjectAccessReview says its author may update the
-# Stage's workload, so the two agree for the common case.
+# Stage's workload, so the two agree for the common case. A Stage-less
+# environment operation has no workload: its approver needs update on the
+# virtual resource environments/<name>, which no CRD serves.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -303,4 +335,7 @@ rules:
   - apiGroups: [delivery.pacto.trianalab.io]
     resources: [operations]
     verbs: [create, delete]
+  - apiGroups: [delivery.pacto.trianalab.io]
+    resources: [environments]
+    verbs: [update]
 {{- end }}

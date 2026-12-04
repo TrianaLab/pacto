@@ -753,7 +753,8 @@ ship_test() {
 # would wait for a person to approve it.
 owner_propose() { local svc="$1"; shift; KUBECONFIG="$(person alice@example.com "team-$svc")" "$PACTO" delivery propose "$@" >/dev/null; }
 # ship_prod SERVICE VERSION — a verified version reaches prod: on autonomous
-# the promoter promotes it, on advise its team proposes it.
+# the promoter promotes it, on advise its team proposes it. Where prod's
+# health check reads Mira, the promote then waits for a person (advisory).
 ship_prod() {
   local d op="$1-${2//./-}"; d="$(digest_of "$1" "$2")"
   eventually 60 offered "$1" "$d" || fail "test never offered $1 $2 to prod"
@@ -762,7 +763,26 @@ ship_prod() {
   else
     owner_propose "$1" -n prod --stage "$1" --to "$d" --name "$op" --reason "the demo's starting point"
   fi
-  wait_concluded prod "$op" Succeeded/Verified
+  if advisory prod "$1"; then
+    accept_after_release prod "$op" "$1" "the demo's starting point; Mira signs no verdict"
+  else
+    wait_concluded prod "$op" Succeeded/Verified
+  fi
+}
+# advisory NS STAGE — the Stage's health check reads Mira, which signs no
+# verdict: in production its pass never clears a version, so a person decides.
+advisory() { kubectl -n "$1" get stage "$2" -o json | jq -e '[.spec.gates.verify.checks[]?.provider] | index("mira") != null' >/dev/null; }
+# accept_after_release NS OP SERVICE NOTE — OP shipped on a production Stage
+# whose health check is advisory, so once its verify window closes it waits
+# for a person (VerifyUnknown), and alice, on SERVICE's team, accepts the
+# unknown: OP concludes AcceptedUnknown, never Verified. alice must not be the
+# one who asked for OP.
+accept_after_release() {
+  local ns="$1" op="$2"
+  verify_unknown() { held "$ns" "$op" && [ "$(field "$ns" "$op" reason)" = VerifyUnknown ]; }
+  eventually 100 verify_unknown || fail "$ns/$op never waited for a person on its check after release: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason): $(field "$ns" "$op" message)"
+  accept_unknown_as alice@example.com "team-$3" "$ns" "$op" "$4"
+  wait_concluded "$ns" "$op" Succeeded/AcceptedUnknown
 }
 
 # bootstrap — the story's starting point, as far as DEMO_SEED goes: none (no
@@ -861,9 +881,16 @@ story_b1() {
   eventually 60 offered payments "$d" || fail "test never offered payments 2.4.0 to prod"
   local op; op="$(wait_op prod payments "$d")"
   predicted B1 prod "$op"
-  same B1 "a person asked" "$(field prod "$op" plan.floor.decision)" "$(expect B1 Decision | jq -r .)"
-  wait_concluded prod "$op" Succeeded/Verified
-  pass "payments 2.4.0 shipped to prod with nobody involved"
+  same B1 "the decision" "$(field prod "$op" plan.floor.decision)" "$(expect B1 Decision | jq -r .)"
+  same B1 "who is asked" "$(field prod "$op" plan.floor.owners)" "$(expect B1 Asked | jq -c .)"
+  # 2.3.0 runs in prod on an accepted unknown, so a rollback to it is an
+  # unknown too: alice accepts that before 2.4.0 ships.
+  eventually 60 held prod "$op" || fail "payments 2.4.0 did not wait for a person in prod: $(field prod "$op" phase) $(field prod "$op" message)"
+  accept_unknown_as alice@example.com team-payments prod "$op" "2.4.0 breaks nobody; 2.3.0 runs here on an accepted unknown"
+  echo "  the promoter proposes payments 2.4.0 for prod, which breaks nobody; alice accepts the unknown a rollback to 2.3.0 leaves"
+  accept_after_release prod "$op" payments "Mira saw no errors and signs no verdict"
+  echo "  Mira passes 2.4.0 in prod and signs no verdict, so alice accepts the unknown its check after release leaves"
+  pass "payments 2.4.0 breaks nobody and reached prod because a person decided: the promoter proposed it, alice on team payments accepted what Pacto cannot confirm"
 }
 
 story_b2() {
@@ -877,9 +904,11 @@ story_b2() {
   [ "$(jq -r .gate <<<"$cause")" = health ] || fail "the rollback cites $(jq -r .gate <<<"$cause"), not the health check: $cause"
   jq -e '.citation.query | length > 0' <<<"$cause" >/dev/null || fail "the rollback does not cite its Mira query: $cause"
   predicted B2 prod "$rb"
-  wait_concluded prod "$rb" Succeeded/Verified
+  # The rollback ships on its own; Mira's pass of 2.3.0 signs no verdict, so
+  # its check after release waits for a person.
+  accept_after_release prod "$rb" payments "back on 2.3.0; Mira signs no verdict"
   runs prod payments "$(digest_of payments 2.3.0)" || fail "prod is not back on payments 2.3.0"
-  pass "the health check failed, cited its query, and payments rolled back to 2.3.0 on its own"
+  pass "the health check failed, cited its query, and payments rolled back to 2.3.0 on its own; alice accepted the unknown its check after release leaves"
 }
 
 story_b3() {
@@ -1150,7 +1179,9 @@ b9() {
   eventually 60 rolled || fail "carol's rollback of payments 3.0.0 raised no operation"
   op="$(op_to prod payments "$d" delivery.pacto.trianalab.io/rollback | grep -vxF -e "$first" | head -1)"
   predicted B9 prod "$op"
-  wait_concluded prod "$op" Succeeded/Verified
+  # carol asked for the rollback, so alice, on payments' team, accepts the
+  # unknown Mira's unsigned pass leaves.
+  accept_after_release prod "$op" payments "back on 2.3.0; Mira signs no verdict"
   runs prod payments "$d" || fail "prod is not back on payments 2.3.0"
   [ "$(kubectl -n prod get stage payments -o jsonpath='{.status.autoHold}')" = true ] || fail "carol's rollback did not hold automation off"
   always 5 runs prod payments "$d" || fail "automation moved payments off 2.3.0 after carol's rollback"
@@ -1168,8 +1199,9 @@ person() {
     '.users[0].user += {as: $u, "as-groups": [$g], "as-user-extra": {"delivery.pacto.trianalab.io/auth-time": [$t]}}' > "$f"
   echo "$f"
 }
-# accept_unknown_as USER GROUP NS OP NOTE — USER, signed in just now, accepts
-# the unknown on OP: the Approval a fresh dashboard decision creates.
+# accept_unknown_as USER GROUP NS OP NOTE [DECISION] — USER, signed in just
+# now, accepts the unknown on OP (or gives DECISION): the Approval a fresh
+# dashboard decision creates.
 accept_unknown_as() {
   local kc at uid digest groups
   kc="$(person "$1" "$2")"
@@ -1183,7 +1215,7 @@ kind: Approval
 metadata:
   generateName: $4-
   ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
-spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: accept-unknown, note: "$5", by: "$1", authTime: "$at", groups: $groups}
+spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: ${6:-accept-unknown}, note: "$5", by: "$1", authTime: "$at", groups: $groups}
 YAML
 }
 rec() { reg "$PACTO" delivery "$@" --trust "$KEYS/recorder.pub"; }
@@ -1549,6 +1581,16 @@ YAML
   pass "prod-us refuses payments 2.4.0 because it failed after release in prod: $msg"
 }
 
+# eu_ship OP DIGEST REASON — pay-agent proposes DIGEST for payments in prod-eu,
+# alice gives the decision its plan asks for, and accepts the unknown its
+# advisory check after release leaves.
+eu_ship() {
+  propose -n prod-eu --stage payments --to "$2" --name "$1" --reason "$3"
+  eventually 60 held prod-eu "$1" || fail "pay-agent's $1 did not wait for a person in prod-eu: $(field prod-eu "$1" phase) $(field prod-eu "$1" message)"
+  accept_unknown_as alice@example.com team-payments prod-eu "$1" "$3" "$(field prod-eu "$1" plan.floor.decision)"
+  accept_after_release prod-eu "$1" payments "Mira signs no verdict"
+}
+
 # reach_freeze — the failure a re-check cannot roll back reaches the other
 # cluster. In the first cluster prod-eu runs payments 2.3.0, takes 2.4.0,
 # which fails after release and rolls back to 2.3.0 on its own; then 2.3.0
@@ -1565,18 +1607,18 @@ reach_freeze() {
   if ! kubectl -n prod-eu get operation "$fz" >/dev/null 2>&1; then
     section "prod-eu: a re-check fails on the promoter's own rollback, so the Stage freezes"
     kubectl create namespace prod-eu --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-    # alice moves and later unfreezes prod-eu: payments' team may update it.
+    # alice decides on and later unfreezes prod-eu: payments' team may update it.
     kubectl -n prod-eu create rolebinding team-payments-edit --clusterrole=edit --group=team-payments --dry-run=client -o yaml | kubectl apply -f - >/dev/null
     kubectl -n prod-eu create secret generic cosign-pub --from-file=cosign.pub="$KEYS/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-    # prod-eu advises, so payments' team moves it.
+    # prod-eu advises and its only check reads Mira, which signs no verdict:
+    # pay-agent proposes each version, alice decides before it ships and
+    # accepts the unknown its check after release leaves.
     environment payments prod-eu upstream false "$(payments_gates prod-eu 10s | grep -v pacto.runtime)"
-    owner_propose payments -n prod-eu --stage payments --to "$a" --name eu-2-3-0 --reason "prod-eu starts on 2.3.0"
-    wait_concluded prod-eu eu-2-3-0 Succeeded/Verified
-    owner_propose payments -n prod-eu --stage payments --to "$x" --name eu-2-4-0 --reason "prod-eu takes 2.4.0"
-    wait_concluded prod-eu eu-2-4-0 Succeeded/Verified
+    eu_ship eu-2-3-0 "$a" "prod-eu starts on 2.3.0"
+    eu_ship eu-2-4-0 "$x" "prod-eu takes 2.4.0"
     mode prod-eu.2.4.0 errors
     eventually 90 kubectl -n prod-eu get operation eu-2-4-0-rollback >/dev/null 2>&1 || fail "the failed re-check of 2.4.0 raised no rollback in prod-eu"
-    wait_concluded prod-eu eu-2-4-0-rollback Succeeded/Verified
+    accept_after_release prod-eu eu-2-4-0-rollback payments "back on 2.3.0; Mira signs no verdict"
     runs prod-eu payments "$a" || fail "prod-eu is not back on payments 2.3.0"
     echo "  2.4.0 failed after release in prod-eu and rolled back to 2.3.0 on its own (generated errors)"
     mode prod-eu.2.3.0 errors
@@ -1680,7 +1722,7 @@ From the repository root. The commands that read signed records need the
 registry: $k kubectl -n $NS port-forward svc/pacto-registry $LOCAL_REG_PORT:5000 &
 The guided path (five moments):
   1. pactify a service ............ $([ "$1" = up ] && echo "make e2e-delivery-demo-story" || echo "done: fraud")
-  2. a safe change ships alone .... $([ "$1" = up ] && echo "(story B1)" || echo "done: payments 2.4.0")
+  2. a safe change, a person decides in prod .... $([ "$1" = up ] && echo "(story B1)" || echo "done: payments 2.4.0")
   4. a bad release rolls back ..... $([ "$1" = up ] && echo "(story B2, B3)" || echo "done: 2.4.0 in prod, 2.4.2 in test")
   3. a breaking change asks only the affected teams .... $([ "$1" = up ] && echo "(story B5)" || echo "now: payments 3.0.0 is held")
   5. every step is a signed record:
@@ -1690,7 +1732,7 @@ The guided path (five moments):
 
 The dashboard: $DASH_URL  (sign in through Dex; every password is "password")
   carol@example.com  team orders, the one asked about payments 3.0.0
-  alice@example.com  team payments, never asked
+  alice@example.com  team payments, accepts what prod's health check cannot confirm
   pay-agent@example.com  an agent: it may look and propose, never approve
 
   make e2e-delivery-demo-status | make e2e-delivery-demo-logs | make e2e-delivery-demo-down

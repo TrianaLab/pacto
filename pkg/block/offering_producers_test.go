@@ -75,6 +75,50 @@ func TestOfferingInventoryAtPlanAndPublish(t *testing.T) {
 	}
 }
 
+// secretComposition composes a Secret inside a provider-kubernetes Object,
+// named from the composite, holding key.
+func secretComposition(key string) string {
+	return "apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\nspec:\n  resources:\n" +
+		"    - base:\n        apiVersion: kubernetes.crossplane.io/v1alpha2\n        kind: Object\n" +
+		"        spec: {forProvider: {manifest: {apiVersion: v1, kind: Secret, metadata: {name: x}, stringData: {" + key + ": x}}}}\n" +
+		"      patches: [{fromFieldPath: metadata.name, toFieldPath: spec.forProvider.manifest.metadata.name}]\n"
+}
+
+// TestOfferingPublishBindsProducerSecretToOutputs: the pinned producer may
+// compose only the connection Secret the offering's signed outputs declare;
+// any other Secret is ProducerResourceNotAllowed, with its next step, at plan
+// and again at publish, whatever the producer's own plan was told.
+func TestOfferingPublishBindsProducerSecretToOutputs(t *testing.T) {
+	ref := pinned("reg.io/acme/platform/producers/kube-secret")
+	binding := func(keys string) map[string][]byte {
+		return map[string][]byte{ProducersFile: []byte("producers: {staging: " + ref.String() + "}\n" +
+			"creates: [{group: kubernetes.crossplane.io, kind: Object}]\noutputs: {keys: [" + keys + "]}\n")}
+	}
+	declared := (&fakeRegistry{}).add(Block{Ref: ref, Files: map[string][]byte{"composition.yaml": []byte(secretComposition("endpoint"))}})
+	if _, err := planOffering(t, declared, binding("endpoint")); err != nil {
+		t.Fatalf("the declared connection Secret was refused: %v", err)
+	}
+	for name, keys := range map[string]string{"other key": "password", "no keys": ""} {
+		_, err := planOffering(t, declared, binding(keys))
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ProducerResourceNotAllowed || !strings.HasPrefix(r.Path, "producers/staging/composition.yaml:") || !strings.Contains(r.CLI, "outputs.keys") {
+			t.Fatalf("%s: an undeclared Secret was not refused with its next step: %v", name, err)
+		}
+	}
+	// Planned against a producer whose Secret matched, published once the
+	// pinned digest holds one that does not: refused at publish.
+	pl := &fakePlanner{files: binding("endpoint")}
+	reg := (&fakeRegistry{}).add(Block{Ref: ref, Files: map[string][]byte{"composition.yaml": []byte(secretComposition("endpoint"))}})
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Registry: reg})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.blocks[ref.Repo+"@"+ref.Digest] = Block{Ref: ref, Files: map[string][]byte{"composition.yaml": []byte(secretComposition("password"))}}
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.ProducerResourceNotAllowed || len(pl.approvals) != 0 {
+		t.Fatalf("%v %d", err, len(pl.approvals))
+	}
+}
+
 // TestOfferingChartReadByDigest: a Release's chart is read through the
 // registry by digest; a chart ref with no digest, or with no registry, is
 // read by nothing and refused.

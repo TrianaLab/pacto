@@ -882,3 +882,27 @@ func TestAuthnResourcesAreReviewable(t *testing.T) {
 		}
 	}
 }
+
+// TestScopedViewerShowsStageTiedRegistryService: a registry-only service a
+// Stage in a namespace alice reads delivers shows to her; an untied one, and
+// one a Stage in a namespace she may not read delivers, stay hidden.
+func TestScopedViewerShowsStageTiedRegistryService(t *testing.T) {
+	v, _ := scopedViewer(t)
+	rev := func(name string) fleet.RawRevision {
+		c := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: "0.1.0", Owner: contract.Owner{Team: "t"}}}
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "acme", Digest: "sha256:" + name}
+	}
+	col := &fleet.Collection{
+		Targets:   []fleet.RawTarget{{Scope: "payments", Kind: fleet.SourceKindKubernetes, Name: "svc-payments", Service: "svc-payments"}},
+		Revisions: []fleet.RawRevision{rev("invoices"), rev("unrelated"), rev("books")},
+		StageTies: []fleet.StageTie{{Namespace: "payments", Service: "invoices"}, {Namespace: "ledger", Service: "books"}},
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("k8s", "kubernetes", col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.Query(context.Background(), alice, fleet.NewQuery(snap))
+	if err != nil || !slices.Equal(services(got), []string{"invoices", "svc-payments"}) {
+		t.Errorf("alice sees %v, %v", services(got), err)
+	}
+}

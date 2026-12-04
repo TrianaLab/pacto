@@ -44,7 +44,7 @@ const MaxProviderConfigs = 100
 
 // ProviderConfigRow is one ProviderConfig an installation read: its kind,
 // name, credential source and federation, and whether the installation
-// lets it use static keys (idp.environments.allowStaticCredentials). It
+// lets it use static keys (platform.environments.allowStaticCredentials). It
 // carries no credential.
 type ProviderConfigRow struct {
 	APIVersion    string     `json:"apiVersion"`

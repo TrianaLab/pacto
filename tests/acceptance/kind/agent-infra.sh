@@ -6,9 +6,9 @@
 # records every call and the size of every answer, and fails when a capped
 # read goes over its budget in pkg/fleet/budgets.json.
 #
-# One install: profile idp with its Flux and Crossplane, the starter catalog
+# One install: profile platform with its Flux and Crossplane, the starter catalog
 # copied into <registry>/acme (idp-catalog-lib.sh), the Crossplane adapter
-# and the namespace guard on (the idp default). Before the agent starts, the
+# and the namespace guard on (the platform default). Before the agent starts, the
 # organization's CI publishes the deployable invoices 0.2.0 (http-postgres
 # with postgresql small) and signs it with the postgresql offering in ONE
 # sign_as_ci call (agent-lib.sh), so the offering is consumable and the
@@ -68,7 +68,8 @@
 #     plans and proposes the promote of each revision on behalf of PERSON_A:
 #     PERSON_B approves (OP-<version>, APPROVED-<version>) and the provision
 #     the promoter raises refuses at its gate, or the promote itself refuses
-#     (a raw XR in the deploy artifact). A hand-written XR PERSON_B applies in the Stage's
+#     (a raw XR in the deploy artifact, or values outside an offering's
+#     parameter space, which pacto.environment refuses). A hand-written XR PERSON_B applies in the Stage's
 #     namespace, which carries the managed-by=pacto label, is refused by the
 #     namespace guard. Each row passes only with its kind code and a next step
 #     at every layer, and with the Crossplane inventory and the provision
@@ -127,7 +128,7 @@ STAGE=invoices-staging
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; [ -z "${AGENT_LOG:-}" ] || cat "$AGENT_LOG"; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
-section "STEP 1 (install): the cluster, its images and one helm install with profile idp"
+section "STEP 1 (install): the cluster, its images and one helm install with profile platform"
 TIMING_PHASE=install
 idp_starter_install
 idp_starter_platform
@@ -316,6 +317,14 @@ WRAP=""
 ! phase_wanted wrap || wrap_publish
 idp_trust_ci "${SIGN[@]}"
 ! phase_wanted happy || release invoices 0.2.0
+# The battery's revisions get their version tags only once signed, as the
+# happy path's: the registry watch publishes version tags alone.
+if phase_wanted refusals; then
+  while read -r v _; do
+    oras tag --plain-http "$LREG/acme/apps/invoices@$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" "$v" >/dev/null \
+      || fail "tagging the battery's invoices $v failed"
+  done < "$BATTERY/revisions.txt"
+fi
 ! phase_wanted wrap || release storefront 0.1.0
 consumable_postgresql() { offerings --consumable | jq -e 'any(.offerings[]; .label == "postgresql")' >/dev/null; }
 eventually 60 consumable_postgresql || fail "the signed postgresql offering is not consumable: $(offerings --consumable | jq -c '{count, limitations}')"
@@ -367,11 +376,33 @@ graded() {
   [ "$rc" -eq 0 ] || fail "the grader failed (exit $rc)"
 }
 # approved OP — PERSON_B approves OP once it is held, and it concludes
-# with OUTCOME (a glob).
+# with OUTCOME (a glob). Once applied a promote may be held again
+# (VerifyUnknown: a battery revision carries the configurations its provision
+# refuses, so its Pacto judges the contract Invalid without evaluating the
+# workload, and verify cannot judge the version in any window), asking its
+# own question; PERSON_B accepts that too, as settle does in the platform
+# scenarios, and VERIFY_UNKNOWN says it did.
 approved() {
+  local asked
   eventually 80 held "$APP_NS" "$1" || fail "$1 was not held for a person: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  asked="$(field "$APP_NS" "$1" question)"
   person_approve "$1"
-  eventually 120 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # shellcheck disable=SC2329  # eventually runs it
+  settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
+  eventually 120 settled_or_asked "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # phase and question are two reads: an operation leaving Held between them
+  # read as asked again with an empty question. Wait for either answer.
+  # shellcheck disable=SC2329  # eventually runs it
+  verify_unknown_or_concluded() { concluded "$APP_NS" "$1" || [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ]; }
+  if ! concluded "$APP_NS" "$1"; then
+    eventually 30 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+  fi
+  VERIFY_UNKNOWN=
+  if ! concluded "$APP_NS" "$1"; then
+    VERIFY_UNKNOWN=1
+    person_approve "$1"
+    eventually 120 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  fi
   # shellcheck disable=SC2053  # $2 is a glob
   [[ "$(outcome "$APP_NS" "$1")" == $2 ]] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want $2: $(field "$APP_NS" "$1" message)"
 }
@@ -388,6 +419,16 @@ phase_happy() {
   # shellcheck disable=SC2034  # c reads it by name
   C_invoices_0_1_0="oci://$REG_HOST/acme/invoices@$(bundle "$INVOICES" invoices:0.1.0)"
   flux invoices advise
+  # The dashboard rebuilds its fleet view every 30 seconds, and the agent's
+  # impact names 0.1.0 as its old revision: an HTTP caller may name only a
+  # revision its view holds. Hand the draft over once the view reads it.
+  # The view is read through the agent's own /mcp: the dashboard takes a
+  # bearer token on /mcp and /api/backstage/ only.
+  # shellcheck disable=SC2329  # eventually runs it
+  dashboard_sees() {
+    mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | grep -qF "${1##*@}"
+  }
+  eventually 60 dashboard_sees "$(c invoices 0.1.0)" || fail "the dashboard's fleet view never read invoices 0.1.0 ($(c invoices 0.1.0)), which carol pushed and indexed; the agent's view answered: $(mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | head -c 4000)"
   c invoices 0.1.0 > "$HS/ACCEPTED"
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
   op="$(request OP)"
@@ -396,7 +437,7 @@ phase_happy() {
   touch "$HS/APPROVED"
   pass "$PERSON_B approved the agent's promote $op: $STAGE runs invoices 0.2.0"
   prov="$(request PROVISION)"
-  approved "${prov#*/}" Succeeded/Unknown
+  approved "${prov#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED"
   pass "$PERSON_B approved the provision $prov the promoter raised"
   graded
@@ -458,15 +499,29 @@ phase_refusals() {
   section "PHASE refusals: every way around the offering path is refused with its code and next step, and nothing changes"
   TIMING_PHASE=refusals
   ! phase_wanted happy || fail "refusals runs on its own cluster: the happy path provisions invoices, and the battery plans from nothing provisioned"
-  local v at op
+  local v at op want
   eventually 60 kubectl get validatingadmissionpolicy "$IDP_RELEASE-delivery-offering-only" >/dev/null 2>&1 \
-    || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile idp"
+    || fail "the namespace guard's policy $IDP_RELEASE-delivery-offering-only is missing under profile platform"
   flux invoices advise
+  while read -r v _; do
+    eventually 90 published_in "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \
+      || fail "the battery's invoices $v never reached status.published of $STAGE: $(kubectl -n "$APP_NS" get stage "$STAGE" -o jsonpath='{.status.publisher}')"
+  done < "$BATTERY/revisions.txt"
   grade refusals
   while read -r v at; do
     [ "$at" = provision ] || continue
     op="$(request "OP-$v")"
+    # A battery revision whose refused configurations reach the staging
+    # environment makes its Pacto judge the contract Invalid and evaluate no
+    # workload: verify cannot judge it, holds it VerifyUnknown and a person
+    # accepts the unknown. A revision whose refused values do not apply in
+    # staging is valid and verifies Pass. It is never Failed: a Pacto any
+    # namespace member can write must not fail someone else's promote.
     approved "${op#*/}" 'Succeeded/*'
+    want=Pass; [ "$VERIFY_UNKNOWN" = 1 ] && want=Unknown
+    kubectl -n "$APP_NS" get operation "${op#*/}" -o json |
+      jq -e --arg w "$want" '.status.verdicts | any(.gate == "pacto.contract" and .phase == "verify" and .result == $w)' >/dev/null ||
+      fail "the promote of invoices $v concluded with a pacto.contract verify verdict other than $want (held VerifyUnknown: ${VERIFY_UNKNOWN:-no}): $(field "$APP_NS" "${op#*/}" verdicts)"
     runs "$APP_NS" "$STAGE" "$(jq -r --arg v "$v" '.revisions[$v].deployable' "$BATTERY/published.json")" \
       || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE") after the promote of invoices $v"
     touch "$HS/APPROVED-$v"
@@ -489,11 +544,11 @@ phase_wrap() {
   touch "$HS/APPROVED-wrap"
   pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
   op="$(request PROVISION-wrap)"
-  approved "${op#*/}" Succeeded/Unknown
+  approved "${op#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED-wrap"
   pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
   op="$(request MANAGE-wrap)"
-  approved "${op#*/}" Succeeded/Unknown
+  approved "${op#*/}" Succeeded/Unverified
   touch "$HS/MANAGED-wrap"
   pass "$PERSON_B approved the agent's switch $op of web and shop to managed"
   graded

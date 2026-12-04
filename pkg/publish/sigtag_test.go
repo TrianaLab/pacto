@@ -244,7 +244,7 @@ func TestSBOMAttachTagMode(t *testing.T) {
 	tools := newTools()
 	sign := contract.PublishSign{Key: "k"}
 	path := "sbom/api.spdx.json"
-	got, err := attachSBOM(ctx, tr.c, tools, sign, path, repo, d, "1.0.0", "abc", &Result{})
+	got, err := attachSBOM(ctx, tr.c, tools, sign, path, repo, d, "1.0.0", "abc", &Result{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestSBOMAttachTagMode(t *testing.T) {
 		t.Fatalf("tags %v for %s", tags, got)
 	}
 	tools.signed[repo+"@"+got] = true
-	again, err := attachSBOM(ctx, tr.c, tools, sign, path, repo, d, "1.0.0", "abc", &Result{})
+	again, err := attachSBOM(ctx, tr.c, tools, sign, path, repo, d, "1.0.0", "abc", &Result{}, nil)
 	if err != nil || again != got {
 		t.Fatalf("the signed SBOM was not found on its tag: %s %v", again, err)
 	}
@@ -287,11 +287,11 @@ func TestTagModeFailures(t *testing.T) {
 		if err := SignDigest(ctx, reg, echoSigner{}, repo, d); !errors.Is(err, errTest) {
 			t.Fatalf("%s: sign %v", fail, err)
 		}
-		if _, err := attachSBOM(ctx, reg, newTools(), contract.PublishSign{Key: "k"}, path, repo, d, "1", "r", &Result{}); err == nil {
+		if _, err := attachSBOM(ctx, reg, newTools(), contract.PublishSign{Key: "k"}, path, repo, d, "1", "r", &Result{}, nil); err == nil {
 			t.Fatalf("%s: attach", fail)
 		}
 	}
-	if _, err := attachSBOM(ctx, failingMode{Client: tr.c, fail: "mode"}, newTools(), contract.PublishSign{Key: "k"}, path, repo, d, "1", "r", &Result{}); !errors.Is(err, errTest) {
+	if _, err := attachSBOM(ctx, failingMode{Client: tr.c, fail: "mode"}, newTools(), contract.PublishSign{Key: "k"}, path, repo, d, "1", "r", &Result{}, nil); !errors.Is(err, errTest) {
 		t.Fatalf("attach after a failed probe: %v", err)
 	}
 }

@@ -1,9 +1,11 @@
 # Class valkey of Cache: the official Valkey Helm chart in the XR's
 # namespace, installed by Flux from an OCIRepository pinned by digest, with
-# the first server the primary and the others its replicas. It composes the
-# ServiceAccount <name>-installer with a Role and RoleBinding (a Flux
-# helm-controller run with --default-service-account names no account, so
-# every HelmRelease names its own), a generated password in the Secret
+# the first server the primary and the others its replicas. Its HelmRelease
+# runs as the ServiceAccount pacto-composition-installer, which the Pacto
+# chart renders in the namespaces platform.compositionInstaller.namespaces lists,
+# with its Role and RoleBinding (a Flux helm-controller run with
+# --default-service-account names no account, so every HelmRelease names its
+# own; the composition composes no RBAC). It composes a generated password in the Secret
 # <name>-valkey-auth (key password) that the chart reads for the ACL user
 # default, and the chart's NetworkPolicy, which admits only pods of the same
 # namespace. The chart and the image are pinned by digest; the comments
@@ -31,7 +33,8 @@ spec:
             {{- $ns := $xr.metadata.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
-            {{- $installer := printf "%s-installer" $name }}
+            {{- /* the chart renders this account, its Role and RoleBinding (templates/idp/composition-installer.yaml) */}}
+            {{- $installer := "pacto-composition-installer" }}
             {{- $auth := printf "%s-valkey-auth" $name }}
             {{- $key := "password" }}
             {{- /* Valkey 9.1.3, the appVersion of chart 1.0.0. */}}
@@ -61,40 +64,6 @@ spec:
               {{- else }}
               {{ $key }}: {{ randAlphaNum 32 | b64enc }}
               {{- end }}
-            ---
-            apiVersion: v1
-            kind: ServiceAccount
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer
-                gotemplating.fn.crossplane.io/ready: "True"
-            ---
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: Role
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer-role
-                gotemplating.fn.crossplane.io/ready: "True"
-            rules:
-              - apiGroups: ["", apps, policy, networking.k8s.io]
-                resources: ["*"]
-                verbs: ["*"]
-            ---
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: RoleBinding
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
-                gotemplating.fn.crossplane.io/ready: "True"
-            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $installer }}}
-            subjects:
-              - {kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository

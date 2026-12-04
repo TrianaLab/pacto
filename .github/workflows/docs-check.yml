@@ -111,6 +111,7 @@ jobs:
               - 'pkg/impact/**'
               - 'internal/mcp/**'
               - 'pkg/sbom/**'
+              - 'pkg/vuln/**'
               - 'pkg/graph/**'
               # docs_check.py builds ./cmd/pacto and runs `pacto validate` on every
               # fenced contract example in the docs, so a change to the validator,

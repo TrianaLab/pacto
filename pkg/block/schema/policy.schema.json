@@ -1,0 +1,87 @@
+{
+  "$comment": "A gate (kind id policy): one closed branch per gate type. A ladder step references gate blocks by name.",
+  "x-pacto-tier": "sensitive-person",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "bundle"],
+      "properties": {
+        "type": {"const": "policy"},
+        "bundle": {"type": "string", "maxLength": 512, "pattern": "^oci://[^\\s@]+@sha256:[0-9a-f]{64}$", "description": "The OCI policy bundle, pinned to its digest."}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "impact"},
+        "unknown": {"type": "string", "enum": ["hold", "holdAndNotify"], "default": "hold", "description": "What an unknown impact does: it always holds."}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "minScore"],
+      "properties": {
+        "type": {"const": "readiness"},
+        "minScore": {"type": "integer", "minimum": 0, "maximum": 100}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "approvers"],
+      "properties": {
+        "type": {"const": "approval"},
+        "approvers": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 253}, "description": "Teams, people or roles, never the author. A team:<name> must be a team of declare.teams in Settings when it lists teams."},
+        "count": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "runtime"}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "timezone"],
+      "properties": {
+        "type": {"const": "window"},
+        "timezone": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An IANA time zone such as Europe/Madrid."},
+        "days": {"type": "array", "maxItems": 7, "uniqueItems": true, "items": {"type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}},
+        "hours": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$"},
+        "freezes": {"type": "array", "maxItems": 50, "items": {"type": "object", "additionalProperties": false, "required": ["from", "to"], "properties": {
+          "from": {"type": "string", "format": "date-time"},
+          "to": {"type": "string", "format": "date-time"},
+          "reason": {"type": "string", "maxLength": 256}
+        }}}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "waves"],
+      "properties": {
+        "type": {"const": "progressive"},
+        "waves": {"type": "integer", "minimum": 1, "maximum": 20},
+        "budget": {"type": "integer", "minimum": 0, "maximum": 100},
+        "budgetSource": {"type": "string", "maxLength": 253}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "provider"],
+      "properties": {
+        "type": {"const": "external"},
+        "provider": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9][a-z0-9.-]*$", "description": "A provider of delivery.gates.providers in Settings; any other is NotFound."}
+      }
+    }
+  ]
+}

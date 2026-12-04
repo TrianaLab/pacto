@@ -15,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -95,7 +96,8 @@ func (w *blockWorld) deps() deps {
 	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
-		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
+		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
+			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
@@ -213,6 +215,21 @@ func TestBlockCLIValues(t *testing.T) {
 	}
 }
 
+// TestBlockCLIWholeDocumentValues: settings, policy, agent access and the ladder plan the values as their whole
+// document, with no block or start; a service's values still fill a named block.
+func TestBlockCLIWholeDocumentValues(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	for _, kind := range []string{"settings", "policy", "agent-access", "ladder"} {
+		if _, _, err := w.run(t, "plan", kind, "--values-json", `{"replicaCount":2}`); err != nil || w.planned.Edit.Values["replicaCount"] != float64(2) {
+			t.Fatalf("%s: %v %+v", kind, err, w.planned.Edit)
+		}
+	}
+	if _, _, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "--values-json", `{"a":1}`); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
 func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)
 	return ok && r.Code == code
@@ -264,6 +281,14 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	}
 	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
 		t.Fatal(v)
+	}
+	// A wrap's running secret never reaches the printed change; its source is left as given.
+	src := &block.WrapSource{Kind: "helm", Name: "web", Chart: "web", Values: map[string]any{"auth": map[string]any{"password": "hunter2"}, "replicaCount": 2},
+		Choices: []block.WrapChoice{{Path: "replicaCount", Tier: "tunable"}}}
+	p.Change = block.Change{Start: &block.Start{Wrap: src}}
+	if v := viewOfPlan(p, &app.BlockSeen{}); strings.Contains(fmt.Sprint(v.Change.Start.Wrap.Values), "hunter2") ||
+		v.Change.Start.Wrap.Values["replicaCount"] != float64(2) || src.Values["auth"].(map[string]any)["password"] != "hunter2" {
+		t.Fatal(v.Change.Start.Wrap.Values, src.Values)
 	}
 	buf.Reset()
 	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "" {
@@ -405,6 +430,44 @@ func TestBlockCallerProducer(t *testing.T) {
 	pa := &blockArgs{valuesJSON: `{"package":"p"}`}
 	if c, err := pa.change("producer/provider-aws"); err != nil || c.Edit == nil || c.Edit.Values["package"] != "p" {
 		t.Fatal(err, c)
+	}
+}
+
+// TestBlockCallerSettings: a settings change reads the operator Deployment of the detection, whose managers tell
+// who applies the release.
+func TestBlockCallerSettings(t *testing.T) {
+	noKube(t)
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetErr(&strings.Builder{})
+	svc := app.NewService(nil, nil)
+	a := &blockArgs{req: app.DeclareRequest{Registry: "r"}}
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
+	settings := block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}
+	a.req.Detected = "k8s:pacto-system/pacto-operator-detected"
+	if _, err := a.caller(cmd, svc, defaultDeps(), settings); err == nil || !strings.Contains(err.Error(), "operator Deployment") {
+		t.Fatal(err)
+	}
+	dep := &unstructured.Unstructured{}
+	dep.SetAPIVersion("apps/v1")
+	dep.SetKind("Deployment")
+	dep.SetNamespace("pacto-system")
+	dep.SetName("pacto-operator")
+	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep)
+	bc, err := a.caller(cmd, svc, defaultDeps(), settings)
+	if err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
+		t.Fatal(err, bc.Release)
+	}
+	_, _ = bc.Managed(t.Context()) // the kernel's inventory, whatever it answers
+	// A release Helm installed adds what it runs with; an unreadable one adds nothing.
+	dep.SetLabels(map[string]string{"app.kubernetes.io/instance": "pacto"})
+	secret := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": "sh.helm.release.v1.pacto.v1", "namespace": "pacto-system", "labels": map[string]any{"owner": "helm", "name": "pacto", "status": "deployed", "version": "1"}},
+		"data":     map[string]any{"release": "%%%"}}}
+	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep, secret)
+	if bc, err = a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Live != nil {
+		t.Fatal(err, bc.Live)
 	}
 }
 

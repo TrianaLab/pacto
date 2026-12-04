@@ -99,15 +99,21 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	if err := r.reconcileServiceAccount(ctx); err != nil {
 		return fmt.Errorf("service account: %w", err)
 	}
-	if r.Config.needsClusterRole() {
+	switch {
+	case r.Config.ChartOwnsClusterRole:
+		// Profile observe: Helm rendered the ClusterRole and binding; applying or pruning them
+		// would be a cluster-scoped write.
+	case r.Config.needsClusterRole():
 		if err := r.reconcileClusterRole(ctx); err != nil {
 			return fmt.Errorf("cluster role: %w", err)
 		}
 		if err := r.reconcileClusterRoleBinding(ctx); err != nil {
 			return fmt.Errorf("cluster role binding: %w", err)
 		}
-	} else if err := r.pruneStaleClusterRBAC(ctx); err != nil {
-		return fmt.Errorf("stale cluster role: %w", err)
+	default:
+		if err := r.pruneStaleClusterRBAC(ctx); err != nil {
+			return fmt.Errorf("stale cluster role: %w", err)
+		}
 	}
 	if err := r.reconcileOCICredentials(ctx); err != nil {
 		return fmt.Errorf("oci credentials: %w", err)
@@ -250,6 +256,10 @@ func (r *Reconciler) workload() []component.Resource {
 func (r *Reconciler) cleanup(ctx context.Context) error {
 	if err := component.Prune(ctx, "dashboard", r.APIReader, r.Client, component.Owned(ComponentValue), r.workload()); err != nil {
 		return err
+	}
+	if r.Config.ChartOwnsClusterRole {
+		// Profile observe: Helm owns the ClusterRole and binding, and a delete is a cluster-scoped write.
+		return nil
 	}
 	// A scoped operator (hardened) may not remove what a cluster-wide one left:
 	// it warns with the command instead of leaving the ClusterRole silently.

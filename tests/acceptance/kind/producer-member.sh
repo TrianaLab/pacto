@@ -7,9 +7,9 @@
 #
 #   zot ($ZOT)          on the kind docker network, plain HTTP: the one
 #                       registry both clusters read and write
-#   hub ($CLUSTER)      profile idp with Crossplane and the producer installer,
+#   hub ($CLUSTER)      profile platform with Crossplane and the producer installer,
 #                       delivery with the approver signer alice joins with
-#   member ($MEMBER)    profile idp with Flux, Crossplane, the Evidence Server,
+#   member ($MEMBER)    profile platform with Flux, Crossplane, the Evidence Server,
 #                       the recorder, the Crossplane adapter and the producer
 #                       installer, the Stage invoices-staging of team-billing
 #
@@ -141,8 +141,8 @@ SETS=(--set global.imageRegistry= --set image.repository="$OP_REPO" --set image.
       --set fullnameOverride=pacto-operator --set controller.stabilizationWindow=5s --set registry="$PREG"
       --set "insecureRegistries[0]=$REG" --set "delivery.insecureRegistries[0]=$REG" --set delivery.createNamespace=false
       --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never
-      --set profile=idp --set idp.crossplane.install=true -f "$KEYS/producer-values.yaml")
-helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set idp.flux.install=true --set dashboard.enabled=false \
+      --set profile=platform --set platform.crossplane.install=true -f "$KEYS/producer-values.yaml")
+helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set platform.flux.install=true --set dashboard.enabled=false \
   --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
   --set delivery.publishers.registry=ghcr.io/acme \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG/pacto-delivery-streams" --set delivery.recorder.poll=5s \
@@ -187,7 +187,7 @@ KS_REPO="$PREG/platform/producers/kube-secret"
 # The producer is pinned by digest once published; until then the offering
 # names the digest the publish will write, so the plan is read before the
 # publish and the publish must write exactly it.
-KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}]}')"
+KS_VALUES="$(jq -nc --arg m "$M_UID" '{type: "hosted", install: [{member: $m}], offeringOutputs: {keys: ["endpoint"]}}')"
 kubectl config use-context "$CTX_H" >/dev/null
 mkdir -p "$WORK/kube-secret"
 cp "$FIX/member/xrd.yaml" "$FIX/member/composition.yaml" "$WORK/kube-secret/"
@@ -202,7 +202,7 @@ offering_producer() {
 # The producer is published first and installed nowhere: it names the member,
 # whose provider-kubernetes is not published yet, so the Composition cannot
 # compose and ProducerNotInstalled holds the provision until it is.
-KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start scratch --dir "$WORK/kube-secret" --version 1.0.0)"
+KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start "scratch:$WORK/kube-secret" --version 1.0.0)"
 offering_producer "$KS_DIGEST"
 OFFERING_DIGEST="$("$PACTO" push "oci://$PREG/kube-secret:1.0.0" -p "$WORK/offering" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 [ -n "$OFFERING_DIGEST" ] || fail "pushing the kube-secret offering resolved no digest"
@@ -267,6 +267,18 @@ metadata: {name: invoices-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
 subjects: [{kind: ServiceAccount, name: invoices-deployer}]
 ---
+# admin aggregates no pactos: the deployer applies the contract's Pacto too.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: invoices-deployer-pacto, namespace: $APP_NS}
+rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: invoices-deployer-pacto, namespace: $APP_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: invoices-deployer-pacto}
+subjects: [{kind: ServiceAccount, name: invoices-deployer}]
+---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: invoices, namespace: $APP_NS, labels: {delivery.pacto.trianalab.io/apply-ref: invoices-staging}}
@@ -312,7 +324,7 @@ pass "$PROV read ProducerNotInstalled until provider-kubernetes ($PK_DIGEST) lan
 
 section "case_member_pulls_producer_by_digest"
 TIMING_PHASE=member_pulls
-prov="$(mk get providers.pkg.crossplane.io provider-kubernetes -o json)"
+prov="$(mk get providers.pkg.crossplane.io provider-kubernetes -o json --show-managed-fields)"
 jq -e --arg p "$PROVIDER_KUBERNETES" '.spec.package == $p and .spec.skipDependencyResolution == true' <<<"$prov" >/dev/null \
   || fail "the member's Provider is not pinned with dependency resolution off: $(jq -c .spec <<<"$prov")"
 installed_by_pacto "$prov" provider-kubernetes || fail "the member's Provider is not the installer's"

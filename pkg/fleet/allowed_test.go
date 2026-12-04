@@ -36,7 +36,7 @@ func alwFleet(t *testing.T, extra ...RawTarget) *Query {
 
 // alwInput is the installation declared in cluster with lists.
 func alwInput(cluster string, lists *validation.AllowedLists) InstallationInput {
-	in := declaredInput("idp")
+	in := declaredInput("platform")
 	in.Declared.ClusterID, in.Declared.Allowed = cluster, lists
 	return in
 }

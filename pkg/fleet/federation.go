@@ -160,12 +160,20 @@ func ingestInstallation(snap *FleetSnapshot, src Source, a *FederationAnswer) {
 }
 
 // InstallationQuery selects one child (all when empty) and, for one child,
-// the page of its services.
+// the page of its services: those whose name or domain holds Text, or the
+// one Service names (name or domain/name).
 type InstallationQuery struct {
 	Installation string
+	Text         string
+	Service      string
 	Offset       int
 	Limit        int
 }
+
+// LimitationInstallationSummary: a parent reads each child service's
+// domain, name and status only; its edges, findings and reasons are the
+// child's own answer, so a graph or an explain of it is partial.
+const LimitationInstallationSummary = "INSTALLATION_SUMMARY_ONLY"
 
 // InstallationDomain is one domain of a child and its services on the page.
 type InstallationDomain struct {
@@ -210,6 +218,9 @@ func (q *Query) Installations(iq InstallationQuery) (*InstallationsResult, error
 	for i := range q.snap.Installations {
 		recs[q.snap.Installations[i].Source] = &q.snap.Installations[i]
 	}
+	if iq.Installation == "" && (iq.Text != "" || iq.Service != "") {
+		return nil, &InvalidQueryError{Field: "installation", Reason: "a text or a service is looked up in one child installation: name it"}
+	}
 	out := &InstallationsResult{Meta: q.meta(), Items: []InstallationGroup{}, Completeness: CompletenessEmpty}
 	for _, st := range q.snap.Sources {
 		name := strings.TrimPrefix(st.ID, SourceKindInstallation+":")
@@ -218,7 +229,11 @@ func (q *Query) Installations(iq InstallationQuery) (*InstallationsResult, error
 		}
 		g := installationGroup(name, st, recs[st.ID])
 		if iq.Installation != "" && recs[st.ID] != nil {
-			pg := Paginate(recs[st.ID].Services, iq.Limit, max(iq.Offset, 0), DefaultSearchLimit, MaxSearchLimit)
+			svcs := matchServices(recs[st.ID].Services, iq)
+			if iq.Service != "" && len(svcs) == 0 {
+				return nil, &NotFoundError{Kind: "service", ID: iq.Service + " in installation " + iq.Installation}
+			}
+			pg := Paginate(svcs, iq.Limit, max(iq.Offset, 0), DefaultSearchLimit, MaxSearchLimit)
 			g.Domains, out.More = byDomain(pg.Items), pg.Truncated
 		}
 		out.Items = append(out.Items, g)
@@ -228,6 +243,32 @@ func (q *Query) Installations(iq InstallationQuery) (*InstallationsResult, error
 		return nil, &InvalidQueryError{Field: "installation", Value: iq.Installation, Reason: "no child installation of that name"}
 	}
 	return out, nil
+}
+
+// InstallationDetail is Installations for a graph or an explain of one
+// child service: the parent holds its status only, so the answer is
+// partial with LimitationInstallationSummary.
+func (q *Query) InstallationDetail(iq InstallationQuery) (*InstallationsResult, error) {
+	out, err := q.Installations(iq)
+	if err != nil {
+		return nil, err
+	}
+	out.Completeness = CompletenessPartial
+	out.Meta.Limitations = append(slices.Clone(out.Meta.Limitations), Limitation{Code: LimitationInstallationSummary, Source: SourceKindInstallation + ":" + iq.Installation,
+		Message: "the parent reads this child service's domain, name and status only: ask the child installation for its edges, findings and reasons"})
+	return out, nil
+}
+
+// matchServices are the services iq keeps: all, those whose name or domain
+// holds iq.Text (any case), or the one iq.Service names.
+func matchServices(svcs []FederatedService, iq InstallationQuery) []FederatedService {
+	text := strings.ToLower(iq.Text)
+	return slices.DeleteFunc(slices.Clone(svcs), func(s FederatedService) bool {
+		if iq.Service != "" {
+			return iq.Service != s.Name && iq.Service != s.Domain+"/"+s.Name
+		}
+		return !strings.Contains(strings.ToLower(s.Name), text) && !strings.Contains(strings.ToLower(s.Domain), text)
+	})
 }
 
 // installationGroup is one child's group: a child read whole is its own

@@ -78,6 +78,10 @@ A provider inside the cluster or behind `HTTPS_PROXY` sets
 name resolution, and any proxy, so the checks are Unknown. `NO_PROXY` skips
 the proxy.
 
+A credential is `credential: {secretKeyRef: {name, key}}`, a Secret in
+`delivery.namespace` sent as a bearer token, never a literal. A `mira` or
+`http` verdict is unsigned, so its Pass never clears a production Stage.
+
 A provider inside the cluster often has a certificate from an internal CA.
 Put that CA's PEM certificates in a ConfigMap in `delivery.namespace` and name
 it, so the promoter trusts it on top of the public roots:

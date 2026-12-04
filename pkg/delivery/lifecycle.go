@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -471,6 +472,10 @@ func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStat
 		changeLevel(s, spec)
 	case spec.Type == TypeUnfreeze:
 		s.Frozen, s.FrozenReason, s.AutoHold = false, "", false
+	case spec.Type == TypePause:
+		s.PausedReason = name + ": " + cmp.Or(spec.Reason, "paused")
+	case spec.Type == TypeResume:
+		s.PausedReason = ""
 	case spec.Type == TypeAcknowledge:
 		s.UpstreamAcknowledged = AddDigest(s.UpstreamAcknowledged, spec.Params.Record, MaxAcknowledged)
 	case spec.Type == TypeFreeze && !s.Frozen:

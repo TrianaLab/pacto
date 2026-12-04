@@ -9,34 +9,35 @@ package detection
 
 import (
 	"fmt"
-	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// ParseProfile reads the --profile value the chart rendered: comma-separated
-// names, trimmed, de-duplicated and sorted. Empty is [default]; an unknown name
-// and default beside another name are errors, as the chart refuses them.
-func ParseProfile(s string) ([]string, error) {
-	var out []string
-	for p := range strings.SplitSeq(s, ",") {
-		p = strings.TrimSpace(p)
-		switch p {
-		case "":
-			continue
-		case "default", "hardened", "idp":
-		default:
-			return nil, fmt.Errorf("profile takes default, hardened or idp: got %s", p)
-		}
-		if !slices.Contains(out, p) {
-			out = append(out, p)
-		}
+// ParseProfile reads the --profile and --scope values the chart rendered: one
+// write level (observe, govern or platform; empty is govern) and the scope
+// (cluster or namespace; empty is cluster). It answers the level, and
+// namespace beside it under scope namespace, as the installation advertises
+// its profile. The old names fail with their new spelling, as the chart
+// refuses them.
+func ParseProfile(level, scope string) ([]string, error) {
+	level = strings.TrimSpace(level)
+	switch level {
+	case "":
+		level = "govern"
+	case "observe", "govern", "platform":
+	case "default":
+		return nil, fmt.Errorf("profile default is now govern: set --profile=govern")
+	case "hardened":
+		return nil, fmt.Errorf("profile hardened is now scope namespace: set --scope=namespace")
+	default:
+		return nil, fmt.Errorf("profile takes observe, govern or platform: got %s", level)
 	}
-	if len(out) == 0 {
-		return []string{"default"}, nil
+	switch strings.TrimSpace(scope) {
+	case "", "cluster":
+		return []string{level}, nil
+	case fleet.ScopeNamespace:
+		return []string{level, fleet.ScopeNamespace}, nil
 	}
-	if len(out) > 1 && slices.Contains(out, "default") {
-		return nil, fmt.Errorf("profile default stands alone")
-	}
-	slices.Sort(out)
-	return out, nil
+	return nil, fmt.Errorf("scope takes cluster or namespace: got %s", scope)
 }

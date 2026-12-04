@@ -381,6 +381,36 @@ func TestWrapNeverCopiesSecretValues(t *testing.T) {
 	eq(t, "docs name the path", strings.Contains(string(helm.Files[docsFile]), "database.password"), true)
 }
 
+// TestRedactedDraftsTheSame: the redacted source holds no secret, and
+// drafting from it gives the same files; a refused source keeps no values.
+func TestRedactedDraftsTheSame(t *testing.T) {
+	literals := []string{"s3cr3t-helm-pass", "tok-helm-literal", "c3VwZXItc2VjcmV0", "super-secret-objects",
+		"env-literal-password", "cm-literal-password", "db.internal"}
+	for _, tc := range []struct {
+		src     Source
+		choices []Choice
+	}{
+		{helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}, {Path: "database.password"}}},
+		{objectsSource(t), []Choice{{Path: "secret-web-creds.data"}}},
+	} {
+		want, _ := Generate(tc.src, tc.choices)
+		r := Redacted(tc.src, tc.choices)
+		for _, lit := range literals {
+			eq(t, r.Kind+" redacted leaks "+lit, strings.Contains(fmt.Sprintf("%#v", r), lit), false)
+		}
+		got, _ := Generate(r, tc.choices)
+		eq(t, r.Kind+" files", got.Files, want.Files)
+	}
+	bad := Redacted(Source{Kind: "kustomize", Values: map[string]any{"password": "x"}}, nil)
+	eq(t, "refused values", bad.Values, map[string]any(nil))
+	list := []any{"a"}
+	setLeaf(list, []string{"[0]"})
+	eq(t, "list leaf", list[0], RedactedValue)
+	setLeaf([]any{"a"}, []string{"[x]"})
+	setLeaf([]any{"a"}, []string{"[0]", "b"})
+	setLeaf("leaf", []string{"a"})
+}
+
 func TestWrapHelmSecretReferences(t *testing.T) {
 	d, f := Generate(helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}})
 	noFindings(t, f)
@@ -390,6 +420,31 @@ func TestWrapHelmSecretReferences(t *testing.T) {
 	eq(t, "set secret", at(set, 1, "valueFrom", "secretKeyRef"), map[string]any{"name": "web-wrap-secrets", "namespace": "shop", "key": "database-password"})
 	eq(t, "set env", at(set, 2, "name"), "extraEnv[0].value")
 	eq(t, "database default", at(schemaOf(t, d), "properties", "database", "default"), map[string]any{"pool": map[string]any{"max": float64(10)}})
+	// The offering's schema stays closed; the XRD's, which a CRD refuses with
+	// additionalProperties beside properties, leaves it out.
+	eq(t, "schema secrets closed", at(schemaOf(t, d), "properties", "secrets", "additionalProperties"), false)
+	crdStructural(t, "xrd", yamlOf(t, d, xrdFile))
+}
+
+// crdStructural fails when a schema node under v holds additionalProperties
+// beside properties, which a CRD refuses.
+func crdStructural(t *testing.T, path string, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		if _, p := x["properties"]; p {
+			if _, a := x["additionalProperties"]; a {
+				t.Errorf("%s holds additionalProperties beside properties", path)
+			}
+		}
+		for k, e := range x {
+			crdStructural(t, path+"."+k, e)
+		}
+	case []any:
+		for i, e := range x {
+			crdStructural(t, fmt.Sprintf("%s[%d]", path, i), e)
+		}
+	}
 }
 
 func TestWrapObjectSecretReferences(t *testing.T) {

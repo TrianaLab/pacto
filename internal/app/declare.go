@@ -106,6 +106,10 @@ type DeclareRequest struct {
 	// ContributionTrust is a contribution trust config (pacto.dev/evidence-trust/v1)
 	// whose grants verify From when no detection does.
 	ContributionTrust string
+	// Orphan is set only on a settings change that lowers the profile: the
+	// person confirms that what Pacto still manages, or could not list, is
+	// left to its GitOps tool unmanaged instead of handed over first.
+	Orphan bool
 	// Template is the inferred golden path the declaration accepts, as the
 	// caller's view or a catalog read names it; when set nothing reads a
 	// cluster workload. TemplateSubject is its template:<namespace>/<name>

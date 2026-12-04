@@ -21,11 +21,15 @@ const (
 
 // Found is one object kind a producer can create, and where it was read:
 // Object is the object as written there, nil for a kind read from a
-// template or an extra-resource request.
+// template or an extra-resource request. Patches are the patches of the
+// patch-and-transform resource the object was read in, and Rel is where
+// the object sits under that resource's base ("" for the base itself).
 type Found struct {
 	GVK
 	File, Path string
 	Object     map[string]any
+	Patches    []map[string]any
+	Rel        string
 }
 
 // ChartReader reads the files of the chart a ref pins, by path.
@@ -104,7 +108,7 @@ func (w *inventory) refuse(path, why string) {
 func (w *inventory) composition(doc map[string]any) {
 	spec, _ := doc["spec"].(map[string]any)
 	for i, r := range list(spec["resources"]) {
-		w.object(r["base"], fmt.Sprintf("spec.resources[%d].base", i))
+		w.object(r["base"], fmt.Sprintf("spec.resources[%d].base", i), list(r["patches"]), "")
 	}
 	for i, step := range list(spec["pipeline"]) {
 		w.step(step, fmt.Sprintf("spec.pipeline[%d]", i))
@@ -119,7 +123,7 @@ func (w *inventory) step(step map[string]any, at string) {
 	switch g.Group + "/" + g.Kind {
 	case inputPatchAndTransform:
 		for i, r := range list(input["resources"]) {
-			w.object(r["base"], fmt.Sprintf("%s.input.resources[%d].base", at, i))
+			w.object(r["base"], fmt.Sprintf("%s.input.resources[%d].base", at, i), list(r["patches"]), "")
 		}
 	case inputExtraResources:
 		spec, _ := input["spec"].(map[string]any)
@@ -138,23 +142,33 @@ func (w *inventory) step(step map[string]any, at string) {
 	}
 }
 
-// object records the kind of a composed object and reads through the
-// objects that create others.
-func (w *inventory) object(v any, at string) {
+// object records the kind of a composed object, with the patches of its
+// resource and where it sits under the resource's base (rel), and reads
+// through the objects that create others.
+func (w *inventory) object(v any, at string, patches []map[string]any, rel string) {
 	o, ok := v.(map[string]any)
 	if !ok {
 		return
 	}
 	g := gvkOf(o)
 	w.add(g, at)
-	w.found[len(w.found)-1].Object = o
+	f := &w.found[len(w.found)-1]
+	f.Object, f.Patches, f.Rel = o, patches, rel
 	forProvider, _ := dig(o, "spec", "forProvider").(map[string]any)
 	switch {
 	case g.Kind == "Object" && strings.HasPrefix(g.Group, "kubernetes.") && strings.HasSuffix(g.Group, "crossplane.io"):
-		w.object(forProvider["manifest"], at+".spec.forProvider.manifest")
-	case g.Kind == "Release" && strings.HasPrefix(g.Group, "helm.") && strings.HasSuffix(g.Group, "crossplane.io"):
+		w.object(forProvider["manifest"], at+".spec.forProvider.manifest", patches, strings.TrimPrefix(rel+".spec.forProvider.manifest", "."))
+	case g.Kind == "Release" && strings.HasPrefix(g.Group, "helm.") && strings.HasSuffix(g.Group, "crossplane.io") && !observeOnly(o):
 		w.release(forProvider, at+".spec.forProvider.chart")
 	}
+}
+
+// observeOnly is whether o's managementPolicies are exactly Observe: it
+// reads what already runs and creates nothing, as a wrap's Release does, so
+// its chart is not read. Managing it later is a new revision, inventoried again.
+func observeOnly(o map[string]any) bool {
+	p, _ := dig(o, "spec", "managementPolicies").([]any)
+	return len(p) == 1 && p[0] == "Observe"
 }
 
 // release reads every kind the templates of a Release's chart create.
@@ -233,15 +247,24 @@ func (w *inventory) add(g GVK, at string) {
 }
 
 // Allowed refuses every kind of inv the binding does not allow: one that
-// grants access always, a Secret unless the binding gives connection keys,
-// and any other kind not in creates (matched by group and kind), each one
-// ProducerResourceNotAllowed at the file and path it was read at.
+// grants access always; a composed Secret unless it is the connection Secret
+// the binding's outputs declare (ConnectionSecret), a Secret a function only
+// reads unless the binding gives connection keys; and any other kind not in
+// creates (matched by group and kind), each one ProducerResourceNotAllowed
+// at the file and path it was read at.
 func Allowed(inv []Found, b Binding) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, f := range inv {
 		why := Denied(f.GVK)
+		secret := f.Group == "" && f.Kind == "Secret"
 		switch {
-		case f.Group == "" && f.Kind == "Secret" && len(b.Outputs.Keys) > 0:
+		case secret && f.Object != nil && !ConnectionSecret(f, b.Outputs):
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, f.File+":"+f.Path,
+				"the producer composes a Secret the offering's outputs do not declare").
+				WithCLI("compose only the connection Secret: name it from the composite's metadata.name, in its namespace, holding exactly outputs.keys " +
+					fmt.Sprint(b.Outputs.Keys) + ", or declare its keys in outputs.keys of the offering's producers file"))
+			continue
+		case secret && (f.Object != nil || len(b.Outputs.Keys) > 0):
 			continue
 		case why == "" && slices.ContainsFunc(b.Creates, func(c GVK) bool { return c.Group == f.Group && c.Kind == f.Kind }):
 			continue

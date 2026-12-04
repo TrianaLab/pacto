@@ -105,9 +105,10 @@ func TestInstallationRoundTripsAndIsBounded(t *testing.T) {
 func TestInstallationIsCleaned(t *testing.T) {
 	long, dirty := strings.Repeat("é", MaxRunes+10), "a\u202eb"
 	big := installation(&PushResult{Ref: long, Error: dirty})
-	big.Registry, big.SnapshotKeyID = long, dirty
+	big.Registry, big.SnapshotKeyID, big.Namespace = long, dirty, dirty
 	res, err := Decode(mustJSON(t, Result{SchemaVersion: SchemaVersion, Installation: big}))
 	if err != nil || len([]rune(res.Installation.Registry)) != MaxRunes || res.Installation.SnapshotKeyID != "ab" ||
+		res.Installation.Namespace != "ab" ||
 		len([]rune(res.Installation.LastPush.Ref)) != MaxRunes || res.Installation.LastPush.Error != "ab" {
 		t.Errorf("installation not cleaned: %+v, %v", res.Installation, err)
 	}
@@ -160,9 +161,9 @@ const profileUsedFor = "installation profile and registry; set by a person with 
 
 func TestInstallationRowNamesProfile(t *testing.T) {
 	inst := installation(pushed)
-	inst.Profile = []string{"hardened", "idp"}
+	inst.Profile = []string{"hardened", "platform"}
 	r := row(t, ProviderRows(Result{AsOf: asOf, Installation: inst}, "detection", asOf), "installation")
-	if r.Evidence != "profile hardened, idp; registry ghcr.io/acme; tags only under the listed prefixes, referrers by digest elsewhere" ||
+	if r.Evidence != "profile hardened, platform; registry ghcr.io/acme; tags only under the listed prefixes, referrers by digest elsewhere" ||
 		r.Status != fleet.SourceAvailable || len(r.Details) == 0 ||
 		r.UsedFor[0] != "installation profile, target snapshot, organization index and inferred contracts; set by a person with the profile and registry values" {
 		t.Errorf("installation row = %+v", r)
@@ -174,7 +175,7 @@ func TestInstallationRowNamesProfile(t *testing.T) {
 // shorter string than production sends.
 func TestLayoutGateInstallationFixtureMatchesUsedFor(t *testing.T) {
 	inst := installation(pushed)
-	inst.Profile = []string{"hardened", "idp"}
+	inst.Profile = []string{"hardened", "platform"}
 	r := row(t, ProviderRows(Result{AsOf: asOf, Installation: inst}, "detection", asOf), "installation")
 	ts, err := os.ReadFile("../dashboard/frontend/e2e/layoutGate.ts")
 	if err != nil {
@@ -190,6 +191,20 @@ func TestInstallationRowWithoutRegistryIsComplete(t *testing.T) {
 	if r.Evidence != "profile default; no registry value: the operator pushes nothing" || r.Status != fleet.SourceAvailable ||
 		r.Details != nil || r.Limitations != nil || r.Provenance != fleet.ProvenanceDeclared || r.ClusterID != "uid" || r.UsedFor[0] != profileUsedFor {
 		t.Errorf("installation row = %+v", r)
+	}
+}
+
+// Under profile observe the row says the operator reads only, and names its
+// namespace when the operator advertises it.
+func TestInstallationRowNamesObserve(t *testing.T) {
+	for ns, want := range map[string]string{
+		"pacto": "profile hardened, observe: read-only, writes nothing outside pacto; no registry value: the operator pushes nothing",
+		"":      "profile hardened, observe: read-only, writes nothing outside its namespace; no registry value: the operator pushes nothing",
+	} {
+		inst := &Installation{Profile: []string{"hardened", "observe"}, Namespace: ns}
+		if r := row(t, ProviderRows(Result{AsOf: asOf, Installation: inst}, "detection", asOf), "installation"); r.Evidence != want {
+			t.Errorf("evidence = %q, want %q", r.Evidence, want)
+		}
 	}
 }
 
@@ -240,9 +255,9 @@ func TestResultDeclared(t *testing.T) {
 		t.Errorf("declared without a block = %+v", d)
 	}
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "idp"}, Registry: "ghcr.io/acme", SnapshotKeyID: "key-1"}}
+	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "platform"}, Registry: "ghcr.io/acme", SnapshotKeyID: "key-1"}}
 	d := res.Declared("k8s:pacto/pacto-detected")
-	if !slices.Equal(d.Profile, []string{"hardened", "idp"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) || d.Identity != "key-1" ||
+	if !slices.Equal(d.Profile, []string{"hardened", "platform"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) || d.Identity != "key-1" ||
 		d.Source != "the operator's installation block in k8s:pacto/pacto-detected" {
 		t.Errorf("declared = %+v", d)
 	}

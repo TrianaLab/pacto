@@ -82,6 +82,12 @@ func TestProducerDeleteInUseIsBlockInUse(t *testing.T) {
 	if err != nil || len(uses) != 1 {
 		t.Fatal(uses, err)
 	}
+	// The offerings are listed under the registry the producer is published
+	// under: a listing with no registry reads nothing.
+	lq := &listQueries{fakeRegistry: *reg}
+	if _, err := producerInUse(t.Context(), NewKernel(Options{Registry: lq}), Ref{Repo: awsRepo}); err != nil || len(lq.got) == 0 || lq.got[0].Registry != "reg.io/acme" {
+		t.Fatal(lq.got, err)
+	}
 }
 
 func TestProducerInUsePartialListingIsUnknown(t *testing.T) {

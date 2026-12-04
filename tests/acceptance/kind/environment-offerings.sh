@@ -7,12 +7,12 @@
 # vouch for is refused or waits for a person with the cluster unchanged.
 #
 # One install per phase, as idp-starter.sh does it: release pacto-operator in
-# pacto-operator-system with profile idp (Flux, Crossplane, Envoy Gateway,
+# pacto-operator-system with profile platform (Flux, Crossplane, Envoy Gateway,
 # cert-manager, Dex, the Crossplane adapter, the Evidence Server and the
 # recorder), the in-cluster zot (native Referrers) as the organization's
 # registry, the starter catalog copied into it with pacto block plan --start
 # catalog: and pacto block publish, and this build's operator chart pushed
-# there and pinned by digest as idp.member, the chart a produced cluster
+# there and pinned by digest as platform.member, the chart a produced cluster
 # installs inside itself. The organization's CI (keylesssign, a private
 # Sigstore) signs the copied vcluster offering and every payments version;
 # the hub trusts that root (delivery.publishers.trustedRoot) and the
@@ -155,20 +155,29 @@ clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --output-form
 # member_row UID — the row of UID in pacto cluster list.
 member_row() { clusters 2>/dev/null | jq -c --arg u "$1" 'first(.clusters[]? | select(.uid == $u)) // {}'; }
 row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
+# signing_root — --trusted-root with the signing runs' root once one wrote
+# it: the plan verifies the CI's signatures as the hub does.
+signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
 # block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
-# JSON, read with the operator's detection; prints it, failing or not.
+# JSON, read with the operator's detection; prints it, failing or not. Its
+# stderr follows only on a failure, where a refusal names its code: on
+# success client-go's throttling lines would land ahead of the JSON.
 block_plan() {
-  local name="$1"; shift
+  local name="$1" root err; shift
+  mapfile -t root < <(signing_root)
+  err="$(mktemp)"
   (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" -o json "$@" 2>&1) || true
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || cat "$err"
+  rm -f "$err"
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
 # detection; prints its output and keeps its exit status.
 block_publish() {
-  local name="$1"; shift
+  local name="$1" root; shift
+  mapfile -t root < <(signing_root)
   (cd "$WORK" && reg "$PACTO" block publish "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" -o json "$@" 2>&1)
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1)
 }
 # env_targets OFFERING — the targets pacto fleet entity reads for OFFERING.
 env_targets() {
@@ -221,8 +230,13 @@ published() {
 }
 # pacto_ci ARGS — pacto ci against the run's registry, with the outer CI's
 # pull request base unset: this script plays the pipeline, and a real
-# GitHub pull request run would refuse every publish (RefusedPullRequest).
+# GitHub pull request run refuses a publish that names no environment the
+# contract declares (RefusedPullRequest).
 pacto_ci() { reg env -u GITHUB_BASE_REF "$PACTO" ci "$@"; }
+# pacto_ci_pr ARGS — pacto ci as a GitHub pull request run into main, which
+# publishes only into an environment the contract declares (no event file or
+# token, so it posts nothing on the outer pull request).
+pacto_ci_pr() { reg env -u GITHUB_EVENT_PATH -u GITHUB_TOKEN -u GH_TOKEN GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main "$PACTO" ci "$@"; }
 # payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
 # VERSION and publish it with pacto ci --publish (bundle, deploy artifact and
 # index entry); sets BUNDLE_<version> and DEPLOY_<version>.
@@ -253,11 +267,11 @@ ci_sign() {
 # names this build's member chart and its environment settings.
 trust() {
   kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$ENVNS" create secret generic pacto-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
+  kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-    --set idp.member.chart="$MEMBER_CHART" --set idp.member.chartDigest="$MEMBER_DIGEST" --set-json "idp.member.values=$MEMBER_VALUES" \
+    --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     "$@" --wait --timeout 300s >/dev/null || fail "helm upgrade with the trusted root, the member chart and the environment settings did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
   pass "the hub verifies publishers against $SIGN_RUNS signing run(s) of $CI_SUBJECT; the member reads the same root in $ENVNS"
@@ -275,7 +289,7 @@ in_minutes() { date -u -d "+$1 minutes" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date 
 # repository payments is published from. Sets OFFERINGS_SIGNED, the copied
 # offerings the organization's CI signs with the first payments version.
 eo_setup() {
-  section "SETUP (install): the cluster, its images and one helm install with profile idp"
+  section "SETUP (install): the cluster, its images and one helm install with profile platform"
   TIMING_PHASE=install
   idp_starter_install
   section "SETUP (platform_ready): Crossplane, Flux, Envoy Gateway and cert-manager"
@@ -290,7 +304,7 @@ eo_setup() {
   MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
   MEMBER_DIGEST="$(awk '/^Digest:/ {print $2}' <<<"$pushed")"
   [[ "$MEMBER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "helm push printed no chart digest: $pushed"
-  PACK="$(idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
+  PACK="$(IDP_CATALOG_MIRROR=1 idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
   idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
   kubectl apply -f "$FIX/crossplane-compose-vcluster.yaml" >/dev/null
   idp_configurations "$plan" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed"
@@ -334,7 +348,7 @@ add_signer() { # hub|member ISSUER ROOT_FILE
   else
     MEMBER_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$MEMBER_SIGNERS")"
     member_values
-    helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "idp.member.values=$MEMBER_VALUES" \
+    helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
   fi
@@ -348,7 +362,7 @@ joinsign_run() { local cmd="$1"; shift; reg "$JOINSIGN" "$cmd" -registry "$REG_H
 # with no person, raised as the controller for the payments publisher; sets OP.
 created() {
   OP="$(wait_env_op "$1" create)"
-  wait_concluded "$DNS" "$OP" Succeeded/Unknown
+  wait_concluded "$DNS" "$OP" Succeeded/Unverified
   eop "$OP" | jq -e --arg s "$CI_SUBJECT" '(.spec.actor.user | test("controller|pacto-operator-delivery")) and .spec.requestedBy.subject == $s
     and .spec.stage == null and .spec.environment != null' >/dev/null \
     || fail "$OP is not the controller's Stage-less environment Operation requested by $CI_SUBJECT: $(eop "$OP" | jq -c '{actor: .spec.actor, requestedBy: .spec.requestedBy, stage: .spec.stage}')"
@@ -374,12 +388,14 @@ member_up() {
 
 # kubeconfig_private SECRET... — KB-S13-1: no ServiceAccount of the Pacto
 # chart and nothing in the service namespace may read a produced cluster's
-# admin kubeconfig; only the composition's own accounts hold it.
+# admin kubeconfig; only the composition's installer holds it: the chart
+# renders pacto-composition-installer in pacto-environments for the
+# compositions, which compose no RBAC, and it installs the vcluster there.
 kubeconfig_private() {
   local s who ns sa ans
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"') "$APP_NS:default"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vx "$ENVNS:pacto-composition-installer") "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
       ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
         --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
@@ -463,7 +479,7 @@ member_provisioning() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{idp: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
 # member_platform — what the platform team adds in the member, as on the hub:
@@ -568,7 +584,7 @@ phase_retire() {
   # The expiry is up to EXPIRES_IN after the publish: wait up to 30 minutes.
   eventually 600 has_env_op "$ENV" delete || fail "the promoter raised no delete of $ENV after it expired at $EXPIRES"
   del="$(env_op "$ENV" delete)"
-  wait_concluded "$DNS" "$del" Succeeded/Unknown
+  wait_concluded "$DNS" "$del" Succeeded/Unverified
   [ -z "$(kubectl -n "$DNS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$del" '.items[] | select(.spec.operation == $o) | .metadata.name')" ] \
     || fail "the expiry delete $del was approved by someone: it needs no person"
   eventually 200 composite_gone "$VCXRD" "$ENV" || fail "the VCluster of $ENV is still there after $del"
@@ -593,13 +609,13 @@ phase_refusals() {
   TIMING_PHASE=refusals
   # qa-1 on dev-eu is persistent: a person approves its create, so the
   # drop below has something to delete.
-  payments_publish 0.9.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: prod-eu}')
-$(env_entry eu-static temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: static-eu}')
-$(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: dev-eu}')
-$(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
+  payments_publish 0.9.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: prod-eu}')
+$(env_entry eu-static temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: static-eu}')
+$(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')
+$(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')"
   ci_sign "${OFFERINGS_SIGNED[@]}" "acme/environment-cloud@$cloud" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
   # The operator reads the ProviderConfigs only of the resources listed.
-  trust --set-json "idp.environments.providerConfigResources=[{\"group\":\"$CLOUD_GROUP\",\"resource\":\"providerconfigs\"}]"
+  trust --set-json "platform.environments.providerConfigResources=[{\"group\":\"$CLOUD_GROUP\",\"resource\":\"providerconfigs\"}]"
   kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
   wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
   eventually 100 target_is environment-cloud prod-eu unavailable ProviderConfigMissing \
@@ -642,10 +658,10 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
   pass "$op: pr-9 waits for a person: $(eop "$op" | jq -r .status.plan.question)"
 
   section "REFUSALS (static allowed): static-eu reads risk once the installation allows it"
-  helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set "idp.environments.allowStaticCredentials={static-eu}" \
+  helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set "platform.environments.allowStaticCredentials={static-eu}" \
     --wait --timeout 240s >/dev/null || fail "helm upgrade allowing static-eu did not roll out"
   eventually 100 target_is environment-cloud static-eu risk || fail "static-eu does not read risk once allowed: $(env_targets environment-cloud)"
-  pass "static-eu reads risk once idp.environments.allowStaticCredentials lists it"
+  pass "static-eu reads risk once platform.environments.allowStaticCredentials lists it"
 
   section "REFUSALS (delete): dropping the persistent qa-1 waits with EnvironmentDeleteNeedsPerson"
   # carol, of team-payments (the environment's owner), may approve in the
@@ -656,12 +672,13 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
   reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
     --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run approves qa-1" >/dev/null \
     || fail "carol could not approve $DNS/$op"
-  wait_concluded "$DNS" "$op" Succeeded/Unknown
+  wait_concluded "$DNS" "$op" Succeeded/Unverified
   has_composite() { [ -n "$(composite "$CLOUD_XRD" qa-1)" ]; }
   eventually 100 has_composite || fail "the adapter wrote no composite for qa-1"
   before="$(inventory)"
-  payments_publish 0.9.1 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: prod-eu}')"
-  ci_sign "acme/payments@$BUNDLE_0_9_1" "acme/apps/payments@$DEPLOY_0_9_1"
+  # Dropping environments grades POTENTIAL_BREAKING, so the drop is a minor bump.
+  payments_publish 0.10.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: prod-eu}')"
+  ci_sign "acme/payments@$BUNDLE_0_10_0" "acme/apps/payments@$DEPLOY_0_10_0"
   trust
   op="$(wait_env_op qa-1 delete)"
   eventually 60 held "$DNS" "$op" || fail "the delete of qa-1 was not held for a person: $(eop "$op" | jq -c .status)"
@@ -694,7 +711,7 @@ phase_ci() {
   TIMING_PHASE=publish
   member_provisioning
   local log="$WORK/ci-$ENV.log" pid rc=0
-  (cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
+  (cd "$REPO" && pacto_ci_pr --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
     --detected "k8s:$NS/$DETECTED") > "$log" 2>&1 &
   pid=$!
   eventually 200 published 0.9.0 || { cat "$log" >&2; fail "pacto ci --publish --environment $ENV published no payments 0.9.0"; }

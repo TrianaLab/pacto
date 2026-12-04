@@ -23,6 +23,13 @@ import (
 // baseline in it.
 const MemberBaselineName = "pacto-member-baseline"
 
+// MemberTrustedRootSecretName is the Secret the organization provisions a
+// joining member's Sigstore trusted root in, beside the composite. It is
+// not delivery.TrustedRootSecretName: in a namespace Pacto manages only the
+// promoter or break-glass writes that one, so the organization could never
+// provision it there.
+const MemberTrustedRootSecretName = "member-trusted-root"
+
 // EnvironmentConfigGVK is the kind of the member baseline, the only
 // Crossplane kind the operator writes.
 var EnvironmentConfigGVK = schema.GroupVersionKind{Group: "apiextensions.crossplane.io", Version: "v1beta1", Kind: "EnvironmentConfig"}
@@ -40,7 +47,7 @@ type MemberBaseline struct {
 	// defaultBranch, policy and policySigners (public keys only).
 	PublishersRegistry, PublishersDefaultBranch, PublishersPolicy, PublishersPolicySigners string
 	// TrustedRoot is whether the hub verifies publishers against a private
-	// Sigstore root; the member then reads it from delivery.TrustedRootSecretName.
+	// Sigstore root; the member then reads it from MemberTrustedRootSecretName.
 	TrustedRoot bool
 	// RecorderKeySecret and EvidenceTrustSecret name the Secrets the
 	// organization provisions in the produced cluster's namespace for its own
@@ -57,7 +64,7 @@ func (b MemberBaseline) data() map[string]any {
 		"chartVersion": b.ChartVersion, "registryPullSecret": b.RegistryPullSecret,
 		"publisherIdentities": map[string]any{"registry": b.PublishersRegistry, "defaultBranch": b.PublishersDefaultBranch,
 			"policy": b.PublishersPolicy, "policySigners": b.PublishersPolicySigners},
-		"trustedRootRef":   secretRef(b.TrustedRoot, delivery.TrustedRootSecretName),
+		"trustedRootRef":   secretRef(b.TrustedRoot, MemberTrustedRootSecretName),
 		"recorderKeyRef":   secretRef(b.RecorderKeySecret != "", b.RecorderKeySecret),
 		"evidenceTrustRef": secretRef(b.EvidenceTrustSecret != "", b.EvidenceTrustSecret)}
 	return d

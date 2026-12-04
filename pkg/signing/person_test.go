@@ -240,3 +240,18 @@ func TestVerifyJoinRecord(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 }
+
+// TestVerifyAnyPerson: the first signer a bundle verifies under names its
+// person; under none it does not verify, and says why for each.
+func TestVerifyAnyPerson(t *testing.T) {
+	ss := testutil.New(t)
+	b := personBundle(t, ss, "alice@acme.com", personIssuer, true)
+	other := delivery.PersonSigner{Issuer: "https://other.example", TrustedRoot: string(ss.RootJSON)}
+	right := delivery.PersonSigner{Issuer: personIssuer, TrustedRoot: string(ss.RootJSON)}
+	if who, _, err := VerifyAnyPerson(b, []delivery.PersonSigner{other, right}); err != nil || who.Subject != "alice@acme.com" {
+		t.Fatalf("%+v %v", who, err)
+	}
+	if _, _, err := VerifyAnyPerson(b, []delivery.PersonSigner{other}); err == nil {
+		t.Fatal("a bundle verified under no signer of its issuer")
+	}
+}

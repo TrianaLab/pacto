@@ -149,6 +149,58 @@ func Generate(src Source, choices []Choice) (Draft, []Finding) {
 	return Draft{Files: files, SecretRefs: w.refs, Source: w.src}, w.findings
 }
 
+// Redacted is src with every value Generate would replace by a Secret
+// reference set to RedactedValue, so a plan can print the source it drafted
+// from without the secrets: drafting from it again replaces the same
+// paths, so the draft is the same. A source Generate refuses keeps no
+// values at all.
+func Redacted(src Source, choices []Choice) Source {
+	w, ok := start(src, choices)
+	clean, _ := start(src, choices)
+	if !ok {
+		clean.src.Values, clean.src.Objects = nil, nil
+		return clean.src
+	}
+	w.markSensitive(choices)
+	w.scrubAll()
+	for p := range w.hidden {
+		setLeaf(clean.tree, strings.Split(p, "."))
+	}
+	return clean.src
+}
+
+// RedactedValue stands in for a replaced value: a URL holding a credential,
+// so it reads sensitive under any key.
+const RedactedValue = "https://redacted:redacted@redacted.invalid"
+
+// setLeaf sets the value at segs (map keys and [i] list indexes) to
+// RedactedValue.
+func setLeaf(node any, segs []string) {
+	for i, s := range segs {
+		last := i == len(segs)-1
+		switch n := node.(type) {
+		case map[string]any:
+			if last {
+				n[s] = RedactedValue
+				return
+			}
+			node = n[s]
+		case []any:
+			j, err := strconv.Atoi(strings.Trim(s, "[]"))
+			if err != nil || j >= len(n) {
+				return
+			}
+			if last {
+				n[j] = RedactedValue
+				return
+			}
+			node = n[j]
+		default:
+			return
+		}
+	}
+}
+
 // start charges the bounds, copies the source as plain JSON values and
 // builds the composed resources.
 func start(src Source, choices []Choice) (*wrap, bool) {
@@ -758,13 +810,16 @@ func (w *wrap) xrd(schema map[string]any) map[string]any {
 					"properties": map[string]any{"spec": spec}}}}}}}
 }
 
-// crdSchema copies a schema without x-pacto-tier and writeOnly.
+// crdSchema copies a schema without x-pacto-tier and writeOnly, and without
+// additionalProperties beside properties: a CRD refuses the two together,
+// and a structural schema prunes unknown fields anyway.
 func crdSchema(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := map[string]any{}
 		for k, e := range x {
-			if k != schemax.TierKeyword && k != "writeOnly" {
+			_, props := x["properties"]
+			if k != schemax.TierKeyword && k != "writeOnly" && (k != "additionalProperties" || !props) {
 				out[k] = crdSchema(e)
 			}
 		}

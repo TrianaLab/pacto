@@ -21,7 +21,7 @@
 
 4. List the models this installation's environments may claim in the
    Pacto operator chart, for example
-   `--set 'idp.allowed.models={granite-3-1-8b,gpt-oss-20b}'`. A model left
+   `--set 'platform.allowed.models={granite-3-1-8b,gpt-oss-20b}'`. A model left
    out is refused there.
 
 ## Check the setup

@@ -40,7 +40,7 @@ whose delivery views read across the cluster. The dashboard Overview starts with
 namespaces (ledger and payments)." Every fleet answer is `partial`, and a
 service in any other namespace is unknown.
 
-The [hardened profile](profiles.md#hardened) makes this the whole install.
+[Scope namespace](profiles.md#scope-namespace) makes this the whole install.
 
 In both install modes the dashboard lists Deployments, StatefulSets,
 DaemonSets and CronJobs, with `list` only, to show them as inferred services.
@@ -78,7 +78,7 @@ HTTPRoutes, Ingresses and Services come from reads the operator already has.
 A namespace-list install renders no `nodes` rule, so cloud and nodes read
 unknown. With `registry` set, it renders one Role in `kube-system` that may
 `get` only the `kube-system` Namespace, because the target snapshot needs the
-cluster id ([Choose an installation profile](profiles.md#controls-under-hardened)).
+cluster id ([Choose an installation profile](profiles.md#controls-under-scope-namespace)).
 
 ## Registry pushes
 
@@ -104,7 +104,7 @@ ClusterRole, `<release>-member-intake`, so the operator ClusterRole stays the
 same with delivery on and a member that watches a namespace list still takes
 requests. It always lets the operator `get`, `list` and `watch` Stages, to
 name the Stages that record a stream in its join block. While
-`delivery.remote.enabled` is not `false` and the profile is not hardened, it
+`delivery.remote.enabled` is not `false` and the scope is not namespace, it
 also grants:
 
 - `create`, `get`, `list` and `watch` on Operations, to raise the promote a
@@ -123,7 +123,7 @@ grants.
 
 ## Producer installer
 
-Under profile idp, with `registry` set and Crossplane's package API served,
+Under profile platform, with `registry` set and Crossplane's package API served,
 the chart runs the [producer installer](../../producers.md#install-a-producer)
 as its own Deployment under the ServiceAccount
 `<fullname>-producer-installer`. It is the only Pacto identity that writes

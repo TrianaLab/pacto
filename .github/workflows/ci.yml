@@ -110,6 +110,8 @@ jobs:
               - 'pkg/managedres/**'
               - 'pkg/netguard/**'
               - 'pkg/oci/**'
+              - 'pkg/ociindex/**'
+              - 'pkg/ociindex/registry/**'
               - 'pkg/ocireferrer/**'
               - 'pkg/openapi/**'
               - 'pkg/orgindex/**'
@@ -124,6 +126,7 @@ jobs:
               - 'pkg/skills/**'
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
+              - 'pkg/vuln/**'
             release:
               - 'release/**'
               - '.github/workflows/**'
@@ -224,6 +227,14 @@ jobs:
               - 'internal/app/block_environment.go'
               - 'internal/app/ci_environment.go'
               - 'internal/app/clusterjoin.go'
+              # The adoption plan pacto block plan adoption/<app> reads: the
+              # adoption-* kind shards drive it.
+              - 'internal/app/adoption*.go'
+              # pacto export helm and its renderer: the export-helm kind shard
+              # round-trips them.
+              - 'internal/cli/export*.go'
+              - 'internal/app/export*.go'
+              - 'pkg/chartexport/**'
               # Every core package the operator and pacto-delivery images compile
               # in (the transitive import closure of integrations/kubernetes).
               # TestPathFiltersCoverTheOperatorImports derives this list from the
@@ -257,6 +268,8 @@ jobs:
               - 'pkg/managedres/**'
               - 'pkg/netguard/**'
               - 'pkg/oci/**'
+              - 'pkg/ociindex/**'
+              - 'pkg/ociindex/registry/**'
               - 'pkg/ocireferrer/**'
               - 'pkg/openapi/**'
               - 'pkg/orgindex/**'
@@ -271,6 +284,7 @@ jobs:
               - 'pkg/skills/**'
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
+              - 'pkg/vuln/**'
             # The delivery demo (delivery-demo below) proves what only a live run
             # can: Argo CD applying a digest, a second cluster following the first
             # through its signed records, and the dashboard's delivery journeys
@@ -585,7 +599,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, security-attacks, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
+        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, security-attacks, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -605,7 +619,8 @@ jobs:
       # Flux's OCIRepository in one, Argo's OCI application source in the other.
       # delivery-argocd publishes the versions its registry watch judges.
       # delivery-idp-flux publishes the manifests, Kustomize and Helm versions Flux applies.
-      # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle.
+      # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle;
+      # delivery-ladders resolves what it pushed.
       # linked-workloads publishes the Argo CD source and reads the target snapshot.
       # day-one resolves what pacto ci --publish pushed; crossplane-provisioning publishes
       # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
@@ -615,7 +630,10 @@ jobs:
       # idp-share-blocks pushes two catalog packs; both agent-infra legs
       # (agent-infra and agent-infra-refusals) tag the catalog pack and push
       # the revisions CI publishes.
-      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'producer-') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
+      # observe publishes the manifests its Argo CD Applications pull.
+      # adoption-* resolve what pacto ci --publish pushed and read the signed
+      # adoptions statement.
+      - if: startsWith(matrix.scenario, 'adoption-') || contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'observe') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'producer-') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       # The idp-starter, idp-share-blocks, agent-infra and environment-offerings scenarios build the starter
       # catalog's packages with the crossplane CLI (gencatalogpack push).
@@ -744,7 +762,7 @@ jobs:
       matrix:
         # Longest first, as in ci-e2e-kind. A leg naming several phases runs the
         # setup once and then each phase, one at a time, on that one cluster.
-        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers]
+        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7

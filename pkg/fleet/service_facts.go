@@ -64,7 +64,8 @@ func foldServiceFacts(snap *FleetSnapshot, facts []sourcedFact) {
 			return cmp.Or(cmp.Compare(a.source, b.source), cmp.Compare(a.fact.Entity, b.fact.Entity))
 		})
 		s := snap.Services[k]
-		s.InferredOwner = agreedFact(amb, k, group, factOwner)
+		// A catalog's owner wins over the workload's team label.
+		s.InferredOwner = cmp.Or(agreedFact(amb, k, group, factOwner), s.InferredOwner)
 		s.InferredBusinessDomain = agreedFact(amb, k, group, factDomain)
 		markInferredOwner(s)
 		for _, sf := range group {

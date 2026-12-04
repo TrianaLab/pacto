@@ -7,8 +7,8 @@
 # provision intents the recorder signed and reports back to the Evidence
 # Server.
 #
-# One profile idp install with its Flux (idp.flux.install) and Crossplane
-# 2.4.3 (idp.crossplane.install), the in-cluster zot registry (native
+# One profile platform install with its Flux (platform.flux.install) and Crossplane
+# 2.4.3 (platform.crossplane.install), the in-cluster zot registry (native
 # Referrers), a trust Secret so the Evidence Server runs and an Ed25519
 # recorder key. The fixtures under fixtures/provisioning are an XRD
 # xpostgresqls (v2, namespaced, a bounded storageGi), two Compositions small
@@ -49,7 +49,7 @@
 #      XR written by hand there, or the crossplane.io/paused annotation on the
 #      adapter's XR, is refused with NamespaceNotOwned and the catalog's next
 #      step; the same XR in an unlabelled namespace is created;
-#      idp.namespaceGuard.enabled=false removes only the two policies and
+#      platform.namespaceGuard.enabled=false removes only the two policies and
 #      their bindings (every XR keeps its uid, the row reads off) and turning
 #      it back on refuses again;
 #   6. TestUninstallLeavesXRs: crossplane.adapter.enabled=false removes the
@@ -285,13 +285,13 @@ mkdir -p "$KEYDIR"
 release() { oras tag --plain-http "$LREG/acme/apps/invoices@$(d invoices "$1")" "$1" >/dev/null || fail "tagging invoices $1 failed"; }
 pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST) and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, and ledger 1.0.0 and 1.1.0"
 
-section "helm install pacto: profile idp, its Flux and Crossplane, the Evidence Server and the recorder"
+section "helm install pacto: profile platform, its Flux and Crossplane, the Evidence Server and the recorder"
 RECORDER_KEY="$KEYDIR/recorder.pem"
 openssl genpkey -algorithm ed25519 -out "$RECORDER_KEY" 2>/dev/null || fail "openssl could not generate the recorder's key"
 kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$RECORDER_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 "$PACTO" evidence keygen --out "$KEYDIR/evidence" --key-id runtime >/dev/null
 kubectl -n "$NS" create secret generic pacto-operator-evidence-trust --from-file="$(ls "$KEYDIR"/evidence/*.pub)" >/dev/null
-helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.install=true --set idp.crossplane.install=true \
+helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform --set platform.flux.install=true --set platform.crossplane.install=true \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
   --set controller.stabilizationWindow=5s --set delivery.createNamespace=false --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
@@ -300,7 +300,7 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.inst
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
-  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
+  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile platform did not roll out"
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 kubectl apply -f "$FIX/crossplane-rbac.yaml" -f "$FIX/functions.yaml" >/dev/null
 # The core serves its webhook a little after the Deployment reads Ready.
@@ -316,7 +316,7 @@ kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
 wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
 eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pacto-evidence"
 wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
-eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
+eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile platform with Crossplane served"
 wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
 wait_evidence_trusts_adapter
 pass "Crossplane serves $XR with the Compositions small and large; pacto-evidence and $ADAPTER run"
@@ -639,14 +639,14 @@ refused_hand_xr() {
   echo "$out"
 }
 uid_of() { kubectl -n "$1" get "$XR" "$2" -o jsonpath='{.metadata.uid}'; }
-# guard_upgrade ENABLED — helm upgrade with idp.namespaceGuard.enabled=ENABLED
+# guard_upgrade ENABLED — helm upgrade with platform.namespaceGuard.enabled=ENABLED
 # and wait for the operator's rollout.
 guard_upgrade() {
-  helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set "idp.namespaceGuard.enabled=$1" --wait --timeout 300s >/dev/null \
-    || fail "helm upgrade with idp.namespaceGuard.enabled=$1 did not roll out"
-  wait_ready pacto-operator >/dev/null || fail "the operator is not Ready after idp.namespaceGuard.enabled=$1"
+  helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set "platform.namespaceGuard.enabled=$1" --wait --timeout 300s >/dev/null \
+    || fail "helm upgrade with platform.namespaceGuard.enabled=$1 did not roll out"
+  wait_ready pacto-operator >/dev/null || fail "the operator is not Ready after platform.namespaceGuard.enabled=$1"
 }
-guard_objects exist || fail "the policy $GUARD, $GUARD-label or their bindings are missing under profile idp"
+guard_objects exist || fail "the policy $GUARD, $GUARD-label or their bindings are missing under profile platform"
 eventually 60 guard_is on || fail "the Namespace guard row reads $(guard_row), want on"
 pass "the policies $GUARD and $GUARD-label and their bindings exist; the Namespace guard row reads on"
 OUT="$(refused_hand_xr)"
@@ -669,22 +669,22 @@ FREE_UID="$(uid_of guard-free hand-database)"
 pass "the same hand-written XR in the unlabelled namespace guard-free is created"
 
 guard_upgrade false
-eventually 60 guard_objects gone || fail "idp.namespaceGuard.enabled=false left a namespace guard policy or binding"
-eventually 60 guard_is off || fail "the Namespace guard row reads $(guard_row) after idp.namespaceGuard.enabled=false, want off"
+eventually 60 guard_objects gone || fail "platform.namespaceGuard.enabled=false left a namespace guard policy or binding"
+eventually 60 guard_is off || fail "the Namespace guard row reads $(guard_row) after platform.namespaceGuard.enabled=false, want off"
 [ "$(uid_of "$APP_NS" ledger-database-staging)" = "$LEDGER_UID" ] || fail "turning the guard off replaced or deleted ledger-database-staging"
 [ "$(uid_of guard-free hand-database)" = "$FREE_UID" ] || fail "turning the guard off replaced or deleted guard-free/hand-database"
-pass "idp.namespaceGuard.enabled=false removed the policies and bindings, the row reads off and both XRs keep their uids"
+pass "platform.namespaceGuard.enabled=false removed the policies and bindings, the row reads off and both XRs keep their uids"
 
 guard_upgrade true
-eventually 60 guard_objects exist || fail "idp.namespaceGuard.enabled=true did not bring the policies and bindings back"
+eventually 60 guard_objects exist || fail "platform.namespaceGuard.enabled=true did not bring the policies and bindings back"
 eventually 60 guard_checked || fail "the apiserver never checked $GUARD: $(kubectl get validatingadmissionpolicy "$GUARD" -o jsonpath='{.status}')"
 # Detection runs at start and then every five minutes: a restart reads the
 # checked policy now.
 kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
 wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
-eventually 60 guard_is on || fail "the Namespace guard row reads $(guard_row) after idp.namespaceGuard.enabled=true, want on"
+eventually 60 guard_is on || fail "the Namespace guard row reads $(guard_row) after platform.namespaceGuard.enabled=true, want on"
 refused_hand_xr >/dev/null
-pass "idp.namespaceGuard.enabled=true brought the guard back: the row reads on and the hand-written XR is refused again"
+pass "platform.namespaceGuard.enabled=true brought the guard back: the row reads on and the hand-written XR is refused again"
 
 section "STEP 6 (TestUninstallLeavesXRs): turning the adapter off removes its Deployment, never an XR"
 helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set crossplane.adapter.enabled=false --wait --timeout 300s >/dev/null \

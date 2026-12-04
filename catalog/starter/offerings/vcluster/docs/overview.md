@@ -4,12 +4,12 @@ A virtual Kubernetes cluster for one environment, run by
 [vcluster](https://www.vcluster.com) in the environment's namespace of the
 host cluster. It needs no cloud account, which makes it the default for
 previews. Inside it runs the member baseline: the Pacto operator at the
-host's version with profile `idp`, Flux, the gateway and cert-manager.
+host's version with profile `platform`, Flux, the gateway and cert-manager.
 
 ## Before you use it
 
-The platform team runs the Pacto operator chart with profile `idp` and
-`idp.flux.install` (or its own Flux) and Crossplane, then applies the
+The platform team runs the Pacto operator chart with profile `platform` and
+`platform.flux.install` (or its own Flux) and Crossplane, then applies the
 `vcluster` Configuration package of this catalog. Crossplane composes
 ServiceAccounts, Roles, RoleBindings, Flux sources and HelmReleases in the
 environment's namespace: the platform team grants that to Crossplane's
@@ -20,8 +20,8 @@ and `bind` on Roles.
 The Composition reads the member operator chart from the ConfigMap
 `pacto-operator-idp-member` in `pacto-operator-system`, which the operator
 chart renders when installed as release `pacto-operator` in that namespace.
-`idp.member.chart` names the chart, `idp.member.chartDigest` (required) is
-the digest it is pulled by and `idp.member.values` adds values such as an
+`platform.member.chart` names the chart, `platform.member.chartDigest` (required) is
+the digest it is pulled by and `platform.member.values` adds values such as an
 image mirror. The baseline values always win. Without a digest the
 Composition composes nothing (`MemberChartUnpinned`).
 

@@ -775,3 +775,37 @@ tests:
     asserts:
       - matchRegexRaw:
           pattern: "pacto cluster approve 5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11 --key sha256:<snapshotKeyID> --registry ghcr.io/acme\\n"
+
+  - it: registry lets the operator apply its signed settings and roll itself, by name only
+    template: templates/role.yaml
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [configmaps]
+            verbs: [get, patch]
+            resourceNames: [pacto-operator-settings]
+        documentIndex: 0
+      - contains:
+          path: rules
+          content:
+            apiGroups: [apps]
+            resources: [deployments]
+            verbs: [patch]
+            resourceNames: [pacto-operator]
+        documentIndex: 0
+
+  - it: no registry grants no settings write
+    template: templates/role.yaml
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [apps]
+            resources: [deployments]
+            verbs: [patch]
+            resourceNames: [pacto-operator]
+        documentIndex: 0

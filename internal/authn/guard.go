@@ -35,9 +35,11 @@ const launchCookie = "pacto-launch"
 // the session cookie must come with the session's CSRF header and a
 // same-origin Origin.
 //
-// A server-side reader (a Backstage backend) may instead send a Kubernetes
-// bearer token on each GET under /api/backstage/ (AcceptBearer): it reads as
-// the person the token names, with no session, cookie or CSRF.
+// A server-side reader (a Backstage backend, or a parent installation on
+// the federation route with its fleet-read token) may instead send a
+// Kubernetes bearer token on each GET under /api/backstage/ or to
+// /api/fleet/federation (AcceptBearer): it reads as the person the token names,
+// with no session, cookie or CSRF, and never writes.
 //
 // Open: shared with no sign-in configured. Nobody is identified, so it serves
 // no delivery data and no actions.
@@ -249,10 +251,16 @@ func delivery(path string) bool {
 	return strings.HasPrefix(path, "/api/delivery/") || path == "/api/session"
 }
 
+// federationPath is the route a parent installation reads this one at
+// with the fleet-read token this installation minted for it.
+const federationPath = "/api/fleet/federation"
+
 // bearerPath reports whether a path takes a bearer reader: under
-// /api/backstage/ and already clean, so no ".." walks it to another route
-// before the router cleans it.
-func bearerPath(p string) bool { return strings.HasPrefix(p, "/api/backstage/") && path.Clean(p) == p }
+// /api/backstage/ or the federation route, and already clean, so no ".."
+// walks it to another route before the router cleans it.
+func bearerPath(p string) bool {
+	return (strings.HasPrefix(p, "/api/backstage/") || p == federationPath) && path.Clean(p) == p
+}
 
 func (d *Dashboard) local(w http.ResponseWriter, r *http.Request) (State, bool) {
 	if r.Method == http.MethodGet && r.URL.Query().Get("token") != "" {

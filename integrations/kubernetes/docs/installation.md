@@ -79,7 +79,7 @@ helm install pacto-operator \
   --set dashboard.enabled=false
 ```
 
-- `profile` selects `default`, `hardened` or `idp`
+- `profile` selects `observe`, `govern` or `platform`, and `scope` selects `cluster` or `namespace`
   ([Choose an installation profile](profiles.md)).
 - `controller.watchNamespaces` watches only the listed namespaces (empty means
   the whole cluster).
@@ -486,7 +486,7 @@ Evidence Server included. Six things survive, in any order:
   is gone and reused on reinstall.
 - **The namespace**, if `--create-namespace` created it.
 - **The delivery namespace** (`delivery.namespace`, `pacto-delivery` by
-  default), if delivery was on, as with `profile: idp` and the quickstart. The
+  default), if delivery was on, as with `profile: platform` and the quickstart. The
   chart marks it `helm.sh/resource-policy: keep`, so it keeps what Helm did not
   create in it: the trust config, the promoter's pins, the approvers policy and
   the recorder's signing key Secret. It still names the old release, so a

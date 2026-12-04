@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -27,6 +29,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Media types of the artifacts Pacto packages itself.
@@ -43,6 +46,30 @@ const (
 	// ImagesType is the artifactType of the images record: the images a
 	// published bundle deploys, as a signed referrer of the bundle.
 	ImagesType = "application/vnd.pacto.images.v1+json"
+	// ScanType is the artifactType of a scan result: the scanner's raw
+	// output as the one layer, its format detected when read.
+	ScanType = "application/vnd.pacto.scan.v1+json"
+	// OpenVEXType is the artifactType of an OpenVEX document; a CycloneDX
+	// VEX document is CycloneDXType.
+	OpenVEXType = "application/vnd.openvex+json"
+)
+
+// Annotations on every SBOM, scan and VEX referrer Pacto attaches: what it
+// did, who signed it, the service it speaks for and the tool that made it.
+// AnnotationAction is the key the registry index reads an entry's action
+// from.
+const (
+	AnnotationAction = "io.pacto.action"
+	AnnotationActor  = "io.pacto.actor"
+	AnnotationObject = "io.pacto.object"
+	AnnotationTool   = "io.pacto.tool"
+)
+
+// The io.pacto.action values of the evidence referrers.
+const (
+	ActionSBOMAttached = "sbomAttached"
+	ActionScanAttached = "scanAttached"
+	ActionVEXAttached  = "vexAttached"
 )
 
 // SourceBuilt is the source of an image this publish built.
@@ -118,6 +145,31 @@ func checkSBOM(path, mt string, b []byte) error {
 		return fmt.Errorf("%s is not an SBOM of type %s", path, mt)
 	}
 	return nil
+}
+
+// checkScan refuses a file that is not a scan result Pacto reads (OSV,
+// osv-scanner, Trivy, Grype or SARIF), so nothing else is attached and
+// signed as one.
+func checkScan(what string, b []byte) error {
+	v, _, err := vuln.Parse(b)
+	if _, ok := v.(*vuln.Report); !ok {
+		return errors.Join(fmt.Errorf("%s is not a scan result Pacto reads (OSV, Trivy, Grype or SARIF JSON)", what), err)
+	}
+	return nil
+}
+
+// CheckVEX is the referrer type of the VEX document b, named what:
+// OpenVEXType or CycloneDXType. Anything that is not an OpenVEX or
+// CycloneDX VEX document is refused.
+func CheckVEX(what string, b []byte) (string, error) {
+	v, format, err := vuln.Parse(b)
+	if _, ok := v.(*vuln.VEX); !ok {
+		return "", errors.Join(fmt.Errorf("%s is not an OpenVEX or CycloneDX VEX document", what), err)
+	}
+	if format == vuln.FormatOpenVEX {
+		return OpenVEXType, nil
+	}
+	return CycloneDXType, nil
 }
 
 // rawImage is an OCI image manifest Pacto writes byte by byte: one config, one
@@ -298,4 +350,43 @@ func loadManifests(dir string, annotations map[string]string) (Artifact, error) 
 		return nil, err
 	}
 	return newArtifact("", FluxConfigType, []byte("{}"), FluxLayerType, tgz, annotations, nil), nil
+}
+
+// maxImagesRecords is how many images records attached to one bundle are
+// tried for the one a trusted publisher signed.
+const maxImagesRecords = 4
+
+// errNoTrustedImages is why a bundle's images are unknown.
+var errNoTrustedImages = errors.New("no images record signed by a publisher this installation trusts is attached")
+
+// TrustedImages is what repo@digest, the bundle of c, deploys: nothing when
+// c declares no image artifact (publish attaches no images record then),
+// else the images of the first images record attached to it that trusted
+// accepts, among the first four. None accepted is an error, never "deploys
+// nothing": an untrusted record could name no image at all. A nil c is read
+// as one that declares images.
+func TrustedImages(ctx context.Context, reg Registry, c *contract.Contract, repo, digest string, trusted func(record string) bool) ([]ImageRecord, error) {
+	if c != nil && !declaresImage(c) {
+		return nil, nil
+	}
+	records, err := reg.Referrers(ctx, repo, digest, ImagesType)
+	if err != nil {
+		return nil, err
+	}
+	for _, rd := range records[:min(len(records), maxImagesRecords)] {
+		if !trusted(rd) {
+			continue
+		}
+		body, _, err := reg.Layer(ctx, repo, rd)
+		if err != nil {
+			return nil, err
+		}
+		return DecodeImages(body)
+	}
+	return nil, errNoTrustedImages
+}
+
+// declaresImage reports whether c publishes an image artifact.
+func declaresImage(c *contract.Contract) bool {
+	return c.Publish != nil && slices.ContainsFunc(c.Publish.Artifacts, func(a contract.PublishArtifact) bool { return a.Type == contract.ArtifactImage })
 }

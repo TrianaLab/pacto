@@ -7,7 +7,7 @@ import (
 
 // OpenPaths names every path of doc whose values are not a closed parameter
 // space, sorted: an object node whose additionalProperties is not false or
-// that declares patternProperties, a node that keeps unknown fields
+// that declares patternProperties (a bounded map aside, see [boundedMap]), a node that keeps unknown fields
 // (x-kubernetes-preserve-unknown-fields: true), a node with no type, enum,
 // const, allOf, anyOf or oneOf (a true schema included), and a class
 // property with no enum. Paths start at "schema" and follow the keywords,
@@ -52,6 +52,9 @@ func openWalk(node any, path string, out *[]string) {
 			openWalk(v, p, out)
 		}
 	}
+	if boundedMap(m) {
+		openWalk(m["additionalProperties"], path+".additionalProperties", out)
+	}
 	switch items, set := m["items"]; {
 	case set:
 		openWalk(items, path+".items", out) // items: true is open, false closed
@@ -80,7 +83,7 @@ func open(m map[string]any) bool {
 	case m[preserveUnknown] == true, m["patternProperties"] != nil:
 		return true
 	case isObject(m["type"]):
-		return m["additionalProperties"] != false
+		return m["additionalProperties"] != false && !boundedMap(m)
 	}
 	if constrained(m) {
 		return false
@@ -91,6 +94,17 @@ func open(m map[string]any) bool {
 		}
 	}
 	return true
+}
+
+// boundedMap reports whether the object node m is a map whose keys and
+// count are bounded (propertyNames and maxProperties) and whose values one
+// schema judges (additionalProperties), such as labels: its values are
+// as closed as that schema, which OpenPaths walks.
+func boundedMap(m map[string]any) bool {
+	_, names := m["propertyNames"].(map[string]any)
+	_, values := m["additionalProperties"].(map[string]any)
+	_, count := m["maxProperties"]
+	return names && values && count && m["properties"] == nil
 }
 
 // constrained reports whether m bounds its values itself, with a type, an

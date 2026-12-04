@@ -2,11 +2,14 @@
 # target names the ProviderConfig each environment is created with, closed
 # to the list below. No Composition backs it, so a composite of it never
 # reads Ready: the refusals phase only checks what is planned and refused.
+# Its kind's slug is environmentcloud, so the annotation names the offering
+# the adapter maps it to.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
   name: environmentclouds.e2e.pacto.trianalab.io
   annotations:
+    pacto.trianalab.io/offering: environment-cloud
     pacto.trianalab.io/produces: cluster
     pacto.trianalab.io/connection-secret-keys: kubeconfig
 spec:

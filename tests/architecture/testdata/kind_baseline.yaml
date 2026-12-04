@@ -43,11 +43,51 @@ kinds:
       after_apply: "n/a: the adapter reports the cluster an environment produced; a missing status path is a mismatch"
     parity: block plan environment-offering/<name>
     e2e: environment-offerings.sh
-  ladder: {pending: 511-S9}
-  policy: {pending: 511-S9}
-  agent-access: {pending: 511-S9}
-  settings: {pending: 511-S9}
-  adoption: {pending: 511-S9}
+  ladder:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: settings key not declared
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: nothing is applied until a declaration of this kind is published"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  policy:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: gate declaration open
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: nothing is applied until a declaration of this kind is published"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  agent-access:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: settings key not declared
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: nothing is applied until a declaration of this kind is published"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  settings:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: settings value out of range
+      publish: settings owned by GitOps
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: the operator applies or refuses each declaration and says which in its settings ConfigMap (internal/settings TestSettingsReconcilerRollsOnRestartKey)"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  adoption:
+    conformance:
+      check: "n/a: an adoption plan takes no consumer values to check"
+      plan: adoption target ambiguous
+      publish: "n/a: nothing is published: a person commits the declaration in Git"
+      admission: "n/a: the adopt and release admission exceptions are pinned by helm-unittest and the admission envtest"
+      after_apply: "n/a: the operator reports the switch in the Stage's Adopted condition"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
   source:
     conformance:
       check: "n/a: a source has no consumer values to check"
@@ -66,6 +106,22 @@ kinds:
       after_apply: "n/a: the installer verifies the declaration before it writes (515-S5b P5)"
     parity: block plan <kind>[/<name>]
     e2e: producer-install.sh
-  cluster-member: {pending: 515-S14}
+  cluster-member:
+    conformance:
+      check: "n/a: a member has no consumer values to check"
+      plan: member in use
+      publish: "n/a: a member leaves the hub by a person's signed removal (pacto cluster remove), never a published version"
+      admission: "n/a: the hub writes nothing to a member"
+      after_apply: "n/a: the hub writes nothing to a member"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 515-S14 kind step"
   catalog: {pending: 515-S14}
-  placement: {pending: 511-S9}
+  placement:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: placement in a system namespace
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the placement the promoter reads"
+      admission: "n/a: the promoter creates the objects only in a namespace it creates"
+      after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
+    parity: block plan <kind>[/<name>]
+    e2e: delivery-ladders.sh

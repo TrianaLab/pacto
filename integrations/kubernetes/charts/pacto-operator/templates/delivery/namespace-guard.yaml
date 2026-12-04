@@ -21,7 +21,7 @@ and paused (whether it converges), so a change to any of them counts as spec. */
 # (every ServiceAccount in the Crossplane namespace {{ $crossplane }}, since
 # they run under generated names) and break-glass. Built-in groups, other
 # metadata, status and DELETE never reach the check. An authorization error
-# refuses. Turning idp.namespaceGuard.enabled off removes this policy and its
+# refuses. Turning platform.namespaceGuard.enabled off removes this policy and its
 # binding and leaves every resource in place.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy

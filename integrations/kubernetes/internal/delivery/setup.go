@@ -242,7 +242,7 @@ func LoadClassPolicy(path, controllerUser string) (delivery.ClassPolicy, error) 
 // comma-separated list of names written into *lists. *lists stays nil until
 // one is given: no list read, which checks nothing and passes nothing.
 // Given, an empty value allows nothing (the chart passes all four under
-// profile idp).
+// profile platform).
 func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 	for _, f := range []struct {
 		name, what string
@@ -257,7 +257,7 @@ func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 		{"allowed-models", "model classes",
 			func(l *validation.AllowedLists) *[]string { return &l.Models }},
 	} {
-		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (idp.allowed): an offering field "+
+		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (platform.allowed): an offering field "+
 			"closed against it takes only these; empty allows nothing, and leaving all four out checks nothing.",
 			func(v string) error {
 				if *lists == nil {

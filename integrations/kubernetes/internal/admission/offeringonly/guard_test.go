@@ -54,6 +54,8 @@ const (
 	managedBy  = "delivery.pacto.trianalab.io/managed-by"
 	iPromoter  = "system:serviceaccount:pacto-delivery:i-pacto-operator-delivery"
 	rootName   = "pacto-trusted-root"
+	// memberRootName is evidence.MemberTrustedRootSecretName.
+	memberRootName = "member-trusted-root"
 )
 
 var (
@@ -211,7 +213,7 @@ func newestAssets() string {
 	return dirs[len(dirs)-1]
 }
 
-// setup applies the cluster, renders the guard under profile idp with
+// setup applies the cluster, renders the guard under profile platform with
 // Crossplane installed elsewhere and waits until a hand-written claim is
 // refused: then the policy is loaded and the adapter's grant is visible.
 func setup() error {
@@ -222,9 +224,9 @@ func setup() error {
 	}
 	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/delivery/namespace-guard.yaml",
-		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
-		"--set", "idp.namespaceGuard.crossplaneNamespace=crossplane-system",
+		"--set", "platform.namespaceGuard.crossplaneNamespace=crossplane-system",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -272,13 +274,13 @@ func waitRefusing(ctx context.Context, what string, probe func() error) error {
 }
 
 // applyTrustedRootPolicies renders the delivery admission policies under
-// release i, with profile idp, Flux and a trusted root, and applies only the
+// release i, with profile platform, Flux and a trusted root, and applies only the
 // two that bound the trusted root Secret: any other i policy would treat
 // the d promoter the namespace guard names as a stranger.
 func applyTrustedRootPolicies(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "helm", "template", "i", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/delivery/admission.yaml",
-		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
 		"--set-string", "delivery.publishers.trustedRoot=trusted-root-json",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
@@ -598,6 +600,13 @@ func TestTrustedRootSecretOnlyPromoter(t *testing.T) {
 	refusedWith(t, as("alice").Delete(ctx, rootSecret(ns, rootName, nil, nil)), code)
 	allowed(t, update(as("root", breakGlass), s, swap))
 	allowed(t, as("alice").Create(ctx, rootSecret(ns, uniq("other"), nil, nil)))
+	// The organization provisions a joining member's root under its own
+	// name in a namespace Pacto manages, while pacto-trusted-root stays the
+	// promoter's.
+	member := rootSecret(ns, memberRootName, nil, nil)
+	allowed(t, as("alice").Create(ctx, member))
+	allowed(t, as("alice").Delete(ctx, member))
+	refusedWith(t, as("alice").Create(ctx, rootSecret(newNamespace(t, true), rootName, nil, nil)), code)
 	// Deleting the namespace deletes it: the namespace controller and the
 	// garbage collector may, though neither may write it.
 	allowed(t, as(iPromoter).Delete(ctx, rootSecret(ns, rootName, nil, nil)))

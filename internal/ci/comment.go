@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
 )
@@ -461,6 +462,9 @@ func rowBlocks(p *Plan, o CommentOptions, r Row, level string) []block {
 	if r.Readiness != nil || r.Compliance != "" {
 		bs = append(bs, block{text: readinessDetails(r), drop: dropReadiness})
 	}
+	if t := vulnerabilitiesLine(r); t != "" {
+		bs = append(bs, block{text: "\n**Vulnerabilities** · " + t + "\n", drop: dropReadiness})
+	}
 	if len(r.Refusals) > 0 {
 		bs = append(bs, block{text: refusalsDetails(r), drop: dropRefusals})
 	}
@@ -780,4 +784,26 @@ func inlines(p *Plan) []Inline {
 		}
 	}
 	return out
+}
+
+// vulnerabilitiesLine is a changed row's vulnerability verdict: what the
+// published revision it replaces carries, "" for an unchanged row or a
+// plan read with no snapshot. Unknown says why and is never read as
+// clear; no open vulnerability is "none in the scan", never safe.
+func vulnerabilitiesLine(r Row) string {
+	v := r.Vulnerabilities
+	if v == nil || !changedRow(r) {
+		return ""
+	}
+	in, of := "", ""
+	if v.Revision != "" {
+		in, of = " in "+mdCode(v.Revision), " of "+mdCode(v.Revision)
+	}
+	switch v.Status {
+	case VulnAffected:
+		return fmt.Sprintf("✕ affected: %d %s%s", v.Open, plural(v.Open, "open vulnerability", "open vulnerabilities"), in)
+	case VulnNotAffected:
+		return "not affected: no open vulnerability in the scan" + of + " at " + v.LastScan.UTC().Format(time.RFC3339)
+	}
+	return "? unknown" + in + ": " + mdCode(v.Reason)
 }

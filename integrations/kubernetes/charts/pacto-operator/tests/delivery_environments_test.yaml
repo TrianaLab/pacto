@@ -210,10 +210,10 @@ tests:
           content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-delivery-placements], verbs: [get]}
         documentIndex: 2
 
-  - it: profile idp creates the Flux objects and deployer identity of a service no applier runs
+  - it: profile platform creates the Flux objects and deployer identity of a service no applier runs
     template: templates/delivery/deployment.yaml
     set:
-      profile: idp
+      profile: platform
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
@@ -225,7 +225,7 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --environment-create-namespaces
 
-  - it: outside idp the promoter creates no Flux object and binds no deployer role
+  - it: outside platform the promoter creates no Flux object and binds no deployer role
     asserts:
       - notContains:
           path: spec.template.spec.containers[0].args
@@ -242,9 +242,9 @@ tests:
         template: templates/delivery/rbac.yaml
         documentIndex: 1
 
-  - it: under idp the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
+  - it: under platform the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
     set:
-      profile: idp
+      profile: platform
     template: templates/delivery/rbac.yaml
     asserts:
       - contains:
@@ -283,6 +283,16 @@ tests:
       - contains:
           path: rules
           content: {apiGroups: [""], resources: [namespaces], verbs: [create]}
+        template: templates/delivery/rbac.yaml
+        documentIndex: 1
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [resourcequotas, limitranges], verbs: [get, create]}
+        template: templates/delivery/rbac.yaml
+        documentIndex: 1
+      - contains:
+          path: rules
+          content: {apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, create]}
         template: templates/delivery/rbac.yaml
         documentIndex: 1
 
@@ -345,10 +355,10 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --cdevents-sink=https://events.acme.io/cdevents
 
-  - it: profile idp raises the provision operations of environments declared on an offering
+  - it: profile platform raises the provision operations of environments declared on an offering
     template: templates/delivery/deployment.yaml
     set:
-      profile: idp
+      profile: platform
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
@@ -357,7 +367,7 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --environment-offerings=/etc/pacto/environment-offerings/offerings.yaml
 
-  - it: outside idp no environment is provisioned
+  - it: outside platform no environment is provisioned
     template: templates/delivery/deployment.yaml
     asserts:
       - notContains:
@@ -366,7 +376,7 @@ tests:
 
   - it: environment offerings ConfigMap
     set:
-      profile: idp
+      profile: platform
       delivery.environments.offerings:
         staging:
           ref: oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:4b2a

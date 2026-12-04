@@ -91,17 +91,32 @@ tests:
           path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>")].reason'
           value: Forbidden
 
-  - it: reserves the -ramp- names to the promoter
+  - it: lets only the promoter raise adopt and release operations
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
-      value: "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+      path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>"
     asserts:
       - equal:
-          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
-          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') || object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision)-[0-9a-f]{10}$'))"
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.spec.type in ['delivery.pacto.trianalab.io/adopt', 'delivery.pacto.trianalab.io/release'])"
+      - equal:
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>")].reason'
+          value: Forbidden
+
+  - it: reserves the -ramp- and -unplanned- names to the promoter
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector:
+      path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+    asserts:
+      - equal:
+          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') || object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision|adopt|release|unplanned)-[0-9a-f]{10}$'))"
 
   - it: lets a person, break-glass or the promoter freeze, never an agent
     capabilities:
@@ -684,7 +699,7 @@ tests:
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
       - equal:
           path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
-          value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite"
+          value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch"
       # A missing label key is false, never an evaluation error.
       - equal:
           path: 'spec.variables[?(@.name == "wasManaged")].expression'
@@ -703,7 +718,7 @@ tests:
       # A CREATE has no oldObject: only the object's label is read.
       - equal:
           path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
-          value: "request.operation == 'DELETE' || variables.managed || variables.pointerWrite"
+          value: "request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch"
       - equal:
           path: 'spec.variables[?(@.name == "managed")].expression'
           value: "request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto'"
@@ -757,9 +772,9 @@ tests:
       - hasDocuments:
           count: 16
 
-  - it: under idp promoter-managed holds the Flux objects and the deployer identity it creates
+  - it: under platform promoter-managed holds the Flux objects and the deployer identity it creates
     set:
-      profile: idp
+      profile: platform
       delivery.environments.createNamespaces: true
     documentSelector:
       path: spec.validations[0].message
@@ -775,9 +790,9 @@ tests:
           path: spec.matchConstraints.resourceRules
           content: {apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [rolebindings]}
 
-  - it: under idp the pointer and applier policies admit the promoter on a managed apply-ref object
+  - it: under platform the pointer and applier policies admit the promoter on a managed apply-ref object
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.matchConstraints.resourceRules[0].resources[0]
       value: kustomizations
@@ -793,7 +808,7 @@ tests:
           path: spec.validations[2].expression
           pattern: "\\(f == 'patches' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && .* && \\(!\\('patches' in object.spec\\) \\|\\| size\\(object.spec.patches\\) <= 1\\)\\)"
 
-  - it: outside idp the applier policy admits no promoter lifecycle write
+  - it: outside platform the applier policy admits no promoter lifecycle write
     documentSelector:
       path: spec.matchConstraints.resourceRules[0].resources[0]
       value: kustomizations
@@ -813,11 +828,11 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
           pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' \\|\\|"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
-          pattern: -\(auto\|witnessed\|trust\|ramp\|provision\)-\[0-9a-f\]\{10\}\$
+          path: 'spec.validations[?(@.message == "WrittenByPacto: names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt-, -release- or -unplanned- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          pattern: -\(auto\|witnessed\|trust\|ramp\|provision\|adopt\|release\|unplanned\)-\[0-9a-f\]\{10\}\$
 
   - it: pointer guards spec.verify
     documentSelector:
@@ -874,7 +889,7 @@ tests:
   # renders whenever it creates pointers, with a root or without one.
   - it: the trusted root Secret policy renders with createAppliers
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.validations[0].message
       value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
@@ -898,7 +913,7 @@ tests:
 
   - it: binds the trusted-root policy with Deny
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.policyName
       value: d-pacto-operator-delivery-trusted-root
@@ -909,7 +924,7 @@ tests:
 
   - it: promoter-managed bounds the trusted root Secret
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.validations[0].message
       value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
@@ -923,7 +938,7 @@ tests:
 
   - it: trusted-root policy absent without createAppliers
     set:
-      profile: idp
+      profile: platform
       delivery.flux.enabled: false
       delivery.publishers.trustedRoot: trusted-root-json
     asserts:
@@ -956,6 +971,93 @@ tests:
       - matchRegex:
           path: spec.validations[*].message
           pattern: '^[A-Z][A-Za-z_]+: .+\. Next: .+$'
+
+  - it: the Argo CD source switch needs the promoter, the delivery annotation (adopt) or its absence (release)
+    set:
+      delivery.argocd.enabled: true
+    documentSelector:
+      path: 'spec.validations[?(@.reason == "Forbidden")].message'
+      value: "ControllerOutOfBounds: the promoter writes only to an Application labelled delivery.pacto.trianalab.io/apply-ref, or switches the source of one that declares pacto.trianalab.io/delivery: oci, or no longer does. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+    asserts:
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "adopts")].expression'
+          pattern: "^request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !\\(has\\(oldObject.metadata.labels\\) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels\\) && .* object.metadata.annotations\\['pacto.trianalab.io/delivery'\\] == 'oci' && variables.switchFields &&"
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "adopts")].expression'
+          pattern: "repoURL.startsWith\\('oci://'\\) &&\\s+has\\(object.spec.source.targetRevision\\) && object.spec.source.targetRevision.matches\\('\\^sha256:\\[a-f0-9\\]\\{64\\}\\$'\\)"
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "releases")].expression'
+          pattern: "username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has\\(oldObject.metadata.labels\\) .* && !\\(has\\(object.metadata.annotations\\) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations\\['pacto.trianalab.io/delivery'\\] == 'oci'\\) && variables.switchFields$"
+      # destination, project and sources never move with the switch.
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "switchFields")].expression'
+          pattern: "^object.spec.all\\(k, k == 'source' \\|\\| \\(k in oldObject.spec && object.spec\\[k\\] == oldObject.spec\\[k\\]\\)\\) &&"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "^variables.adopts \\|\\| variables.releases \\|\\|"
+
+  - it: the pointer-argocd policy lets only the release drop the label
+    set:
+      delivery.argocd.enabled: true
+    documentSelector:
+      path: 'spec.validations[?(@.message == "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "variables.breakGlass \\|\\| variables.releases \\|\\|"
+      - matchRegex:
+          path: spec.validations[3].expression
+          pattern: "variables.breakGlass \\|\\| variables.adopts \\|\\| variables.releases \\|\\|"
+
+  - it: the Kustomization source switch lands only on the pointer named after its apply-ref label
+    documentSelector:
+      path: spec.matchConstraints.resourceRules[0].resources[0]
+      value: kustomizations
+    asserts:
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "adopts")].expression'
+          pattern: "username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' .* == 'oci' && variables.switchFields &&\\s+has\\(object.spec.sourceRef\\) && object.spec.sourceRef.kind == 'OCIRepository' && !has\\(object.spec.sourceRef.namespace\\) &&\\s+object.spec.sourceRef.name == object.metadata.labels\\['delivery.pacto.trianalab.io/apply-ref'\\]"
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "switchFields")].expression'
+          pattern: "f in \\['sourceRef', 'path'\\] \\|\\|"
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "variables.breakGlass \\|\\| variables.releases \\|\\|"
+
+  - it: with Flux delivery on the promoter creates and deletes only a managed pointer named after its apply-ref label
+    set:
+      delivery.flux.enabled: true
+    documentSelector:
+      path: 'spec.validations[?(@.message == "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'delivery.pacto.trianalab.io/managed-by'\\] == 'pacto'\\) &&\\s+\\(request.operation == 'DELETE' \\? oldObject : object\\).metadata.name == \\(request.operation == 'DELETE' \\? oldObject : object\\).metadata.labels\\['delivery.pacto.trianalab.io/apply-ref'\\]\\)$"
+
+  - it: without Flux delivery the pointer policy admits no promoter create or delete
+    set:
+      delivery.flux.enabled: false
+      delivery.argocd.enabled: true
+    documentSelector:
+      path: 'spec.validations[?(@.message == "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].message'
+      value: "PointerGuarded: spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: "managed-by"
+
+  - it: promoter-managed lets through only the source switch of a declared Kustomization or HelmRelease
+    set:
+      profile: platform
+    documentSelector:
+      path: 'spec.validations[?(@.reason == "Forbidden")].message'
+      value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+    asserts:
+      - matchRegex:
+          path: 'spec.variables[?(@.name == "sourceSwitch")].expression'
+          pattern: "^request.resource.resource in \\['kustomizations', 'helmreleases'\\] && !variables.managed && !variables.wasManaged &&"
 
 ---
 suite: node agent admission policy tests

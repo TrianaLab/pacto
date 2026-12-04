@@ -1,0 +1,273 @@
+package block
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"maps"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+)
+
+// The closed documents of the installation's own kinds. settings is the
+// chart's values.schema.json with its references inlined and the subtrees
+// another chart or Kubernetes validates closed to the keys Pacto declares
+// (TestSettingsSchemaCopyMatchesChart regenerates it with -update).
+var (
+	//go:embed schema/settings.schema.json
+	settingsDocument []byte
+	//go:embed schema/policy.schema.json
+	policyDocument []byte
+	//go:embed schema/agent-access.schema.json
+	agentAccessDocument []byte
+	//go:embed schema/ladder.schema.json
+	ladderDocument []byte
+	//go:embed schema/placement.schema.json
+	placementDocument []byte
+	//go:embed schema/tools.txt
+	agentTools string
+)
+
+// AgentTools is every tool a Pacto MCP server lists at this version
+// (tools/list over the widest composition), which an agent-access grant's
+// tools bind to. TestAgentToolsMatchToolsList in internal/mcp regenerates
+// it with -update.
+func AgentTools() []string { return strings.Fields(agentTools) }
+
+// TierSensitivePerson marks a node of a kind's document whose change only a
+// person makes (SettingNeedsPerson), the node and everything under it.
+const TierSensitivePerson = "sensitive-person"
+
+// RestartKeyword marks a node of the settings document whose change the
+// operator applies only by rolling its own Deployment, the node and
+// everything under it.
+const RestartKeyword = "x-pacto-restart"
+
+// SensitiveKeys are the dotted paths of the nodes of doc that carry
+// x-pacto-tier: sensitive-person, sorted; "" is the document itself. The
+// list is read from the schema only: no key needs a person unless its
+// schema says so.
+func SensitiveKeys(doc []byte) []string {
+	return marked(doc, schemax.TierKeyword, TierSensitivePerson)
+}
+
+// RestartKeys are the dotted paths of the nodes of doc that carry
+// x-pacto-restart: true, sorted, read from the schema only.
+func RestartKeys(doc []byte) []string { return marked(doc, RestartKeyword, true) }
+
+// marked are the dotted paths of the nodes of doc whose keyword is value,
+// sorted; "" is the document itself.
+func marked(doc []byte, keyword string, value any) []string {
+	var root map[string]any
+	_ = json.Unmarshal(doc, &root) // the embedded documents are JSON objects
+	var out []string
+	var walk func(node map[string]any, path string)
+	walk = func(node map[string]any, path string) {
+		if node[keyword] == value {
+			out = append(out, path)
+		}
+		props, _ := node["properties"].(map[string]any)
+		for name, sub := range props {
+			if m, ok := sub.(map[string]any); ok {
+				walk(m, strings.TrimPrefix(path+"."+name, "."))
+			}
+		}
+	}
+	walk(root, "")
+	slices.Sort(out)
+	return out
+}
+
+// DocumentOf is the closed document of kind's row, nil for a kind with no
+// row.
+func DocumentOf(kind Kind) []byte {
+	i := slices.IndexFunc(Kinds(), func(s KindSpec) bool { return s.Kind == kind })
+	if i < 0 {
+		return nil
+	}
+	return Kinds()[i].Document
+}
+
+// WholeDocumentKinds take their values as the kind's whole closed
+// document, with no block or start to fill.
+var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder, KindPlacement}
+
+// DocumentRef is the closed document of the whole-document kind r names
+// when r is only that kind's name (no tag, no digest), decoded; nil for any
+// other reference.
+func DocumentRef(r Ref) schemax.Doc {
+	if r.Version != "" || r.Digest != "" || !slices.Contains(WholeDocumentKinds, Kind(r.Repo)) {
+		return nil
+	}
+	var doc schemax.Doc
+	_ = json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) // the embedded documents always decode (TestSettingsSchemaIsClosed)
+	return doc
+}
+
+// ChangedKeys are the dotted paths of the leaves that differ between was
+// and now, sorted: a scalar, a list or an empty object is a leaf.
+func ChangedKeys(was, now map[string]any) []string {
+	a, b := map[string]any{}, map[string]any{}
+	leaves(was, "", a)
+	leaves(now, "", b)
+	var out []string
+	for k := range maps.Keys(b) {
+		if !reflect.DeepEqual(a[k], b[k]) {
+			out = append(out, k)
+		}
+	}
+	for k := range maps.Keys(a) {
+		if _, ok := b[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// leaves flattens m under prefix into out.
+func leaves(m map[string]any, prefix string, out map[string]any) {
+	for k, v := range m {
+		p := strings.TrimPrefix(prefix+"."+k, ".")
+		if sub, ok := v.(map[string]any); ok && len(sub) > 0 {
+			leaves(sub, p, out)
+			continue
+		}
+		out[p] = v
+	}
+}
+
+// Covered are the changed keys one of marked covers (the key itself, a key
+// under it, or a changed subtree holding it), sorted: the keys that need a
+// person among the sensitive ones, or a restart among the restart ones.
+func Covered(marked, changed []string) []string {
+	var out []string
+	for _, c := range changed {
+		if slices.ContainsFunc(marked, func(s string) bool {
+			return s == "" || c == s || strings.HasPrefix(c, s+".") || strings.HasPrefix(s, c+".")
+		}) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CheckDocument is [Check] over values against doc, a kind's closed
+// document: only the properties values names (and those a node requires)
+// are kept, so a document past the schema size bounds, such as the
+// chart's, is judged in the part a change touches.
+func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []refusal.Refusal {
+	var schema map[string]any
+	_ = json.Unmarshal(doc, &schema) // the embedded documents are JSON objects
+	schema, values = branch(schema, values)
+	// A key's name says nothing about these documents: writeOnly marks each
+	// credential, so the name rule of Check is dropped for it, and a
+	// sensitive literal is that one mistake, never also its type.
+	sensitive := sensitiveLiterals(schema, values, "values")
+	out := slices.DeleteFunc(Check(ctx, Input{Block: Block{Params: prune(schema, values)}, Values: values}), func(r refusal.Refusal) bool {
+		return r.Code == refusal.ParameterSensitive || slices.ContainsFunc(sensitive, func(s refusal.Refusal) bool {
+			return r.Path == s.Path || strings.HasPrefix(r.Path, s.Path+".")
+		})
+	})
+	return append(out, sensitive...)
+}
+
+// sensitiveLiterals refuses, with ParameterSensitive at its path, each
+// value under a writeOnly node of node that is not a Secret reference
+// ({secretKeyRef: {name, key}}), and each string that is a URL carrying a
+// credential (schemax.SensitiveValue), lists included, so a settings
+// declaration never carries a secret into the registry.
+func sensitiveLiterals(node map[string]any, v any, path string) []refusal.Refusal {
+	if node["writeOnly"] == true {
+		if v == nil || secretKeyRef(v) {
+			return nil
+		}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterSensitive, path, path+" is a credential: set it through a Secret reference, {secretKeyRef: {name, key}}, never a literal")}
+	}
+	var out []refusal.Refusal
+	switch v := v.(type) {
+	case string:
+		if schemax.SensitiveValue(v) {
+			out = append(out, *refusal.New(refusal.ParameterSensitive, path, path+" holds a URL that carries a credential"))
+		}
+	case map[string]any:
+		props, _ := node["properties"].(map[string]any)
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			child, _ := props[k].(map[string]any)
+			if child == nil {
+				child, _ = node["additionalProperties"].(map[string]any)
+			}
+			out = append(out, sensitiveLiterals(child, v[k], path+"."+k)...)
+		}
+	case []any:
+		items, _ := node["items"].(map[string]any)
+		for i, e := range v {
+			out = append(out, sensitiveLiterals(items, e, path+"."+strconv.Itoa(i))...)
+		}
+	}
+	return out
+}
+
+// secretKeyRef reports whether v is exactly {secretKeyRef: {name, key}}
+// with two non-empty strings.
+func secretKeyRef(v any) bool {
+	m, _ := v.(map[string]any)
+	ref, _ := m["secretKeyRef"].(map[string]any)
+	name, _ := ref["name"].(string)
+	key, _ := ref["key"].(string)
+	return len(m) == 1 && len(ref) == 2 && name != "" && key != ""
+}
+
+// branch is the member of schema's oneOf whose type constant values name,
+// so a gate is judged against its own type alone; a type no member names
+// is judged against the list of types, its other fields unread. A schema
+// with no oneOf is itself.
+func branch(schema, values map[string]any) (map[string]any, map[string]any) {
+	members, ok := schema["oneOf"].([]any)
+	if !ok {
+		return schema, values
+	}
+	var types []any
+	for _, m := range members {
+		member, _ := m.(map[string]any)
+		props, _ := member["properties"].(map[string]any)
+		typ, _ := props["type"].(map[string]any)
+		if typ["const"] == values["type"] {
+			return member, values
+		}
+		types = append(types, typ["const"])
+	}
+	return map[string]any{"type": "object", "additionalProperties": false, "required": []any{"type"},
+		"properties": map[string]any{"type": map[string]any{"type": "string", "enum": types}}}, map[string]any{"type": values["type"]}
+}
+
+// prune is node keeping, at each object, the properties values names and
+// those it requires; a property values does not name is not walked.
+func prune(node map[string]any, values map[string]any) map[string]any {
+	props, ok := node["properties"].(map[string]any)
+	if !ok {
+		return node
+	}
+	required, _ := node["required"].([]any)
+	kept := map[string]any{}
+	for name, sub := range props {
+		v, named := values[name]
+		if !named && !slices.Contains(required, any(name)) {
+			continue
+		}
+		m, isObj := sub.(map[string]any)
+		vm, _ := v.(map[string]any)
+		if isObj {
+			sub = prune(m, vm)
+		}
+		kept[name] = sub
+	}
+	out := maps.Clone(node)
+	out["properties"] = kept
+	return out
+}

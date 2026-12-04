@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -110,6 +111,12 @@ type Cluster struct {
 	// names under the installation's publisher rules. Nil checks none, so
 	// every offering's acceptance is unknown and a person decides.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Vulnerabilities reads the evidence attached to the images of a
+	// promote's incoming revision into stage under the installation's
+	// publisher rules and the pins of the Stage's service, and the
+	// exceptions on its bundle. Nil reads none, so a Stage's
+	// pacto.vulnerabilities gate is Unknown and a person decides.
+	Vulnerabilities func(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
 	// Provisioned reads the provisioning reports the providers' adapters
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.
@@ -431,9 +438,11 @@ func (a *source) host() string {
 }
 
 // setDigest sets spec.ref.digest and asks Flux to reconcile now. It and
-// argoApplier.setDigest are the only writes the promoter ever makes to an
+// argoApplier.setDigest are the only digest writes the promoter makes to an
 // object it does not own (helmReleaseApplier.setDigest calls it on the chart
-// source).
+// source). The other two writes are the source switches of a declared
+// application, adoptSource and releaseSource, each behind its own promoter
+// exception in the delivery admission policies.
 func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
 		"metadata": map[string]any{"annotations": map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}},
