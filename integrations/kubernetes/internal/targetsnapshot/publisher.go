@@ -124,6 +124,9 @@ type TargetPublisher struct {
 	// declared Kustomization or HelmRelease; without it, or for an object it
 	// did not judge, a declared Flux object reads unverified.
 	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
+	// Refresher, when set, asks Argo CD for one hard refresh of an
+	// Application whose gate annotation changed (refreshOnGateChange).
+	Refresher client.Writer
 	// DeliveryNamespace, when set, is where the promoter publishes the
 	// installation ladder (core.EnvironmentsConfigMap); its declared and
 	// confirmed rungs ride in the snapshot. Empty carries no ladder.

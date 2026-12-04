@@ -89,6 +89,9 @@ type Config struct {
 	// FluxGate is what the Flux gate last did for a declared Flux object; nil
 	// when the gate is off.
 	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
+	// Refresher, when set, patches an Application whose gate annotation
+	// changed with one hard refresh; nil under profile observe.
+	Refresher client.Writer
 }
 
 // ForOperator is the operator's snapshot publisher, or nil when no registry is
@@ -128,7 +131,7 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
 		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository,
 		DeliveryNamespace: cfg.DeliveryNamespace, HTTP: &http.Client{Timeout: 10 * time.Second},
-		Judge: cfg.Judge, FluxGate: cfg.FluxGate, GateSelector: gate, GateNamespaceSelector: nsGate,
+		Judge: cfg.Judge, FluxGate: cfg.FluxGate, Refresher: cfg.Refresher, GateSelector: gate, GateNamespaceSelector: nsGate,
 		Now: time.Now, Interval: core.TargetSnapshotInterval, Log: log}, nil
 }
 

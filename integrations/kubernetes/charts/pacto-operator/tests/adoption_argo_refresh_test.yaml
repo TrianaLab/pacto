@@ -1,0 +1,72 @@
+# Declarative adoption, Argo CD half: with a registry the target snapshot asks
+# Argo CD for one hard refresh of an Application whose gate annotation changed.
+# That adds patch on applications to the ClusterRole and an admission policy
+# that narrows the operator's account to the refresh annotation and its own
+# mark. Profile observe, controller.watchNamespaces and no registry render
+# neither.
+suite: adoption argo refresh
+templates:
+  - templates/clusterrole.yaml
+  - templates/adoption-argo-refresh-admission.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+tests:
+  - it: TestArgoRefreshOffWithoutRegistry
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/adoption-argo-refresh-admission.yaml
+      - notContains:
+          path: rules
+          content: {apiGroups: [argoproj.io], resources: [applications], verbs: [patch]}
+        template: templates/clusterrole.yaml
+
+  - it: TestArgoRefreshWithRegistryAddsPatchAndPolicy
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [argoproj.io], resources: [applications], verbs: [patch]}
+        template: templates/clusterrole.yaml
+      - hasDocuments:
+          count: 2
+        template: templates/adoption-argo-refresh-admission.yaml
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator'"
+        documentIndex: 0
+        template: templates/adoption-argo-refresh-admission.yaml
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "k == 'argocd.argoproj.io/refresh' \\|\\| k == 'pacto.trianalab.io/gate-refreshed'.*object.spec == oldObject.spec.*object.operation == oldObject.operation"
+        documentIndex: 0
+        template: templates/adoption-argo-refresh-admission.yaml
+      - equal:
+          path: spec.validationActions
+          value: [Deny]
+        documentIndex: 1
+        template: templates/adoption-argo-refresh-admission.yaml
+
+  - it: TestArgoRefreshOffUnderObserve
+    set:
+      registry: ghcr.io/acme
+      profile: observe
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/adoption-argo-refresh-admission.yaml
+      - notContains:
+          path: rules
+          content: {apiGroups: [argoproj.io], resources: [applications], verbs: [patch]}
+        template: templates/clusterrole.yaml
+
+  - it: TestArgoRefreshOffWhenScoped
+    set:
+      registry: ghcr.io/acme
+      controller.watchNamespaces: [payments]
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/adoption-argo-refresh-admission.yaml

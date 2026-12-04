@@ -110,10 +110,11 @@ var adoptionAPI = map[string]string{
 // declare step: it changes metadata.annotations only, and observe removes
 // both keys. The OCI step moves ownership of the source to Pacto, so it also
 // marks the object relation=adopted (block.AnnotationRelation), which the
-// inventory lists it under; every other step drops the mark. A patch that
-// sets or clears the gate of an Argo CD Application also asks for a hard
-// refresh in the same write, so Argo CD never serves a render it cached
-// before the gate changed.
+// inventory lists it under; every other step drops the mark. It never
+// carries argocd.argoproj.io/refresh: a parent Application that self-heals
+// would apply it again after every refresh, a loop. The operator asks Argo
+// CD for the hard refresh on the live object instead, once per gate value
+// (AnnotationGateRefreshed).
 func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
 	annotations := map[string]any{AnnotationGate: nil, AnnotationDelivery: nil, block.AnnotationRelation: nil}
 	switch step {
@@ -124,15 +125,18 @@ func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
 		annotations[AnnotationDelivery] = DeliveryOCI
 		annotations[block.AnnotationRelation] = string(block.RelationAdopted)
 	}
-	if _, gate := annotations[AnnotationGate]; gate && o.Kind == KindApplication {
-		annotations[AnnotationArgoRefresh] = "hard"
-	}
 	return objectYAML(o, map[string]any{"annotations": annotations}, nil)
 }
 
 // AnnotationArgoRefresh asks Argo CD to refresh an Application; "hard" also
 // drops the repo-server's cached render.
 const AnnotationArgoRefresh = "argocd.argoproj.io/refresh"
+
+// AnnotationGateRefreshed is the gate value the operator last asked Argo CD
+// to hard-refresh a live Application for. It is written only on the live
+// object, beside the refresh, never in Git, so the operator asks once per
+// gate value and a parent that self-heals never asks again.
+const AnnotationGateRefreshed = "pacto.trianalab.io/gate-refreshed"
 
 // objectYAML is o as a YAML document holding its identity, meta merged into
 // its metadata and spec when set.

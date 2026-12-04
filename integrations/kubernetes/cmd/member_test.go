@@ -344,3 +344,12 @@ func TestMemberBaselineFromFlags(t *testing.T) {
 		t.Fatalf("baseline = %+v", *b)
 	}
 }
+
+// TestRefresherIsNilUnderObserve: profile observe grants no patch on
+// Applications, so the target snapshot asks Argo CD for no refresh there.
+func TestRefresherIsNilUnderObserve(t *testing.T) {
+	m := newFakeManager()
+	if refresher(m, &options{profiles: []string{"observe"}}) != nil || refresher(m, &options{}) == nil {
+		t.Fatal("the refresher ignores profile observe")
+	}
+}

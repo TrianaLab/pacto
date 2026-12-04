@@ -823,6 +823,16 @@ func main() {
 // or reconciler that writes outside its own namespace. Every skip reads this one answer.
 func (o *options) readOnly() bool { return slices.Contains(o.profiles, "observe") }
 
+// refresher is the writer the target snapshot asks Argo CD for a hard
+// refresh with when an Application's gate changes; nil under profile
+// observe, whose ClusterRole grants no patch on Applications.
+func refresher(mgr ctrl.Manager, o *options) client.Writer {
+	if o.readOnly() {
+		return nil
+	}
+	return mgr.GetClient()
+}
+
 // eventRecorder is the manager's recorder for name, and under profile observe one that records nothing: an
 // Event is a write, and the observe ClusterRole grants none.
 func eventRecorder(mgr ctrl.Manager, o *options, name string) record.EventRecorder {
@@ -1757,7 +1767,7 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
 		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
 		GateSelector: o.adoptionGateSelector, GateNamespaceSelector: o.adoptionGateNamespaceSelector,
-		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState(),
+		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState(), Refresher: refresher(mgr, o),
 		// ponytail: the dashboard's delivery namespace, else the default; a
 		// delivery namespace set only on delivery.namespace carries no ladder.
 		DeliveryNamespace: cmp.Or(o.dashboardDeliveryNS, core.PolicyNamespace)})
