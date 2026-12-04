@@ -1,5 +1,6 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
 import type { components } from '../../../lib/generated/schema';
+import { withQ } from '../../kit/kit.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -48,6 +49,8 @@ export function audObjHref(e: Ev): string {
   if (/vnd\.pacto\.bundle/.test(e.kind)) return `#/services/${o}/contract`;
   if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
   if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
+  // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
+  if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
