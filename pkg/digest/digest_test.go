@@ -27,9 +27,9 @@ func TestValid(t *testing.T) {
 	}
 }
 
-func TestOfHexShort(t *testing.T) {
+func TestOfShort(t *testing.T) {
 	d := Of([]byte("pacto"))
-	if !Valid(d) || Hex(d) != d[len(Prefix):] {
+	if !Valid(d) {
 		t.Fatalf("Of = %q", d)
 	}
 	if got := Short(d); got != d[:len(Prefix)+12]+"…" {
@@ -39,8 +39,5 @@ func TestOfHexShort(t *testing.T) {
 		if Short(in) != in {
 			t.Errorf("Short(%q) = %q, want it unchanged", in, Short(in))
 		}
-	}
-	if Hex("plain") != "plain" {
-		t.Fatal("Hex of text with no algorithm")
 	}
 }

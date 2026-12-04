@@ -8,7 +8,7 @@ import "regexp"
 // The RFC 1123 bounds.
 const (
 	MaxLabel     = 63
-	MaxSubdomain = 253
+	maxSubdomain = 253
 )
 
 var (
@@ -22,4 +22,4 @@ func Label(s string) bool { return len(s) <= MaxLabel && labelRE.MatchString(s) 
 
 // Subdomain reports whether s is an RFC 1123 subdomain: dot-separated labels,
 // at most 253 characters in all.
-func Subdomain(s string) bool { return len(s) <= MaxSubdomain && subdomainRE.MatchString(s) }
+func Subdomain(s string) bool { return len(s) <= maxSubdomain && subdomainRE.MatchString(s) }

@@ -24,24 +24,15 @@ func Of(b []byte) string {
 	return Prefix + hex.EncodeToString(sum[:])
 }
 
-// Hex is d without its algorithm prefix: everything after the first ':'.
-func Hex(d string) string {
-	_, h, ok := strings.Cut(d, ":")
-	if !ok {
-		return d
-	}
-	return h
-}
-
-// ShortLen is how many hex characters [Short] keeps.
-const ShortLen = 12
+// shortLen is how many hex characters [Short] keeps.
+const shortLen = 12
 
 // Short is d cut to its algorithm and first 12 hex characters with an
 // ellipsis, so sha256:0123456789abcdef... reads sha256:0123456789ab…; a
 // digest already that short, or text with no algorithm, stays as it is.
 func Short(d string) string {
-	if algo, h, ok := strings.Cut(d, ":"); ok && len(h) > ShortLen {
-		return algo + ":" + h[:ShortLen] + "…"
+	if algo, h, ok := strings.Cut(d, ":"); ok && len(h) > shortLen {
+		return algo + ":" + h[:shortLen] + "…"
 	}
 	return d
 }

@@ -138,9 +138,6 @@ func (r OCIReference) String() string {
 	return s
 }
 
-// Host is the registry host of r, with its port when it has one.
-func (r OCIReference) Host() string { return r.Registry }
-
 // RequireDigest is nil when r is pinned by a sha256 digest, the only pin
 // Pacto trusts to name one artifact.
 func (r OCIReference) RequireDigest() error {

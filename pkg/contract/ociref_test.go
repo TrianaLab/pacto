@@ -298,12 +298,12 @@ func TestOCIRepository(t *testing.T) {
 	}
 }
 
-func TestOCIReferenceRequireDigestAndHost(t *testing.T) {
+func TestOCIReferenceRequireDigest(t *testing.T) {
 	t.Parallel()
 	pinned, _ := contract.ParseOCIReference("localhost:5000/a/b:1.0.0@sha256:" + strings.Repeat("a", 64))
 	tagged, _ := contract.ParseOCIReference("ghcr.io/a/b:1.0.0")
 	sha512, _ := contract.ParseOCIReference("ghcr.io/a/b@sha512:" + strings.Repeat("a", 128))
-	if pinned.RequireDigest() != nil || tagged.RequireDigest() == nil || sha512.RequireDigest() == nil || pinned.Host() != "localhost:5000" {
+	if pinned.RequireDigest() != nil || tagged.RequireDigest() == nil || sha512.RequireDigest() == nil {
 		t.Fatalf("pinned %+v tagged %+v sha512 %+v", pinned, tagged, sha512)
 	}
 }
