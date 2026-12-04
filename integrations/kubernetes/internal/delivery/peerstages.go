@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -142,7 +143,7 @@ func (p *Peers) approved(ctx context.Context) ([]delivery.ClusterJoinState, erro
 	}
 	out := v.members
 	if j := v.hub.Join; j != nil {
-		out = append(out[:len(out):len(out)], delivery.ClusterJoinState{UID: v.hub.UID, Name: j.Name,
+		out = append(slices.Clip(out), delivery.ClusterJoinState{UID: v.hub.UID, Name: j.Name,
 			StreamsRepository: j.StreamsRepository, Streams: j.Streams, StreamsCut: j.StreamsCut})
 	}
 	return out, nil
