@@ -52,7 +52,7 @@ const fold = (key0) => {
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
   if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
-  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]/.test(l)) return k + ':<data rows>';
+  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]|\*#[a-f]{2,}\b/.test(l)) return k + ':<data rows>';
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
   if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
   if (key.includes(' > ')) return key;
@@ -77,8 +77,8 @@ const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
 // the same copy once the fleet's data is set aside: word by word, a * on either side is a word the crawler took for the
 // fleet's data, a count's noun follows its count (# consumer, # consumers), and the shorter label may stop inside a word
 // (labels are cut at 60 characters before the data words fold, then at 48)
-const sameCopy0 = (m, r) => { const a = m.split(' '), b = r.split(' '); if (b.length > a.length) return sameCopy0(r, m);
-  const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x.startsWith(y) || y.startsWith(x)); // only a cut label is shorter
+const sameCopy0 = (m, r) => { const a = m.trim().split(' '), b = r.trim().split(' '); if (b.length > a.length) return sameCopy0(r, m);
+  const n = b.length - 1, cut = (x, y) => x !== y && y !== '*' && (x === '*' || x.startsWith(y) || y.startsWith(x)); // only a cut label is shorter
   if (b.length < a.length && !cut(a[n], b[n])) return false;
   return b.every((y, i) => { const x = a[i]; return x === y || x === '*' || y === '*' || (a[i - 1] === '#' && x.replace(/s$/, '') === y.replace(/s$/, '')) || (i === n && cut(x, y)); }); };
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
