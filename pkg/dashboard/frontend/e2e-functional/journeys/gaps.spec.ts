@@ -302,6 +302,10 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, CVE);
     await changes(page, view(page), () => btn(view(page), /^Notify \d+ owners?$/).click({ timeout: 3000 }));
   });
+  test('[UC-SECURITY-LENS] happy: the ladders draw the vulnerabilities gate the production Stages declare', async ({ page }) => {
+    await open(page, '#/build');
+    await expect(view(page).getByRole('button', { name: /^Gate into .*: vulnerabilities$/ }).or(view(page).getByRole('button', { name: 'vulnerabilities' })).first()).toBeVisible({ timeout: 5000 });
+  });
   test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
     await unknownEntity(page, '#/vulnerabilities/CVE-0000-00000');
   });

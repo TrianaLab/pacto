@@ -42,6 +42,7 @@ asymmetry:
   - { defect: D-103, match: '^(domain extra button|build-code extra link):<data rows>' }
   - { defect: D-104, match: '^golden-path-create effect select:Language' }
   - { defect: D-76, match: '^service missing link:Runtime details live' }
+  - { defect: D-76, match: '^service missing link:<env>$' }
   - { defect: D-99, match: '^(sources|sources-connect) (extra button:OpenCost\?arrives with|missing button:OpenCost · on)' }
   - { spec: UC-GLOSSARY, match: '^glossary effect link:Read more in the docs' }
   - { spec: UC-APPROVE, match: '^delivery-decision extra button:(Approve|Why\?)' }
@@ -93,8 +94,11 @@ asymmetry:
   # the crawler opens every route in a fresh browser, a first visit: no last visit, so no "Since my last visit" chip;
   # UC-VERSION-HISTORY sets a last visit and presses the chip
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
+  - { spec: UC-SECURITY-LENS, match: '^vulnerability copy button:Notify # owners => button:Notify # owner$' }
+  - { spec: UC-SECURITY-LENS, match: '^(build|build-code) extra button:vulnerabilities$|^build-envs copy button:Gate into <env>: readiness # => button:Gate into <env>: vulnerabilities$' }
+  - { defect: D-15.12, match: '^vulnerability missing button:<problem marks>' }
   - { defect: D-15.11, match: '^service copy button:SecuritySBOM SPDX # · # packages · # critical' }
-  - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:claims?$' }
+  - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
   # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) extra link:Declare it$' }

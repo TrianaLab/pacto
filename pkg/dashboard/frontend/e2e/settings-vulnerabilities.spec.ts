@@ -11,6 +11,7 @@ test('Settings lists the vulnerability gates the Stages declare, and opens from 
   await expect(s).toHaveAttribute('open', '');
   await expect(s).toContainText('critical or above refuses');
   await expect(s).toContainText('scans no older than 168h');
+  await expect(s.locator('summary')).toContainText('Security');
   await expect(s).toContainText('default scan age 168h');
   noErrors(errs);
 });

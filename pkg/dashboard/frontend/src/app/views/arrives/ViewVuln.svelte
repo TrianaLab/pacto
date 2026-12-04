@@ -15,6 +15,7 @@
   import Sw from '../entity/Sw.svelte';
   import Copyable from '../entity/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';
+  import CodeBtn from '../entity/CodeBtn.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, q, G } from '../../kit/kit.ts';
   import { vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, type AffectedItem, type VGate } from '../../data/api/vulns.ts';
@@ -70,6 +71,9 @@
   const vexDoc = (it: AffectedItem) => JSON.stringify({ '@context': 'https://openvex.dev/ns/v0.2.0', statements: [{ vulnerability: { name: id }, products: [{ '@id': `${it.service}@${it.revision.digest || '<image digest>'}` }], status: 'not_affected', justification: 'vulnerable_code_not_in_execute_path', impact_statement: '<the owner\'s reason>' }] }, null, 2);
   const fit = $derived(f.startsWith('svc:') ? L.find((it) => it.service === f.slice(4)) : undefined);
   const owners = $derived(c?.owners.length ?? 0);
+  // the Code view: the same answer pacto fleet affected prints (JSON is YAML), read-only
+  const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [{ name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) }] } : null);
+  const audHref = $derived('#/audit?' + new URLSearchParams({ act: 'sbomAttached,scanAttached,vexAttached', obj: S.map((it) => it.service).join(','), range: '90d' }).toString());
 </script>
 
 {#snippet closeFoot()}<a class="btn" href={vHref()}>Close</a>{/snippet}
@@ -79,7 +83,7 @@
 {:else if !found(adv)}
   <div class="ph"><h1>{id}</h1><AsOf asOf={adv.asOf} /></div><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
 {:else}
-  <div class="ph"><h1>{id}</h1><span class="sev-b sev-{sev}">{sev}</span><span class="asof">{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}<AsOf asOf={adv.asOf} /></span><span class="ph-actions"><AgentPrompt spec={readSpec} /></span></div>
+  <div class="ph"><h1>{id}</h1><span class="sev-b sev-{sev}">{sev}</span><span class="asof">{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}<AsOf asOf={adv.asOf} /></span><span class="ph-actions">{#if code}<CodeBtn {code} />{/if}<AgentPrompt spec={readSpec} /></span></div>
   <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box or a line for details." key={false}>
     <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
     <div class="vfocus-w"><Focus {spec} /></div>
@@ -89,7 +93,7 @@
     {#each perService(unk).slice(0, 3) as it (it.service)}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s"><span class="mono">{it.reason}</span> · RunsIn {where(it)} · owner {owner(it)}</span></li>{/each}</ul>
   </section>
   <section class="sec" aria-labelledby="v-act"><h2 class="h4" id="v-act">What to do</h2>
-    <div class="actions vacts"><button type="button" class="btn primary" onclick={() => (location.hash = vHref({ do: 'notify' }))}>Notify {plural(owners, 'owner')}</button><AgentPrompt spec={notifySpec} /><a class="btn" href={vHref({ do: 'plan' })}>Plan the upgrade</a><AgentPrompt spec={planSpec()} /><a class="btn" href={vHref({ do: 'vex' })}>Record a VEX statement</a><AgentPrompt spec={vexSpec} /><a class="btn" href={vHref({ do: 'exception' })}>Add an exception</a><AgentPrompt spec={excSpec} /></div><p class="more">An exception needs a person who owns the service; an agent prepares it.</p>
+    <div class="actions vacts"><button type="button" class="btn primary" onclick={() => (location.hash = vHref({ do: 'notify' }))}>Notify {plural(owners, 'owner')}</button><AgentPrompt spec={notifySpec} /><a class="btn" href={vHref({ do: 'plan' })}>Plan the upgrade</a><AgentPrompt spec={planSpec()} /><a class="btn" href={vHref({ do: 'vex' })}>Record a VEX statement</a><AgentPrompt spec={vexSpec} /><a class="btn" href={vHref({ do: 'exception' })}>Add an exception</a><AgentPrompt spec={excSpec} /></div><p class="more">An exception needs a person who owns the service; an agent prepares it.</p><p class="more"><a href={audHref}>Open in Audit log</a>: the SBOMs, scans and VEX statements attached to these images.</p>
   </section>
   {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {G0.age}</span></h2>
     <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}"><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span>{#if g.code}<span class="mono vg-c">{g.code}</span>{/if}</a></li>{/each}</ul>
