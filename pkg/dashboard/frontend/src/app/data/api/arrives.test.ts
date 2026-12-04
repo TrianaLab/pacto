@@ -268,6 +268,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).avail).toEqual({ [t.dataset.maddto!.slice(4)]: ['postgresql'] });
     unmount(b);
     sessionStorage.clear();
+    // D-88.1 (build-30): a station whose environment a plan refusal names carries the mockup's ✕ refusal
+    api.blockPlan.mockResolvedValue({ kind: 'ladder', refusals: [{ code: 'OfferingNotAccepted', message: 'x', path: 'spec.environments.prod.offerings[0]', cli: '' }] } as never);
+    const im = mount(Page, { target: document.body, props: { route: at('#/build?cv=impact'), map: mapOf({ ...ENV, ...meta } as never), cat: CAT } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-mst="prod"] .mt-rw')?.textContent).toContain('refusal'));
+    expect(document.body.querySelector('[data-mst="dev"] .mt-rw')).toBeNull();
+    unmount(im);
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
