@@ -149,15 +149,16 @@ func eventually(t *testing.T, ok func() bool) {
 	}
 }
 
-// receive is the next notification, failing after a second.
+// receive is the next notification, failing after thirty seconds.
 func receive(t *testing.T, got chan *mcpsdk.ResourceUpdatedNotificationParams) *mcpsdk.ResourceUpdatedNotificationParams {
 	t.Helper()
 	select {
 	case n := <-got:
 		return n
 	// ponytail: a generous bound; a notification arrives at once, and a
-	// loaded CI runner (the package runs ten minutes) can stall a second.
-	case <-time.After(10 * time.Second):
+	// loaded CI runner (the package runs twelve minutes under the race
+	// detector) stalled one past ten seconds.
+	case <-time.After(30 * time.Second):
 		t.Fatal("no notification")
 		return nil
 	}
