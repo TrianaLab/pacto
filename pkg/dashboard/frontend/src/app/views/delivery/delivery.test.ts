@@ -196,6 +196,10 @@ describe('the Delivery data layer', () => {
       setHeld(INBOX.held!);
       expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', signed: true });
       expect(planOf('approve:nope/x')).toBeNull();
+      // a promotion's approval reads Confirm placement, as the button that opens it
+      setHeld(INBOX.held!.map((h) => ({ ...h, type: 'delivery.pacto.trianalab.io/promote' })));
+      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Confirm placement: payments-service 1.5.0 to prod', done: 'Placement confirmed: payments-service 1.5.0 promotes to prod' });
+      setHeld(INBOX.held!);
       // with no step drawn, the dialog lists the operation's own verdicts before the signer
       const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
       expect(sp!.facts!.map(([k]) => k).slice(-3)).toEqual(['Impact gate', 'Readiness gate', 'Signer']);

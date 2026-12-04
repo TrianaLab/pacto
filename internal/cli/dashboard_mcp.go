@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -259,4 +260,21 @@ func dashboardMCPImpact(svc *app.Service, prov *app.ProvenanceChecker) func(cont
 		return svc.ImpactWithSnapshot(ctx, app.ImpactOptions{OldPath: req.OldRef, NewPath: req.NewRef, IncludeObserved: req.IncludeObserved,
 			Domain: req.Domain, Policy: req.Policy, Fleet: app.FleetOptions{Provenance: prov}}, snap)
 	}
+}
+
+// withAgentContext adds /llms.txt to outside: the agent context pacto skills
+// --for http prints (docs/llms.txt), which the Agents panel links to, served
+// by the dashboard itself so the link answers on any host. It is static public
+// text with no fleet data, so it sits outside sign-in.
+func withAgentContext(outside map[string]http.Handler) map[string]http.Handler {
+	if outside == nil {
+		outside = map[string]http.Handler{}
+	}
+	served, _ := pactomcp.ServedOver("http")
+	text := pactomcp.AgentContext(served)
+	outside["GET /llms.txt"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, text)
+	})
+	return outside
 }

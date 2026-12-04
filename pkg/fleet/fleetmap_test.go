@@ -143,7 +143,7 @@ func TestMapByDomainDefault(t *testing.T) {
 	}
 	checkView(t, m, "shop", groupView{MapKindDomain, "shop", 2, 0, 0, counts(2, 0, 0, 0)})
 	checkView(t, m, "money", groupView{MapKindDomain, "money", 2, 0, 0, counts(1, 1, 0, 0)})
-	if want := (MapTotals{Services: 6, Inferred: 1, Targets: 5, Groups: 4, Ribbons: 1}); m.Totals != want {
+	if want := (MapTotals{Services: 6, Inferred: 1, Targets: 5, Groups: 3, Ribbons: 1}); m.Totals != want {
 		t.Errorf("totals %+v", m.Totals)
 	}
 	if r := ribbonOf(m, "shop", "money"); r == nil || r.Total != 2 {
@@ -161,12 +161,16 @@ func TestMapInvalidGroupBy(t *testing.T) {
 	}
 }
 
-func TestMapDomainNoneAndUnknownGroups(t *testing.T) {
+func TestMapDomainNoneAndUnknownShareOneGroup(t *testing.T) {
 	q := defaultMapFleet(t)
 	q.snap.Services[NewServiceKey("ledger")].BusinessDomainUnknown = true
 	m := mustMap(t, q, MapQuery{GroupBy: MapGroupByDomain})
-	checkView(t, m, NoBusinessDomain, groupView{MapKindNone, "No domain", 1, 0, 0, counts(1, 0, 0, 0)})
-	checkView(t, m, UnknownBusinessDomain, groupView{MapKindUnknown, "Domain unknown", 2, 1, 0, counts(1, 0, 1, 0)})
+	checkView(t, m, NoBusinessDomain, groupView{MapKindNone, "No domain", 3, 1, 0, counts(2, 0, 1, 0)})
+	for _, g := range m.Groups {
+		if g.Key == UnknownBusinessDomain {
+			t.Errorf("a second catch-all group %+v", g)
+		}
+	}
 	// Special groups are placed after every ordinary group.
 	if m.Groups[0].Kind != MapKindDomain {
 		t.Errorf("first group %+v", m.Groups[0])
