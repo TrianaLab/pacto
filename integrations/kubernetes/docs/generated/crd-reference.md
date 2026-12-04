@@ -303,6 +303,14 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.verdicts[].message` | `string` | no |  |  |  |
 | `status.plan.verdicts[].phase` | `string` | yes |  | `pre`, `verify` |  |
 | `status.plan.verdicts[].result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
+| `status.plan.waves` | `object` | no |  |  | Waves are the waves pacto.waves moves the version through and the one this Stage is in. |
+| `status.plan.waves.current` | `integer` | yes |  |  |  |
+| `status.plan.waves.waves` | `[]object` | yes |  |  |  |
+| `status.plan.waves.waves[].number` | `integer` | yes |  |  |  |
+| `status.plan.waves.waves[].stages` | `[]object` | yes |  |  |  |
+| `status.plan.waves.waves[].stages[].stage` | `string` | yes |  |  |  |
+| `status.plan.waves.waves[].stages[].state` | `string` | yes |  | `verified`, `failed`, `pending` |  |
+| `status.plan.waves.waves[].state` | `string` | yes |  | `verified`, `failed`, `pending` | State is verified when every Stage of the wave verified the version, failed when it failed on one of them, else pending. |
 | `status.pointer` | `object` | no |  |  | PointerChange is the pointer before and after an operation. |
 | `status.pointer.after` | `string` | no |  |  |  |
 | `status.pointer.before` | `string` | no |  |  |  |
@@ -345,6 +353,10 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.policy.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
 | `status.policy.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
 | `status.policy.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
+| `status.policy.gates.waves` | `object` | no |  |  | Waves opts the Stage into pacto.waves. Absent, the gate is off. |
+| `status.policy.gates.waves.sizes` | `[]string` | no |  |  | Sizes are how many targets the waves up to each one cover, for every wave but the last, which covers them all: a count such as "1" or a percentage such as "25%". Empty splits the targets evenly. |
+| `status.policy.gates.waves.wait` | `string` | no |  |  | Wait is how long a wave waits after the waves before it verified, as a Go duration (default none). |
+| `status.policy.gates.waves.waves` | `integer` | yes |  |  | Waves is how many waves the targets split into. |
 | `status.policy.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `status.policy.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `status.policy.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -446,6 +458,10 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.gates.vulnerabilities` | `object` | no |  |  | Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the gate is off. |
 | `spec.gates.vulnerabilities.maxScanAge` | `string` | no |  |  | MaxScanAge is how old a scan may be, as a Go duration (default 168h). |
 | `spec.gates.vulnerabilities.minSeverity` | `string` | yes |  | `critical`, `high`, `medium`, `low` | MinSeverity is the lowest severity that refuses a promote. A finding of unknown severity meets every threshold. |
+| `spec.gates.waves` | `object` | no |  |  | Waves opts the Stage into pacto.waves. Absent, the gate is off. |
+| `spec.gates.waves.sizes` | `[]string` | no |  |  | Sizes are how many targets the waves up to each one cover, for every wave but the last, which covers them all: a count such as "1" or a percentage such as "25%". Empty splits the targets evenly. |
+| `spec.gates.waves.wait` | `string` | no |  |  | Wait is how long a wave waits after the waves before it verified, as a Go duration (default none). |
+| `spec.gates.waves.waves` | `integer` | yes |  |  | Waves is how many waves the targets split into. |
 | `spec.records` | `object` | no |  |  | RecordsPolicy says whether automation may move the Stage while its records cannot be written. |
 | `spec.records.required` | `boolean` | no |  |  | Required holds every promote or rollback an agent or the promoter raises for a person to approve while the recorder is not writing this Stage's records (RecordStoreReady is not True) or more than five of its operations wait for a record (MaxRecordsPending). |
 | `spec.service` | `object` | yes |  |  | ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified service name its contracts declare. |
@@ -590,6 +606,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.upstreamSeen.seq` | `integer` | yes |  |  |  |
 | `status.upstreamSeen.stream` | `string` | yes |  |  | Stream is the stream id. |
 | `status.verified` | `[]string` | no |  |  | Verified holds the newest verified digests, oldest first (cap 10). |
+| `status.verifiedAt` | `string` | no |  |  | VerifiedAt is when the newest digest of Verified verified here (RFC 3339): pacto.waves waits by it. |
 
 
 ## NodeRuntimeObservation

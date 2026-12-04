@@ -224,6 +224,9 @@ VulnerabilityBlocksPromotion
 VulnerabilityUnknown
 ScanTooOld
 EvidenceUnsigned
+WavePending
+WaveFailed
+WavesUnknown
 NotForThisCluster
 RequestExpired
 AmbiguousStage

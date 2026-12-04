@@ -107,6 +107,11 @@ const (
 	// GateVulnerabilities refuses or holds a promote by the vulnerabilities
 	// in the signed evidence attached to its images (Gates.Vulnerabilities).
 	GateVulnerabilities = "pacto.vulnerabilities"
+	// GateWaves moves a promote through waves of the Stages that deliver
+	// the service to the same environment (Gates.Waves): a Stage waits until
+	// every Stage of the waves before its own verified the version, and a
+	// failure there holds it for a person.
+	GateWaves = "pacto.waves"
 	// GateRestore admits a restore only of the running revision's
 	// configuration, through an offering that offers the restore asked,
 	// into the namespace the backup came from or a new one a person names.

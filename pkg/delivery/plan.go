@@ -106,8 +106,11 @@ type PlanInput struct {
 	// Namespace is the Stage's namespace, where the resources it provisions
 	// live.
 	Namespace string
-	From      Revision
-	To        Revision
+	// Name is the Stage's name and Cluster the cluster a reader that merges
+	// several read it from: pacto.waves places the Stage among its targets.
+	Name, Cluster string
+	From          Revision
+	To            Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
 	// StatusValues are the configuration values the listed Pactos' status
@@ -284,6 +287,7 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
 		levelPromote(in, p)
+		wavesGate(in, p)
 		declaredGates(in, p)
 		routeToServiceTeam(in, p)
 		p.Provision = previewProvision(in)
@@ -635,8 +639,10 @@ func predict(in PlanInput, p *Plan) Prediction {
 	switch {
 	case unknownRunning:
 		return PredictWaits
-	case slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, conflictWindowClosed) }):
-		return PredictWaits // a person is asked once the window opens
+	case slices.ContainsFunc(p.Conflicts, func(c string) bool {
+		return strings.HasPrefix(c, conflictWindowClosed) || strings.HasPrefix(c, conflictWavePending)
+	}):
+		return PredictWaits // a person is asked once the window opens or the earlier waves verified
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:

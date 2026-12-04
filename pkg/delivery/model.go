@@ -279,6 +279,34 @@ type Gates struct {
 	// gate is off.
 	// +optional
 	Vulnerabilities *VulnerabilityGate `json:"vulnerabilities,omitempty"`
+	// Waves opts the Stage into pacto.waves. Absent, the gate is off.
+	// +optional
+	Waves *WavesGate `json:"waves,omitempty"`
+}
+
+// WavesGate tunes pacto.waves. The targets are the Stages that deliver the
+// service to the Stage's environment, in every namespace and cluster the
+// promoter reads, ordered by cluster, namespace and name; they split into
+// waves. A Stage of a later wave waits until every Stage of the waves before
+// it verified the version and Wait passed; a version that failed on one of
+// them holds the promote for a person.
+type WavesGate struct {
+	// Waves is how many waves the targets split into.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=20
+	Waves int `json:"waves"`
+	// Sizes are how many targets the waves up to each one cover, for every
+	// wave but the last, which covers them all: a count such as "1" or a
+	// percentage such as "25%". Empty splits the targets evenly.
+	// +optional
+	// +kubebuilder:validation:MaxItems=19
+	// +kubebuilder:validation:items:Pattern=`^([1-9][0-9]{0,3}|[1-9][0-9]?%)$`
+	Sizes []string `json:"sizes,omitempty"`
+	// Wait is how long a wave waits after the waves before it verified, as
+	// a Go duration (default none).
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`
+	Wait string `json:"wait,omitempty"`
 }
 
 // VulnerabilityGate tunes pacto.vulnerabilities: a promote carrying a
@@ -571,6 +599,10 @@ type StageStatus struct {
 	// Verified holds the newest verified digests, oldest first (cap 10).
 	// +optional
 	Verified []string `json:"verified,omitempty"`
+	// VerifiedAt is when the newest digest of Verified verified here (RFC
+	// 3339): pacto.waves waits by it.
+	// +optional
+	VerifiedAt string `json:"verifiedAt,omitempty"`
 	// FailedDigests are the last 50 versions that failed here; none of them is
 	// promoted again. An older failure drops out.
 	// +optional
@@ -999,6 +1031,35 @@ type Plan struct {
 	// spec binds it.
 	// +optional
 	Source *SourceSwitch `json:"source,omitempty"`
+	// Waves are the waves pacto.waves moves the version through and the
+	// one this Stage is in.
+	// +optional
+	Waves *WavePlan `json:"waves,omitempty"`
+}
+
+// WavePlan is the waves of a promote: every wave with its Stages and the
+// one the Stage planned is in (Current, from 1).
+type WavePlan struct {
+	Current int    `json:"current"`
+	Waves   []Wave `json:"waves"`
+}
+
+// Wave is one wave: its number (from 1), state and Stages.
+type Wave struct {
+	Number int `json:"number"`
+	// State is verified when every Stage of the wave verified the version,
+	// failed when it failed on one of them, else pending.
+	// +kubebuilder:validation:Enum=verified;failed;pending
+	State  string       `json:"state" enum:"verified,failed,pending"`
+	Stages []WaveTarget `json:"stages"`
+}
+
+// WaveTarget is one Stage of a wave: its key (StageKey) and what it did
+// with the version.
+type WaveTarget struct {
+	Stage string `json:"stage"`
+	// +kubebuilder:validation:Enum=verified;failed;pending
+	State string `json:"state" enum:"verified,failed,pending"`
 }
 
 // Precedent is what the records attached to a version say happened to it.

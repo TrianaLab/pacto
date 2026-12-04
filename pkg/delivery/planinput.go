@@ -73,6 +73,7 @@ type PlanSources interface {
 // PlanFor asks, for that gate or the objects diff: never here.
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
+		Name: stage.Metadata.Name, Cluster: stage.Metadata.Cluster,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
 	if spec.Type == TypeProvision {
 		return assembleProvision(ctx, src, in, stage, now)

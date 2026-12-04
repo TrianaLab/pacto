@@ -413,6 +413,9 @@ type Conclusion struct {
 	Reason string
 	// Freeze says the conclusion itself freezes the Stage, for Reason.
 	Freeze bool
+	// At is when the operation concluded: a verified one stamps
+	// StageStatus.VerifiedAt with it.
+	At time.Time
 }
 
 // ApplyEffects updates a Stage's memories for the operation name (uid, spec,
@@ -451,6 +454,9 @@ func ApplyEffects(s *StageStatus, name, uid string, spec OperationSpec, st Opera
 func succeeded(s *StageStatus, name string, spec OperationSpec, st OperationStatus, c Conclusion) {
 	if c.Verification == Verified {
 		s.Verified = AddDigest(s.Verified, spec.Params.To, MaxVerified)
+		if !c.At.IsZero() {
+			s.VerifiedAt = c.At.UTC().Format(time.RFC3339)
+		}
 		if spec.Type == TypePromote && passedPublished(st.Verdicts) {
 			s.Offered = AddDigest(s.Offered, spec.Params.To, MaxOffered)
 		}

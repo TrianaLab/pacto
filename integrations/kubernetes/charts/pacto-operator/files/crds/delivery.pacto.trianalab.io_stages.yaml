@@ -315,6 +315,34 @@ spec:
                     required:
                     - minSeverity
                     type: object
+                  waves:
+                    description: Waves opts the Stage into pacto.waves. Absent, the
+                      gate is off.
+                    properties:
+                      sizes:
+                        description: |-
+                          Sizes are how many targets the waves up to each one cover, for every
+                          wave but the last, which covers them all: a count such as "1" or a
+                          percentage such as "25%". Empty splits the targets evenly.
+                        items:
+                          pattern: ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$
+                          type: string
+                        maxItems: 19
+                        type: array
+                      wait:
+                        description: |-
+                          Wait is how long a wave waits after the waves before it verified, as
+                          a Go duration (default none).
+                        pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                        type: string
+                      waves:
+                        description: Waves is how many waves the targets split into.
+                        maximum: 20
+                        minimum: 1
+                        type: integer
+                    required:
+                    - waves
+                    type: object
                 type: object
               records:
                 description: |-
@@ -1070,6 +1098,11 @@ spec:
                 items:
                   type: string
                 type: array
+              verifiedAt:
+                description: |-
+                  VerifiedAt is when the newest digest of Verified verified here (RFC
+                  3339): pacto.waves waits by it.
+                type: string
             type: object
         required:
         - spec
@@ -1380,6 +1413,34 @@ spec:
                     required:
                     - minSeverity
                     type: object
+                  waves:
+                    description: Waves opts the Stage into pacto.waves. Absent, the
+                      gate is off.
+                    properties:
+                      sizes:
+                        description: |-
+                          Sizes are how many targets the waves up to each one cover, for every
+                          wave but the last, which covers them all: a count such as "1" or a
+                          percentage such as "25%". Empty splits the targets evenly.
+                        items:
+                          pattern: ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$
+                          type: string
+                        maxItems: 19
+                        type: array
+                      wait:
+                        description: |-
+                          Wait is how long a wave waits after the waves before it verified, as
+                          a Go duration (default none).
+                        pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
+                        type: string
+                      waves:
+                        description: Waves is how many waves the targets split into.
+                        maximum: 20
+                        minimum: 1
+                        type: integer
+                    required:
+                    - waves
+                    type: object
                 type: object
               records:
                 description: |-
@@ -2135,6 +2196,11 @@ spec:
                 items:
                   type: string
                 type: array
+              verifiedAt:
+                description: |-
+                  VerifiedAt is when the newest digest of Verified verified here (RFC
+                  3339): pacto.waves waits by it.
+                type: string
             type: object
         required:
         - spec

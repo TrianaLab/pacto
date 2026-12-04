@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // DeclaredGate is one gate block the platform map's ladder step lists for
@@ -28,8 +30,9 @@ const conflictWindowClosed = "ChangeWindowClosed: "
 // declaredGates plans each gate block in.DeclaredGates names as a verdict
 // cited by the block: readiness, impact and runtime through the built-in
 // judges, approval as a hold the listed approvers answer (never the
-// requester), window against in.Now, and policy, progressive and external
-// Unknown until their evaluators exist. An Unknown asks a person to accept
+// requester), window against in.Now, progressive through the waves (WavePending waits,
+// WaveFailed asks a person to approve), and policy and external Unknown
+// until their evaluators exist. An Unknown asks a person to accept
 // it, so an unknown gate never passes on its own; a closed window waits. A
 // promote another gate already failed plans none: it is refused anyway.
 func declaredGates(in PlanInput, p *Plan) {
@@ -48,6 +51,10 @@ func declaredGates(in PlanInput, p *Plan) {
 		case v.Result != Unknown:
 		case v.Citation["window"] == "closed":
 			p.Conflicts = append(p.Conflicts, conflictWindowClosed+g.Name+": "+v.Message)
+		case v.Citation["code"] == string(refusal.WavePending):
+			p.Conflicts = append(p.Conflicts, conflictWavePending+g.Name+": "+v.Message)
+		case v.Citation["code"] == string(refusal.WaveFailed):
+			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
 		case gateType(g) == "approval":
 			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+short(p.To)+"?")
 			for _, a := range stringList(g.Values["approvers"]) {
@@ -98,8 +105,25 @@ func declaredVerdict(in PlanInput, p *Plan, g DeclaredGate) Verdict {
 		return unknown("holds until " + strings.Join(approvers, ", ") + " approve, never the requester")
 	case "window":
 		return windowVerdict(g.Values, in.Now)
+	case "progressive":
+		return progressiveVerdict(in, p, g)
 	}
 	return unknown("Pacto has no evaluator for a " + gateType(g) + " gate yet, so it is unknown")
+}
+
+// progressiveVerdict judges a progressive gate's waves as pacto.waves does,
+// putting them on the plan unless pacto.waves did. Its error budget is
+// not read yet, so a gate that declares one stays Unknown once its waves
+// pass.
+func progressiveVerdict(in PlanInput, p *Plan, g DeclaredGate) Verdict {
+	v, w := wavesVerdict(in, wavesGateOf(g.Values))
+	if p.Waves == nil {
+		p.Waves = w
+	}
+	if _, budget := g.Values["budget"]; budget && v.Result == Pass {
+		v.Result, v.Message = Unknown, v.Message+"; Pacto does not read the error budget yet, so it is unknown"
+	}
+	return v
 }
 
 // readinessAtLeast judges the incoming contract's declared readiness score

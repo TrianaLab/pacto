@@ -259,6 +259,9 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `VulnerabilityUnknown` | Pacto checked the signed evidence attached to the images the version deploys and found no SBOM or fresh scan it could read | `pacto ci scan <bundle-ref>, or a person accepts the unknown` | `pacto_delivery_explain` |
 | `ScanTooOld` | Pacto checked the time of a scan and it is older than allowed: older than the Stage's maxScanAge or written before the build it describes | `pacto ci scan <bundle-ref>` | `pacto_delivery_explain` |
 | `EvidenceUnsigned` | Pacto checked the signatures of the evidence attached to the images the version deploys and none is signed by an identity the installation trusts | attach the evidence from the CI identity that publishes the service: pacto ci scan | `pacto_delivery_explain` |
+| `WavePending` | Pacto checked the Stages of the waves before this one and not every one has verified the version yet, or the wait after the last of them has not passed, so the promote waits | `pacto delivery status, then let the earlier waves verify` | `pacto_delivery_status` |
+| `WaveFailed` | Pacto checked the Stages of the waves before this one and the version failed on one of them, so the next wave holds for a person | `pacto delivery explain <operation>, then a person approves the next wave or the version is fixed` | `pacto_delivery_explain` |
+| `WavesUnknown` | Pacto checked the Stages of the service in the environment and could not read them, or when an earlier wave verified, so the promote holds for a person | `pacto delivery status, or a person accepts the unknown` | `pacto_delivery_status` |
 
 ## Member clusters
 

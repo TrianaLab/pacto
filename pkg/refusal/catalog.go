@@ -287,6 +287,10 @@ const (
 	VulnerabilityUnknown         Code = "VulnerabilityUnknown"
 	ScanTooOld                   Code = "ScanTooOld"
 	EvidenceUnsigned             Code = "EvidenceUnsigned"
+	// Waves: what pacto.waves waits or holds a promote with.
+	WavePending  Code = "WavePending"
+	WaveFailed   Code = "WaveFailed"
+	WavesUnknown Code = "WavesUnknown"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -595,6 +599,9 @@ var catalog = []Entry{
 	{Code: VulnerabilityUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the signed evidence attached to the images the version deploys and found no SBOM or fresh scan it could read", Next: "pacto ci scan <bundle-ref>, or a person accepts the unknown", MCP: explain, Person: true},
 	{Code: ScanTooOld, Family: FamilyDelivery, Meaning: "Pacto checked the time of a scan and it is older than allowed: older than the Stage's maxScanAge or written before the build it describes", Next: "pacto ci scan <bundle-ref>", MCP: explain},
 	{Code: EvidenceUnsigned, Family: FamilyDelivery, Meaning: "Pacto checked the signatures of the evidence attached to the images the version deploys and none is signed by an identity the installation trusts", Next: "attach the evidence from the CI identity that publishes the service: pacto ci scan", MCP: explain, Person: true},
+	{Code: WavePending, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the waves before this one and not every one has verified the version yet, or the wait after the last of them has not passed, so the promote waits", Next: "pacto delivery status, then let the earlier waves verify", MCP: status},
+	{Code: WaveFailed, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the waves before this one and the version failed on one of them, so the next wave holds for a person", Next: "pacto delivery explain <operation>, then a person approves the next wave or the version is fixed", MCP: explain, Person: true},
+	{Code: WavesUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the service in the environment and could not read them, or when an earlier wave verified, so the promote holds for a person", Next: "pacto delivery status, or a person accepts the unknown", MCP: status, Person: true},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},
