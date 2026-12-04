@@ -356,6 +356,12 @@ add_signer() { # hub|member ISSUER ROOT_FILE
     helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
+    # The hub reads the member's requests from its next detection snapshot:
+    # a request before it reads MemberTakesNoRequests.
+    if [ -n "${M_UID:-}" ]; then
+      eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
+        || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
+    fi
   fi
 }
 # member_lists_signer ISSUER — the member's published identity policy lists
