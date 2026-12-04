@@ -443,6 +443,7 @@ describe('the arrives-with routes (M10)', () => {
 
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     const app = mount(Page, { target: document.body, props: { route: at('#/build/environments'), map: m } });
     flushSync();
     expect(document.body.querySelector<HTMLSelectElement>('[data-ld-rk="web"]')?.value).toBe('');
