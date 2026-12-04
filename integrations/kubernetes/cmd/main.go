@@ -954,7 +954,10 @@ func gatewayLogs(mode string, cfg *rest.Config) *observer.GatewayLogs {
 	return observer.NewGatewayLogs(c)
 }
 
-func newManager(o *options) (ctrl.Manager, error) {
+// metricsOptions are the options of the operator's metrics server: TLS
+// with Go's default key exchange, which negotiates the hybrid
+// X25519MLKEM768, when --metrics-secure.
+func metricsOptions(o *options) metricsserver.Options {
 	// if the enable-http2 flag is false (the default), http/2 should be disabled
 	// due to its vulnerabilities. More specifically, disabling http/2 will
 	// prevent from being vulnerable to the HTTP/2 Stream Cancellation and
@@ -999,6 +1002,11 @@ func newManager(o *options) (ctrl.Manager, error) {
 		metricsServerOptions.CertName = o.metricsCertName
 		metricsServerOptions.KeyName = o.metricsCertKey
 	}
+	return metricsServerOptions
+}
+
+func newManager(o *options) (ctrl.Manager, error) {
+	metricsServerOptions := metricsOptions(o)
 
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
