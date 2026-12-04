@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -62,9 +63,7 @@ func liveServer(t *testing.T, src FleetQuerySource, view FleetView, live bool) (
 	server := mustNew("test", Authoring{}, Modes{State: state, Fleet: &FleetMode{Src: src, Opts: FleetOptions{View: view}, Live: live, Refresh: time.Hour}})
 	state.hub.now = func() time.Time { return feedNow }
 	got := make(chan *mcpsdk.ResourceUpdatedNotificationParams, 8)
-	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, &mcpsdk.ClientOptions{
-		ResourceUpdatedHandler: func(_ context.Context, req *mcpsdk.ResourceUpdatedNotificationRequest) { got <- req.Params },
-	})
+	client := notifiedClient(got)
 	t1, t2 := mcpsdk.NewInMemoryTransports()
 	if _, err := server.Connect(context.Background(), t1, nil); err != nil {
 		t.Fatal(err)
@@ -130,6 +129,7 @@ func subscribeTo(t *testing.T, state *AgentState, s *mcpsdk.ClientSession, uris 
 		if err := s.Subscribe(context.Background(), &mcpsdk.SubscribeParams{URI: uri}); err != nil {
 			t.Fatal(err)
 		}
+		acknowledged(t, s)
 	}
 	eventually(t, func() bool {
 		for _, w := range state.hub.watching() {
@@ -137,6 +137,49 @@ func subscribeTo(t *testing.T, state *AgentState, s *mcpsdk.ClientSession, uris 
 		}
 		return false
 	})
+}
+
+// acks signals, per client session, each subscription its server
+// acknowledged. Under protocol 2026-07-28 Subscribe returns once it sent
+// subscriptions/listen: the server runs the subscribe handler (which adds
+// the hub's watcher and ticks once) and only then records the subscription
+// it notifies and acknowledges it. A test that ticks once it sees the
+// watcher can notify before that record exists, and the SDK sends the
+// notification to nobody.
+var acks sync.Map // *mcpsdk.ClientSession -> chan struct{}
+
+func ackChan(s *mcpsdk.ClientSession) chan struct{} {
+	c, _ := acks.LoadOrStore(s, make(chan struct{}, 8))
+	return c.(chan struct{})
+}
+
+// notifiedClient is a client whose resource-updated notifications arrive on
+// got and whose acknowledged subscriptions acknowledged waits for.
+func notifiedClient(got chan *mcpsdk.ResourceUpdatedNotificationParams) *mcpsdk.Client {
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, &mcpsdk.ClientOptions{
+		ResourceUpdatedHandler: func(_ context.Context, req *mcpsdk.ResourceUpdatedNotificationRequest) { got <- req.Params },
+	})
+	client.AddReceivingMiddleware(func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+			if method == "notifications/subscriptions/acknowledged" {
+				if s, ok := req.GetSession().(*mcpsdk.ClientSession); ok {
+					ackChan(s) <- struct{}{}
+				}
+			}
+			return next(ctx, method, req)
+		}
+	})
+	return client
+}
+
+// acknowledged waits for the server to acknowledge one subscription of s.
+func acknowledged(t *testing.T, s *mcpsdk.ClientSession) {
+	t.Helper()
+	select {
+	case <-ackChan(s):
+	case <-time.After(5 * time.Second):
+		t.Fatal("subscription not acknowledged")
+	}
 }
 
 // eventually waits up to five seconds for ok.
@@ -149,16 +192,14 @@ func eventually(t *testing.T, ok func() bool) {
 	}
 }
 
-// receive is the next notification, failing after thirty seconds.
+// receive is the next notification, failing after a second: a tick sends
+// it at once to a subscription the server acknowledged (acknowledged).
 func receive(t *testing.T, got chan *mcpsdk.ResourceUpdatedNotificationParams) *mcpsdk.ResourceUpdatedNotificationParams {
 	t.Helper()
 	select {
 	case n := <-got:
 		return n
-	// ponytail: a generous bound; a notification arrives at once, and a
-	// loaded CI runner (the package runs twelve minutes under the race
-	// detector) stalled one past ten seconds.
-	case <-time.After(30 * time.Second):
+	case <-time.After(time.Second):
 		t.Fatal("no notification")
 		return nil
 	}

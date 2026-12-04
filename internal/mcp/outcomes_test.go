@@ -83,9 +83,7 @@ func outcomeSession(t *testing.T, state *AgentState, api DeliveryAPI, reads Deli
 	server := mustNew("test", Authoring{}, Modes{State: state, Fleet: &FleetMode{Src: staticFleet(changeQuery(t, feedNow)), Live: live, Refresh: time.Hour},
 		Delivery: &DeliveryMode{API: api, Writes: true, Reads: reads}})
 	got := make(chan *mcpsdk.ResourceUpdatedNotificationParams, 8)
-	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, &mcpsdk.ClientOptions{
-		ResourceUpdatedHandler: func(_ context.Context, req *mcpsdk.ResourceUpdatedNotificationRequest) { got <- req.Params },
-	})
+	client := notifiedClient(got)
 	t1, t2 := mcpsdk.NewInMemoryTransports()
 	if _, err := server.Connect(context.Background(), t1, nil); err != nil {
 		t.Fatal(err)
@@ -122,6 +120,7 @@ func subscribeDelivery(t *testing.T, state *AgentState, s *mcpsdk.ClientSession,
 	if err := s.Subscribe(context.Background(), &mcpsdk.SubscribeParams{URI: "pacto://changes/delivery"}); err != nil {
 		t.Fatal(err)
 	}
+	acknowledged(t, s)
 	eventually(t, func() bool { return len(state.hub.watching()) == n })
 }
 
