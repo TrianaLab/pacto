@@ -297,7 +297,11 @@ func (s *Service) installation(ctx context.Context) block.Facts {
 	if err != nil {
 		return block.Facts{}
 	}
-	inv, err := producerpkg.Installed(ctx, dyn)
+	files := func(ctx context.Context, repo, digest string) (map[string][]byte, error) {
+		_, f, err := s.store(BlockCallerOf(ctx).Declare).Files(ctx, repo, digest, producer.MaxBytes+producer.MaxHostedBytes)
+		return f, err
+	}
+	inv, err := producerpkg.Installed(ctx, dyn, files)
 	if err != nil {
 		return block.Facts{}
 	}

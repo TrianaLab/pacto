@@ -153,7 +153,7 @@ func installDetail(d producer.Doc, files map[string][]byte, r Ref, installed map
 		if cluster != "" && in.Member != cluster {
 			continue
 		}
-		c := ClusterInstall{Member: in.Member, State: memberState(d, installed, in.Member), Manifests: manifests,
+		c := ClusterInstall{Member: in.Member, State: memberState(d, r.Repo+"@"+r.Digest, installed, in.Member), Manifests: manifests,
 			Next: fmt.Sprintf("pacto block get %s --detail install --cluster %s", r, in.Member)}
 		switch c.State {
 		case InstallMissing:
@@ -207,16 +207,19 @@ func identityOn(d producer.Doc, member string, offerings []Block, listErr error)
 }
 
 // memberState is whether member holds d's package: unread when its
-// inventory was not read, installed when it lists the package's digest (a
-// hosted producer, which has none, by name).
-func memberState(d producer.Doc, installed map[string][]InstalledProducer, member string) string {
+// inventory was not read, installed when it lists the package's digest. A
+// hosted producer, which has none, is installed only when the inventory
+// lists it with src, the artifact r pins, as its Source: its XRDs and
+// Compositions hold that artifact's content (HostedInstalled), the rule
+// the promoter applies, never by name.
+func memberState(d producer.Doc, src string, installed map[string][]InstalledProducer, member string) string {
 	held, read := installed[member]
 	if !read {
 		return InstallUnread
 	}
 	_, digest, _ := strings.Cut(d.Spec.Package, "@")
 	if slices.ContainsFunc(held, func(p InstalledProducer) bool {
-		return digest != "" && p.Digest == digest || digest == "" && p.Name == d.Name
+		return digest != "" && p.Digest == digest || digest == "" && p.Source == src
 	}) {
 		return InstallInstalled
 	}

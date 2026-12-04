@@ -81,6 +81,7 @@ func TestBlockGetInstallReadsTheCallersCluster(t *testing.T) {
 	installer := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "pacto-producer-installer",
 		"namespace": "pacto-system", "labels": map[string]any{"app.kubernetes.io/managed-by": "pacto", "app.kubernetes.io/component": "producer-installer"}}}}
 	lists[schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}] = "DeploymentList"
+	hostedLists(lists)
 	objs := []runtime.Object{ns, prov}
 	e.svc.sys.newDynamic = func() (dynamic.Interface, error) {
 		return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, objs...), nil
@@ -97,5 +98,47 @@ func TestBlockGetInstallReadsTheCallersCluster(t *testing.T) {
 	e.svc.sys.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
 	if in, _ = producerInstall(ctx, e.svc, "oci://"+repo+":1.14.0@"+digest, "hub"); in.Clusters[0].State != block.InstallUnread {
 		t.Fatalf("no cluster read as %+v", in)
+	}
+}
+
+// hostedLists registers the Crossplane kinds a hosted producer installs.
+func hostedLists(lists map[schema.GroupVersionResource]string) {
+	lists[schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositeresourcedefinitions"}] = "CompositeResourceDefinitionList"
+	lists[schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositions"}] = "CompositionList"
+}
+
+// TestBlockGetInstallHostedByContent: the caller's cluster holds a hosted
+// producer only when its Composition holds the content of the artifact the
+// ref pins, read from the registry; a Composition of the same name,
+// labelled and annotated as that artifact's but with other content, reads
+// missing, never installed by name.
+func TestBlockGetInstallHostedByContent(t *testing.T) {
+	t.Parallel()
+	e, ctx, _ := producerPublishEnv(t)
+	repo := e.host + "/acme/platform/producers/team-queue"
+	files := map[string][]byte{
+		producer.File:      []byte("kind: Producer\nname: team-queue\nversion: 0.1.0\nspec:\n  type: hosted\n  hosted:\n    base: composition\n    files: [composition.yaml]\n  install: [{member: hub}]\n"),
+		"composition.yaml": []byte("apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\nmetadata: {name: queue}\nspec: {mode: Pipeline}\n"),
+	}
+	digest, err := e.reg.Write(ctx, repo, publish.FilesArtifact(producer.MediaType, files, func(string) string { return producer.MediaType }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": "kube-system", "uid": "hub"}}}
+	lists := map[schema.GroupVersionResource]string{{Group: "pkg.crossplane.io", Version: "v1", Resource: "providers"}: "ProviderList",
+		{Group: "pkg.crossplane.io", Version: "v1", Resource: "functions"}: "FunctionList", {Group: "pkg.crossplane.io", Version: "v1", Resource: "configurations"}: "ConfigurationList",
+		{Group: "apps", Version: "v1", Resource: "deployments"}: "DeploymentList"}
+	hostedLists(lists)
+	for mode, want := range map[string]string{"Pipeline": block.InstallInstalled, "Resources": block.InstallMissing} {
+		comp := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "apiextensions.crossplane.io/v1", "kind": "Composition",
+			"metadata": map[string]any{"name": "queue", "labels": map[string]any{"app.kubernetes.io/managed-by": "pacto"}, "annotations": map[string]any{producer.AnnotationSource: repo + "@" + digest}},
+			"spec":     map[string]any{"mode": mode}}}
+		e.svc.sys.newDynamic = func() (dynamic.Interface, error) {
+			return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, ns, comp), nil
+		}
+		in, err := producerInstall(ctx, e.svc, "oci://"+repo+":0.1.0@"+digest, "hub")
+		if err != nil || len(in.Clusters) != 1 || in.Clusters[0].State != want {
+			t.Fatalf("mode %s read as %+v, %v", mode, in, err)
+		}
 	}
 }
