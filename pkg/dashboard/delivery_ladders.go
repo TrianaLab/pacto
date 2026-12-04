@@ -234,7 +234,9 @@ func installationChains(v *delivery.EnvironmentsView) [][]delivery.LadderRung {
 // deliveryLadders are the ladders of stages and the installation ladder v,
 // each step with its gates judged from ops; and, by Stage key, the id of the
 // first ladder each Stage is on.
-func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, map[string]string) {
+// minScores, by Stage key, is the readiness minimum the contract each Stage
+// runs declares (liveMap reads it); a Stage missing from it names none.
+func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView, minScores map[string]int) ([]DeliveryLadder, map[string]string) {
 	accs := map[string]*ladderAcc{}
 	var order []string
 	get := func(envs []string) *ladderAcc {
@@ -282,7 +284,7 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 		a := accs[id]
 		a.ladder.Services = len(a.services)
 		for i := 1; i < len(a.ladder.Stations); i++ {
-			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf))
+			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf, minScores))
 		}
 		out = append(out, a.ladder)
 	}
@@ -319,12 +321,12 @@ func operationsByStage(ops []delivery.OperationObject) map[string][]*delivery.Op
 
 // segmentOf is the step from to to: the gates its Stages run, one per type,
 // each judged from their open operations.
-func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf map[string][]*delivery.OperationObject) LadderSegment {
+func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
 	seg := LadderSegment{From: from, To: to, Stages: len(into), Gates: []SegmentGate{}}
 	byType := map[string]*SegmentGate{}
 	states, mixed := map[string]string{}, map[string]bool{}
 	for _, st := range into {
-		for _, g := range stageGates(st, production) {
+		for _, g := range stageGates(st, production, minScores) {
 			if have := byType[g.Type]; have != nil {
 				have.Stages++
 				mixed[g.Type] = mixed[g.Type] || have.Rule != g.Rule
@@ -398,7 +400,7 @@ func gateTypeOfVerdict(gate string) string {
 }
 
 // stageGates are the gates a promotion into st passes, in gateTypeOrder.
-func stageGates(st *delivery.StageObject, production []string) []SegmentGate {
+func stageGates(st *delivery.StageObject, production []string, minScores map[string]int) []SegmentGate {
 	g := []SegmentGate{{Type: GateTypeCheck, Rule: "The contract check passes"}}
 	if st.Spec.Gates.Impact.DeclaredConsumersOnly {
 		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No declared consumer breaks"})
@@ -406,7 +408,11 @@ func stageGates(st *delivery.StageObject, production []string) []SegmentGate {
 		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No consumer breaks; a break with no consumer in sight waits for a person"})
 	}
 	if delivery.ProductionEnvironment(st.Spec.Environment, production) {
-		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: "The declared readiness meets its minimum score"})
+		rule := "The declared readiness meets its minimum score"
+		if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; ok {
+			rule += " of " + strconv.Itoa(m)
+		}
+		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: rule})
 	}
 	if v := st.Spec.Gates.Vulnerabilities; v != nil {
 		g = append(g, SegmentGate{Type: GateTypeVuln, Rule: "No open vulnerability at or above " + v.MinSeverity + " in a signed scan no older than " + cmp.Or(v.MaxScanAge, "168h")})
@@ -488,7 +494,7 @@ func movingState(o delivery.OperationObject, st *delivery.StageObject) (string, 
 // of stages and v and the changes moving on stages, with the versions they
 // move to read through api.
 func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange, int) {
-	ladders, onLadder := deliveryLadders(stages, ops, v)
+	ladders, onLadder := deliveryLadders(stages, ops, v, readinessMinimums(ctx, api, stages, v.Production()))
 	byKey := map[string]*delivery.StageObject{}
 	for i := range stages {
 		byKey[delivery.StageKey(stages[i].Metadata, stages[i].Metadata.Name)] = &stages[i]
@@ -501,6 +507,31 @@ func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject
 	}
 	moving, total := movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
 	return ladders, moving, total
+}
+
+// readinessMinimums are, by Stage key, the readiness minimum the contract each
+// production Stage runs declares: its readiness.minScore, 100 when it declares
+// readiness with none. A Stage whose contract cannot be read, or declares no
+// readiness, is left out, so its gate names no figure.
+func readinessMinimums(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, production []string) map[string]int {
+	var at []*delivery.StageObject
+	for i := range stages {
+		if st := &stages[i]; st.Metadata.Name != "" && st.Status.Pointer != "" && delivery.ProductionEnvironment(st.Spec.Environment, production) {
+			at = append(at, st)
+		}
+	}
+	out := map[string]int{}
+	for i, r := range describeAll(ctx, api, len(at), func(i int) (*delivery.StageObject, string) { return at[i], at[i].Status.Pointer }) {
+		if r.Bundle == nil || r.Bundle.Contract == nil || r.Bundle.Contract.Readiness == nil {
+			continue
+		}
+		m := 100
+		if p := r.Bundle.Contract.Readiness.MinScore; p != nil {
+			m = *p
+		}
+		out[delivery.StageKey(at[i].Metadata, at[i].Metadata.Name)] = m
+	}
+	return out
 }
 
 // temporaryEnvironments are the temporary environments of the fleet as the
