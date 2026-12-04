@@ -38,7 +38,7 @@
     <Sankey left={{ label: `${name} ${ch?.to ?? ''}`.trim() }} mids={[{ k: 'm', label: moved, tone: 'info' }]} rights={[{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }]} flows={[{ from: 'm', to: 'att', n: n.att }, { from: 'm', to: 'unk', n: n.unk }]} />
     {#if imp.meta.completeness === 'partial'}<p class="more">Partial answer: a consumer Pacto cannot see is unknown.</p>{/if}
   </Fig>
-  <Tv n="{imp.consumers.total} rows"><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
+  <Tv n={imp.consumers.total}><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
 {:else}
   <div class="empty"><b>No external system named {name}</b>Open the external systems on Home and pick one.</div>
 {/if}

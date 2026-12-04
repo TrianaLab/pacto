@@ -38,5 +38,5 @@
     {#if nsN}<details class="fold" id="src-ns" open={anyQ('nsp')}><summary><b>Namespaces</b><span class="more">{plural(nsN, 'namespace')} read</span></summary><div class="fold-b">{#if (s.namespaces ?? []).length}<PagedList items={s.namespaces ?? []} key="nsp" per={30} label="namespaces">{#snippet row(n)}<li><span class="k">{n}</span><span></span><span></span><span></span></li>{/snippet}</PagedList>{/if}{#if nsN > (s.namespaces ?? []).length}<p class="more">{plural(nsN - (s.namespaces ?? []).length, 'namespace')} outside your view.</p>{/if}</div></details>{/if}
     <details class="fold" id="src-lim"><summary><b>What Pacto cannot see</b><span class="more">{lims.length ? plural(lims.length, 'limitation') : 'none'}</span></summary><div class="fold-b">{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if s.status === 'available'}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</div></details>
   </div>
-  <AudSection page={aud} objs={[id]} />
+  <AudSection page={aud} objs={[id]} home="#/sources/{encodeURIComponent(id)}" />
 {/if}

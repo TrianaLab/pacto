@@ -116,7 +116,7 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 	out.Body.DeclareTemplate = out.Body.Declare && s.opts.Declare.MayDeclareTemplate(ctx)
 	out.Body.CreateService = s.opts.CreateService != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.PortalCreateURL = s.opts.PortalCreateURL
-	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(a.Mode)
+	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(ctx, a.Mode)
 	out.Body.Installation = q.Installation(in)
 	return out, nil
 }
@@ -124,10 +124,21 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 // blockCapabilities is whether the block routes are served and whether the
 // caller may plan and publish the installation's settings here: a local
 // dashboard with block writes (a shared one plans a block only from a
-// subject in the viewer's view).
-func (s *Server) blockCapabilities(mode string) (blocks, settingsWrite bool) {
+// subject in the viewer's view), unless the writer says itself whether
+// this caller writes settings (SettingsWriter).
+func (s *Server) blockCapabilities(ctx context.Context, mode string) (blocks, settingsWrite bool) {
 	blocks = s.opts.Blocks != nil
+	if w, ok := s.opts.BlockWrites.(SettingsWriter); ok && blocks {
+		return blocks, w.WritesSettings(requestFrom(ctx))
+	}
 	return blocks, blocks && s.opts.BlockWrites != nil && mode == "local"
+}
+
+// SettingsWriter is a BlockWriter that plans and publishes the
+// installation's settings with no subject for the callers it names, so the
+// Settings page edits for them on any dashboard.
+type SettingsWriter interface {
+	WritesSettings(r *http.Request) bool
 }
 
 // installationInput is what this dashboard knows for capabilities.installation:

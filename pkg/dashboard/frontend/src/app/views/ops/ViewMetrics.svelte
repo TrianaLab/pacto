@@ -32,6 +32,9 @@
   type Wk = { _muted?: boolean; i: number; c: number; u: number; b: number; t: number; none: boolean };
   const wk = $derived<Wk[]>(B.map((b, i) => { const g = b.metrics?.gates; const c = g?.clear ?? 0, u = g?.unverified ?? 0, bl = g?.blocked ?? 0; return { i, c, u, b: bl, t: c + u + bl, none: !g }; }));
 
+  // the answer counts what the bars and the table draw: a change with no gate verdict draws no bar, and a change gated in
+  // two buckets is a bar in each (metrics-15)
+  const wsum = $derived(wk.reduce((a, x) => ({ b: a.b + x.b, t: a.t + x.t }), { b: 0, t: 0 }));
   // the verdict chart: stacked bars per bucket, status colours, direct labels on the last bar
   const VW = 640, VH = 220, VL = 34, VB = 26, VR = 104;
   const vmax = $derived(Math.max(1, ...wk.map((x) => x.t)) * 1.1);
@@ -83,7 +86,7 @@
       {@render kpi('Contract completeness', full(C) != null ? full(C) + '%' : U, C ? `${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : undefined)}
     </div>
     <div class="grid g2 mgrid">
-      <Fig question="Each change by its newest gate verdict" answer={T ? `${fmt(T.gates.blocked)} of ${fmt(T.changes)} changes blocked in the last ${w} days.` : 'No change in this window.'}>
+      <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked in the last ${w} days.` : 'No change in this window.'}>
         <div class="legend2"><span><i class="sw s-ok"></i>✓ Clear</span><span><i class="sw s-unknown"></i>? Unverified</span><span><i class="sw s-err"></i>✕ Blocked</span></div>
         <svg class="fig" viewBox="0 0 {VW} {VH}" role="group" aria-label="Changes per bucket by newest gate verdict, last {w} days; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if x.i % 3 === 0 || x.i === wk.length - 1}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear {l.c}</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified {l.u}</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked {l.b}</text>{/if}</svg>
       </Fig>
@@ -99,7 +102,7 @@
         {#if envs.length}<div class="dl">{#each envs as e (e.environment)}{@const p50 = e.leadTime.p50Seconds!}{@const p90 = e.leadTime.p90Seconds!}<div class="dlr" data-ent="cl:{e.environment}"><span>{e.environment}</span><span class="dlt" title="{e.environment}: median {hours(p50)} h, 90th percentile {hours(p90)} h"><i class="ln2" style="left:{(p50 / emax) * 100}%;width:{((p90 - p50) / emax) * 100}%"></i><i class="dot2" style="left:{(p50 / emax) * 100}%"></i></span><span class="more">{hours(p50)} h · {hours(p90)} h</span></div>{/each}<div class="dlr ax"><span></span><span class="dlt axis"><b style="left:0">0</b><b style="left:50%">{hours(emax / 2)}{'\u00a0'}h</b><b style="left:100%">{hours(emax)}{'\u00a0'}h</b></span><span></span></div></div>{:else}<p class="empty">No promotion joined a publish record in this window, so lead time is unknown.</p>{/if}
       </Fig>
     </div>
-    <Tv n="{wk.length} rows"><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
+    <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
   {/if}
   <Cli s="pacto stats --window {w}d" mcp="pacto_stats" />
 {/if}

@@ -106,11 +106,11 @@ const PAGE_LIB = () => {
     // open every closed fold of the view, so the controls inside it are listed and exercised
     unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open])')) { d.open = true; n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
-    copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], heads = [], hrefs = [];
-      for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) parts.push(t); }
+    copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], prose = [], heads = [], hrefs = [];
+      for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
         for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push(h.innerText.trim());
         for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href')); }
-      return { text: parts.join(' \u2063 '), heads, hrefs }; },
+      return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs }; },
     // what an overlay shows: its title, its buttons and its section headings (the mockup's are recorded in mock-controls.json)
     overlay(roots) { const N = names(); const o = { title: '', buttons: [], headings: [] }; for (const r of roots) { const t = r.querySelector('h1, h2, header, [id$=-title], .dlg-h'); if (t && !o.title) o.title = norm(t.innerText.trim().replace(/\s+/g, ' '), N); for (const b of r.querySelectorAll('button, a.btn, [role=button]')) if (vis(b)) o.buttons.push(norm(label(b), N)); for (const h of r.querySelectorAll('h2, h3, h4, dt, .h4')) if (vis(h)) o.headings.push(norm(h.innerText.trim().replace(/\s+/g, ' '), N)); } o.buttons = [...new Set(o.buttons)].filter(Boolean).sort(); o.headings = [...new Set(o.headings)].filter(Boolean).sort(); return o; },
     // layout faults: text nobody can see, text cut at the narrow width, text another region draws over
@@ -234,7 +234,8 @@ async function crawlRoute(ctx, r, vp) {
         dirty = true; await p.waitForTimeout(450);
         const fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
-        const failToast = fx.toast && FAIL_TOAST.test(fx.toast) ? fx.toast : '';
+        // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
+        const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
         const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
         rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
         if (failToast) rec.toast = failToast;

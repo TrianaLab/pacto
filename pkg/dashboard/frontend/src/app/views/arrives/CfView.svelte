@@ -8,6 +8,7 @@
   import Crumb from '../../kit/Crumb.svelte';
   import CfStepper from './CfStepper.svelte';
   import CfOther from './CfOther.svelte';
+  import KdHist from '../offerings/KdHist.svelte';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
@@ -15,8 +16,8 @@
   import type { Catalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null };
-  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null }: Props = $props();
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string };
+  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '' }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
 
@@ -37,10 +38,10 @@
   const starters = $derived(cfStarters(k));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
   $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
-  const errs = $derived(builds ? cfErrs(d) : []);
+  const taken = (n: string) => !!cat && (k === 'offer' ? cat.offerings : cat.golden).some((o) => o.prov === 'declared' && o.n === n);
+  const errs = $derived(builds ? cfErrs(d, k === 'offer' && !!cat && !taken(d.name)) : []);
   const shows = (e: { f: string; step: number }) => touched[e.f] || tried[e.step];
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
-  const taken = (n: string) => !!cat && (k === 'offer' ? cat.offerings : cat.golden).some((o) => o.prov === 'declared' && o.n === n);
 
   let query = $state('');
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));
@@ -154,13 +155,14 @@
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
     {#if k === 'offer'}<p class="more">{nm} is available wherever its producer runs, to the teams you name below. <a href="#/build">See where producers run</a></p>{/if}
-    <label class="fld"><span>Owner</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} placeholder="Type a team" autocomplete="off"><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? 'The team that owns it. A block published for the first time needs one; a new version keeps the owner Pacto read.' : 'Pacto could not read the teams: type one.'}</small></label>
+    <label class="fld"><span>Owner</span><input list="cf-teams" data-cff="owner" bind:value={d.owner} oninput={() => (touched.owner = true)} placeholder="Type a team" autocomplete="off" aria-describedby="cf-e-owner" aria-invalid={fe('owner') ? 'true' : undefined}><datalist id="cf-teams">{#each teams ?? [] as t (t)}<option value={t}></option>{/each}</datalist><small>{teams ? 'The team that owns it. A block published for the first time needs one; a new version keeps the owner Pacto read.' : 'Pacto could not read the teams: type one.'}</small></label>{@render ferr('owner')}
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
-    <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to your registry. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
-    <section class="cf-rev"><h3 class="h4">Test</h3><p>{plan && !pErrs.length ? `Pacto planned ${nm} with no refusal. It renders what one request creates when a team requests it.` : 'Nothing to test yet: Pacto tests the plan once it has no refusal.'}</p><details class="cf-adv cf-checks-d"><summary>Advanced: show the {checks.length} checks</summary><ul class="cf-res">{#each checks as [l, ok] (l)}<li>{ok ? '✓' : '✕'} {l}</li>{/each}</ul></details></section>
+    <section class="cf-rev"><h3 class="h4">What happens</h3><p>{k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. Services created from it start from ${d.pick?.title ?? 'the template you picked'}.`}{d.pick?.src === 'run' ? ` Teams request ${d.pick.id}; the running release is unchanged.` : ''}</p></section>
+    <section class="cf-rev"><h3 class="h4">Test</h3><p>{plan && !pErrs.length ? `Pacto planned ${nm} with no refusal. It renders what one request creates when a team requests it.` : 'Nothing to test yet: Pacto tests the plan once it has no refusal.'}</p><details class="cf-adv cf-checks-d"><summary>Advanced: show the {plural(checks.length, 'check')}</summary><ul class="cf-res">{#each checks as [l, ok] (l)}<li>{ok ? '✓' : '✕'} {l}</li>{/each}</ul></details></section>
     <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plan}<p class="more" role="status">Pacto is planning {nm}…</p>{:else if plan?.declarations}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{plan.declarations}</pre></details>{#if plan.needsPerson?.length}<p class="more">Only a person clears: {plan.needsPerson.join(', ')}.</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<button type="button" class="btn sm" data-cfplan="1" disabled={busy || !!errs.length} onclick={preview}>Plan again</button></section>
     <section class="cf-rev"><h3 class="h4">Impact</h3><p>No service uses it yet.</p></section>
+    <KdHist kind={kind} id={nm} source={registry ? `${registry}/${nm}` : ''} />
     {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg} <span class="mono cf-code">{e.code}</span> <a href={cfHref(k, e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message} <span class="mono cf-code">{e.code}</span></p>{/each}</div>{/if}
     <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span><span class="cf-nav-r"><span class="more">Version {d.version}</span><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>Publish {nm}</button></span></div>
   {/if}
@@ -168,12 +170,12 @@
 {/if}
 </div>
 {#if builds && !published}
-  <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => (sheet = true)}>{d.name || kind} · {bad.length ? `${bad.length} to do` : `✓ ${checks.length} checks`}</button>
+  <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => (sheet = true)}>{d.name || kind} · {bad.length ? `${bad.length} to do` : `✓ ${plural(checks.length, 'check')}`}</button>
   <aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating"><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => (sheet = false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto renders it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
     <section class="cf-p"><h2 class="h4">Available in</h2><p>{#if k === 'offer'}<span class="more">wherever its producer runs</span>{:else}<span class="more">the ladders its services follow</span>{/if}</p><p class="more">{d.owner ? `owned by ${d.owner}` : `all teams${teams ? ` (${teams.length})` : ''}`}</p></section>
-    <section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={shownErrs.length ? 'bad' : 'ok'}>{#if shownErrs.length}<span class="g g-err" aria-hidden="true">✕</span> {plural(shownErrs.length, 'thing')} to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {checks.length - bad.length} of {checks.length} pass{bad.length ? `; ${bad.length} ${bad.length === 1 ? "waits" : "wait"} for your choices` : ''}{/if}</p>{#if shownErrs.length}<ul class="cf-res">{#each shownErrs as e (e.f)}<li><a class="linkish" href={cfHref(k, e.step)}>{e.msg}</a></li>{/each}</ul>{/if}</section>
+    <section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={shownErrs.length ? 'bad' : 'ok'}>{#if shownErrs.length}<span class="g g-err" aria-hidden="true">✕</span> {plural(shownErrs.length, 'thing')} to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {checks.length - bad.length} of {checks.length} pass{bad.length ? `; ${plural(bad.length, 'check')} ${bad.length === 1 ? 'waits' : 'wait'} for your choices` : ''}{/if}</p>{#if shownErrs.length}<ul class="cf-res">{#each shownErrs as e (e.f)}<li><a class="linkish" href={cfHref(k, e.step)}>{e.msg}</a></li>{/each}</ul>{/if}</section>
     <div class="cf-rail-a"><AgentPrompt {spec} /><span class="more">The whole draft, for an agent. The same YAML is under Code at the top.</span></div>
   </aside>
 {/if}

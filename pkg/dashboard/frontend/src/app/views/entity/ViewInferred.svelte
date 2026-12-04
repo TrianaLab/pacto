@@ -30,7 +30,7 @@
     center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
     lt: 'What Pacto saw', rt: 'What the contract would say',
     left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
-      ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.key, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
+      ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
     right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
   const n = $derived(spec.left.length);
@@ -58,18 +58,19 @@
       toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
     }
   }
+  // the declaration plans then signs (two reads): the buttons say so while it runs, and a second click waits
+  let busy = $state<'' | 'sign' | 'draft'>('');
   async function declare(mode: 'sign' | 'draft') {
-    if (!plan) return;
+    if (!plan || busy) return;
+    busy = mode;
     const accept = m.fields.filter(on).map((f) => f.accept);
     const fromDraft = mode === 'sign' && loaded ? { tag: loaded.tag, digest: loaded.digest } : undefined;
     try {
-      // a draft is accepted by its own plan, read again with the ranges the person keeps
-      let intentDigest = plan.intentDigest;
-      if (fromDraft) {
-        const d = await api.fleetDeclare({ serviceKey: m.key, fromDraft, accept });
-        if (d.refusal || !d.plan) return toast(d.refusal?.message || `Pacto has no plan for ${fromDraft.tag}`);
-        intentDigest = d.plan.intentDigest;
-      }
+      // the page's plan was read with no range accepted: the intent is the plan read again with the ranges the person
+      // keeps on screen (and, accepting a draft, that draft's own texts)
+      const d = await api.fleetDeclare({ serviceKey: m.key, accept, ...(fromDraft ? { fromDraft } : {}) });
+      if (d.refusal || !d.plan) return toast(d.refusal?.message || `Pacto has no plan for ${fromDraft?.tag ?? m.name}`);
+      const intentDigest = d.plan.intentDigest;
       const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest, mode, accept, ...(fromDraft ? { fromDraft } : {}) });
       if (r.refusal) return toast(r.refusal.message || 'Pacto refused the declaration');
       forget();
@@ -78,6 +79,8 @@
       toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
+    } finally {
+      busy = '';
     }
   }
 </script>
@@ -87,7 +90,7 @@
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1'}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
-    <div class="actions"><button class="btn primary big" type="button" disabled={m.declare?.signing.mode !== 'fresh-login'} onclick={() => declare('sign')}>Declare {m.name} {version}</button><button class="btn" type="button" disabled={!m.declare?.write.available} title={m.declare?.write.reason} onclick={() => declare('draft')}>Save draft</button></div>
+    <div class="actions"><button class="btn primary big" type="button" disabled={!!busy || m.declare?.signing.mode !== 'fresh-login'} onclick={() => declare('sign')}>{busy === 'sign' ? `Declaring ${m.name} ${version}…` : `Declare ${m.name} ${version}`}</button><button class="btn" type="button" disabled={!!busy || !m.declare?.write.available} title={m.declare?.write.reason} onclick={() => declare('draft')}>{busy === 'draft' ? 'Saving draft…' : 'Save draft'}</button></div>
     {#if loaded}<p class="more">Declare accepts {loaded.tag}{(loaded.plan.notes ?? []).length ? ': ' + (loaded.plan.notes ?? []).join('; ') : ''}.</p>{/if}
     {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
     {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}

@@ -41,10 +41,12 @@ func TestDeleteInUseRefusedWithCode(t *testing.T) {
 }
 
 func TestRetireVersionInUse(t *testing.T) {
-	port := &usesPort{uses: []Use{{Place: "ladder main"}}}
+	port := &usesPort{uses: []Use{{Service: "orders"}, {Service: "checkout", Environment: "production"}}}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
-	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
-	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "in use by ladder main") ||
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
+	// the refusal counts the consumers the plan's impact lists, one each
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "2 consumers still accept only 1.0.0: orders and checkout in production") ||
+		len(p.Impact) != 2 || p.Impact[1] != (Affected{Service: "checkout in production", Why: "accepts only 1.0.0"}) ||
 		port.refs[0] != (Ref{Repo: "reg.io/acme/pay", Version: "1.0.0"}) || port.kinds[0] != KindService {
 		t.Fatalf("%v %+v", err, port)
 	}
@@ -70,12 +72,12 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 // refuses every delete with its own code.
 func TestInUseNilKeepsRefusal(t *testing.T) {
 	k := NewKernel(Options{Uses: (&usesPort{}).read})
-	r := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
+	r, _ := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
 	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check what uses a ladder block yet") {
 		t.Fatal(r)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
-	if r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
+	if r, _ := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
 		t.Fatal(r)
 	}
 }

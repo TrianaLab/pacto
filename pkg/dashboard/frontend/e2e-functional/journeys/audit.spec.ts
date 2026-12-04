@@ -20,13 +20,11 @@ test.describe('UC-SEARCH', () => {
     await page.keyboard.press('Control+k');
     const pal = page.locator('#search .spal, #search [role=dialog]').first();
     await expect(pal).toBeVisible();
-    await known('D-106', async () => {
-      await expect(pal, 'an empty palette lists actions').toContainText(/Actions?/i);
-      await page.keyboard.type('settings');
-      await expect(pal.getByRole('option').first(), 'settings is a command').toContainText(/settings/i, { timeout: 3000 });
-      await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(/#\/settings/, { timeout: 3000 });
-    });
+    await expect(pal, 'an empty palette lists actions').toContainText(/Actions?/i);
+    await page.keyboard.type('settings');
+    await expect(pal.getByRole('option').first(), 'settings is a command').toContainText(/settings/i, { timeout: 3000 });
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/settings/, { timeout: 3000 });
   });
 });
 
@@ -43,40 +41,38 @@ test.describe('UC-AGENT', () => {
     }
     expect(missing, 'pages whose Agents panel names no pacto_* tool').toEqual([]);
     await open(page, '#/');
+    // the panel's tools are the server's (/api/agent-tools), never a list of the UI's own
+    const served: string[] = (await api(page, 'GET', '/api/agent-tools')).body.tools ?? [];
     await page.locator('#connect-btn').click();
+    expect(served.length, 'the server registers its MCP tools').toBeGreaterThan(20);
+    await expect(dialog(page).locator('.agt .t1').first()).toBeVisible();
+    for (const t of await dialog(page).locator('.agt .t1').allInnerTexts()) expect(served, `${t} is a tool the server registers`).toContain(t.trim());
     const urls = [...(await dialog(page).innerText()).matchAll(/https?:\/\/[^\s]+\/(llms\.txt|mcp)\b/g)].map((m) => m[0]);
-    await known('D-108', async () => {
-      for (const u of urls) expect((await page.request.get(u)).status(), `${u} answers, or the panel says it is not there offline`).toBe(200);
-    });
+    expect(urls.length, 'the panel names the hosted agent context').toBeGreaterThan(0);
+    for (const u of urls) expect((await page.request.get(u)).status(), `${u} answers`).toBe(200);
   });
 });
 
 test.describe('UC-HOME', () => {
   test('[UC-HOME] happy: j and k walk the queue and say where you are (home-02)', async ({ page }) => {
     await open(page, '#/');
-    await known('D-109', async () => {
-      await page.keyboard.press('j'); await page.keyboard.press('j'); await page.keyboard.press('k');
-      await expect(page.locator(':focus'), 'j and k focus a queue item').toHaveClass(/prob-row|mq-i/, { timeout: 2000 });
-      await expect(page.locator('#live-sum, [role=status]').filter({ hasText: /\b1 of \d+/ }).first(), 'the status line says "n of N"').toBeAttached({ timeout: 2000 });
-    });
+    await page.keyboard.press('j'); await page.keyboard.press('j'); await page.keyboard.press('k');
+    await expect(page.locator('.mq-i:focus-within, .prob-row:focus'), 'j and k focus a queue item (the mockup focuses its .mq-main link)').toHaveCount(1, { timeout: 2000 });
+    await expect(page.locator('#live-sum, [role=status]').filter({ hasText: /\b1 of \d+/ }).first(), 'the status line says "n of N"').toBeAttached({ timeout: 2000 });
   });
   test('[UC-HOME] happy: Full screen hides the sidebar and Escape leaves it (home-05)', async ({ page }) => {
     await open(page, '#/');
     await page.locator('#map-fs').click();
     await settled(page);
-    await known('D-110', async () => {
-      await expect(page.locator('#side'), 'the sidebar is hidden in full screen').toBeHidden({ timeout: 3000 });
-      await page.keyboard.press('Escape');
-      await expect(page, 'Escape leaves full screen').not.toHaveURL(/#\/graph/, { timeout: 3000 });
-    });
+    await expect(page.locator('#side'), 'the sidebar is hidden in full screen').toBeHidden({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await expect(page, 'Escape leaves full screen').not.toHaveURL(/#\/graph/, { timeout: 3000 });
   });
   test('[UC-HOME] edge: a slow sign-in still opens Home on your team (home-01)', async ({ page }) => {
     await slowMe(page);
     await open(page, '#/');
-    await known('D-111', async () => {
-      await expect(view(page).getByText(/Showing: .*\(your team\)/).first(), 'Showing names your team').toBeVisible({ timeout: 5000 });
-      expect(page.url(), 'the address does not fall back to show=all').not.toMatch(/show=all/);
-    });
+    await expect(view(page).getByText(/Showing: .*\(your team\)/).first(), 'Showing names your team').toBeVisible({ timeout: 5000 });
+    expect(page.url(), 'the address does not fall back to show=all').not.toMatch(/show=all/);
   });
   test('[UC-HOME] edge: a chunk that fails to load says so and offers a retry (home-19)', async ({ page }) => {
     await open(page, '#/');
@@ -90,17 +86,16 @@ test.describe('UC-HOME', () => {
   });
   test('[UC-HOME] edge: a domain from search filters the map (home-06)', async ({ page }) => {
     await open(page, '#/');
-    const stats = async () => (await view(page).locator('.map-stats, .stats, [data-live="stats"]').first().innerText().catch(() => '')) + page.url();
+    // a page with no stats line reads '' at once: a locator wait of the action timeout outlasted the poll below
+    const stats = async () => { const s = view(page).locator('.map-stats, .stats, [data-live="stats"]').first(); return ((await s.count()) ? await s.innerText().catch(() => '') : '') + page.url(); };
     const before = await stats();
     await page.keyboard.press('Control+k');
     await page.keyboard.type('payments');
     const dom = page.locator('#search [role=option]').filter({ hasText: /domain/i }).first();
-    await known('D-137', async () => {
-      await dom.click({ timeout: 3000 });
-      await settled(page);
-      await expect.poll(stats, { timeout: 3000, message: 'the map and its stats line follow the domain' }).not.toBe(before);
-      await expect(page, 'the map shows the domain').toHaveURL(/payments/);
-    });
+    await dom.click({ timeout: 3000 });
+    await settled(page);
+    await expect.poll(stats, { timeout: 3000, message: 'the map and its stats line follow the domain' }).not.toBe(before);
+    await expect(page, 'the map shows the domain').toHaveURL(/payments/);
   });
 });
 
@@ -110,35 +105,29 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
-    await known('D-117', async () => {
-      await view(page).getByRole('button', { name: 'Save draft' }).click({ timeout: 3000 });
-      await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
-      await open(page, '#/services/legacy-billing?declare=1&drafts=1');
-      expect(await waiting(), 'the Drafts count goes up').toBe(n0 + 1);
-    });
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await view(page).getByRole('button', { name: 'Save draft' }).click({ timeout: 3000 });
+    await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    // the demo keeps its writes in the page: the view redraws with the new draft, no reload
+    await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
+    // the mockup's Accept loads the draft's plan into Declare this service; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'accepting a draft signs it').toContainText(/Declared legacy-billing/, { timeout: 5000 });
-    await known('D-119', async () => {
-      await open(page, '#/services/legacy-billing?declare=1');
-      const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
-      await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
-      await d.click();
-      await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
-    });
+    await expect(page.locator('#toast'), 'accepting a draft loads its plan').toContainText(/Loaded the plan of draft-\d+/, { timeout: 5000 });
+    const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
+    await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
+    await d.click();
+    await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
   });
 });
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
     await open(page, '#/offerings/xbucket?accept=1');
-    await known('D-120', async () => {
-      for (const [l, v] of [[/version/i, '1.0.0'], [/owner|team/i, 'payments']] as const) { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); }
-      await view(page).getByRole('button', { name: /Accept and sign/ }).click({ timeout: 3000 });
-      const s = page.locator('#pacto-signin');
-      if (await s.isVisible().catch(() => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-      await expect(page.locator('#toast, #app'), 'the acceptance is signed').toContainText(/Accepted xbucket as version|signed by you/, { timeout: 8000 });
-    });
+    for (const [l, v] of [[/version/i, '1.0.0'], [/owner|team/i, 'payments']] as const) { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); }
+    await view(page).getByRole('button', { name: /Accept and sign/ }).click({ timeout: 3000 });
+    const s = page.locator('#pacto-signin');
+    // the signing login opens once the plan answers: wait for it, then sign in again
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/Accepted xbucket as version|signed by you/, { timeout: 8000 });
   });
 });
 
@@ -147,20 +136,17 @@ test.describe('UC-GP-CREATE', () => {
     await open(page, '#/golden-paths/http-service/create');
     const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
     await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
-    await known('D-121', async () => {
-      await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
-      const s = page.locator('#pacto-signin');
-      if (await s.isVisible({ timeout: 3000 }).catch(() => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-      await expect(view(page).getByText(/is declared/).first(), 'the service is declared').toBeVisible({ timeout: 8000 });
-      const dl = page.waitForEvent('download', { timeout: 5000 });
-      await view(page).getByRole('button', { name: 'Download zip' }).click();
-      await dl;
-    });
-    await known('D-122', async () => {
-      await expect(page, 'the result has its own address').toHaveURL(/step=done/, { timeout: 2000 });
-      await page.reload(); await settled(page);
-      await expect(view(page).getByText(/is declared/).first(), 'the result survives a reload').toBeVisible({ timeout: 5000 });
-    });
+    await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
+    const s = page.locator('#pacto-signin');
+    // the signing login opens once the plan answers: wait for it, then sign in again
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(view(page).getByText(/is declared/).first(), 'the service is declared').toBeVisible({ timeout: 8000 });
+    const dl = page.waitForEvent('download', { timeout: 5000 });
+    await view(page).getByRole('button', { name: 'Download zip' }).click();
+    await dl;
+    await expect(page, 'the result has its own address').toHaveURL(/step=done/, { timeout: 2000 });
+    await page.reload(); await settled(page);
+    await expect(view(page).getByText(/is declared/).first(), 'the result survives a reload').toBeVisible({ timeout: 5000 });
   });
 });
 
@@ -168,12 +154,13 @@ test.describe('UC-OFFER-REQUEST', () => {
   test('[UC-OFFER-REQUEST] happy: every step of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
     const stubs: string[] = [];
     for (const s of [2, 3, 4, 5, 6]) {
-      await open(page, `#/offerings/postgresql/create?step=${s}&svc=payments-service`);
+      // storageGi is required and has no default: the request carries the value a person chose at Choices
+      await open(page, `#/offerings/postgresql/create?step=${s}&svc=payments-service&p.storageGi=20`);
       const t = await view(page).innerText();
-      const fwd = view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /Next|Continue|Review|Request|Submit|Publish|Sign|Done|Open/ }).filter({ visible: true });
+      const fwd = view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /next|continue|review|request|submit|publish|sign|done|open|see /i }).filter({ visible: true });
       if (/arrives? with/i.test(t) || !(await fwd.count())) stubs.push(`step ${s}`);
     }
-    await known('D-113', async () => expect(stubs, 'steps that are stubs or have no way forward').toEqual([]));
+    expect(stubs, 'steps that are stubs or have no way forward').toEqual([]);
   });
 });
 
@@ -192,32 +179,29 @@ test.describe('UC-ADD-CLUSTER', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
-    await open(page, '#/sources/connect?kind=argocd&step=3');
-    await known('D-115', async () => {
-      await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
-      await expect(view(page).getByRole('button', { name: /^Publish/ }).first(), 'Publish is there and enabled').toBeEnabled({ timeout: 3000 });
-    });
+    // the Choices a person fills (an endpoint under the demo's allowed hosts and Argo CD's default project): the port
+    // invents no endpoint where the mockup prefills one
+    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example&project=default');
+    await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
+    await expect(view(page).getByRole('button', { name: /^Publish/ }).first(), 'Publish is there and enabled').toBeEnabled({ timeout: 3000 });
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
     await open(page, '#/sources/connect?kind=argocd&step=2');
-    await known('D-116', async () => {
-      const f = view(page).getByRole('textbox').filter({ visible: true }).first();
-      await f.fill('https://evil.example.org', { timeout: 3000 });
-      await f.blur();
-      await expect(view(page), 'the field says why it is refused').toContainText(/ParameterOutOfRange/, { timeout: 4000 });
-    });
+    const f = view(page).getByRole('textbox').filter({ visible: true }).first();
+    await f.fill('https://evil.example.org', { timeout: 3000 });
+    await f.blur();
+    await expect(view(page), 'the field says why it is refused').toContainText(/HostNotAllowed|ParameterOutOfRange/, { timeout: 4000 });
   });
 });
 
 test.describe('UC-VERSION-HISTORY', () => {
   test('[UC-VERSION-HISTORY] happy: the default Compare draws a diff (contracts-03)', async ({ page }) => {
     await open(page, '#/services/payments-service/contract');
-    await known('D-123', async () => {
-      await btn(page, /^Compare/).click({ timeout: 3000 });
-      await settled(page);
-      await expect(view(page).getByRole('heading', { name: /What changed from/ }), 'a compare heading').toBeVisible({ timeout: 4000 });
-      await expect(view(page).locator('.diff, pre.code.diff, [data-diff], .dlt, ins, del').first(), 'and a diff under it').toBeVisible({ timeout: 4000 });
-    });
+    await btn(page, /^Compare/).click({ timeout: 3000 });
+    await settled(page);
+    await expect(view(page).getByRole('heading', { name: /What changed from/ }), 'a compare heading').toBeVisible({ timeout: 4000 });
+    // the mockup's aggDiff: one chip per change under its section
+    await expect(view(page).locator('.vdiff .dchip').first(), 'and a diff under it').toBeVisible({ timeout: 4000 });
   });
 });
 
@@ -262,7 +246,7 @@ test.describe('UC-METRICS', () => {
     // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
     const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
     expect(t, 'the tiles draw a percentage over its fraction').toMatch(/\d+%\s+\d+ of \d+/);
-    await known('D-247', async () => expect(bad, 'percentages that disagree with their fraction').toEqual([]));
+    expect(bad, 'percentages that disagree with their fraction').toEqual([]);
   });
 });
 
@@ -290,19 +274,18 @@ test.describe('UC-PUBLISH', () => {
 
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
-  for (const [id, at, act, confirm] of [
-    ['D-133', '#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    ['D-134', '#/services/payments-service', /^Request: remove|^Remove/, /^Request: remove/],
+  for (const [at, act, confirm] of [
+    ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
+    // the mockup's remove request is Delete claim's confirm (delDialog: "Request: remove" on a sensitive claim)
+    ['#/services/payments-service', /^Delete claim/, /^Request: remove/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
       const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
       if (await more.count()) await more.click();
-      await known(id, async () => {
-        await view(page).locator('button, a, [role=menuitem]').filter({ hasText: act }).filter({ visible: true }).first().click({ timeout: 3000 });
-        const d = dialog(page);
-        await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
-      });
+      await view(page).locator('button, a, [role=menuitem]').filter({ hasText: act }).filter({ visible: true }).first().click({ timeout: 3000 });
+      const d = dialog(page);
+      await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
     });
   }
 });
@@ -312,16 +295,14 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/offerings/postgresql');
     const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
     if (await more.count()) await more.click();
-    await known('D-135', async () => {
-      await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
-      await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
-    });
+    await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
     const cards = view(page).locator('article');
     const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
-    await known('D-139', async () => expect(lacking, 'offering cards with no Request').toEqual([]));
+    expect(lacking, 'offering cards with no Request').toEqual([]);
   });
 });
 
@@ -366,10 +347,8 @@ test.describe('UC-GP-ACCEPT', () => {
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();
-    await known('D-228', async () => {
-      expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
-      expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
-    });
+    expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
+    expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
   });
 });
 
@@ -378,13 +357,13 @@ test.describe('UC-METRICS', () => {
     await open(page, '#/metrics');
     const show = view(page).getByRole('button', { name: /^Showing:/ }).first();
     const [s, h] = [await show.boundingBox(), await title(page).boundingBox()];
-    await known('D-229', async () => expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height));
+    expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height);
   });
   test('[UC-METRICS] edge: the publish-to-promotion chart has an axis (metrics-12)', async ({ page }) => {
     await open(page, '#/metrics');
     const sec = view(page).locator('section, .card').filter({ has: page.getByText('How long from publish to promotion?', { exact: true }) }).last();
     await expect(sec).toBeVisible();
-    await known('D-230', async () => expect(await sec.locator('svg text, .axis, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2));
+    expect(await sec.locator('svg text, .axis b, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -397,11 +376,9 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const kinds = (await view(page).innerText()).match(/(\d+) of (\d+) kinds connected/);
     const side = (await page.locator('nav, aside').filter({ hasText: 'Data sources' }).first().innerText()).match(/(\d+) of (\d+)/);
     expect(kinds && side, 'the page and the sidebar both count sources').toBeTruthy();
-    await known('D-232', async () => {
-      expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
-      expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
-      expect(side?.slice(1), 'the sidebar counts what the page counts').toEqual(kinds?.slice(1));
-    });
+    expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
+    expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
+    await known('D-232', async () => expect(side?.slice(1), 'the sidebar counts what the page counts').toEqual(kinds?.slice(1)));
   });
 });
 
@@ -410,24 +387,24 @@ test.describe('UC-AGENT', () => {
     await open(page, '#/');
     const labels = await view(page).getByRole('button', { name: /^Agent prompt:/ }).evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent || b.getClientRects().length).map((b) => b.getAttribute('aria-label') || ''));
     expect(labels.length).toBeGreaterThan(1);
-    await known('D-233', async () => expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]));
+    expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
   });
 });
 
 test.describe('UC-EXPLAIN-CAUSE', () => {
-  test('[UC-EXPLAIN-CAUSE] edge: the cause drill names owner and provider and counts its rows (home-08)', async ({ page }) => {
+  test('[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows (home-08)', async ({ page }) => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
     await expect(dr.locator('a.fn-drill').first()).toBeVisible({ timeout: 10000 });
     const t = await dr.innerText();
-    const said = num(t.match(/(\d+) findings? fail/)?.[1]);
+    const said = num(t.match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
     const rows = await dr.locator('a.fn-drill').count();
-    await known('D-234', async () => {
-      expect(t, 'an Owner column').toMatch(/\bOwner\b/);
-      expect(t, 'a Provider column').toMatch(/\bProvider\b/);
-      expect(said, '"N findings fail" counts the rows it lists').toBe(rows);
-      expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
-    });
+    // the mockup's checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
+    // provider an undeclared call reaches is in its line); the mockup has no separate Provider column
+    expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
+    expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
+    expect(said, '"N checks fail" counts the rows it lists').toBe(rows);
+    expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });
 
@@ -438,7 +415,7 @@ test.describe('UC-HOME', () => {
     const hs = (await view(page).locator('h2, h3').allInnerTexts()).map((h) => h.replace(/\s+/g, ' ').trim());
     const counts = new Map<string, Set<string>>();
     for (const h of hs) { const m = h.match(/^(\D+?)\s*\(?(\d+)\)?$/); if (m) counts.set(m[1], (counts.get(m[1]) ?? new Set()).add(m[2])); }
-    await known('D-235', async () => expect([...counts].filter(([, n]) => n.size > 1).map(([h, n]) => `${h}: ${[...n].join(' vs ')}`), 'one heading, one count').toEqual([]));
+    expect([...counts].filter(([, n]) => n.size > 1).map(([h, n]) => `${h}: ${[...n].join(' vs ')}`), 'one heading, one count').toEqual([]);
   });
 });
 
@@ -451,16 +428,14 @@ test.describe('UC-DECLARE', () => {
     const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const hints = (await view(page).innerText()).split('\n').map((t) => t.match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
     expect(hints.length).toBeGreaterThan(0);
-    await known('D-236', async () => {
-      expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
-      expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
-    });
+    expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
+    expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
   });
   test('[UC-DECLARE] edge: the proposal drawing keeps the space after a key (contracts-13)', async ({ page }) => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const labels = await view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
     expect(labels.some((l) => /dependencies\./.test(l))).toBe(true);
-    await known('D-237', async () => expect(labels.filter((l) => /\b[a-z][\w.-]*\.[\w-]+:[^\s/]/.test(l)), 'a "key: value" label with no space').toEqual([]));
+    expect(labels.filter((l) => /\b[a-z][\w.-]*\.[\w-]+:[^\s/]/.test(l)), 'a "key: value" label with no space').toEqual([]);
   });
 });
 
@@ -472,16 +447,14 @@ test.describe('UC-CHECK-CHANGE', () => {
     const box = (await card.boundingBox())!;
     const labels = await card.locator('svg text').evaluateAll((ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return { t: t.textContent || '', l: r.left, r: r.right }; }));
     expect(labels.length).toBeGreaterThan(0);
-    await known('D-238', async () => {
-      expect(labels.filter((x) => x.l < box.x - 1 || x.r > box.x + box.width + 1).map((x) => x.t.slice(0, 60)), 'labels that spill out of the card').toEqual([]);
-      expect(labels.filter((x) => /\w\.\w+\[[^\]]+\]\./.test(x.t)).map((x) => x.t.slice(0, 60)), 'a raw JSON path as a label').toEqual([]);
-    });
+    expect(labels.filter((x) => x.l < box.x - 1 || x.r > box.x + box.width + 1).map((x) => x.t.slice(0, 60)), 'labels that spill out of the card').toEqual([]);
+    expect(labels.filter((x) => /\w\.\w+\[[^\]]+\]\./.test(x.t)).map((x) => x.t.slice(0, 60)), 'a raw JSON path as a label').toEqual([]);
   });
   test('[UC-CHECK-CHANGE] edge: every consumer chip names its cluster and service (contracts-24)', async ({ page }) => {
     await open(page, '#/services/payments/changes');
     const chips = (await view(page).getByRole('link').filter({ hasText: /^(?!Home$|payments$|Contract diff$|Check another$)/ }).evaluateAll((as) => as.filter((a) => /#\/services\/(?!payments\b)/.test(a.getAttribute('href') || '')).map((a) => (a.textContent || '').replace(/\s+/g, ' ').trim())));
     expect(chips.length).toBeGreaterThan(1);
-    await known('D-239', async () => expect(chips.filter((c) => !/\S \/ \S/.test(c)), 'a consumer chip without "cluster / service"').toEqual([]));
+    expect(chips.filter((c) => !/\S \/ \S/.test(c)), 'a consumer chip without "cluster / service"').toEqual([]);
   });
 });
 
@@ -501,16 +474,14 @@ test.describe('UC-VERSION-HISTORY', () => {
     expect(groups.filter((g) => g[0] > g.at(-1)!), 'a group whose first date is after its last').toEqual([]);
     const win = (await sec.getByText(/^Window \d{4}/).first().innerText()).match(/\d{4}-\d\d-\d\d/g) ?? [];
     expect(win[1], 'the window ends on the newest revision').toBe(ends[0]);
-    await known('D-240', async () => {
-      expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);
-      expect(day(await sec.getByRole('slider', { name: 'End of the range' }).getAttribute('aria-valuetext')), 'the strip ends where the window ends').toBe(win[1]);
-    });
+    expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);
+    expect(day(await sec.getByRole('slider', { name: 'End of the range' }).getAttribute('aria-valuetext')), 'the strip ends where the window ends').toBe(win[1]);
   });
   test('[UC-VERSION-HISTORY] edge: the jump field suggests on an empty focus (contracts-26)', async ({ page }) => {
     await open(page, HIST);
     const j = view(page).locator('input[name=j]').first();
     await j.click();
-    await known('D-241', async () => expect(page.locator('[role=listbox]:visible [role=option]').first(), 'an empty Jump to a version lists versions to pick').toBeVisible({ timeout: 2000 }));
+    await expect(page.locator('[role=listbox]:visible [role=option]').first(), 'an empty Jump to a version lists versions to pick').toBeVisible({ timeout: 2000 });
   });
   test('[UC-VERSION-HISTORY] edge: Enter keeps the typed versions in ?compare= (contracts-27)', async ({ page }) => {
     await open(page, HIST);
@@ -562,7 +533,7 @@ test.describe('UC-MAP', () => {
     await expect.poll(() => step(page), { message: 'Home opens on the highlighted item' }).toBe('Names');
     await view(page).locator('button[data-v=team]').click();
     await expect(page).toHaveURL(/group=team/);
-    await known('D-243', async () => expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups'));
+    await expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups');
     // the whole fleet by team, fitted: each team bubble carries its whole title
     await open(page, '#/?group=team&show=all');
     await page.locator('#zfit').click();
@@ -585,21 +556,21 @@ test.describe('UC-METRICS', () => {
     await expect(view(page).locator('h1')).toHaveText(/Metrics/);
     const clicked = await shown();
     await open(page, '#/metrics');
-    await known('D-245', async () => expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked));
+    expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked);
   });
 });
 
 // an engine or a chunk that fails to load says so with a retry, on Build and on an offering (as home-19)
 test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] edge: an engine that fails to load on Build says so and offers a retry (build-33)', async ({ page }) => {
-    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine failed to load|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
+    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine (failed to load|stopped: it did not load)|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
     await page.route(/\/app\.wasm(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.goto(`?live=0#/build`);
     await page.waitForTimeout(4000);
-    await known('D-246', async () => {
+    {
       await expect(page.locator('body'), 'the page says the engine did not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
       await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
-    });
+    }
   });
 });
 test.describe('UC-OFFER-AUTHOR', () => {

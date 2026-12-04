@@ -35,8 +35,10 @@ type BlockView struct {
 	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
 	// RendersOn is where an offering's claims render, from its producers
 	// file; absent for a block that ships none.
-	RendersOn string         `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
-	Values    map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	// Values is also an agent access document's identities, tools and
+	// namespaces (blockViewOf).
+	Values map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -71,8 +73,8 @@ func blockViewOf(b block.Block) BlockView {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
 	}
-	if b.Kind == block.KindSettings {
-		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
+	if b.Kind == block.KindSettings || b.Kind == block.KindAgentAccess {
+		_ = yaml.Unmarshal(b.Files[string(b.Kind)+".yaml"], &v.Values) // the kernel wrote it from decoded values
 	}
 	return v
 }
@@ -366,7 +368,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		if err != nil {
-			return nil, planError(err, p.Refusals)
+			return nil, planError(err, p.Refusals, p.Impact...)
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
 		documentDetail(p.Detail, &out)
@@ -676,11 +678,14 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 
 // planError is a refused plan's error carrying every refusal the plan
 // holds, as the CLI and MCP answer them.
-func planError(err error, refused []refusal.Refusal) error {
+func planError(err error, refused []refusal.Refusal, impact ...block.Affected) error {
 	err = blockError(err)
 	var de *DeliveryError
 	if errors.As(err, &de) && len(refused) > 0 {
 		de.Refusals = refused
+		for _, a := range impact {
+			de.Impact = append(de.Impact, a.Service)
+		}
 	}
 	return err
 }
