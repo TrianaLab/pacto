@@ -61,9 +61,10 @@ endif
 
 # Coherence C4: the seven journeys of internal/cli/testdata/flow_parity.yaml,
 # each on the CLI, over MCP and through the dashboard API, with the same
-# answers and refusal codes. TestFlowParityLedger fails when a test the
-# ledger names is not matched here.
-FLOW_PARITY_TESTS := ^(TestFlowParity.*|TestBlockStartParity|TestBlockPlanParity|TestGateCodesParity|TestRefusalParityAcrossSurfaces)$$
+# answers and refusal codes, and (C5) as an agent over MCP alone.
+# TestFlowParityLedger fails when a test the ledger names is not matched
+# here.
+FLOW_PARITY_TESTS := ^(TestFlowParity.*|TestBlockStartParity|TestBlockPlanParity|TestGateCodesParity|TestRefusalParityAcrossSurfaces|TestAgentJourneysOver.*)$$
 flow-parity:
 	CGO_ENABLED=0 go test ./internal/cli -count=1 -run '$(FLOW_PARITY_TESTS)'
 

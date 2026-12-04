@@ -6,7 +6,9 @@
 # journeys.<id>
 #   what     the journey, in one line
 #   tests    the Go tests in internal/cli that drive it on the three
-#            surfaces; each compares the answers and the codes
+#            surfaces; each compares the answers and the codes.
+#            TestAgentJourneysOverMCP (coherence C5) walks it as an agent
+#            that holds only an MCP session
 #   browser  the dashboard's own journey specs (#600 M12b, run by the
 #            dashboard-functional job): spec files under
 #            pkg/dashboard/frontend/, or "pending: <story>"
@@ -19,38 +21,38 @@
 journeys:
   create-offering:
     what: "plan and publish an offering and a consumer's values against it: pacto block plan, pacto_block_plan, POST /api/block/plan"
-    tests: [TestFlowParityBlockPlan, TestBlockStartParity, TestBlockPlanParity]
+    tests: [TestFlowParityBlockPlan, TestBlockStartParity, TestBlockPlanParity, TestAgentJourneysOverMCP]
     browser: "pending: #600"
   golden-path:
     what: "create a service from a golden path and move it to a newer one: pacto init --from, pacto_block_plan with a golden-path or upgrade-origin start, POST /api/fleet/services"
-    tests: [TestFlowParityGoldenPathInit, TestBlockStartParity, TestFlowParityBlockPlan]
+    tests: [TestFlowParityGoldenPathInit, TestBlockStartParity, TestFlowParityBlockPlan, TestAgentJourneysOverMCP]
     browser: "pending: #600"
     differs:
       agent-hold: "an agent creates from a golden path no template key verifies only through a person (BlockSignatureUnverified, a person code); a person on the CLI or the dashboard plans it"
   promote:
     what: "plan a promote, a rollback, a freeze and an autonomy change: pacto delivery plan, pacto_delivery_operation_plan, POST /api/delivery/plan"
-    tests: [TestFlowParityDelivery, TestGateCodesParity, TestRefusalParityAcrossSurfaces]
+    tests: [TestFlowParityDelivery, TestGateCodesParity, TestRefusalParityAcrossSurfaces, TestAgentJourneysOverMCP]
     browser: "pending: #600"
     differs:
       next: "next, cli, mcp, command and tool name each surface's own next step"
       impact: "the impact gate's snapshot and impact digests are stamped with each read's clock; the intent digest is compared"
   day-2-operation:
     what: "plan a restart, scale-override, rotate-secret, pause and resume: pacto delivery plan --type, pacto_delivery_operation_plan, POST /api/delivery/plan"
-    tests: [TestFlowParityDelivery]
+    tests: [TestFlowParityDelivery, TestAgentJourneysOverMCP]
     browser: "pending: #600"
   break-glass:
     what: "plan a break-glass elevation, with the installation's window on and off: pacto delivery plan --type break-glass, pacto_delivery_operation_plan, POST /api/delivery/plan"
-    tests: [TestFlowParityDelivery]
+    tests: [TestFlowParityDelivery, TestAgentJourneysOverMCP]
     browser: "pending: #600"
   federation:
     what: "read a child installation, its services and an unread child: pacto fleet search|get --installation, pacto_fleet_search|get, GET /api/fleet/installations"
-    tests: [TestFlowParityFederation]
+    tests: [TestFlowParityFederation, TestAgentJourneysOverMCP]
     browser: "pending: #600"
     differs:
       paging: "each surface pages with its own keys: the CLI's flags, the tool's and the route's cursor"
   audit-export:
     what: "read and export the audit trail of a Stage: pacto delivery history, pacto_delivery_history, GET /api/delivery/history; pacto audit export and its route land with #600"
-    tests: [TestFlowParityAuditHistory]
+    tests: [TestFlowParityAuditHistory, TestAgentJourneysOverMCP]
     browser: "pending: #600"
     differs:
       shape: "the route lists histories, each with its namespace and own page of entries, for a page that shows many Stages"
