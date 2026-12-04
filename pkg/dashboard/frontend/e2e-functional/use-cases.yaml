@@ -212,7 +212,7 @@ usecases:
     routes: [sources, sources-connect, source]
     actions: [Connect a data source, Connect it]
     sections: ['Data sources and clusters', 'Data source detail']
-    ops: [get-sources, get-service-sources]
+    ops: [get-sources, get-service-sources, fleet-status]
     cli: [pacto otel, pacto otel observe, pacto fleet reconcile, pacto fleet publish-inferred]
     stories: [509-S8, 509-S9, 509-S11, 517-S6, 517-S7]
     docs: [Connect your tools]
@@ -444,7 +444,7 @@ usecases:
     kind: read
     routes: [metrics, metrics-runs]
     sections: ['Metrics', 'Run records', 'Cost, read from OpenCost']
-    ops: [get-stats, get-stats-records]
+    ops: [get-stats, get-stats-records, fleet-cost]
     cli: [pacto stats, pacto fleet cost]
     mcp: [pacto_stats, pacto_feedback, pacto_fleet_cost]
     stories: [468, 493-s3, 493-s4, 493-s5, 597]
