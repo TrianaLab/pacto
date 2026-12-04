@@ -174,6 +174,16 @@ func TestObservedPactoPlacesOnAdoptedApplier(t *testing.T) {
 	if p := ResolvePlacement(in); p.Namespace != "payments-staging" || p.Source != PlacementFromPacto {
 		t.Fatalf("tagged ref %+v", p)
 	}
+	// A Pacto that runs in another rung is no candidate and adds no note, so
+	// the question a promote asks does not change as other rungs deploy.
+	in.Namespaces["production"] = true
+	prod := placedPacto("production", "payments", "team-payments", "reg.example/acme/payments", nil)
+	before := ResolvePlacement(in)
+	in.Pactos = append(in.Pactos, prod)
+	if after := ResolvePlacement(in); after.Evidence != before.Evidence || after.Namespace != "payments-staging" {
+		t.Fatalf("a Pacto in production changed staging's placement: %+v, was %+v", after, before)
+	}
+	in.Pactos = in.Pactos[:1]
 	// With no manager the Pacto is evidence only: inferred, for a person.
 	in.Managers = nil
 	if p := ResolvePlacement(in); p.Provenance != PlacementInferred || !p.Confirm {
