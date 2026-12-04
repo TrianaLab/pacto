@@ -47,6 +47,9 @@ export type DlvModel = {
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
+  // the newest signed settings declaration (registry/pacto-settings:settings-N@sha256:...): the chart values a ladder read
+  // from delivery.environments.ladder lives in; '' when none is published or it cannot be read
+  decl: string;
 };
 // One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
@@ -150,8 +153,10 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     const pv: [string, string][] = [['Stage', m.stage], ['Environment', m.environment]];
     if (from) pv.push(['From', from]);
     if (m.progress) pv.push(['Verify gates', `${m.progress.done} of ${m.progress.total} passed`]);
+    // a waiting change names its state on the chip (the mockup's "waits for a person"); the server's question is a fact
+    if (st === 'waiting' && m.reason) pv.push(['Asks', m.reason]);
     return {
-      id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: m.reason || (st === 'waiting' ? 'waits for a person at the gate' : st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
+      id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: st === 'waiting' ? `waits for ${mine.has(key) ? 'you' : 'a person'} at the gate` : m.reason || (st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
       you: mine.has(key), key, href: `#/delivery/decisions/${encodeURIComponent(m.name)}`, pv, ns: m.namespace, name: m.name,
       ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
@@ -256,7 +261,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     return { ...t, pv: [...ask, ...t.pv] };
   });
 }
-export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null } = {}): DlvModel {
+export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null));
@@ -271,7 +276,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders), ...frozenToks(inbox?.frozen ?? [], rungs, ladders)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
-    counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null,
+    counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',
   };
 }
 
@@ -312,13 +317,13 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null)]);
-  return { env, inbox, inflight, autonomy, clusters };
+  const [env, inbox, inflight, autonomy, , clusters, decl] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => '')]);
+  return { env, inbox, inflight, autonomy, clusters, decl };
 }); };
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters } = await readRaw(scoped);
+  const { env, inbox, inflight, autonomy, clusters, decl } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
-  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters }));
+  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters, decl }));
   return { model: last, inbox, env };
 };
 
@@ -663,7 +668,7 @@ export function planOf(id: string): ActionPlan | null {
   if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
   if (p.verb === 'hold') return { title: `Hold: keep ${what} out of ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Held: ${what}`, facts };
   if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts };
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${h.consumers.length} consumers move with it.` : '', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${plural(h.consumers.length, 'consumer')} move with it: ${h.consumers.join(', ')}.` : 'No consumer is listed as moving with it.', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,

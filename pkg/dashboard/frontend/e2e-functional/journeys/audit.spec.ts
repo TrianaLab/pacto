@@ -231,7 +231,7 @@ test.describe('UC-APPROVE', () => {
     await expect(d).toBeVisible();
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
     expect(t, 'the dialog title is words, not a raw id').not.toMatch(/^[a-z-]+:[a-z0-9-]+/);
-    await known('D-126', async () => { for (const s of ['Impact', 'Consumers', 'Signer']) await expect(d, `the dialog has a ${s} row`).toContainText(s, { timeout: 1000 }); });
+    for (const s of ['Impact', 'Consumers', 'Signer']) await expect(d, `the dialog has a ${s} row`).toContainText(s, { timeout: 1000 });
   });
 });
 
@@ -249,7 +249,8 @@ test.describe('UC-PROMOTE', () => {
     await open(page, '#/delivery');
     const badge = num(await page.locator('#side a[href="#/delivery"]').innerText());
     const page_ = num((await view(page).getByText(/\d+ need you/).first().innerText().catch(() => '')));
-    await known('D-127', async () => { expect(badge, 'the sidebar shows a count').not.toBeNaN(); expect(badge).toBe(page_); });
+    expect(badge, 'the sidebar shows a count').not.toBeNaN();
+    expect(badge).toBe(page_);
   });
 });
 
@@ -338,10 +339,8 @@ test.describe('UC-AUTONOMY', () => {
     expect(found, 'a chip offers its next step up').toBe(true);
     const d = dialog(page);
     await expect(d).toContainText(/refused/i);
-    await known('D-226', async () => {
-      await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
-      await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
-    });
+    await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
+    await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
   });
 });
 
@@ -350,14 +349,14 @@ test.describe('UC-FEED', () => {
     await open(page, '#/delivery?show=all');
     const caps = await view(page).locator('[data-tok]').allInnerTexts();
     expect(caps.length).toBeGreaterThan(0);
-    await known('D-227', async () => expect(caps.filter((c) => /\?|^\s*,|\n\s*,/m.test(c)).map((c) => c.replace(/\s+/g, ' ').slice(0, 80)), 'chips captioned with a leading comma or a question').toEqual([]));
+    expect(caps.filter((c) => /\?|^\s*,|\n\s*,/m.test(c)).map((c) => c.replace(/\s+/g, ' ').slice(0, 80)), 'chips captioned with a leading comma or a question').toEqual([]);
   });
   test('[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference it publishes (delivery-22)', async ({ page }) => {
     await open(page, '#/delivery');
     await view(page).getByRole('button', { name: /Code/ }).first().click();
     const d = dialog(page);
     await expect(d).toContainText(/environments\.yaml/);
-    await known('D-231', async () => expect(d, 'an oci:// reference or registry path to pull it from').toContainText(/oci:\/\/|ghcr\.io\/|\bregistry\.[\w.-]+\//, { timeout: 2000 }));
+    await expect(d, 'an oci:// reference or registry path to pull it from').toContainText(/oci:\/\/|ghcr\.io\/|\bregistry\.[\w.-]+\//, { timeout: 2000 });
   });
 });
 

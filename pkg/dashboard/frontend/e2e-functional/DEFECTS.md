@@ -136,8 +136,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-122 | golden paths | The created-service result has no `step=done` address and does not survive a reload [catalog-17]. | audit UC-GP-CREATE happy |
 | D-123 | contracts | The default Compare (running against latest) draws no diff [contracts-03]. | audit UC-VERSION-HISTORY happy |
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
-| D-126 | delivery | The approve dialog has no Impact, Consumers or Signer row [delivery-12, delivery-04]. | audit UC-APPROVE happy |
-| D-127 | delivery | The sidebar's Delivery badge does not equal the page's "N need you" [delivery-20]. | audit UC-PROMOTE edge |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 | D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
 | D-133 | services | Deprecate service opens no dialog with a Deprecate confirm [contracts-16]. | audit UC-SERVICE-LIFECYCLE edge |
@@ -194,12 +192,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-204 | sources | Data sources and each connect flow: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-20, catalog-22, catalog-23, catalog-24] | crawl; asym |
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
 | D-206 | metrics | Metrics, its runs and the cost lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-06, metrics-09, metrics-08] | crawl; asym |
-| D-207 | delivery | A change waiting in Needs you (payments-ledger 1.6.0 → test, chargebacks-service 1.6.0 → prod) also shows as shipped in Just now or History [delivery-07]. | invariants UC-FEED edge |
-| D-208 | delivery | The History environment filter applies to the current page only: `?env=test` shows "Nothing in this environment yet" although test has rows on later pages [delivery-08]. | invariants UC-FEED edge |
-| D-209 | delivery | The History pager range ("1–25 of 58 Stages") does not match the rows on the page (16) and counts Stages, not changes [delivery-09]. | invariants UC-FEED edge |
 | D-210 | delivery | The Showing scope is lost on the History and Published tabs [delivery-19]. | invariants UC-FEED happy |
-| D-211 | delivery | A waiting chip's preview has no Impact, Readiness or Waiting for, and says "As far as it goes" for a change that waits [delivery-11]. | invariants UC-FEED happy |
-| D-212 | delivery | Delivery names its ladder rule as the raw path "the chart value delivery.environments.ladder" [delivery-18]. | invariants UC-FEED edge |
 | D-213 | contracts | A version the Audit log names (audit-log@1.4.0) does not open: its revision page says "Service not found" [contracts-05]. | invariants UC-CONTRACT edge |
 | D-214 | contracts | The dependency filter counts (in range, out of range, unknown, unresolved) add up to 1 of payments-service's 3 dependencies [contracts-20]. | invariants UC-CONTRACT edge |
 | D-215 | contracts | The contract page says "no target observed" where the service page says "Deployment observed" (payments-ledger) [contracts-31]. | invariants UC-CONTRACT edge |
@@ -213,12 +206,9 @@ the journeys in `journeys/audit.spec.ts`.
 | D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
 | D-224 | build | Review and publish has no "What Pacto writes" and no History, and names no registry ("to your registry") [build-20]. | invariants UC-BUILD-WRITE happy |
 | D-225 | build | The Owner hint says an empty owner keeps the one Pacto read, yet Review and publish refuses it with OwnerRequired [build-24]. | invariants UC-BUILD-WRITE happy |
-| D-226 | delivery | Next step up opens "Ask: pay-agent goes to auto-nonbreaking": the title names the raw autonomy level, and Ask stays enabled although the plan says proposing it is refused [delivery-06]. | audit UC-AUTONOMY edge |
-| D-227 | delivery | Each ladder chip is captioned with its whole Needs you question after a leading comma (", payments-ledger 1.6.0 changes the refunds API ... Promote it to test?") [delivery-14]. | audit UC-FEED edge |
 | D-228 | catalog | The inferred golden path springboot-service, listed under Golden paths, opens "No golden path named springboot-service", whose copy runs "see it.Back to golden paths" [catalog-19]. | audit UC-GP-ACCEPT edge |
 | D-229 | metrics | The Showing filter on Metrics sits on its own row under the page title instead of in the header row [metrics-13]. | audit UC-METRICS edge |
 | D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
-| D-231 | delivery | The delivery Code dialog names environments.yaml and "Published as delivery/environments" but no OCI reference to pull it from [delivery-22]. | audit UC-FEED edge |
 | D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
 | D-233 | home | Home's Agent prompts share one label per problem ("Agent prompt: Resolve: Its range excludes the provider's successor") instead of naming their service [catalog-38]. | audit UC-AGENT edge |
 | D-234 | home | The cause drill has no Owner or Provider column, says "2 findings fail" over 3 failing rows and runs "DEPENDENCY_UNDECLARED inprod" [home-08]. | audit UC-EXPLAIN-CAUSE edge |
@@ -247,3 +237,13 @@ a finding a journey title names that is neither in a row nor here.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [delivery-06] A raise the plan refuses names the level in words and its Ask is disabled: audit `[UC-AUTONOMY] edge: a raise the plan refuses names the level in words`.
+- [delivery-07] A change waiting in Needs you never shows as shipped: in History it reads "not finished yet": invariants `[UC-FEED] edge: a change waiting in Needs you is never shown as shipped`.
+- [delivery-08] The History environment filter keeps that environment's rows over every page: invariants `[UC-FEED] edge: the History environment filter keeps the rows`.
+- [delivery-09] The History pager range equals the rows on the page and counts changes: invariants `[UC-FEED] edge: the History pager range equals the rows on the page`.
+- [delivery-11] A waiting chip previews its impact, readiness and what it waits for: invariants `[UC-FEED] happy: a waiting chip previews its impact`.
+- [delivery-12] The approve dialog names its impact, consumers and signer: audit `[UC-APPROVE] happy: the approve dialog names the change`.
+- [delivery-14] A ladder chip names its state, the question stays in its preview: audit `[UC-FEED] edge: a ladder chip names its state`.
+- [delivery-18] Delivery names its ladder rule in words: invariants `[UC-FEED] edge: Delivery names its ladder rule in words`.
+- [delivery-20] The sidebar's Delivery badge equals the page's "N need you": audit `[UC-PROMOTE] edge: the sidebar badge equals the changes that need you`.
+- [delivery-22] The delivery Code dialog names environments.yaml and the settings declaration it is published in: audit `[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference`.
