@@ -10,7 +10,7 @@ inputs:
         - path: api/openapi.v1.yaml
           digest: sha256:12765668ae0eff9cef242ca100e660bde343911d69594f74576a1fd8f3434994
         - path: catalog-info.yaml
-          digest: sha256:292b86d7ff76b340bad48887e7c3ffdc0c5b6be7524c65d75a404b9012c09a18
+          digest: sha256:81f9b974ef03386ef37930b1a07476ed22b185a7d9f3923edd5c6978824ed77e
         - path: chart/values-production.yaml
           digest: sha256:803f06d4673b07668ff270301ca54ca5829da3133c1219f47bd9f52a60b22f9f
         - path: chart/values-staging.yaml
@@ -171,13 +171,13 @@ fields:
               type: image
               ref: oci://<registry>/newsletter-service
     - field: service.owner
-      value: team-growth
+      value: growth-team
       source: catalog-info.yaml:7
       confidence: likely
       declare: |
         service:
           owner:
-            team: team-growth
+            team: growth-team
       class: ownerFile
       outranks:
         - CODEOWNERS:4

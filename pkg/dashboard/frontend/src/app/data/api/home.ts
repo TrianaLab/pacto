@@ -2,8 +2,9 @@
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
 import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList } from '../../../lib/api.ts';
 import { actions, openAct } from '../../kit/acting.ts';
-import { promptOf, pageSpec, type Problem, type ActionPlan } from '../../kit/prompts.ts';
-import { palette, copyText, type PaletteItem } from '../../ui.svelte.ts';
+import type { Problem, ActionPlan } from '../../kit/prompts.ts';
+import { palette, type PaletteItem } from '../../ui.svelte.ts';
+import { PAL_ACTIONS } from '../../palette.ts';
 import { cached } from '../core.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -107,10 +108,10 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
   return W;
 }
 
-// the teams the Showing filter offers: every owner that owns a service now, its label once (two owners can share a
-// label). An owner row counts only current claims, so a name only an older revision carries (a handed-over team, a
-// renamed one) owns nothing and is not offered (home-22); its owner page still answers.
-export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).filter((o) => o.services).map((o) => o.label).filter(Boolean))];
+// the teams the Showing filter offers: the label of every owner that answers for a service today, once (two owners can
+// share a label). An owner only an older revision names (team/payments before payments-team) owns nothing to show (metrics-17).
+export const ownsToday = (o: { services?: number }) => (o.services ?? 0) > 0;
+export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).filter(ownsToday).map((o) => o.label).filter(Boolean))];
 export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
@@ -287,17 +288,6 @@ export const paletteItem = (e: Ref): PaletteItem => ({
 });
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
-// The mockup's palette commands (paletteIndex's acts): the same words, each one a place or a command the dashboard runs;
-// the keywords match and are never shown. The decisions waiting for you join them (palDecisions).
-const PAL_ACTS: PaletteItem[] = ([
-  ['Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1],
-  ['Create an offering', '#/build/new?goal=offer&step=1'], ['Create a golden path', '#/build/new?goal=golden-path&step=1'], ['Create a gate', '#/build/new?goal=gate&step=1'],
-  ['Home grouped by domain', '#/?group=domain', 'services domains map list', 1], ['Home grouped by team', '#/?group=team', 'owners teams who owns what', 1], ['Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1],
-  ['Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'], ['Go to Home', '#/', 'home my work overview start page', 1], ['Home: everything', '#/?show=all'],
-  ['Check a change', '#/changes', 'who would a change break? impact compare revisions'], ['Go to the change feed', '#/feed'], ['Go to the Inbox', '#/delivery'], ['Open the glossary', '#/glossary'],
-  ['Show everything on Home', 'scope:fleet'], ['Show my team on Home', 'scope:me'], ['Switch theme', 'theme'], ['Show keyboard shortcuts', 'help'],
-  ['Copy agent prompt for this page', 'ap:page'], ['Agents: what an agent can do here, and connect one', 'ap:agents'],
-] as [string, string, string?, number?][]).map(([t, h, s, pin]) => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) }));
 // each decision you may take, as the mockup words it ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
@@ -305,13 +295,8 @@ export function palDecisions(decs: { title: string; outcome: string; mayDecide: 
   palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
 }
 export function installPalette(wait = 200) {
-  palette.items = palette.items.filter((x) => x.k !== 'Action').concat(PAL_ACTS);
-  palette.run = (h: string) => {
-    if (h === 'scope:fleet') location.hash = '#/?show=all';
-    else if (h === 'scope:me') location.hash = '#/';
-    else if (h === 'ap:page') copyText(promptOf(pageSpec()).text);
-    else if (h.startsWith('act:')) void openAct(h.slice(4));
-  };
+  palette.items = [...PAL_ACTIONS];
+  palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
   void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {
     clearTimeout(palT);

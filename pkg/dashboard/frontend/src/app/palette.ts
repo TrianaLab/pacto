@@ -4,6 +4,24 @@ import type { PaletteItem } from './ui.svelte.ts';
 export const PAL_G: [string, string[]][] = [['Services', ['Service', 'Inferred service', 'Contract', 'External system']], ['Actions', ['Action']], ['Teams', ['Owner', 'Person']], ['Domains', ['Domain']], ['Offerings', ['Offering']], ['Clusters and environments', ['Cluster']], ['Repositories', ['Repository']]];
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
+// The mockup's paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
+// Showing scope. s holds the words a command also answers to; they are matched, never shown. The decisions waiting for
+// the person join them from the Delivery inbox (data layer).
+const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
+export const PAL_ACTIONS: PaletteItem[] = [
+  A('Create in Build: offering, golden path, environment, gate (a block)', '#/build/new?step=1', 'new environment, offering, golden path, gate, agent access or integration', 1),
+  A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Create a gate', '#/build/new?goal=gate&step=1'),
+  A('Use an offering in a service', '#/offerings', 'use offering claim request infrastructure database', 1),
+  A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by cluster', '#/?group=cluster', 'clusters hub members', 1),
+  A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
+  A('Home: everything', '#/?show=all', 'overview fleet map platform'), A('Check a change', '#/changes', 'who would a change break? impact compare revisions'),
+  A('Go to the change feed', '#/feed'), A('Go to the Inbox', '#/delivery', 'approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
+  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage'), A('Open the glossary', '#/glossary'),
+  A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
+  A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
+  A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here, and connect one', 'ap:agents', 'mcp connect tools'),
+];
+
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[] } {

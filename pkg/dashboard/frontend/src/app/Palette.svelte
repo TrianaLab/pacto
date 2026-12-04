@@ -1,7 +1,8 @@
 <script lang="ts">
   // The mockup's redesigned command palette (Ctrl or Cmd+K, and "/"): grouped, eight per group, recent first. Navigation
   // runs here; every other command goes to the data layer's palette.run.
-  import { palette, closeSearch, openDialog } from './ui.svelte.ts';
+  import { palette, closeSearch, openDialog, copyText } from './ui.svelte.ts';
+  import { pageSpec, promptOf } from './kit/prompts.ts';
   import { SvelteSet } from 'svelte/reactivity';
   import { paletteGroups, marks } from './palette.ts';
 
@@ -27,6 +28,7 @@
   const cur = $derived(Math.max(0, Math.min(act, view.flat.length - 1)));
   $effect(() => {
     inp.focus();
+    palette.query(''); // the first open reads the decisions waiting, so "approve" finds them
   });
   $effect(() => {
     box.querySelector(`#sr${cur}`)?.scrollIntoView({ block: 'nearest' });
@@ -41,6 +43,8 @@
     else if (h === 'ap:agents') document.getElementById('connect-btn')?.click();
     else if (h === 'theme') document.getElementById('theme')?.click();
     else if (h === 'help') openDialog({ kind: 'help' });
+    else if (h === 'ap:page') copyText(promptOf(pageSpec()).text);
+    else if (h.startsWith('scope:')) location.hash = h === 'scope:fleet' ? '#/?show=all' : '#/';
     else if (h.startsWith('#')) location.hash = h;
     else palette.run(h);
   }

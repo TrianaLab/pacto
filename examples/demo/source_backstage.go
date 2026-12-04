@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/backstage"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -22,6 +23,10 @@ var demoBackstageCatalog []byte
 // demoBackstageBase is where the demo's configured Backstage is opened
 // (RFC 2606).
 const demoBackstageBase = "https://backstage.acme.example"
+
+// demoPortal is that Backstage as the organization's portal: the sidebar
+// names it and every entity page opens the entity in it (metrics-19).
+var demoPortal = dashboard.Portal{Name: "Backstage", EntityURL: demoBackstageBase + "/catalog/default/{kind}/{name}"}
 
 // demoBackstageSource reads the catalog page as a configured Backstage source
 // does: an available advisory source of inferred service facts and of

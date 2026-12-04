@@ -171,6 +171,9 @@ export function emptySpec(el: { textContent: string | null }): Spec | null {
   return null;
 }
 
+// The mockup's costSpec: read who spends what through Pacto, quoting OpenCost and the as-of time, never estimating.
+export const costSpec = (scope: string, src: string, cmd: string, mcp: string): Spec => ({ kind: 'cost', name: scope, goal: `Read the cost of ${scope} from OpenCost through Pacto`, payoff: 'who spends what, attributed through Pacto labels', ev: [src, 'managed services are Unknown unless Cloud costs is configured'], codes: [], cmd, mcp, scope: 'read-only',
+  steps: [`Read the cost through ${mcp.split(' ')[0]}; quote the source and the as-of time with every figure.`, 'Call Unknown what OpenCost does not price; never estimate it.'] });
 export const ownerPolicySpec = (team: string): Spec => ({ kind: 'owner', name: team, goal: `Review the owner policy of ${team} and propose changes`, ev: ['Default approvers and the rule prod-two-eyes come from the owner policy (OwnerPolicy in namespace pacto)', 'Membership also comes from the IdP group mapping and Backstage (inferred, never used to approve)'], codes: [], cmd: `pacto fleet get owner:${team}`, mcp: 'pacto_fleet_get',
   steps: ['Read the current members, roles and rules.', 'Draft the OwnerPolicy change as a pull request; never widen who may approve without a person agreeing.', 'Stop and ask a person before it is applied: it changes who may approve.'] });
 
@@ -199,8 +202,11 @@ export function writeSpec(row: Element): Spec {
     steps: ['Plan the change with pacto_block_plan and read what it touches; a refusal names its code and the next tool.', 'Show the plan and the impact to the person.', 'A person publishes; deletes of something in use are refused.'] };
 }
 
-// Agents on this page: the mockup's AGT, what an agent can do in each area of the dashboard with registered MCP tools
-// only (internal/cli TestUIToolNamesAreRegistered fails on a name no Pacto server registers); agtFor picks the area.
+// The agent context Pacto's docs host (docs/llms.txt): the dashboard serves no llms.txt of its own.
+export const LLMS_URL = 'https://pacto.run/latest/llms.txt';
+
+// Agents on this page: the registered MCP tools for each area of the dashboard, the mockup's AGT (internal/cli
+// TestUIToolNamesAreRegistered holds every name to a tool the widest server registers); agtFor picks the area of a route.
 export const agentTools: Record<string, AgentTool[]> = {
   me: [['pacto_fleet_status', 'what needs you, with asOf and completeness', 'read-only'], ['pacto_delivery_inbox', 'the decisions waiting, with what each rests on', 'read-only'], ['pacto_check', 'verify a fix', 'read-only'], ['pacto_edit', 'draft a contract fix', 'authoring']],
   overview: [['pacto_fleet_attention', 'what needs your team, by owner (owner_key)', 'read-only'], ['pacto_delivery_inbox', 'decisions waiting for you', 'read-only'], ['pacto_fleet_status', 'the platform, coverage and completeness', 'read-only'], ['pacto_fleet_graph', 'the contract map, paged with a cursor', 'read-only']],
@@ -209,7 +215,7 @@ export const agentTools: Record<string, AgentTool[]> = {
   services: [['pacto_fleet_get', 'this service, its targets and evidence', 'read-only'], ['pacto_impact', 'who the next version would break', 'read-only'], ['pacto_check', 'validate the contract', 'read-only'], ['pacto_edit', 'draft a contract change', 'authoring']],
   owners: [['pacto_fleet_search', 'owners and what they own', 'read-only'], ['pacto_fleet_get', 'one team, its policy and problems', 'read-only']],
   delivery: [['pacto_delivery_inbox', 'decisions and what they rest on', 'read-only'], ['pacto_delivery_environments', 'environments, ladders and placements', 'read-only'], ['pacto_delivery_status', 'where every change is', 'read-only'], ['pacto_delivery_operation_plan', 'plan a promotion with its impact and gate result', 'read-only'], ['pacto_delivery_operation_propose', 'propose it; the gate and its approvers decide', 'authoring'], ['pacto_impact', 'plan and impact for a decision', 'read-only'], ['pacto_block_plan', 'change the ladders (kind ladder)', 'authoring']],
-  metrics: [['pacto_stats', 'verdicts, match, promotions and lead time over a window', 'read-only']],
+  metrics: [['pacto_stats', 'verdicts, match, promotions and lead time over a window', 'read-only'], ['pacto_fleet_cost', 'who spends what, one figure per currency, from OpenCost', 'read-only']],
   offerings: [['pacto_block_list', 'offerings and golden paths', 'read-only'], ['pacto_block_get', 'one offering, its consumers and where it renders', 'read-only'], ['pacto_block_plan', 'request it for a service (kind service, claim) or create a service from a golden path', 'authoring']],
   changes: [['pacto_impact', 'who a change breaks, in every cluster', 'read-only']],
   sources: [['pacto_fleet_status', 'sources, coverage and what Pacto cannot see', 'read-only'], ['pacto_fleet_clusters', 'clusters, members and joins', 'read-only'], ['pacto_block_list', 'data sources (kind source), paged', 'read-only'], ['pacto_block_plan', 'connect or change a data source (kind source) or a cluster member (kind cluster-member)', 'authoring']],

@@ -25,14 +25,15 @@ export const readStats = (window: Window) => { const sq = scopeQuery(); return c
 // one bucket of the window when week names it. Paged on the server, 25 to a page as the mockup's list.
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
-export const METRICS: Metric[] = ['breaking', 'protected', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
+export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
 export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
-  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER };
+  // the records keep the address's Showing, as the figure they make up does
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 
@@ -84,6 +85,11 @@ export const AUD_CHAIN = 50;
 export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
 export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
 export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);
+
+// The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
+export type Cost = S['Fleet.CostResult'];
+export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
+export const readCost = (by: (typeof COST_BY)[number][1]) => cached(`cost:${by}`, () => api.fleetCost({ by, limit: 100 }));
 
 // Data sources: the snapshot's sources and detected providers (fleet-providers, whose meta lists every source with its
 // status, as fleet-status does), the host's source switches (get-sources) and the member clusters (get-fleet-clusters;

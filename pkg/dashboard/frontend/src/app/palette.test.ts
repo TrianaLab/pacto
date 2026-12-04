@@ -27,3 +27,11 @@ describe('marks', () => {
   it('marks the first occurrence of each word', () =>
     expect(marks('payments-service', ['pay', 'serv'])).toEqual([{ t: 'pay', mark: true }, { t: 'ments-' }, { t: 'serv', mark: true }, { t: 'ice' }]));
 });
+
+// metrics-01: the palette runs commands, not only searches: an empty query lists actions and the command words answer
+describe('palette commands', async () => {
+  const { paletteGroups: pg, PAL_ACTIONS } = await import('./palette.ts');
+  const first = (q: string) => pg(q, PAL_ACTIONS, [], () => []).groups.find((g) => g.g === 'Actions')?.list.map((r) => r.h) ?? [];
+  it('lists actions on an empty query', () => expect(first('').length).toBe(6));
+  it.each([['settings', '#/settings'], ['approve', '#/delivery'], ['theme', 'theme'], ['create', '#/build/new?step=1'], ['agents', 'ap:agents'], ['metrics', '#/metrics']])('answers %s', (q, h) => expect(first(q)).toContain(h));
+});

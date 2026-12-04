@@ -43,7 +43,7 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   search-indexer               NotEvaluated owner=catalog-team   domain=search       offering=-            revs=2 targets=0
   shipping-rates               NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=4 targets=0
   storefront-web               Invalid      owner=frontend-team  domain=commerce     offering=-            revs=7 targets=2
-  stripe-api                   NotEvaluated owner=external/stripe domain=payments     offering=-            revs=2 targets=0
+  stripe-api                   NotEvaluated owner=payments       domain=payments     offering=-            revs=3 targets=0
   support-assistant            NotEvaluated owner=support-team   domain=support      offering=-            revs=2 targets=0
   ticketing-service            NonCompliant owner=support-team   domain=support      offering=-            revs=4 targets=1
   warehouse-scanner            Invalid      owner=logistics-team domain=inventory    offering=-            revs=3 targets=0
