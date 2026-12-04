@@ -29,12 +29,12 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -110,10 +110,9 @@ type TargetPublisher struct {
 	// the join block then lists the Stages that record one. Empty lists no
 	// Stage, so an operator without delivery reads none.
 	StreamsRepository string
-	// GateSelector and GateNamespaceSelector, when set, declare the impact
-	// gate on every Application, Kustomization and HelmRelease whose labels,
-	// or whose namespace's labels, they match.
-	GateSelector, GateNamespaceSelector labels.Selector
+	// Scope declares the impact gate by object label or namespace label, as
+	// the Flux gate reads it.
+	Scope declscope.Scope
 	// Verdict is the operator's own impact read of a declared object; a
 	// declared Application reads clear only when it says clear. Nil reads
 	// none, so no gate reads clear.

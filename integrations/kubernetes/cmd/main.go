@@ -31,7 +31,6 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -55,6 +54,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/dashboard"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
@@ -860,15 +860,11 @@ func addFluxGate(mgr ctrl.Manager, o *options) error {
 	if !o.adoptionFluxGate || o.readOnly() {
 		return nil
 	}
-	gate, err := parseSelector("--adoption-gate-selector", o.adoptionGateSelector)
+	declared, err := declscope.Parse(o.adoptionGateSelector, o.adoptionGateNamespaceSelector)
 	if err != nil {
 		return err
 	}
-	nsGate, err := parseSelector("--adoption-gate-namespace-selector", o.adoptionGateNamespaceSelector)
-	if err != nil {
-		return err
-	}
-	o.fluxGate = &delivery.FluxGateReconciler{Client: mgr.GetClient(), GateSelector: gate, GateNamespaceSelector: nsGate,
+	o.fluxGate = &delivery.FluxGateReconciler{Client: mgr.GetClient(), Scope: declared,
 		AllowUnverified: o.adoptionFluxAllowUnverified, Interval: fluxGateInterval, Now: time.Now,
 		Log: ctrl.Log.WithName("flux-gate")}
 	return mgr.Add(o.fluxGate)
@@ -878,18 +874,6 @@ func addFluxGate(mgr ctrl.Manager, o *options) error {
 // hold lands within one interval of the verdict, so it is far shorter than
 // the target snapshot's. ponytail: fixed, a flag when someone needs another.
 const fluxGateInterval = 30 * time.Second
-
-// parseSelector is the label selector s of name, nil when s is empty.
-func parseSelector(name, s string) (labels.Selector, error) {
-	if s == "" {
-		return nil, nil
-	}
-	sel, err := labels.Parse(s)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	return sel, nil
-}
 
 // fluxGateState is what the Flux gate last did, nil when it is off.
 func (o *options) fluxGateState() func(core.DeclaredObject) (core.Adoption, bool) {
@@ -1671,6 +1655,10 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 	if err != nil {
 		return nil, nil, err
 	}
+	declared, err := declscope.Parse(o.adoptionGateSelector, o.adoptionGateNamespaceSelector)
+	if err != nil {
+		return nil, nil, err
+	}
 	pub, err := targetsnapshot.ForOperator(targetsnapshot.Config{Registry: o.registry, ClusterID: ident.ID,
 		ClusterName: ident.Name, ClusterNameSource: ident.NameSource,
 		Namespace: namespace, ServiceAccount: os.Getenv("OPERATOR_SERVICE_ACCOUNT"), EvidenceURL: evidenceURL,
@@ -1678,7 +1666,7 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
 		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
-		GateSelector: o.adoptionGateSelector, GateNamespaceSelector: o.adoptionGateNamespaceSelector,
+		Scope: declared,
 		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState(),
 		// ponytail: the dashboard's delivery namespace, else the default; a
 		// delivery namespace set only on delivery.namespace carries no ladder.

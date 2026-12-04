@@ -39,9 +39,6 @@ var adoptionKinds = []struct {
 	{core.KindHelmRelease, schema.GroupVersionKind{Group: "helm.toolkit.fluxcd.io", Version: "v2", Kind: "HelmReleaseList"}},
 }
 
-// gvkNamespaceList is the Namespace list kind, read for the namespace selector.
-var gvkNamespaceList = schema.GroupVersionKind{Version: "v1", Kind: "NamespaceList"}
-
 // pactoPlugin is the name the GitOps guide gives the Pacto CMP plugin; an
 // Application rendered by another plugin also reports sourceType Plugin.
 // ponytail: fixed name, a chart value when someone renames the plugin.
@@ -121,18 +118,13 @@ func (p *TargetPublisher) adoptions(ctx context.Context, now time.Time) core.Tar
 // a list that fails marks sec partial.
 func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.SnapshotSource) map[string]time.Time {
 	out := map[string]time.Time{}
-	if p.GateNamespaceSelector == nil {
-		return out
-	}
-	items, err := p.listIn(ctx, gvkNamespaceList)
+	items, err := p.Scope.Namespaces(ctx, p.Client)
 	if err != nil {
 		p.limit(sec, "namespaces", err)
 		return out
 	}
 	for _, ns := range items {
-		if p.GateNamespaceSelector.Matches(labels.Set(ns.GetLabels())) {
-			out[ns.GetName()] = fieldTime(ns.GetManagedFields(), "labels", selectorKeys(p.GateNamespaceSelector))
-		}
+		out[ns.GetName()] = fieldTime(ns.GetManagedFields(), "labels", selectorKeys(p.Scope.Namespace))
 	}
 	return out
 }
@@ -142,7 +134,7 @@ func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.Snap
 // unverified when no gate judged it.
 func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructured.Unstructured, selectedNS map[string]time.Time, asOf string) (core.Adoption, bool) {
 	o := core.DeclaredObject{Kind: kind, Namespace: u.GetNamespace(), Name: u.GetName()}
-	selected := p.GateSelector != nil && p.GateSelector.Matches(labels.Set(u.GetLabels()))
+	selected := p.Scope.Selected(u.GetLabels())
 	nsAt, nsSelected := selectedNS[o.Namespace]
 	step, by, r := core.ParseDeclaration(o, u.GetAnnotations(), selected, nsSelected)
 	if step == core.AdoptionObserve {
@@ -162,7 +154,7 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	case core.DeclaredByAnnotation:
 		declaredAt = fieldTime(u.GetManagedFields(), "annotations", []string{core.AnnotationGate, core.AnnotationDelivery})
 	case core.DeclaredBySelector:
-		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.GateSelector))
+		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.Scope.Object))
 	}
 	p.argoVerdict(ctx, &a, u, declaredAt)
 	return a, true
