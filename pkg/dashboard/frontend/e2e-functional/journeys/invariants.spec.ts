@@ -137,9 +137,10 @@ test.describe('UC-CONTRACT', () => {
       const a = view(page).locator('input[name="a"]').first();
       await a.fill(o); await a.press('Enter');
       await expect(page).toHaveURL(/compare=/);
-      if (!(await view(page).getByText(/What changed from/).first().isVisible({ timeout: 3000 }).catch(() => false))) dead.push(o);
+      // isVisible does not wait: the compare draws after the hash changes
+      if (!(await view(page).getByText(/What changed from/).first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) dead.push(o);
     }
-    await known('D-216', async () => expect(dead, 'picker options that open no compare').toEqual([]));
+    expect(dead, 'picker options that open no compare').toEqual([]);
   });
   test('[UC-CONTRACT] edge: Retire refuses with VersionInUse counting the same consumers it lists (contracts-18)', async ({ page }) => {
     await open(page, '#/services/payments-service');

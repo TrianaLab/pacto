@@ -189,7 +189,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-210 | delivery | The Showing scope is lost on the History and Published tabs [delivery-19]. | invariants UC-FEED happy |
 | D-211 | delivery | A waiting chip's preview has no Impact, Readiness or Waiting for, and says "As far as it goes" for a change that waits [delivery-11]. | invariants UC-FEED happy |
 | D-212 | delivery | Delivery names its ladder rule as the raw path "the chart value delivery.environments.ladder" [delivery-18]. | invariants UC-FEED edge |
-| D-216 | contracts | The version picker's "running in production" option opens no compare [contracts-04]. | invariants UC-CONTRACT happy |
 | D-217 | home | The inferred lens (`?lens=inferred`) adds its banner but leaves everything Home lists unchanged [contracts-14]. | invariants UC-HOME edge |
 | D-219 | contracts | An infrastructure claim shows "phase unknown": no provider in the demo reports a provisioning phase for payments-reconciler's claims (the digest it is pinned to is shown) [contracts-30]. | invariants UC-CONTRACT happy |
 | D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
@@ -224,6 +223,7 @@ a finding a journey title names that is neither in a row nor here.
 - [contracts-09] Accept loads a draft's plan and Declare signs it with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
 - [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
 - [contracts-03] The default Compare (running against latest) draws its changes as the mockup's chips: audit `[UC-VERSION-HISTORY] happy: the default Compare draws a diff`.
+- [contracts-04] Every option of the version picker is unique and opens a compare: invariants `[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare`.
 - [contracts-05] Every version the Audit log's publishes name opens its revision: invariants `[UC-CONTRACT] edge: every version the Audit log names opens its revision`.
 - [contracts-06] The history strip starts and ends where the window does: audit `[UC-VERSION-HISTORY] edge: revisions are in date order and the strip agrees with the history`.
 - [contracts-07] Declare is enabled for the signed-in person and publishes signed: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
