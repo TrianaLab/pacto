@@ -26,5 +26,5 @@
   {:else}<Treemap items={m.rows.map(tile)} label="Teams by number of services" />{/if}
   {#if top.length}<div class="ofoot"><b>Most errors</b><span class="chips">{#each top as r (r.key)}<a class="chipl" href={detailHref('team', r.name)} data-ent="team:{r.name}"><span class="g g-err">✕</span>{r.err} · {r.name}</a>{/each}</span></div>{/if}
 </Fig>
-<Tv n="{rows.length} rows"><Table cols={[{ l: 'Owner', w: '30%', v: (r) => r.name }, { l: 'Services', w: '7rem', num: true, v: (r) => fmt(r.n) }, { l: 'Errors', w: '7rem', num: true, v: (r) => unk(r.err) }, { l: 'Warnings', w: '7rem', num: true, v: (r) => unk(r.warn) }, { l: 'Domains', w: '30%', v: (r) => r.doms.join(', ') }]} {rows} page={+(q().get('page') ?? '') || 1} label="Owners" /></Tv>
+<Tv n={rows.length}><Table cols={[{ l: 'Owner', w: '30%', v: (r) => r.name }, { l: 'Services', w: '7rem', num: true, v: (r) => fmt(r.n) }, { l: 'Errors', w: '7rem', num: true, v: (r) => unk(r.err) }, { l: 'Warnings', w: '7rem', num: true, v: (r) => unk(r.warn) }, { l: 'Domains', w: '30%', v: (r) => r.doms.join(', ') }]} {rows} page={+(q().get('page') ?? '') || 1} label="Owners" /></Tv>
 <Cli s="pacto fleet map --group-by team" mcp="pacto_fleet_map" />

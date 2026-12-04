@@ -2,7 +2,9 @@
 // must never be stub copy, story ids, leaked code values or broken grammar. crawl.mjs runs it on the visible view and on
 // every overlay a click opens; each hit becomes a failure keyed "<route>@<width> lint:<rule>" that a known-defects.yaml
 // crawler entry can cover with the DEFECTS.md row of the finding it catches.
-// Text inside pre, code, textarea and the Code view is a file or a command, not copy: the caller leaves it out.
+// Text inside pre, code, textarea and the Code view is a file or a command, not copy: the caller leaves it out. A .mono
+// span is the mockup's markup for a command, a code or a value: the caller also passes the copy without it as prose, and
+// the PROSE rules (a placeholder in a command, a classification, a media type or an id beside its words) read only that.
 
 // rule id -> regex over the visible text; `head` rules read only headings, dialog titles and labels
 export const RULES = [
@@ -20,17 +22,20 @@ export const RULES = [
   ['repeated-word', /(?<![\w./:-])([a-z][\w-]{2,}) \1(?![\w-])/i],
   ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/],
   ['media-type', /application\/vnd\./],
-  ['enum', /\b[A-Z]{2,}_[A-Z_]{2,}\b/],
+  // a classification enum in prose (NON_BREAKING) has words; a stable catalog code (INTERFACE_ABSENT) is a code the
+  // mockup shows beside its reason and an agent searches by, so it is not an enum here
+  ['enum', /\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/],
   ['not-on-dashboard', /not available on this dashboard yet|not on the new dashboard yet|could not load/i],
   ['unnamed-env', /unnamed environment/i],
   ['example-host', /\b(?:registry|grafana)\.example\b/],
 ];
 export const HEAD_RULES = [['digest-title', /sha256:[0-9a-f]{40,}/], ['raw-title', /^[a-z-]+:[a-z0-9-]+/]];
 
-// lint({ text, heads }): the rules that fire and a short sample of each
-export function lint({ text = '', heads = [] }) {
+export const PROSE = new Set(['placeholder', 'enum', 'media-type', 'uuid']);
+// lint({ text, prose, heads }): the rules that fire and a short sample of each
+export function lint({ text = '', prose = text, heads = [] }) {
   const out = [];
-  for (const [rule, re] of RULES) { const m = text.match(re); if (m) out.push({ rule, sample: around(text, m.index, m[0].length) }); }
+  for (const [rule, re] of RULES) { const t = PROSE.has(rule) ? prose : text, m = t.match(re); if (m) out.push({ rule, sample: around(t, m.index, m[0].length) }); }
   for (const h of heads) for (const [rule, re] of HEAD_RULES) if (re.test(h) && !out.some((o) => o.rule === rule)) out.push({ rule, sample: h.slice(0, 80) });
   return out;
 }
@@ -77,7 +82,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'],
     ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host']];
   for (const [t, r] of cases) if (!hit(t, r)) throw new Error(`${r} misses "${t}"`);
-  for (const t of ['1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
+  for (const t of ['2 findings: INTERFACE_ABSENT', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
+  if (lint({ text: 'pacto verify <file> · INTERFACE_ABSENT', prose: 'Run it' }).length || !lint({ text: 'a', prose: 'the change is NON_BREAKING' }).length) throw new Error('prose rules');
   if (hrefLint('#/golden-paths/%5Bobject%20Object%5D') !== 'href-broken' || hrefLint('./#/fleet/x') !== 'href-legacy' || hrefLint('#/services/a')) throw new Error('hrefLint');
   console.log('copy-lint: self-check ok');
 }

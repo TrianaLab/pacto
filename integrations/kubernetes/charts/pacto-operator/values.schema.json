@@ -889,7 +889,7 @@
     },
     "registry": {
       "type": "string",
-      "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to its pacto-targets repository.",
+      "description": "The installation registry, a host with an optional path and no scheme (ghcr.io/acme); the operator publishes the target snapshot to its pacto-targets repository.",
       "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
       "x-pacto-restart": true
     },
@@ -917,7 +917,7 @@
         },
         "memberRecorderKeySecret": {
           "type": "string",
-          "description": "The name of a Secret holding an Ed25519 key in key.pem, which the organization provisions in pacto-environments for each produced cluster's delivery recorder."
+          "description": "The name of a Secret holding key.pem, an Ed25519 key, that the organization provisions in pacto-environments for each produced cluster's delivery recorder."
         },
         "memberEvidenceTrustSecret": {
           "type": "string",
@@ -1250,7 +1250,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Push each Crossplane XRD as an inferred offering to the registry under pacto-inferred, one repository per cluster; needs registry and a cluster-wide operator."
+              "description": "Push each Crossplane XRD as an inferred offering to the registry's pacto-inferred/crossplane-{cluster ID}/services repository; needs registry and a cluster-wide operator."
             }
           }
         },
@@ -1319,7 +1319,7 @@
     "blocks": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the release's -blocks ConfigMap.",
+      "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the release's blocks ConfigMap (pacto-operator-blocks).",
       "properties": {
         "publishers": {
           "type": "array",
@@ -1365,13 +1365,13 @@
     "sources": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The data source settings, rendered with the building-block trust list into the release's -blocks ConfigMap.",
+      "description": "The data source settings, rendered with the building-block trust list into the release's blocks ConfigMap (pacto-operator-blocks).",
       "properties": {
         "allowedHosts": {
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,
-          "description": "Hosts a data source URL may name: a host or a *. wildcard over a domain, with an optional :port.",
+          "description": "Hosts a data source URL may name: a host or a wildcard domain (*.acme.com), with an optional port (:8443).",
           "items": {"type": "string", "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?(:[0-9]{1,5})?$"}
         }
       }
@@ -1520,7 +1520,7 @@
             "type": "string",
             "pattern": "^(s3|gs|azurerm)://[A-Za-z0-9._/?=-]+$"
           },
-          "description": "Remote Terraform or OpenTofu states the operator reads managed resources from through its workload identity, each an s3:// URL (bucket, key and its region parameter), a gs:// URL (bucket and object) or an azurerm:// URL (account, container and key)."
+          "description": "Remote Terraform or OpenTofu states the operator reads managed resources from through its workload identity, each an S3 URL with an optional region query (s3://acme-tf/prod.tfstate?region=eu-west-1), a GCS URL (gs://acme-tf/prod.tfstate) or an Azure URL (azurerm://acme/tfstate/prod.tfstate)."
         },
         "cloudInventory": {
           "enum": [
@@ -1901,7 +1901,7 @@
             "auto",
             "none"
           ],
-          "description": "The organization index the dashboard reads: auto reads pacto-index in the installation registry when registry is set, none reads none."
+          "description": "The organization index the dashboard reads: auto reads the registry's pacto-index repository when registry is set, none reads none."
         },
         "audit": {
           "type": "object",
@@ -1909,7 +1909,7 @@
           "properties": {
             "repositories": {
               "type": "array",
-              "description": "Repositories (registry host and path, no scheme or tag) the Audit log reads beside the dashboard's sources and the stats repository.",
+              "description": "Repositories, each a registry and path with no scheme or tag (ghcr.io/acme/payments), the Audit log reads beside the dashboard's sources and the stats repository.",
               "maxItems": 256,
               "items": {
                 "type": "string",
@@ -2037,7 +2037,7 @@
             },
             "subjectPrefixes": {
               "type": "array",
-              "description": "Registry prefixes, each an oci:// registry and path ending in /, whose immutable revisions evidence may be stored on.",
+              "description": "Registry prefixes, each an oci:// URL ending in / (oci://ghcr.io/acme/evidence/), whose immutable revisions evidence may be stored on.",
               "items": {
                 "type": "string",
                 "pattern": "^oci://[^@/]+/([^@/]+/)*$"

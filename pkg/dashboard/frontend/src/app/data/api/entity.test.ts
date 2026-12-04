@@ -164,7 +164,7 @@ describe('the entity pages', () => {
     const acc = { ranges: [{ record: 'r', state: 'counted', signer: 'ana@acme.com', fields: ['dependencies[ledger].compatibility'] }],
       breaks: [{ record: 'b', state: 'expired', signer: 'ana@acme.com', provider: 'ghcr.io/acme/ledger', version: '3.0.0', reason: 'expiry unknown' }], hiddenBreaks: 2 };
     const read = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
-    expect(read).toContain('1 ranges · 1 breaks');
+    expect(read).toContain('1 range · 1 break');
     expect(read).toContain('Accepted breaks');
     expect(read).toContain('ledger 3.0.0');
     expect(read).toContain('2 more accepted breaks are hidden');
