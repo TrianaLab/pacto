@@ -59,6 +59,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -252,7 +253,7 @@ func runPromoter(args []string) error {
 	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
-	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient())
+	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(publish.NewClient(keychain, insecure...)))
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
@@ -940,4 +941,17 @@ func upstreamTrustConfig(file string) (*core.TrustConfig, error) {
 	}
 	trust, err := core.ParseTrust(raw)
 	return &trust, err
+}
+
+// hostedFiles reads a producer artifact by digest for the producer
+// inventory: content addressed, so the bytes are the ones the offering's
+// signed producers file pins; any other artifact type is an error.
+func hostedFiles(reg *publish.Client) delivery.HostedFiles {
+	return func(ctx context.Context, repo, digest string) (map[string][]byte, error) {
+		mt, files, err := reg.Files(ctx, repo, digest, producer.MaxBytes+producer.MaxHostedBytes)
+		if err == nil && mt != producer.MediaType {
+			err = fmt.Errorf("%s@%s is a %s artifact, no producer", repo, digest, mt)
+		}
+		return files, err
+	}
 }

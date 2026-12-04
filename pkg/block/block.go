@@ -229,8 +229,11 @@ type Facts struct {
 }
 
 // InstalledProducer is one package a member's inventory reports installed,
-// Pacto's or not: its name, package, digest and health.
-type InstalledProducer struct{ Name, Package, Digest, Health string }
+// Pacto's or not: its name, package, digest and health. A hosted producer
+// carries Source instead, the producer artifact (repository@digest) whose
+// CompositeResourceDefinitions and Compositions the cluster holds with the
+// same content.
+type InstalledProducer struct{ Name, Package, Digest, Health, Source string }
 
 // Input is everything one check needs: the block, the values a consumer
 // sets once and per environment, the facts and the consumer's other

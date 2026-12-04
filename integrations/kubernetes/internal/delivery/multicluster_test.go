@@ -315,8 +315,8 @@ func TestPlanSourcesPlace(t *testing.T) {
 	if p := (planSources{}).Place(context.Background()); p.Cluster != "" || p.Hub != "" {
 		t.Fatalf("unconfigured: got %+v", p)
 	}
-	hub := planSources{Cluster{Place: OwnPlace("h", false, nil)}}.Place(context.Background())
-	member := planSources{Cluster{Place: OwnPlace("m", true, nil)}}.Place(context.Background())
+	hub := planSources{Cluster{Place: OwnPlace("h", false, nil, nil)}}.Place(context.Background())
+	member := planSources{Cluster{Place: OwnPlace("m", true, nil, nil)}}.Place(context.Background())
 	if hub.Cluster != "h" || hub.Hub != "h" || member.Cluster != "m" || member.Hub != "" || hub.Producers != nil {
 		t.Fatalf("hub %+v, member %+v", hub, member)
 	}

@@ -42,19 +42,22 @@ func producerNotes(in PlanInput, c ProvisionChange, offeringFS fs.FS) []note {
 }
 
 // installedNote is whether cluster reports the producer ref installed: Fail
-// when its inventory was read and lacks it, Unknown when it was not read.
+// when its inventory was read and lacks it, Unknown when it was not read. A
+// hosted producer counts only for the artifact ref pins: its Source, the
+// artifact whose content the cluster's objects match, is ref's.
 //
-// ponytail: matched by producer name, which the installer names its
-// objects after; matching the package digest reads the declaration from the
-// registry.
+// ponytail: a package is matched by producer name, which the installer
+// names its objects after; matching the package digest reads the
+// declaration from the registry.
 func installedNote(inventory map[string][]block.InstalledProducer, cluster, ref, subject string) note {
-	name := path.Base(block.ParseRef(ref).Repo)
+	r := block.ParseRef(ref)
+	name, source := path.Base(r.Repo), r.Repo+"@"+r.Digest
 	next := "pacto block get " + ref + " --detail install --cluster " + cluster
 	held, read := inventory[cluster]
 	switch {
 	case !read:
 		return note{result: Unknown, next: next, msg: subject + " needs producer " + name + " on cluster " + cluster + ", whose producer inventory was not read"}
-	case !slices.ContainsFunc(held, func(p block.InstalledProducer) bool { return p.Name == name }):
+	case !slices.ContainsFunc(held, func(p block.InstalledProducer) bool { return p.Name == name && (p.Source == "" || p.Source == source) }):
 		return note{Fail, refusal.ProducerNotInstalled, next, subject + " needs producer " + name + " on cluster " + cluster + ", which does not report it installed"}
 	}
 	return note{}

@@ -18,10 +18,11 @@
 #
 # It proves, in this order:
 #   1. case_producer_not_installed_then_clears: with the kube-secret offering
-#      available in staging and invoices 0.1.0 running there, the provision
-#      Operation on the member is held with ProducerNotInstalled; once carol
-#      publishes provider-kubernetes and kube-secret naming the member, it
-#      clears;
+#      available in staging, its Composition's content changed under Pacto's
+#      labels and source annotation and invoices 0.1.0 running there, the
+#      provision Operation on the member is held with ProducerNotInstalled;
+#      once the installer writes the Composition back and carol publishes
+#      provider-kubernetes naming the member, it clears;
 #   2. case_member_pulls_producer_by_digest: the member's installer applied
 #      the Provider pinned by digest and the hosted Composition, and the hub,
 #      whose identity the producers do not name, holds neither;
@@ -261,6 +262,16 @@ pass "kube-secret $KS_DIGEST, its offering $OFFERING_DIGEST and invoices 0.1.0 (
 
 section "case_producer_not_installed_then_clears"
 TIMING_PHASE=not_installed
+# A Composition that keeps Pacto's labels and source annotation but holds
+# other content is no install: change the step of the kube-secret
+# Composition the member's installer applied (it leaves an object whose
+# source it already wrote) and the provision reads ProducerNotInstalled
+# until the installer writes the artifact's content back.
+COMP=compositions.apiextensions.crossplane.io
+has_comp() { mk get "$COMP" kube-secret >/dev/null 2>&1; }
+eventually 200 has_comp || fail "the member's installer never applied the kube-secret Composition"
+mk patch "$COMP" kube-secret --type=json -p '[{"op": "replace", "path": "/spec/pipeline/0/step", "value": "spoofed"}]' >/dev/null \
+  || fail "changing the content of the kube-secret Composition failed"
 mk apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
@@ -323,9 +334,10 @@ PK_VALUES="$(jq -nc --arg p "$PROVIDER_KUBERNETES" --arg m "$M_UID" '{type: "pro
 PK_DIGEST="$(publish_producer provider-kubernetes "$PK_VALUES" --version 1.4.1)"
 eventually 200 healthy mk providers.pkg.crossplane.io provider-kubernetes || fail "provider-kubernetes never read Healthy on the member"
 sed "s/CROSSPLANE_NAMESPACE/$NS/; s/SERVICE_NAMESPACE/$APP_NS/" "$FIX/member/provider-kubernetes.yaml" | mk apply -f - >/dev/null
+mk delete "$COMP" kube-secret >/dev/null || fail "deleting the changed kube-secret Composition failed"
 cleared() { ! not_installed || [ "$(mk -n "$APP_NS" get operation "$PROV" -o jsonpath='{.status.phase}')" = Concluded ]; }
 eventually 120 cleared || fail "$PROV still reads ProducerNotInstalled after the install landed"
-pass "$PROV read ProducerNotInstalled until provider-kubernetes ($PK_DIGEST) landed on the member, then cleared"
+pass "$PROV read ProducerNotInstalled while the kube-secret Composition held other content under Pacto's labels, and cleared once the installer wrote it back and provider-kubernetes ($PK_DIGEST) landed"
 
 section "case_member_pulls_producer_by_digest"
 TIMING_PHASE=member_pulls

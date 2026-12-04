@@ -9130,6 +9130,12 @@ tests:
         - apiGroups: [pkg.crossplane.io]
           resources: [providers, functions, configurations]
           verbs: [get, list]
+        # Read-only XRDs and Compositions: a hosted producer reads installed
+        # only when their content digest matches the artifact the offering
+        # pins, so a spoofed label is no install.
+        - apiGroups: [apiextensions.crossplane.io]
+          resources: [compositeresourcedefinitions, compositions]
+          verbs: [get, list]
       documentIndex: 9
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 10
