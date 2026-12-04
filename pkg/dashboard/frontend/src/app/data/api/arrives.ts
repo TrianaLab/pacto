@@ -2,7 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the mockup's
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
-import { api, ApiError } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { srcKind, plural } from '../../kit/kit.ts';
@@ -13,7 +13,8 @@ import { resolve, detail } from './entity.ts';
 import { readAffected, readVGates } from './vulns.ts';
 import { ownsToday } from './home.ts';
 import type { RepositoryEntityDetail } from '../../../lib/api.ts';
-import type { SetDecl } from './settings.ts';
+import { versionOf, type SetDecl } from './settings.ts';
+import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
@@ -204,8 +205,12 @@ export const readBreaks = (): Promise<Breaks> => cached('arr:breaks', async () =
   if (best < 0) return null;
   const top = list[best];
   const consumers = (nbs[best]?.nodes ?? []).filter((x) => !x.focus).map((x) => ({ name: x.ref.label, href: '#/services/' + encodeURIComponent(x.ref.label) }));
-  const major = parseInt(top.version ?? '', 10);
-  return { name: top.label, version: top.version ?? '', next: Number.isFinite(major) ? `${major + 1}.0.0` : 'a new major', key: top.key, consumers, total: Math.max(n, nbs[best]?.totalNodes ? nbs[best]!.totalNodes - 1 : 0) };
+  // a list row may carry no version: the neighborhood's own node names the version it read
+  // a service row carries no version: its detail's current revision names the version it runs
+  const det = await soft(api.fleetEntityDetail('service', top.key));
+  const version = top.version || (det && isServiceDetail(det) ? det.service.currentRevision?.version : '') || '';
+  const major = parseInt(version, 10);
+  return { name: top.label, version, next: Number.isFinite(major) ? `${major + 1}.0.0` : 'a new major', key: top.key, consumers, total: Math.max(n, nbs[best]?.totalNodes ? nbs[best]!.totalNodes - 1 : 0) };
 });
 
 // The platform map (#600, M10b): the mockup's metro builder over the environments read. Stations are environments, each
@@ -365,6 +370,41 @@ export const readSettingsAudit = () => cached('arr:set-aud', () => soft(api.audi
 export async function readSettingsDecl(): Promise<SetDecl> {
   const [g, l, c, a] = await Promise.all([soft(api.blockGet({ ref: 'settings', detail: 'input_schema' })), soft(api.blockList({ kind: 'settings', pageSize: 10 })), soft(api.capabilities()), soft(api.blockList({ kind: 'agent-access' }))]);
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
+}
+
+// The mockup's settings-rollback (Promote version N): the confirm plans that version's values as the next signed
+// settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
+let setActs = false;
+export function installSettingsActs() {
+  if (setActs) return;
+  setActs = true;
+  const plan = actions.plan, confirm = actions.confirm;
+  const planned = new Map<string, { values: Record<string, unknown>; intent: string }>();
+  const P = 'settings-rollback:';
+  actions.plan = async (id) => {
+    if (!id.startsWith(P)) return plan(id);
+    const v = id.slice(P.length), title = `Promote settings version ${v}`;
+    const steps = [`Publish version ${v}'s values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
+    const d = await readSettingsDecl();
+    const h = d.history.find((x) => versionOf(x) === v);
+    if (!h) return { title, plan: steps, impact: '', why: '', signed: false, done: title, refused: `Pacto reads no settings version ${v}: it may be outside the newest ten.` };
+    const values = (h.values ?? {}) as Record<string, unknown>;
+    let refused: string | undefined;
+    try {
+      const p = await api.blockPlan({ kind: 'settings', values });
+      planned.set(id, { values, intent: p.intentDigest ?? '' });
+      if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
+    } catch (e) { refused = e instanceof ApiError ? `${e.code || e.status}: ${e.message}` : String(e); }
+    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Promoted settings version ${v}`, refused };
+  };
+  actions.confirm = async (id) => {
+    if (!id.startsWith(P)) return confirm(id);
+    const x = planned.get(id);
+    if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
+    const r = await api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent });
+    window.dispatchEvent(new Event('pacto:refresh'));
+    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : `Published ${r.ref}` };
+  };
 }
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
