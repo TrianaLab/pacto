@@ -75,7 +75,7 @@ export function probSpec(p: Problem): Spec {
     steps: ['Run pacto_check and read every error, first one first.', 'Fix each with pacto_edit, then re-run pacto_check until it passes.', `Open a pull request for ${apTeam(v)}.`] };
   if (dim === 'health') return { ...base, scope: 'read-only', goal: `Find out why ${n} fails its health check`, cmd: `pacto fleet get service:${n}`, mcp: 'pacto_fleet_get and pacto_fleet_status',
     steps: ['Read the health capability and the latest evidence.', 'Report the likely cause and who should act; change nothing.'] };
-  return { ...base, goal: `Resolve: ${why}`, cmd: `pacto fleet explain ${p.pk}`, mcp: 'pacto_fleet_explain' };
+  return { ...base, goal: `Resolve on ${n}: ${why}`, cmd: `pacto fleet explain ${p.pk}`, mcp: 'pacto_fleet_explain' };
 }
 
 export function readinessSpec(v: Svc, R: Readiness | null): Spec {
