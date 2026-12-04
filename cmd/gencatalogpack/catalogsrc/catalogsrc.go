@@ -11,12 +11,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"testing/fstest"
 
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"gopkg.in/yaml.v3"
@@ -262,63 +260,29 @@ func (s *Source) pinned(ctx context.Context, e Entry, base string, digests map[s
 	if err != nil {
 		return nil, nil, err
 	}
-	raw := b.RawYAML
+	to := map[string]string{}
 	var names []string
-	for _, ref := range bundleRefs(b.Contract) {
-		to, tag, _, ok := s.entryAt(ref)
+	for _, ref := range b.Contract.OCIRefs() {
+		e2, tag, _, ok := s.entryAt(ref)
 		if !ok {
 			continue
 		}
-		if tag != to.Version || digests[to.Name] == "" {
-			return nil, nil, fmt.Errorf("%s: references %s; the tree holds %s %s as %s", e.Name, ref, to.Kind, to.Name, to.Version)
+		if tag != e2.Version || digests[e2.Name] == "" {
+			return nil, nil, fmt.Errorf("%s: references %s; the tree holds %s %s as %s", e.Name, ref, e2.Kind, e2.Name, e2.Version)
 		}
-		raw = bytes.ReplaceAll(raw, []byte(ref), []byte(contract.OCIScheme+Repo(base, to)+":"+to.Version+"@"+digests[to.Name]))
-		if !slices.Contains(names, to.Name) {
-			names = append(names, to.Name)
+		to[ref] = contract.OCIScheme + Repo(base, e2) + ":" + e2.Version + "@" + digests[e2.Name]
+		if !slices.Contains(names, e2.Name) {
+			names = append(names, e2.Name)
 		}
 	}
 	if names == nil {
 		return b, nil, nil
 	}
-	c, err := contract.Parse(bytes.NewReader(raw))
+	nb, err := oci.RewriteBundleRefs(b, to)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", e.Name, err)
 	}
-	files, err := withFile(b.FS, "pacto.yaml", raw)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", e.Name, err)
-	}
-	return &contract.Bundle{Contract: c, RawYAML: raw, FS: files, Inferred: b.Inferred}, names, nil
-}
-
-// bundleRefs are the OCI references c names: its configuration and policy
-// refs and its dependencies'.
-func bundleRefs(c *contract.Contract) []string {
-	var out []string
-	for _, r := range c.ReferenceRefs() {
-		out = append(out, r.Ref)
-	}
-	for _, d := range c.Dependencies {
-		if d.Ref != "" {
-			out = append(out, d.Ref)
-		}
-	}
-	return out
-}
-
-// withFile is a copy of src with name holding data.
-func withFile(src fs.FS, name string, data []byte) (fstest.MapFS, error) {
-	out := fstest.MapFS{}
-	err := fs.WalkDir(src, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(src, p)
-		out[p] = &fstest.MapFile{Data: b, Mode: 0o644}
-		return err
-	})
-	out[name] = &fstest.MapFile{Data: data, Mode: 0o644}
-	return out, err
+	return nb, names, nil
 }
 
 // PackRef is where the pack built for base is published.

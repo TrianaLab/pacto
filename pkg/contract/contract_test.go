@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,6 +343,20 @@ func TestContract_ReferenceRefs(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("ref[%d] = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// OCIRefs lists the reference refs, then every dependency ref, skipping a
+// dependency that names none.
+func TestContract_OCIRefs(t *testing.T) {
+	c := &Contract{
+		Configurations: []Configuration{{Name: "cfg", Ref: "oci://r/cfg"}},
+		Policies:       []Policy{{Name: "pol", Ref: "oci://r/pol"}},
+		Dependencies:   []Dependency{{Ref: "oci://r/dep:1"}, {}},
+	}
+	got := c.OCIRefs()
+	if want := []string{"oci://r/pol", "oci://r/cfg", "oci://r/dep:1"}; !slices.Equal(got, want) {
+		t.Errorf("OCIRefs() = %v, want %v", got, want)
 	}
 }
 

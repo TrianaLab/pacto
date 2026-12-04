@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"slices"
 	"strings"
 
@@ -501,20 +500,16 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 	if err != nil {
 		return "", refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the golden path "+e.Ref+": "+err.Error())
 	}
-	raw, _ := fs.ReadFile(b.FS, DefaultContractPath) // a pulled bundle holds pacto.yaml
-	// The longest reference first: a shorter one it starts with (the same
-	// ref without its digest) is never swapped inside it.
-	olds := bundleRefs(b.Contract)
-	slices.SortStableFunc(olds, func(a, b string) int { return len(b) - len(a) })
-	for _, old := range olds {
-		if to := packTarget(d, old); to != "" {
-			raw = bytes.ReplaceAll(raw, []byte(old), []byte(to))
+	to := map[string]string{}
+	for _, old := range b.Contract.OCIRefs() {
+		if t := packTarget(d, old); t != "" {
+			to[old] = t
 		}
 	}
-	// A pulled bundle is in memory, so walking it cannot fail; the swapped
-	// references change no field the image's kind is read from.
-	files, _ := copyFSWithReplace(b.FS, DefaultContractPath, raw)
-	nb := &contract.Bundle{Contract: b.Contract, RawYAML: raw, FS: files}
+	nb, err := oci.RewriteBundleRefs(b, to)
+	if err != nil {
+		return "", refusal.New(refusal.ArgumentInvalid, e.Ref, "rewriting the references of the golden path "+e.Ref+": "+err.Error())
+	}
 	digest, err := oci.BundleDigest(nb)
 	if err == nil {
 		img, _ := oci.BundleImage(nb) // packed once already for its digest
@@ -531,21 +526,6 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 		return "", refusal.New(refusal.RegistryUnreadable, target, "publishing the rewritten golden path "+target+": "+err.Error())
 	}
 	return digest, nil
-}
-
-// bundleRefs are the OCI references c names: its configuration and policy
-// refs and its dependencies'.
-func bundleRefs(c *contract.Contract) []string {
-	var out []string
-	for _, r := range c.ReferenceRefs() {
-		out = append(out, r.Ref)
-	}
-	for _, dep := range c.Dependencies {
-		if dep.Ref != "" {
-			out = append(out, dep.Ref)
-		}
-	}
-	return out
 }
 
 // packTarget is the copy of the pack entry ref names, "" when ref names a

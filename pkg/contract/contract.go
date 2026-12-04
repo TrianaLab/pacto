@@ -465,6 +465,21 @@ func (c *Contract) ReferenceRefs() []ReferenceRef {
 	return out
 }
 
+// OCIRefs are the OCI references c names: its [Contract.ReferenceRefs],
+// then its dependencies' refs.
+func (c *Contract) OCIRefs() []string {
+	var out []string
+	for _, r := range c.ReferenceRefs() {
+		out = append(out, r.Ref)
+	}
+	for _, d := range c.Dependencies {
+		if d.Ref != "" {
+			out = append(out, d.Ref)
+		}
+	}
+	return out
+}
+
 // Declaration kinds [Contract.DuplicateDeclarations] reports besides the
 // reference kinds (ReferenceKindPolicy and ReferenceKindConfig).
 const (
