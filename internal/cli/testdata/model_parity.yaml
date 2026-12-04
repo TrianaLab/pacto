@@ -222,6 +222,7 @@ distinct:
   "api GET /api/stats/records?window": "the stats window (7d, 30d, 90d), in the same day unit as scan freshness"
   "api GET /api/stats?window": "the stats window (7d, 30d, 90d), in the same day unit as scan freshness"
   "api ProductAttentionItem.category": "attention categories (golden-path, adoption, ...): why a service needs attention, not block kinds"
+  "api ProductRiskItem.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "api ProductRef.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "mcp pacto_edit.data_loss_impact": "the impact of losing a service's state (low, medium, high), not a vulnerability severity"
   "mcp pacto_fleet_attention.category": "attention categories (golden-path, adoption, ...): why a service needs attention, not block kinds"
