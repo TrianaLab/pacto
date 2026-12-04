@@ -30,4 +30,6 @@ spec:
                     stringData: {endpoint: unset}
             patches:
               - {type: FromCompositeFieldPath, fromFieldPath: metadata.name, toFieldPath: spec.forProvider.manifest.metadata.name}
+              # provider-kubernetes reads the manifest by name and namespace: an Object in the XR's namespace names it too.
+              - {type: FromCompositeFieldPath, fromFieldPath: metadata.namespace, toFieldPath: spec.forProvider.manifest.metadata.namespace}
               - {type: FromCompositeFieldPath, fromFieldPath: spec.data, toFieldPath: spec.forProvider.manifest.stringData.endpoint}
