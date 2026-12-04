@@ -31,7 +31,12 @@
   let plan = $state<BlockPlan | null>(null);
   let refused = $state<{ code: string; message: string; cli?: string } | null>(null);
   let busy = $state(false);
-  const why = (e: unknown) => (e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' });
+  // a refusal for something in use lists every place the kernel counts (VersionInUse names the consumers), so the list
+  // and the refusal agree
+  const why = (e: unknown) => {
+    if (e instanceof ApiError && e.impact.length && x) x = { ...x, uses: e.impact };
+    return e instanceof ApiError ? { code: e.code || String(e.status), message: e.message } : { code: 'Unknown', message: 'Pacto did not answer' };
+  };
   async function open(i: DelItem) {
     x = i; plan = null; refused = null;
     openDialog({ kind: 'custom', label: `${i.label} ${i.name}`, body: dlg });
@@ -66,7 +71,7 @@
 
 {#snippet dlg()}{#if x}
   <h2 tabindex="-1">{x.label} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', x.sensitive ? 'Second person' : 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === (refused ? 1 : 0) ? 'step' : undefined}>{s2}</li>{/each}</ol>
-  <h3 class="h4">{x.usesLabel} <span class="more">{x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u (u)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused}<p class="more">{busy ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
+  <h3 class="h4">{x.usesLabel} <span class="more">{refused && !x.uses.length ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u (u)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused}<p class="more">{busy ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
   {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}{#if refused.cli}<br><span class="mono">{refused.cli}</span>{/if}</div>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{plan?.declarations || decl(x)}</pre></details>
   <div class="actions">{#if !refused}<button type="button" class="btn" data-act="del:{x.key}" title={x.sensitive ? 'Request: ' + (x.kind === 'claim' ? `remove ${x.name}` : x.label.toLowerCase()) : x.label} disabled={busy || (!x.act && !plan?.intentDigest)} onclick={() => confirm(x!)}>{btnLabel(x)}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>

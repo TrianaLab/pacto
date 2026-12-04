@@ -63,13 +63,11 @@
     const accept = m.fields.filter(on).map((f) => f.accept);
     const fromDraft = mode === 'sign' && loaded ? { tag: loaded.tag, digest: loaded.digest } : undefined;
     try {
-      // a draft is accepted by its own plan, read again with the ranges the person keeps
-      let intentDigest = plan.intentDigest;
-      if (fromDraft) {
-        const d = await api.fleetDeclare({ serviceKey: m.key, fromDraft, accept });
-        if (d.refusal || !d.plan) return toast(d.refusal?.message || `Pacto has no plan for ${fromDraft.tag}`);
-        intentDigest = d.plan.intentDigest;
-      }
+      // the page's plan was read with no range accepted: the intent is the plan read again with the ranges the person
+      // keeps on screen (and, accepting a draft, that draft's own texts)
+      const d = await api.fleetDeclare({ serviceKey: m.key, accept, ...(fromDraft ? { fromDraft } : {}) });
+      if (d.refusal || !d.plan) return toast(d.refusal?.message || `Pacto has no plan for ${fromDraft?.tag ?? m.name}`);
+      const intentDigest = d.plan.intentDigest;
       const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest, mode, accept, ...(fromDraft ? { fromDraft } : {}) });
       if (r.refusal) return toast(r.refusal.message || 'Pacto refused the declaration');
       forget();

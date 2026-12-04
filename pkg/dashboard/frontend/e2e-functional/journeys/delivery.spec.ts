@@ -74,9 +74,9 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(dialog(page)).toContainText(/approv/i);
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
-    await dialog(page).getByRole('button', { name: 'Copy the command' }).click();
-    await expect(dialog(page).locator('.ferr'), 'no reason, no break-glass').toContainText('ParameterRequired');
-    await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/override');
+    await dialog(page).getByRole('button', { name: /^Plan break-glass/ }).click();
+    await expect(dialog(page).locator('.ferr').filter({ hasText: 'reason' }), 'no reason, no break-glass').toContainText('ParameterRequired');
+    await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
   });
   test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
@@ -104,17 +104,16 @@ test.describe('UC-DAY2-OP', () => {
     await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
     for (const f of ['Snapshot', 'Point in time', 'Reason']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
-    // an inferred service has no Stage: Pause says so and plans nothing
+    // an inferred service has no Stage: Pause says so, and planning is refused at the Stage with a code
     await view(page).getByRole('button', { name: 'Pause delivery', exact: true }).first().click();
     await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
-    await expect(dialog(page).getByRole('button', { name: /^Plan pause/ })).toBeDisabled();
+    await dialog(page).getByRole('button', { name: /^Plan pause/ }).click();
+    await expect(dialog(page), 'nothing is planned without a Stage').toContainText(/ParameterRequired Pacto plans the operation on a Stage/);
   });
-  test('[UC-DAY2-OP] edge: an operation the dashboard cannot run yet says so instead of pretending, and runs nothing', async ({ page }) => {
+  test('[UC-DAY2-OP] edge: Restart plans a governed operation instead of pretending, and an unknown type runs nothing', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await view(page).getByRole('button', { name: 'Restart', exact: true }).first().click();
-    await known('D-08.4', async () => {
-      await expect(dialog(page), 'Restart plans a governed operation (the mockup: plan, impact, who may run it, confirm)').not.toContainText('does not run this operation yet', { timeout: 3000 });
-    });
+    await expect(dialog(page), 'Restart plans a governed operation (the mockup: plan, impact, who may run it, confirm)').toContainText('delivery.pacto.trianalab.io/restart', { timeout: 3000 });
     const r = await api(page, 'POST', '/api/delivery/operations', { namespace: NS, type: 'no-such-type-e2e', service: 'legacy-billing' });
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
   });
