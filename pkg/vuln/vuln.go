@@ -107,6 +107,8 @@ type VEX struct {
 
 // Inventory is the package list of one SBOM.
 type Inventory struct {
-	Format   Format    `json:"format"`
+	Format Format `json:"format"`
+	// Version is the specification version the SBOM declares, empty when it declares none.
+	Version  string    `json:"version,omitempty"`
 	Packages []Package `json:"packages"`
 }

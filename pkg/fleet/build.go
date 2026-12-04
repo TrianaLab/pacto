@@ -1620,7 +1620,7 @@ func sbomSummary(fsys fs.FS) (*SBOMSummary, *sbom.Document, error) {
 		}
 		counts[lic]++
 	}
-	s := &SBOMSummary{Format: doc.Format, Packages: len(doc.Packages)}
+	s := &SBOMSummary{Format: doc.Format, Version: doc.Version, Packages: len(doc.Packages)}
 	for lic, n := range counts {
 		s.Licenses = append(s.Licenses, LicenseCount{License: lic, Count: n})
 	}

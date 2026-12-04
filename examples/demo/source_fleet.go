@@ -137,6 +137,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		return out
 	}
 	col.Revisions = revisions(src, demoRegistry)
+	withBundleEvidence(col.Revisions)
 	withProvenance(col.Revisions, "local")
 	withKeyProvenance(col.Revisions, "local")
 	// newsletter-service stands in for a CI publish, so its owner reads attested.

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
@@ -26,7 +27,26 @@ var (
 	vulnHTTPKit      = vuln.Package{Name: "httpkit", Version: "2.3.0", PURL: "pkg:golang/github.com/httpkit/httpkit@2.3.0", Ecosystem: "golang"}
 	vulnCVE48213     = vuln.Finding{ID: "CVE-2026-48213", Aliases: []string{"GHSA-7q4x-2m9c-jv3p"}, Package: vulnJSONKit, Severity: vuln.SeverityCritical, FixedIn: "1.9.4"}
 	vulnCVE39120     = vuln.Finding{ID: "CVE-2026-39120", Aliases: []string{"GHSA-3f8w-qq2r-x5hm"}, Package: vulnHTTPKit, Severity: vuln.SeverityHigh, FixedIn: "2.4.2"}
+	vulnYAMLKit      = vuln.Package{Name: "yamlkit", Version: "3.1.0", PURL: "pkg:golang/github.com/yamlkit/yamlkit@3.1.0", Ecosystem: "golang"}
+	vulnCVE31877     = vuln.Finding{ID: "CVE-2026-31877", Aliases: []string{"GHSA-9c2v-r6mh-4wq8"}, Package: vulnYAMLKit, Severity: vuln.SeverityMedium, FixedIn: "3.1.2"}
 )
+
+// withBundleEvidence attaches the evidence of the published bundles that have
+// any: orders-service, the mockup's second service, ships a CycloneDX 1.5 SBOM
+// and a scan with one medium advisory (yamlkit 3.1.0), so its Security section
+// reads a CycloneDX inventory the way payments-reconciler reads an SPDX one.
+func withBundleEvidence(revs []fleet.RawRevision) {
+	for i, r := range revs {
+		c := r.Bundle.Contract
+		if c.Service.Name != "orders-service" {
+			continue
+		}
+		ev := demoImageEvidence(c.Service.Name, c.Service.Version, demoNow().Add(-5*time.Hour), []vuln.Package{vulnYAMLKit, vulnJSONKitFixed}, []vuln.Finding{vulnCVE31877}, nil)
+		inv := &ev.Images[0].Inventories[0].Value
+		inv.Format, inv.Version = vuln.FormatCycloneDX, "1.5"
+		revs[i].Evidence = ev
+	}
+}
 
 // vulnGated are the services orgEvidence answers for: their production Stages declare the vulnerability gate.
 var vulnGated = map[string]bool{orgShowcase: true, "payments-ledger": true, "payments-batch": true, "payments-worker": true}
@@ -60,7 +80,7 @@ func demoImageEvidence(name, version string, scanned time.Time, pkgs []vuln.Pack
 	repo := "ghcr.io/acme/" + name
 	digest := orgDigest("image", name, version)
 	img := vuln.Image{Repository: repo, Digest: digest,
-		Inventories: []vuln.Item[vuln.Inventory]{{Digest: orgDigest("sbom", name, version), Time: scanned, Verdict: vuln.Verified, Value: vuln.Inventory{Format: vuln.FormatSPDX, Packages: pkgs}}},
+		Inventories: []vuln.Item[vuln.Inventory]{{Digest: orgDigest("sbom", name, version), Time: scanned, Verdict: vuln.Verified, Value: vuln.Inventory{Format: vuln.FormatSPDX, Version: "2.3", Packages: pkgs}}},
 		Reports:     []vuln.Item[vuln.Report]{{Digest: orgDigest("scan", name, version), Time: scanned, Verdict: vuln.Verified, Value: vuln.Report{Format: vuln.FormatGrype, Scanner: "grype 0.84.0", ScannedAt: scanned, Findings: findings}}},
 	}
 	if len(statements) > 0 {
