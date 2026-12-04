@@ -11,7 +11,7 @@
   import { onMount } from 'svelte';
   type Props = {
     id: string; n: number; lo: number; hi: number; x0: (i: number) => number; x1: (i: number) => number; at: (f: number) => number;
-    text: (i: number) => string; big: number; commit: (lo: number, hi: number) => void; reset: () => void;
+    text: (i: number, side?: 'lo' | 'hi') => string; big: number; commit: (lo: number, hi: number) => void; reset: () => void;
   };
   let o: Props = $props();
   let lo = $state(0), hi = $state(0);
@@ -23,7 +23,7 @@
   let cls = $state('');
   const pct = (f: number) => `${(f * 100).toFixed(3)}%`;
   const a = $derived(o.x0(lo)), b = $derived(o.x1(hi));
-  const tip = (side: string) => (tt = { text: side === 'win' ? `${o.text(lo)} – ${o.text(hi)}` : o.text(side === 'lo' ? lo : hi), at: side === 'win' ? (o.x0(lo) + o.x1(hi)) / 2 : side === 'lo' ? o.x0(lo) : o.x1(hi) });
+  const tip = (side: string) => (tt = { text: side === 'win' ? `${o.text(lo, 'lo')} – ${o.text(hi, 'hi')}` : side === 'lo' ? o.text(lo, 'lo') : o.text(hi, 'hi'), at: side === 'win' ? (o.x0(lo) + o.x1(hi)) / 2 : side === 'lo' ? o.x0(lo) : o.x1(hi) });
   const frac = (e: PointerEvent) => { const r = R.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
   const clampI = (i: number) => Math.max(0, Math.min(o.n - 1, i));
   function down(e: PointerEvent, kind: string) {
@@ -52,4 +52,4 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="rsel {cls}" bind:this={R} onpointermove={move} onpointerup={up}><span class="rsel-dim l" style="inline-size: {pct(a)};"></span><span class="rsel-dim r" style="inset-inline-start: {pct(b)};"></span><!-- svelte-ignore a11y_no_static_element_interactions --><span class="rsel-win" title="Drag to move the range; double-click to reset" style="inset-inline-start: {pct(a)}; inline-size: max(6px, {pct(b - a)});" onpointerdown={(e) => down(e, 'win')}></span>{#each ['lo', 'hi'] as const as s (s)}<span class="rsel-h {s}" role="slider" tabindex="0" data-side={s} aria-label="{s === 'lo' ? 'Start' : 'End'} of the range" aria-valuemin="0" aria-valuemax={o.n - 1} style="inset-inline-start: {pct(s === 'lo' ? a : b)};" aria-valuenow={s === 'lo' ? lo : hi} aria-valuetext={o.text(s === 'lo' ? lo : hi)} bind:this={H[s]} onpointerdown={(e) => down(e, s)} onkeydown={(e) => key(e, s)}><i aria-hidden="true"></i></span>{/each}<span class="rsel-tt" hidden={!tt} style={tt ? `inset-inline-start: ${pct(tt.at)};` : undefined}>{tt?.text ?? ''}</span></div>
+<div class="rsel {cls}" bind:this={R} onpointermove={move} onpointerup={up}><span class="rsel-dim l" style="inline-size: {pct(a)};"></span><span class="rsel-dim r" style="inset-inline-start: {pct(b)};"></span><!-- svelte-ignore a11y_no_static_element_interactions --><span class="rsel-win" title="Drag to move the range; double-click to reset" style="inset-inline-start: {pct(a)}; inline-size: max(6px, {pct(b - a)});" onpointerdown={(e) => down(e, 'win')}></span>{#each ['lo', 'hi'] as const as s (s)}<span class="rsel-h {s}" role="slider" tabindex="0" data-side={s} aria-label="{s === 'lo' ? 'Start' : 'End'} of the range" aria-valuemin="0" aria-valuemax={o.n - 1} style="inset-inline-start: {pct(s === 'lo' ? a : b)};" aria-valuenow={s === 'lo' ? lo : hi} aria-valuetext={o.text(s === 'lo' ? lo : hi, s)} bind:this={H[s]} onpointerdown={(e) => down(e, s)} onkeydown={(e) => key(e, s)}><i aria-hidden="true"></i></span>{/each}<span class="rsel-tt" hidden={!tt} style={tt ? `inset-inline-start: ${pct(tt.at)};` : undefined}>{tt?.text ?? ''}</span></div>
