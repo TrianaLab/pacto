@@ -9,6 +9,9 @@
   import EmptyState from '../components/EmptyState.svelte';
   import RefusalNotice from '../components/RefusalNotice.svelte';
   import Copyable from '../components/Copyable.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
+  import Listbox from '../lib/primitives/Listbox.svelte';
 
   // Settings (511-S9): Pacto's own chart values as a form drawn from the settings
   // kind's input schema (GET /api/block/get?ref=settings), over the newest signed
@@ -101,8 +104,8 @@
           {/each}
         </ul>
         <div class="sv-actions">
-          <button type="button" class="btn btn-sm btn-primary" disabled={planning} onclick={preview} data-testid="settings-preview">Preview the plan</button>
-          <button type="button" class="btn btn-sm" onclick={discard} data-testid="settings-discard">Discard the change</button>
+          <Button size="sm" variant="primary" disabled={planning} onclick={preview} data-testid="settings-preview">Preview the plan</Button>
+          <Button size="sm" onclick={discard} data-testid="settings-discard">Discard the change</Button>
         </div>
         {#if planError}<RefusalNotice error={planError} />{/if}
         {#if plan}
@@ -126,13 +129,13 @@
               </div>
             {:else if canEdit && !plan.refusals?.length}
               {#if !confirming}
-                <div class="sv-actions"><button type="button" class="btn btn-sm btn-primary" onclick={() => (confirming = true)} data-testid="settings-apply">Apply the change</button></div>
+                <div class="sv-actions"><Button size="sm" variant="primary" onclick={() => (confirming = true)} data-testid="settings-apply">Apply the change</Button></div>
               {:else}
                 <div class="sv-confirm" role="group" aria-labelledby="sv-confirm" data-testid="settings-confirm">
                   <p id="sv-confirm" class="t-body-2">Publish {countOf(pending.length, 'setting')} as the next signed settings declaration; the operator reconciles it and rolls itself when a key needs a restart. Signed, cannot undo: to go back, plan an earlier version again.</p>
                   <div class="sv-actions">
-                    <button type="button" class="btn btn-sm btn-primary" onclick={publish} data-testid="settings-confirm-publish">Confirm and publish</button>
-                    <button type="button" class="btn btn-sm" onclick={() => (confirming = false)}>Cancel</button>
+                    <Button size="sm" variant="primary" onclick={publish} data-testid="settings-confirm-publish">Confirm and publish</Button>
+                    <Button size="sm" onclick={() => (confirming = false)}>Cancel</Button>
                   </div>
                   {#if publishError}<RefusalNotice error={publishError} />{/if}
                 </div>
@@ -154,7 +157,7 @@
     {/if}
 
     <div class="sv-find">
-      <label class="sv-search">Find a setting <input type="search" bind:value={search} autocomplete="off" aria-describedby="sv-count" data-testid="settings-search" /></label>
+      <label class="sv-search">Find a setting <SearchField bind:value={search} placeholder="" autocomplete="off" aria-describedby="sv-count" testid="settings-search" /></label>
       <span class="t-meta" id="sv-count" role="status">{search.trim() ? `${countOf(hits, 'setting')} match` : `${countOf(fields.length, 'setting')} in ${formatCount(groups.length)} groups`}</span>
     </div>
 
@@ -183,10 +186,7 @@
                   {:else if f.control === 'bool'}
                     <input type="checkbox" role="switch" id={id(f.key)} checked={v === true} disabled={!canEdit} aria-describedby={f.help ? `${id(f.key)}-h` : undefined} onchange={(e) => set(f, e.currentTarget.checked)} />
                   {:else if f.control === 'enum'}
-                    <select id={id(f.key)} disabled={!canEdit} aria-describedby={f.help ? `${id(f.key)}-h` : undefined} onchange={(e) => set(f, e.currentTarget.value)}>
-                      {#if v === undefined || v === null || v === ''}<option value="" selected>not set</option>{/if}
-                      {#each f.options as o (o)}<option value={o} selected={o === v}>{o}</option>{/each}
-                    </select>
+                    <Listbox id={id(f.key)} label={f.label} disabled={!canEdit} value={v ?? ''} placeholder="not set" options={f.options} onchange={(o) => set(f, o)} />
                   {:else if f.control === 'number'}
                     <input type="number" id={id(f.key)} value={v ?? ''} min={f.min} max={f.max} readonly={!canEdit} aria-describedby={f.help ? `${id(f.key)}-h` : undefined} onchange={(e) => set(f, e.currentTarget.value)} />
                   {:else if f.control === 'text' || f.control === 'list'}
@@ -225,7 +225,7 @@
   .sv-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-border); }
   .sv-l { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; }
   .sv-c { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
-  .sv-c input[type='text'], .sv-c input[type='number'], .sv-c select { max-width: 100%; min-width: 0; }
+  .sv-c input[type='text'], .sv-c input[type='number'] { max-width: 100%; min-width: 0; }
   .sv-mark { color: var(--c-warn); font-size: var(--text-sm); }
   .sv-ro { overflow-wrap: anywhere; }
   @media (max-width: 640px) { .sv-row { grid-template-columns: minmax(0, 1fr); } }

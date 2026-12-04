@@ -53,6 +53,11 @@ function edit(t: HTMLElement, key: string, value: string | boolean) {
   for (const d of g) { d.open = true; d.dispatchEvent(new Event('toggle')); }
   flushSync();
   const el = t.querySelector(`#set-${key.replace(/\W+/g, '-')}`) as HTMLInputElement;
+  if (el.getAttribute('role') === 'combobox') { // an enum is the themed Listbox: open it and pick the option
+    el.click(); flushSync();
+    (el.closest('[data-listbox]')!.querySelector(`[role="option"][data-value="${value}"]`) as HTMLElement).click(); flushSync();
+    return;
+  }
   if (typeof value === 'boolean') el.checked = value; else el.value = value;
   el.dispatchEvent(new Event('change', { bubbles: true }));
   flushSync();
