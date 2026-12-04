@@ -12,12 +12,14 @@ const between = (t: string, a: string, b: string) => { const i = t.indexOf(a); i
 const moves = (t: string) => [...t.matchAll(/^([a-z][\w-]*) (\d+\.\d+\.\d+) → ([\w./-]+)/gm)].map((m) => `${m[1]} ${m[2]} → ${m[3]}`);
 const semver = (v: string) => v.split('.').map(Number).reduce((a, n) => a * 1000 + n, 0);
 
-// every History row over every page
-async function historyRows(page: Page, hash = '#/delivery/history') {
+// a History entry still in flight says so ("svc 1.2.0 → env · ⧗ not finished yet"): it is listed, never as shipped
+const finished = (t: string) => t.replace(/^.* → .*\n\s*⧗\s*\n\s*not finished yet$/gm, '');
+// every History row over every page; shipped: only the changes that ended
+async function historyRows(page: Page, hash = '#/delivery/history', shipped = false) {
   await open(page, hash);
   const rows: string[] = [];
   for (let i = 0; i < 10; i++) {
-    rows.push(...moves(await text(page)));
+    rows.push(...moves(shipped ? finished(await text(page)) : await text(page)));
     const next = view(page).locator('button[aria-label="Next page"]:not([disabled])').filter({ visible: true }).first();
     if (!(await next.count())) break;
     const before = await text(page);
@@ -34,8 +36,8 @@ test.describe('UC-FEED', () => {
     const t = await text(page);
     const needs = moves(between(t, '\nNeeds you', '\nJust now'));
     expect(needs.length, 'Needs you lists versioned changes').toBeGreaterThan(0);
-    const shipped = new Set([...moves(between(t, '\nJust now', 'All history')), ...(await historyRows(page))]);
-    await known('D-207', async () => expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in Just now or History').toEqual([]));
+    const shipped = new Set([...moves(between(t, '\nJust now', 'All history')), ...(await historyRows(page, '#/delivery/history', true))]);
+    expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in Just now or History').toEqual([]);
   });
   test('[UC-FEED] edge: the History environment filter keeps the rows of that environment (delivery-08)', async ({ page }) => {
     const all = await historyRows(page);
@@ -48,19 +50,17 @@ test.describe('UC-FEED', () => {
       const kept = moves(await text(page));
       if (!kept.length || kept.some((r) => !r.endsWith(`→ ${e}`))) lost.push(`${e}: ${all.filter((r) => r.endsWith(`→ ${e}`)).length} rows, its first page shows ${kept.length}`);
     }
-    await known('D-208', async () => expect(lost, 'environments whose filter loses their rows').toEqual([]));
+    expect(lost, 'environments whose filter loses their rows').toEqual([]);
   });
   test('[UC-FEED] edge: the History pager range equals the rows on the page and counts changes (delivery-09)', async ({ page }) => {
     await open(page, '#/delivery/history');
     const t = await text(page);
-    // the mockup's History pager reads the range alone ("1–20 of 104"); the header above it counts the changes
+    // the range alone, as the mockup's History pager reads it, or with the word it counts
     const m = t.match(/(\d+)–(\d+) of (\d+)(?: (\w+))?/);
     expect(m, 'History shows a pager range').toBeTruthy();
     const rows = moves(t).length + [...t.matchAll(/^[a-z][\w-]* → [\w./-]+/gm)].length;
-    await known('D-209', async () => {
-      expect(rows, `the page shows the ${+m![2] - +m![1] + 1} rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
-      expect(m![4] ?? '', 'the pager counts changes').not.toMatch(/Stages?/);
-    });
+    expect(rows, `the page shows the ${+m![2] - +m![1] + 1} rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
+    expect(m![4] ?? '', 'the pager counts changes').not.toMatch(/Stages?/);
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');
@@ -68,7 +68,7 @@ test.describe('UC-FEED', () => {
     for (const tab of ['History', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(`/delivery/${tab.toLowerCase()}`));
-      await known('D-210', async () => expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 }));
+      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 });
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
@@ -88,11 +88,11 @@ test.describe('UC-FEED', () => {
       if (miss.length) bad.push(`${k} lacks ${miss.join(', ')}`);
       if (/As far as it goes/.test(t)) bad.push(`${k} waits yet says "As far as it goes"`);
     }
-    await known('D-211', async () => expect(bad, 'waiting chips whose preview is incomplete or says it went as far as it goes').toEqual([]));
+    expect(bad, 'waiting chips whose preview is incomplete or says it went as far as it goes').toEqual([]);
   });
   test('[UC-FEED] edge: Delivery names its ladder rule in words, never a raw chart path (delivery-18)', async ({ page }) => {
     await open(page, '#/delivery');
-    await known('D-212', async () => expect((await text(page)).match(/the chart value [a-z]+(?:\.[a-zA-Z]+)+/g) ?? [], 'raw config paths').toEqual([]));
+    expect((await text(page)).match(/the chart value [a-z]+(?:\.[a-zA-Z]+)+/g) ?? [], 'raw config paths').toEqual([]);
   });
 });
 

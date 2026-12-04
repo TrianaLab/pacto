@@ -76,12 +76,16 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 
 // The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
 // step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
-export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'>): CodeSpec {
+export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
   };
-  return { title: 'Environments and ladders', ref: 'the delivery environments read (/api/delivery/environments)', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
+  // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
+  // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source
+  const at = M.decl && M.ladders.some((l) => /^the chart values? /.test(l.source)) ? M.decl.indexOf('@') : -1;
+  const ref = at > 0 ? `oci://${M.decl!.slice(0, at)}` : 'the delivery environments read (/api/delivery/environments)';
+  return { title: 'Environments and ladders', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
 }
 
 // ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a

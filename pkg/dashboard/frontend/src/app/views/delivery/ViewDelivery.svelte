@@ -10,12 +10,12 @@
     const sub = r.seg[1] ?? '';
     if (sub === 'decisions') { const id = r.seg.slice(2).join('/'); return { sub, id, D: await readDecision(id) }; }
     if (sub === 'history') {
-      const [h, m] = await Promise.all([readHistory(Math.max(1, +(r.query.get('hp') || 1)), r.query.get('env') || ''), readModel().catch(() => null)]);
-      return { sub, H: withDecided(historyOf(h)), page: h.page, counts: h.counts ?? null, envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null };
+      const [h, m, teams] = await Promise.all([readHistory(Math.max(1, +(r.query.get('hp') || 1)), r.query.get('env') || ''), readModel().catch(() => null), readTeams()]);
+      return { sub, H: withDecided(historyOf(h)), page: h.page, counts: h.counts ?? null, envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null, teams };
     }
     if (sub === 'published') {
-      const [P, refused, m] = await Promise.all([readPublished(Math.max(1, +(r.query.get('pbp') || 1))), readRefusals(), readModel().catch(() => null)]);
-      return { sub, P, refused, code: m ? ladderCode(m.model) : null };
+      const [P, refused, m, teams] = await Promise.all([readPublished(Math.max(1, +(r.query.get('pbp') || 1))), readRefusals(), readModel().catch(() => null), readTeams()]);
+      return { sub, P, refused, code: m ? ladderCode(m.model) : null, teams };
     }
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage, as the mockup's
     const [{ model }, h, teams] = await Promise.all([readModel(!sub), readHistory().catch(() => null), sub ? null : readTeams()]);
@@ -32,4 +32,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} teams={props.teams} passed={props.passed} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} teams={props.teams} passed={props.passed} />{/if}

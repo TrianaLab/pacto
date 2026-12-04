@@ -34,6 +34,8 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
+  // a held change that failed (an errored operation) draws ✕; any other hold draws ▲ (the mockup's g: 'err')
+  g?: 'err';
 };
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string };
@@ -47,6 +49,9 @@ export type DlvModel = {
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
+  // the newest signed settings declaration (registry/pacto-settings:settings-N@sha256:...): the chart values a ladder read
+  // from delivery.environments.ladder lives in; '' when none is published or it cannot be read
+  decl: string;
 };
 // One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
@@ -55,7 +60,8 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 // The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
 export function gateLabel(type: string, full: string): string {
   const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
-  if (type === 'readiness') { const m = rule.match(/(\d+)/); return m ? `readiness ${m[1]}` : 'readiness'; }
+  // the minimum the Stages' contracts declare, or the range they span ("of 70 to 90, by Stage")
+  if (type === 'readiness') { const m = rule.match(/(\d+)(?: to (\d+))?/); return m ? `readiness ${m[1]}${m[2] ? '–' + m[2] : ''}` : 'readiness'; }
   if (type === 'vuln') return 'vulnerabilities';
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
   return type;
@@ -150,8 +156,10 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     const pv: [string, string][] = [['Stage', m.stage], ['Environment', m.environment]];
     if (from) pv.push(['From', from]);
     if (m.progress) pv.push(['Verify gates', `${m.progress.done} of ${m.progress.total} passed`]);
+    // a waiting change names its state on the chip (the mockup's "waits for a person"); the server's question is a fact
+    if (st === 'waiting' && m.reason) pv.push(['Asks', m.reason]);
     return {
-      id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: m.reason || (st === 'waiting' ? 'waits for a person at the gate' : st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
+      id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: st === 'waiting' ? `waits for ${mine.has(key) ? 'you' : 'a person'} at the gate` : m.reason || (st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
       you: mine.has(key), key, href: `#/delivery/decisions/${encodeURIComponent(m.name)}`, pv, ns: m.namespace, name: m.name,
       ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
@@ -196,13 +204,15 @@ export function heldOf(errored: Held[]): NeedsYou[] {
     ev: h.reason || 'held: its operation errored and the Stage stays frozen', held: true, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service, acts: [],
   }));
 }
-export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[]): Tok[] {
+// A held chip says why first and keeps its autonomy track and next step up, as a moving one does (the mockup's held toks).
+export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return errored.flatMap((h): Tok[] => {
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
-    return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', why: `held: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: opKey(h.namespace, h.name), href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, pv: [['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name, reach: -1, step: null }];
+    return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `held: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
+      you: false, key: opKey(h.namespace, h.name), href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
+      ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
 
@@ -214,13 +224,14 @@ export function frozenOf(frozen: Row[]): NeedsYou[] {
     ev: `held: ${r.frozenReason || 'frozen'}`, held: true, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, svc: r.service, acts: [],
   }));
 }
-export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[]): Tok[] {
+export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return frozen.flatMap((r): Tok[] => {
     const k = idx.get(r.environment); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
     return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why: `held: ${r.frozenReason || 'frozen'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage, reach: -1, step: null }];
+      you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `the Stage is frozen${r.frozenReason ? ': ' + r.frozenReason : ''}; nothing promotes into it until it is unfrozen`], ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
+      ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
 
@@ -256,7 +267,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     return { ...t, pv: [...ask, ...t.pv] };
   });
 }
-export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null } = {}): DlvModel {
+export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null));
@@ -268,10 +279,10 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
-    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders), ...frozenToks(inbox?.frozen ?? [], rungs, ladders)], movingTotal: env.movingTotal ?? 0, needs,
+    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...frozenToks(inbox?.frozen ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
-    counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null,
+    counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',
   };
 }
 
@@ -312,13 +323,13 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null)]);
-  return { env, inbox, inflight, autonomy, clusters };
+  const [env, inbox, inflight, autonomy, , clusters, decl] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => '')]);
+  return { env, inbox, inflight, autonomy, clusters, decl };
 }); };
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters } = await readRaw(scoped);
+  const { env, inbox, inflight, autonomy, clusters, decl } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
-  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters }));
+  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters, decl }));
   return { model: last, inbox, env };
 };
 
@@ -385,9 +396,11 @@ export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
 // number past the end reads the last page (the server's pageOf).
 export const HIST_PER = 20, PUB_PER = 15;
-// env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter
-export const readHistory = (pg = 1, env = '') => cached(`dlv:history:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}) }));
-export const readPublished = (pg = 1) => cached(`dlv:published:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER }));
+// env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter.
+// Both follow the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
+const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
+export const readHistory = (pg = 1, env = '') => { const sq = scopeQuery(); return cached(`dlv:history:${sqKey(sq)}:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}), ...sq })); };
+export const readPublished = (pg = 1) => { const sq = scopeQuery(); return cached(`dlv:published:${sqKey(sq)}:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER, ...sq })); };
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
 export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };
@@ -663,7 +676,7 @@ export function planOf(id: string): ActionPlan | null {
   if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
   if (p.verb === 'hold') return { title: `Hold: keep ${what} out of ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Held: ${what}`, facts };
   if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts };
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${h.consumers.length} consumers move with it.` : '', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${plural(h.consumers.length, 'consumer')} move with it: ${h.consumers.join(', ')}.` : 'No consumer is listed as moving with it.', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
