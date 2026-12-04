@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -58,7 +59,7 @@ type FluxGateReconciler struct {
 	Now             func() time.Time
 	Log             logr.Logger
 	// Tick, when set, replaces the ticker (tests).
-	Tick func(time.Duration) <-chan time.Time
+	Tick component.Ticker
 
 	mu   sync.Mutex
 	last map[delivery.DeclaredObject]delivery.Adoption
@@ -67,21 +68,9 @@ type FluxGateReconciler struct {
 // Start resyncs at once, then on every tick until ctx ends. The manager runs a
 // plain Runnable only on the elected leader.
 func (g *FluxGateReconciler) Start(ctx context.Context) error {
-	tick := g.Tick
-	if tick == nil {
-		t := time.NewTicker(g.Interval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(g.Interval)
-	for {
-		g.Resync(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	g.Resync(ctx)
+	component.Every(ctx, g.Interval, g.Tick, nil, g.Resync)
+	return nil
 }
 
 // Last is what the latest resync read and did for o; false when it did not

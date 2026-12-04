@@ -21,6 +21,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -185,18 +186,14 @@ type MemberHandoff struct {
 // Start publishes every peerListTTL until ctx ends; a failed publish is
 // logged and retried on the next one.
 func (m *MemberHandoff) Start(ctx context.Context) error {
-	t := time.NewTicker(peerListTTL)
-	defer t.Stop()
-	for {
+	publish := func(ctx context.Context) {
 		if err := m.publish(ctx); err != nil {
 			ctrl.LoggerFrom(ctx).Error(err, "publishing the members' hand-off keys failed; retrying", "configmap", m.Namespace+"/"+m.Name)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	publish(ctx)
+	component.Every(ctx, peerListTTL, nil, nil, publish)
+	return nil
 }
 
 // publish reads the joins once and writes the approved members' keys. A

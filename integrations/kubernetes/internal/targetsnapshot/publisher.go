@@ -34,6 +34,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -133,7 +134,7 @@ type TargetPublisher struct {
 	Now      func() time.Time
 	Interval time.Duration
 	// Tick, when set, replaces the ticker (tests).
-	Tick func(time.Duration) <-chan time.Time
+	Tick component.Ticker
 	Log  logr.Logger
 	// maxBytes overrides core.MaxTargetSnapshotBytes (tests).
 	maxBytes int
@@ -155,13 +156,6 @@ const (
 // stale. The manager runs a plain Runnable only on the elected leader, so one
 // operator per cluster is the snapshot's writer.
 func (p *TargetPublisher) Start(ctx context.Context) error {
-	tick := p.Tick
-	if tick == nil {
-		t := time.NewTicker(p.Interval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(p.Interval)
 	for i := 0; p.Linked != nil && p.Linked().AsOf == "" && i < linkWaits; i++ {
 		select {
 		case <-ctx.Done():
@@ -169,14 +163,9 @@ func (p *TargetPublisher) Start(ctx context.Context) error {
 		case <-time.After(cmp.Or(p.linkPoll, linkPoll)):
 		}
 	}
-	for {
-		p.attempt(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	p.attempt(ctx)
+	component.Every(ctx, p.Interval, p.Tick, nil, p.attempt)
+	return nil
 }
 
 // attempt publishes the snapshot once, logs a failure and reports the result

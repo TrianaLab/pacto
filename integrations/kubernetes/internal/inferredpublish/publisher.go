@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -97,7 +98,7 @@ type InferredPublisher struct {
 	Namespaces []string
 	Interval   time.Duration
 	// Tick, when set, replaces the ticker (tests).
-	Tick func(time.Duration) <-chan time.Time
+	Tick component.Ticker
 	Log  logr.Logger
 	// Detected, when set, is the detector's last Result: its managed
 	// resources and Secret refs join the snapshot.
@@ -108,21 +109,9 @@ type InferredPublisher struct {
 // a plain Runnable only on the elected leader, so one operator per cluster
 // writes the inferred contracts.
 func (p *InferredPublisher) Start(ctx context.Context) error {
-	tick := p.Tick
-	if tick == nil {
-		t := time.NewTicker(p.Interval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(p.Interval)
-	for {
-		p.run(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	p.run(ctx)
+	component.Every(ctx, p.Interval, p.Tick, nil, p.run)
+	return nil
 }
 
 // run lists the Pactos, builds their snapshot and publishes what changed. A

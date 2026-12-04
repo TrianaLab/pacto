@@ -39,6 +39,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	ctrl "sigs.k8s.io/controller-runtime"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -113,7 +114,7 @@ type Publisher struct {
 	cfg Config
 	// now, tick and log replace the clock, the ticker and the logger (tests).
 	now  func() time.Time
-	tick func(time.Duration) <-chan time.Time
+	tick component.Ticker
 	log  logr.Logger
 	// reg, when set, replaces the scoped registry client (tests).
 	reg publish.Registry
@@ -143,21 +144,9 @@ func (p *Publisher) Start(ctx context.Context) error {
 	if p.log.GetSink() == nil {
 		p.log = ctrl.Log.WithName("offerings")
 	}
-	tick := p.tick
-	if tick == nil {
-		t := time.NewTicker(OfferingInterval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(OfferingInterval)
-	for {
-		p.run(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	p.run(ctx)
+	component.Every(ctx, OfferingInterval, p.tick, nil, p.run)
+	return nil
 }
 
 // run maps every XRD and publishes what changed. A tick with no Crossplane

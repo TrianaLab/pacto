@@ -30,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -164,16 +165,9 @@ func (i *Intake) Start(ctx context.Context) error {
 		return nil
 	}
 	i.Self = self
-	t := time.NewTicker(i.Interval)
-	defer t.Stop()
-	for {
-		i.poll(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	i.poll(ctx)
+	component.Every(ctx, i.Interval, nil, nil, i.poll)
+	return nil
 }
 
 // poll answers the requests and writes the outcomes of raised Operations.

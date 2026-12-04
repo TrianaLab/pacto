@@ -97,26 +97,19 @@ type Installer struct {
 	GatewayClass string
 	Log          logr.Logger
 
-	tick <-chan time.Time
+	tick component.Ticker
 }
 
 // Start converges at once, then every Interval until ctx ends.
 func (i *Installer) Start(ctx context.Context) error {
-	if i.tick == nil {
-		t := time.NewTicker(Interval)
-		defer t.Stop()
-		i.tick = t.C
-	}
-	for {
+	converge := func(ctx context.Context) {
 		if err := i.run(ctx); err != nil {
 			i.Log.Error(err, "platform installs: will retry")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-i.tick:
-		}
 	}
+	converge(ctx)
+	component.Every(ctx, Interval, i.tick, nil, converge)
+	return nil
 }
 
 // run applies or removes each product's Flux objects once Flux is served,

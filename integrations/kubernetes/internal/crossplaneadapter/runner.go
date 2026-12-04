@@ -33,6 +33,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -142,18 +143,14 @@ type outcome struct {
 // Start ticks every Interval until ctx ends. A failed tick is logged and
 // retried on the next one: nothing is skipped.
 func (r *Runner) Start(ctx context.Context) error {
-	t := time.NewTicker(cmp.Or(r.Interval, DefaultInterval))
-	defer t.Stop()
-	for {
+	tick := func(ctx context.Context) {
 		if err := r.Tick(ctx); err != nil {
 			r.Log.Error(err, "provision intents not applied; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	tick(ctx)
+	component.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, tick)
+	return nil
 }
 
 // Tick deletes the expired sandbox instances, posts the reports a previous
