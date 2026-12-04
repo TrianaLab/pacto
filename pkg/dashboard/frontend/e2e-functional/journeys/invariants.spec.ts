@@ -68,7 +68,7 @@ test.describe('UC-FEED', () => {
     for (const tab of ['History', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(`/delivery/${tab.toLowerCase()}`));
-      await known('D-210', async () => expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 }));
+      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 });
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
