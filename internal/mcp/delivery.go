@@ -167,19 +167,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"handed off, not yet reported: the intent was recorded, not that the resource exists. An operation of this cluster read before it " +
 			"concludes is followed: a subscriber to pacto://changes/delivery is told when it does." + clusterDoc + " Read-only." + checkedPass + noApprove,
 		InputSchema: clusterNameSchema(),
-	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
-		op, err := operationIn(ctx, api, reads, a)
-		if err != nil {
-			return nil, nil, err
-		}
-		// An operation the agent reads while it runs, one the promoter raised
-		// among them, is one it follows: its outcome comes as it would for one
-		// it proposed, read with this server's own credential.
-		if outcomes != nil && a.Cluster == "" && op != nil && op.Status.Phase != delivery.PhaseConcluded {
-			outcomes.track(ctx, op, "")
-		}
-		return resultOrError(delivery.AnswerOperation(op), nil)
-	})
+	}, deliveryGetHandler(api, reads, outcomes))
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_candidates",
 		Annotations: readOnly(true),
@@ -281,6 +269,23 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 // noProposeNote ends a status answer on a server that registered no write
 // tools, so its offers are not read as something this server can do.
 const noProposeNote = "; this MCP server registers no propose tool for your identity; a person proposes from the CLI or the dashboard"
+
+// deliveryGetHandler answers pacto_delivery_get. An operation the agent
+// reads while it runs, one the promoter raised among them, is one it
+// follows: its outcome comes as it would for one it proposed, read with
+// this server's own credential.
+func deliveryGetHandler(api DeliveryAPI, reads DeliveryReads, outcomes *deliveryWatch) mcpsdk.ToolHandlerFor[clusterNameArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a clusterNameArgs) (*mcpsdk.CallToolResult, any, error) {
+		op, err := operationIn(ctx, api, reads, a)
+		if err != nil {
+			return nil, nil, err
+		}
+		if outcomes != nil && a.Cluster == "" && op != nil && op.Status.Phase != delivery.PhaseConcluded {
+			outcomes.track(ctx, op, "")
+		}
+		return resultOrError(delivery.AnswerOperation(op), nil)
+	}
+}
 
 func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool) {
 	addTool(server, &mcpsdk.Tool{
