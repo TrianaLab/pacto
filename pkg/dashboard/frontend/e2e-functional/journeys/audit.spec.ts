@@ -593,14 +593,14 @@ test.describe('UC-METRICS', () => {
 // an engine or a chunk that fails to load says so with a retry, on Build and on an offering (as home-19)
 test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] edge: an engine that fails to load on Build says so and offers a retry (build-33)', async ({ page }) => {
-    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine failed to load|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
+    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine (failed to load|stopped: it did not load)|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
     await page.route(/\/app\.wasm(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.goto(`?live=0#/build`);
     await page.waitForTimeout(4000);
-    await known('D-246', async () => {
+    {
       await expect(page.locator('body'), 'the page says the engine did not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
       await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
-    });
+    }
   });
 });
 test.describe('UC-OFFER-AUTHOR', () => {

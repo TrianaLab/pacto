@@ -541,9 +541,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(web()).toEqual(['staging', 'dev', 'prod']);
     (document.body.querySelector('[data-edl="web"] .lm-nf button') as HTMLButtonElement).click();
     flushSync();
-    // Delete ladder asks first: web has services, so its confirm refuses with LadderInUse (D-16.11)
-    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete ladder web' });
-    ui.dialog = null;
+    // Delete ladder on a ladder services follow is refused at its card with LadderInUse, and the ladder stays (the mockup's data-ld-del)
+    expect(document.body.querySelector('[data-edl="web"] .ed-bad')?.textContent).toContain('LadderInUse');
+    expect(document.body.querySelector('[data-edl="web"]')).not.toBeNull();
     (document.body.querySelector('[data-edk="staging"] .lm-nf button') as HTMLButtonElement).click();
     flushSync();
     expect(document.body.querySelector('[data-edk="staging"] .ed-bad')?.textContent).toContain('EnvironmentInUse');
