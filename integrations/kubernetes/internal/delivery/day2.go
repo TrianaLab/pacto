@@ -329,7 +329,14 @@ func breakGlassDone(op *dv1.Operation, secret, exp string) conclusion {
 // workloads needs list/watch the chart does not grant.
 func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage) error {
 	u, why, err := readWorkload(ctx, r.APIReader, stage)
-	if why != "" || apierrors.IsForbidden(err) {
+	if apierrors.IsForbidden(err) {
+		// Unknown, never "no change": a narrowed grant would otherwise hide
+		// every hand edit behind an empty unplannedChange.
+		w := stage.Spec.WorkloadOf()
+		event(r.Events, stage, true, "WorkloadUnreadable", "Pacto may not read "+w.Kind+" "+w.Name+", so a change without a plan to it is not seen")
+		return nil
+	}
+	if why != "" {
 		return nil
 	}
 	if err != nil {
