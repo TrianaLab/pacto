@@ -9626,6 +9626,8 @@ export interface components {
              */
             hiddenClusters?: number;
             histories: components["schemas"]["StageHistory"][] | null;
+            /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which Stages this page holds. With a stage, offset, limit and q page its changes instead (see entriesPage) */
             page: components["schemas"]["Page"];
             /** @description The names of the people named here who signed in to this dashboard, by username */
@@ -9640,6 +9642,8 @@ export interface components {
             revisions?: {
                 [key: string]: string;
             };
+            /** @description The scope the answer covers; absent when none was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description Without a stage: the changes still in the cluster on every Stage that matches, by time and kind, over since..until or the last day. Signed records are read per Stage, so a missing record shows only on one Stage's timeline. It counts the changes left after cause and correlationID */
             timeline?: components["schemas"]["Delivery.HistoryTimeline"];
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
@@ -12397,8 +12401,12 @@ export interface components {
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
             hiddenClusters?: number;
+            /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which services this page holds; offset and limit count services */
             page: components["schemas"]["Page"];
+            /** @description The scope the answer covers; absent when none was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             services: components["schemas"]["PublishedService"][] | null;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
@@ -14680,6 +14688,10 @@ export interface operations {
                 at?: string;
                 /** @description Without a stage: page the changes of every Stage that matches, newest first (finished, else applied, else since), instead of the Stages. page then counts changes, histories holds only the Stages with a change on this page, each with those changes, and entriesPage says how many of the Stage's changes this page holds out of its total */
                 changes?: boolean;
+                /** @description Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
                 /** @description Where the page starts. Past the end answers the last page */
                 offset?: number;
                 /** @description How many per page; 0 means the list's default */
@@ -15521,6 +15533,10 @@ export interface operations {
                 domain?: string;
                 /** @description yes: keep only the services whose every version is signed; no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version and a version whose signature Pacto cannot tell, and only those versions */
                 signed?: "yes" | "no" | "unknown";
+                /** @description Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
