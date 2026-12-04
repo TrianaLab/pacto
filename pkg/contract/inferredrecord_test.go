@@ -312,7 +312,7 @@ func TestVerifyInferredRecordFlagSource(t *testing.T) {
 	}
 }
 
-var updateInferredGolden = flag.Bool("update", false, "rewrite testdata/inferred/*.golden.yaml")
+var updateInferredGolden = flag.Bool("update", false, "rewrite testdata/inferred/*.golden.yaml and testdata/ocirefs.golden.tsv")
 
 // migratedRecord is a fields-empty record holding one migration from the
 // previous supported version to the current one.

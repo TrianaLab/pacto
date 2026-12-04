@@ -1,0 +1,1445 @@
+# ref	repository	tag	digest	parses
+127.0.0.1:1/policy:v1	127.0.0.1:1/policy	v1		ok
+127.0.0.1:1/x:1	127.0.0.1:1/x	1		ok
+a.example/pg@sha256:1	a.example/pg		sha256:1	refused
+a/b:c	a/b	c		ok
+a/policy:b	a/policy	b		ok
+acme/payments:1.0	acme/payments	1.0		ok
+acme/pg:16.1.0	acme/pg	16.1.0		ok
+acme/pg@sha256:a	acme/pg		sha256:a	refused
+acme/secret-pa:1.0.0	acme/secret-pa	1.0.0		ok
+attacker.io/x/app:1	attacker.io/x/app	1		ok
+build/api.Dockerfile:1	build/api.Dockerfile	1		refused
+cr.l5d.io/linkerd/proxy:2	cr.l5d.io/linkerd/proxy	2		ok
+datadog/agent:7	datadog/agent	7		ok
+datadog/cluster-agent:7	datadog/cluster-agent	7		ok
+docker.io/grafana/tempo:2.6	docker.io/grafana/tempo	2.6		ok
+docker.io/istio/proxyv2:1.24.0	docker.io/istio/proxyv2	1.24.0		ok
+docker.io/library/registry:2	docker.io/library/registry	2		ok
+docker.io/library/registry:latest	docker.io/library/registry	latest		ok
+docker.io/pacto/operator:5.0.0-e2e	docker.io/pacto/operator	5.0.0-e2e		ok
+docker.io/x/a:1.0.0	docker.io/x/a	1.0.0		ok
+domain-a/svc@sha256:abc	domain-a/svc		sha256:abc	refused
+east/svc@sha256:abc	east/svc		sha256:abc	refused
+evil.example/acme/payments:1.0.0	evil.example/acme/payments	1.0.0		ok
+evil.example/x:y	evil.example/x	y		ok
+evil/repo:pacto-accept-draft-1	evil/repo	pacto-accept-draft-1		ok
+example.com/built:1	example.com/built	1		ok
+example.com/repo:v1	example.com/repo	v1		ok
+example.com/test/repo:v1	example.com/test/repo	v1		ok
+example.com/x:1	example.com/x	1		ok
+gcr.io/datadoghq/agent:7.50	gcr.io/datadoghq/agent	7.50		ok
+ghcr.io.example/a:1	ghcr.io.example/a	1		ok
+ghcr.io/../../../etc/passwd:1.0.0	ghcr.io/../../../etc/passwd	1.0.0		refused
+ghcr.io/a/b:1	ghcr.io/a/b	1		ok
+ghcr.io/a/b:1.0.0	ghcr.io/a/b	1.0.0		ok
+ghcr.io/a/b:latest	ghcr.io/a/b	latest		ok
+ghcr.io/a/b@sha512:	ghcr.io/a/b		sha512:	refused
+ghcr.io/acme/a:1.0.0	ghcr.io/acme/a	1.0.0		ok
+ghcr.io/acme/api:1	ghcr.io/acme/api	1		ok
+ghcr.io/acme/app:1	ghcr.io/acme/app	1		ok
+ghcr.io/acme/app:1.0.0	ghcr.io/acme/app	1.0.0		ok
+ghcr.io/acme/app:1.2.0	ghcr.io/acme/app	1.2.0		ok
+ghcr.io/acme/app@sha256:ab	ghcr.io/acme/app		sha256:ab	refused
+ghcr.io/acme/auth-pacto@sha256:abc	ghcr.io/acme/auth-pacto		sha256:abc	refused
+ghcr.io/acme/auth-service-pacto@sha256:abc123	ghcr.io/acme/auth-service-pacto		sha256:abc123	refused
+ghcr.io/acme/auth:1.0.0	ghcr.io/acme/auth	1.0.0		ok
+ghcr.io/acme/auth:1.2.0	ghcr.io/acme/auth	1.2.0		ok
+ghcr.io/acme/auth:2.0.0	ghcr.io/acme/auth	2.0.0		ok
+ghcr.io/acme/auth@sha256:abc	ghcr.io/acme/auth		sha256:abc	refused
+ghcr.io/acme/b:1.0.0	ghcr.io/acme/b	1.0.0		ok
+ghcr.io/acme/backstage-app:1.2	ghcr.io/acme/backstage-app	1.2		ok
+ghcr.io/acme/backstage-backend:1	ghcr.io/acme/backstage-backend	1		ok
+ghcr.io/acme/backstage-backend:1.30	ghcr.io/acme/backstage-backend	1.30		ok
+ghcr.io/acme/backstage:1	ghcr.io/acme/backstage	1		ok
+ghcr.io/acme/bare:1	ghcr.io/acme/bare	1		ok
+ghcr.io/acme/billing:1	ghcr.io/acme/billing	1		ok
+ghcr.io/acme/c:1	ghcr.io/acme/c	1		ok
+ghcr.io/acme/c:1.0.0	ghcr.io/acme/c	1.0.0		ok
+ghcr.io/acme/c@sha512:	ghcr.io/acme/c		sha512:	refused
+ghcr.io/acme/cart:1.4.2	ghcr.io/acme/cart	1.4.2		ok
+ghcr.io/acme/catalogs/platform:1.0.0	ghcr.io/acme/catalogs/platform	1.0.0		ok
+ghcr.io/acme/checkout:1.0.0	ghcr.io/acme/checkout	1.0.0		ok
+ghcr.io/acme/contracts/billing:1.0.0	ghcr.io/acme/contracts/billing	1.0.0		ok
+ghcr.io/acme/contracts/checkout:1.2.0	ghcr.io/acme/contracts/checkout	1.2.0		ok
+ghcr.io/acme/contracts/checkout@sha256:	ghcr.io/acme/contracts/checkout		sha256:	refused
+ghcr.io/acme/contracts/checkout@sha256:abc	ghcr.io/acme/contracts/checkout		sha256:abc	refused
+ghcr.io/acme/contracts/checkout@sha512:	ghcr.io/acme/contracts/checkout		sha512:	refused
+ghcr.io/acme/contracts/ledger:1.0.0	ghcr.io/acme/contracts/ledger	1.0.0		ok
+ghcr.io/acme/contracts/payments:2.3.0	ghcr.io/acme/contracts/payments	2.3.0		ok
+ghcr.io/acme/db:2.0.0	ghcr.io/acme/db	2.0.0		ok
+ghcr.io/acme/dep:1.0.0	ghcr.io/acme/dep	1.0.0		ok
+ghcr.io/acme/evil@sha256:	ghcr.io/acme/evil		sha256:	refused
+ghcr.io/acme/go-http:0.9.0	ghcr.io/acme/go-http	0.9.0		ok
+ghcr.io/acme/go-http:1.0.0	ghcr.io/acme/go-http	1.0.0		ok
+ghcr.io/acme/invoices-deploy@sha256:aa	ghcr.io/acme/invoices-deploy		sha256:aa	refused
+ghcr.io/acme/invoices:0.1.0	ghcr.io/acme/invoices	0.1.0		ok
+ghcr.io/acme/invoices:0.9.0	ghcr.io/acme/invoices	0.9.0		ok
+ghcr.io/acme/invoices:1.0.0	ghcr.io/acme/invoices	1.0.0		ok
+ghcr.io/acme/invoices@sha256:	ghcr.io/acme/invoices		sha256:	refused
+ghcr.io/acme/invoices@sha256:7c1d	ghcr.io/acme/invoices		sha256:7c1d	refused
+ghcr.io/acme/invoices@sha256:7c1d2e3f4a5b	ghcr.io/acme/invoices		sha256:7c1d2e3f4a5b	refused
+ghcr.io/acme/invoices@sha256:7c1e000000000000000000000000000000000000000000000000000000000000	ghcr.io/acme/invoices		sha256:7c1e000000000000000000000000000000000000000000000000000000000000	ok
+ghcr.io/acme/invoices@sha256:aa	ghcr.io/acme/invoices		sha256:aa	refused
+ghcr.io/acme/invoices@sha256:dd	ghcr.io/acme/invoices		sha256:dd	refused
+ghcr.io/acme/invoices@sha512:	ghcr.io/acme/invoices		sha512:	refused
+ghcr.io/acme/job:1	ghcr.io/acme/job	1		ok
+ghcr.io/acme/ledger:1.0.0	ghcr.io/acme/ledger	1.0.0		ok
+ghcr.io/acme/ledger:1.2.0	ghcr.io/acme/ledger	1.2.0		ok
+ghcr.io/acme/ledger@sha256:abc	ghcr.io/acme/ledger		sha256:abc	refused
+ghcr.io/acme/legacy:1	ghcr.io/acme/legacy	1		ok
+ghcr.io/acme/newsletter@sha256:	ghcr.io/acme/newsletter		sha256:	refused
+ghcr.io/acme/notification-service-pacto:1.0.0	ghcr.io/acme/notification-service-pacto	1.0.0		ok
+ghcr.io/acme/notify-pacto:1.0.0	ghcr.io/acme/notify-pacto	1.0.0		ok
+ghcr.io/acme/offerings/postgresqlinstance@sha256:abc	ghcr.io/acme/offerings/postgresqlinstance		sha256:abc	refused
+ghcr.io/acme/offerings/xbucket@sha256:7c1d	ghcr.io/acme/offerings/xbucket		sha256:7c1d	refused
+ghcr.io/acme/offerings/xbucket@sha256:9a	ghcr.io/acme/offerings/xbucket		sha256:9a	refused
+ghcr.io/acme/orders:1	ghcr.io/acme/orders	1		ok
+ghcr.io/acme/orders:1.0	ghcr.io/acme/orders	1.0		ok
+ghcr.io/acme/pacto-index@sha256:	ghcr.io/acme/pacto-index		sha256:	refused
+ghcr.io/acme/pacto-inferred/aws/rds/1/eu-west-1/db@sha256:	ghcr.io/acme/pacto-inferred/aws/rds/1/eu-west-1/db		sha256:	refused
+ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.1.0	ghcr.io/acme/pacto-inferred/crossplane-6f1c/services	xbucket_0.0.0-inferred.1.0		ok
+ghcr.io/acme/pacto-inferred/my-idp/services@sha256:	ghcr.io/acme/pacto-inferred/my-idp/services		sha256:	refused
+ghcr.io/acme/pacto-inferred/my-idp/services@sha256:ab12	ghcr.io/acme/pacto-inferred/my-idp/services		sha256:ab12	refused
+ghcr.io/acme/pacto-policy:current	ghcr.io/acme/pacto-policy	current		ok
+ghcr.io/acme/pacto-policy:v1	ghcr.io/acme/pacto-policy	v1		ok
+ghcr.io/acme/pacto-targets:cluster-cluster-uid	ghcr.io/acme/pacto-targets	cluster-cluster-uid		ok
+ghcr.io/acme/pacto-targets:cluster-uid	ghcr.io/acme/pacto-targets	cluster-uid		ok
+ghcr.io/acme/pay:1	ghcr.io/acme/pay	1		ok
+ghcr.io/acme/pay@sha256:1	ghcr.io/acme/pay		sha256:1	refused
+ghcr.io/acme/payments:1.0	ghcr.io/acme/payments	1.0		ok
+ghcr.io/acme/payments:1.0.0	ghcr.io/acme/payments	1.0.0		ok
+ghcr.io/acme/payments:1.0@sha256:abc	ghcr.io/acme/payments	1.0	sha256:abc	refused
+ghcr.io/acme/payments:1.2.0	ghcr.io/acme/payments	1.2.0		ok
+ghcr.io/acme/payments:1.4.0	ghcr.io/acme/payments	1.4.0		ok
+ghcr.io/acme/payments:2.0.0	ghcr.io/acme/payments	2.0.0		ok
+ghcr.io/acme/payments:2.0.1	ghcr.io/acme/payments	2.0.1		ok
+ghcr.io/acme/payments:2.3.0	ghcr.io/acme/payments	2.3.0		ok
+ghcr.io/acme/payments@sha256:abc	ghcr.io/acme/payments		sha256:abc	refused
+ghcr.io/acme/pg:1.0.0	ghcr.io/acme/pg	1.0.0		ok
+ghcr.io/acme/platform-policy:1.0.0	ghcr.io/acme/platform-policy	1.0.0		ok
+ghcr.io/acme/platform/postgresql:16	ghcr.io/acme/platform/postgresql	16		ok
+ghcr.io/acme/platform/postgresql@sha256:abc	ghcr.io/acme/platform/postgresql		sha256:abc	refused
+ghcr.io/acme/platform:v1	ghcr.io/acme/platform	v1		ok
+ghcr.io/acme/policy:current	ghcr.io/acme/policy	current		ok
+ghcr.io/acme/policy:v1	ghcr.io/acme/policy	v1		ok
+ghcr.io/acme/postgresql:16.1.0	ghcr.io/acme/postgresql	16.1.0		ok
+ghcr.io/acme/reports:pacto-accept-draft-1	ghcr.io/acme/reports	pacto-accept-draft-1		ok
+ghcr.io/acme/reports@sha256:	ghcr.io/acme/reports		sha256:	refused
+ghcr.io/acme/reports@sha256:ab	ghcr.io/acme/reports		sha256:ab	refused
+ghcr.io/acme/reports@sha256:abc	ghcr.io/acme/reports		sha256:abc	refused
+ghcr.io/acme/reports@sha256:c41e0123456789abcdef	ghcr.io/acme/reports		sha256:c41e0123456789abcdef	refused
+ghcr.io/acme/reports@sha256:cd	ghcr.io/acme/reports		sha256:cd	refused
+ghcr.io/acme/reports@sha256:ef	ghcr.io/acme/reports		sha256:ef	refused
+ghcr.io/acme/s1:1.0.0	ghcr.io/acme/s1	1.0.0		ok
+ghcr.io/acme/s2:1.0.0	ghcr.io/acme/s2	1.0.0		ok
+ghcr.io/acme/s3:1.0.0	ghcr.io/acme/s3	1.0.0		ok
+ghcr.io/acme/service-pacto:1.0.0	ghcr.io/acme/service-pacto	1.0.0		ok
+ghcr.io/acme/service-pacto:1.0.0@sha256:	ghcr.io/acme/service-pacto	1.0.0	sha256:	refused
+ghcr.io/acme/service-pacto@sha256:	ghcr.io/acme/service-pacto		sha256:	refused
+ghcr.io/acme/service-pacto@sha256:abc123	ghcr.io/acme/service-pacto		sha256:abc123	refused
+ghcr.io/acme/shared:2.0.0	ghcr.io/acme/shared	2.0.0		ok
+ghcr.io/acme/shared:3.0.0	ghcr.io/acme/shared	3.0.0		ok
+ghcr.io/acme/stats:v1	ghcr.io/acme/stats	v1		ok
+ghcr.io/acme/stats@sha256:	ghcr.io/acme/stats		sha256:	refused
+ghcr.io/acme/stats@sha256:abc	ghcr.io/acme/stats		sha256:abc	refused
+ghcr.io/acme/storefront:2.0	ghcr.io/acme/storefront	2.0		ok
+ghcr.io/acme/stripe:0.1.0	ghcr.io/acme/stripe	0.1.0		ok
+ghcr.io/acme/stripe@sha256:7c1d	ghcr.io/acme/stripe		sha256:7c1d	refused
+ghcr.io/acme/stripe@sha256:a	ghcr.io/acme/stripe		sha256:a	refused
+ghcr.io/acme/stripe@sha256:dd	ghcr.io/acme/stripe		sha256:dd	refused
+ghcr.io/acme/svc00:1.0.0	ghcr.io/acme/svc00	1.0.0		ok
+ghcr.io/acme/svc:1	ghcr.io/acme/svc	1		ok
+ghcr.io/acme/svc:1.0	ghcr.io/acme/svc	1.0		ok
+ghcr.io/acme/svc:1.0.0	ghcr.io/acme/svc	1.0.0		ok
+ghcr.io/acme/svc:2.0.0	ghcr.io/acme/svc	2.0.0		ok
+ghcr.io/acme/svc:custom	ghcr.io/acme/svc	custom		ok
+ghcr.io/acme/svc@sha256:abc	ghcr.io/acme/svc		sha256:abc	refused
+ghcr.io/acme/two:1	ghcr.io/acme/two	1		ok
+ghcr.io/acme/web:1	ghcr.io/acme/web	1		ok
+ghcr.io/acme/x:1	ghcr.io/acme/x	1		ok
+ghcr.io/acme/x:1.0.0	ghcr.io/acme/x	1.0.0		ok
+ghcr.io/acme/x:1.2	ghcr.io/acme/x	1.2		ok
+ghcr.io/acme/x@sha256:	ghcr.io/acme/x		sha256:	refused
+ghcr.io/acme:1	ghcr.io/acme	1		ok
+ghcr.io/acme:1.0.0	ghcr.io/acme	1.0.0		ok
+ghcr.io/acme@sha256:	ghcr.io/acme		sha256:	refused
+ghcr.io/bare:1.0.0	ghcr.io/bare	1.0.0		ok
+ghcr.io/dep:1.0.0	ghcr.io/dep	1.0.0		ok
+ghcr.io/e2e/svc:1.0.0	ghcr.io/e2e/svc	1.0.0		ok
+ghcr.io/err:1.0.0	ghcr.io/err	1.0.0		ok
+ghcr.io/foo/bar:1.0.0	ghcr.io/foo/bar	1.0.0		ok
+ghcr.io/foo/bar:1.5.0	ghcr.io/foo/bar	1.5.0		ok
+ghcr.io/foo/bar:2.0.0	ghcr.io/foo/bar	2.0.0		ok
+ghcr.io/foo/bar:v1	ghcr.io/foo/bar	v1		ok
+ghcr.io/foo/bar@sha256:abc	ghcr.io/foo/bar		sha256:abc	refused
+ghcr.io/foo/bar@sha256:abc123	ghcr.io/foo/bar		sha256:abc123	refused
+ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s:0.98.0	ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s	0.98.0		ok
+ghcr.io/opt:2.0.0	ghcr.io/opt	2.0.0		ok
+ghcr.io/org/bbb:1.0.0	ghcr.io/org/bbb	1.0.0		ok
+ghcr.io/org/db-pacto:1.0.0	ghcr.io/org/db-pacto	1.0.0		ok
+ghcr.io/org/dep:1.0.0	ghcr.io/org/dep	1.0.0		ok
+ghcr.io/org/missing:1.0.0	ghcr.io/org/missing	1.0.0		ok
+ghcr.io/org/my-service-pacto:1.0.0	ghcr.io/org/my-service-pacto	1.0.0		ok
+ghcr.io/org/my-service:1.0.0	ghcr.io/org/my-service	1.0.0		ok
+ghcr.io/org/my-service:1.2.3	ghcr.io/org/my-service	1.2.3		ok
+ghcr.io/org/my-service:2.0.0	ghcr.io/org/my-service	2.0.0		ok
+ghcr.io/org/pactos/my-svc:1.0.0	ghcr.io/org/pactos/my-svc	1.0.0		ok
+ghcr.io/org/perf-policy:1.0.0	ghcr.io/org/perf-policy	1.0.0		ok
+ghcr.io/org/repo:tag	ghcr.io/org/repo	tag		ok
+ghcr.io/org/repo@sha256:abc	ghcr.io/org/repo		sha256:abc	refused
+ghcr.io/org/service:1.0.0	ghcr.io/org/service	1.0.0		ok
+ghcr.io/org/service@sha256:abc123	ghcr.io/org/service		sha256:abc123	refused
+ghcr.io/org/svc/nested:1.0.0	ghcr.io/org/svc/nested	1.0.0		ok
+ghcr.io/org/svc:1.0.0	ghcr.io/org/svc	1.0.0		ok
+ghcr.io/org/svc:1.0.0-rc.1	ghcr.io/org/svc	1.0.0-rc.1		ok
+ghcr.io/org/svc:1.0.0@sha256:abc123	ghcr.io/org/svc	1.0.0	sha256:abc123	refused
+ghcr.io/org/svc:2.0.0	ghcr.io/org/svc	2.0.0		ok
+ghcr.io/org/svc:2.1.0	ghcr.io/org/svc	2.1.0		ok
+ghcr.io/org/svc:3.0.0	ghcr.io/org/svc	3.0.0		ok
+ghcr.io/org/svc:latest	ghcr.io/org/svc	latest		ok
+ghcr.io/org/svc:v1.2.0	ghcr.io/org/svc	v1.2.0		ok
+ghcr.io/org/svc@sha256:abc	ghcr.io/org/svc		sha256:abc	refused
+ghcr.io/org/svc@sha256:abc123	ghcr.io/org/svc		sha256:abc123	refused
+ghcr.io/org/svc@sha256:abc123def456789	ghcr.io/org/svc		sha256:abc123def456789	refused
+ghcr.io/org/svc@sha256:abcdef	ghcr.io/org/svc		sha256:abcdef	refused
+ghcr.io/org/svc@sha256:deadbeef	ghcr.io/org/svc		sha256:deadbeef	refused
+ghcr.io/org/zzz:1.0.0	ghcr.io/org/zzz	1.0.0		ok
+ghcr.io/other/api:1	ghcr.io/other/api	1		ok
+ghcr.io/project-zot/zot-minimal:v2.1.20@sha256:73f26433b341f4a319963f7c5e169858663a10565e4037e71605737daee202ee	ghcr.io/project-zot/zot-minimal	v2.1.20	sha256:73f26433b341f4a319963f7c5e169858663a10565e4037e71605737daee202ee	ok
+ghcr.io/test/a:1.0.0	ghcr.io/test/a	1.0.0		ok
+ghcr.io/test/b:1.0.0	ghcr.io/test/b	1.0.0		ok
+ghcr.io/test/badtar:1.0.0	ghcr.io/test/badtar	1.0.0		ok
+ghcr.io/test/badyaml:1.0.0	ghcr.io/test/badyaml	1.0.0		ok
+ghcr.io/test/corrupt:1.0.0	ghcr.io/test/corrupt	1.0.0		ok
+ghcr.io/test/multifile:1.0.0	ghcr.io/test/multifile	1.0.0		ok
+ghcr.io/test/newref:2.0.0	ghcr.io/test/newref	2.0.0		ok
+ghcr.io/test/nopacto:1.0.0	ghcr.io/test/nopacto	1.0.0		ok
+ghcr.io/test/readonly:1.0.0	ghcr.io/test/readonly	1.0.0		ok
+ghcr.io/test/repo:1.0.0	ghcr.io/test/repo	1.0.0		ok
+ghcr.io/test/xdg:1.0.0	ghcr.io/test/xdg	1.0.0		ok
+ghcr.io/trianalab/pacto-delivery:1.0.0	ghcr.io/trianalab/pacto-delivery	1.0.0		ok
+ghcr.io/trianalab/pacto/dashboard:0.24.0	ghcr.io/trianalab/pacto/dashboard	0.24.0		ok
+ghcr.io/trianalab/pacto/dashboard:0.24.2	ghcr.io/trianalab/pacto/dashboard	0.24.2		ok
+ghcr.io/trianalab/pacto/dashboard:0.25.0	ghcr.io/trianalab/pacto/dashboard	0.25.0		ok
+ghcr.io/trianalab/pacto/dashboard:1.0.0	ghcr.io/trianalab/pacto/dashboard	1.0.0		ok
+ghcr.io/trianalab/pacto/dashboard:1.2.3	ghcr.io/trianalab/pacto/dashboard	1.2.3		ok
+ghcr.io/trianalab/pacto/dashboard:3.5.0	ghcr.io/trianalab/pacto/dashboard	3.5.0		ok
+ghcr.io/trianalab/pacto/dashboard:latest	ghcr.io/trianalab/pacto/dashboard	latest		ok
+ghcr.io/trianalab/pacto/dashboard@sha256:	ghcr.io/trianalab/pacto/dashboard		sha256:	refused
+ghcr.io/trianalab/pacto/operator:latest	ghcr.io/trianalab/pacto/operator	latest		ok
+ghcr.io/trianalab/pacto:0.0.0-nope	ghcr.io/trianalab/pacto	0.0.0-nope		ok
+ghcr.io/trianalab/pacto:0.1.0	ghcr.io/trianalab/pacto	0.1.0		ok
+ghcr.io/trianalab/pacto:1	ghcr.io/trianalab/pacto	1		ok
+ghcr.io/trianalab/pacto:4.7.0	ghcr.io/trianalab/pacto	4.7.0		ok
+ghcr.io/trianalab/pacto:latest	ghcr.io/trianalab/pacto	latest		ok
+ghcr.io/trianalab/pacto:test	ghcr.io/trianalab/pacto	test		ok
+ghcr.io/trianalab/pacto@sha256:abcd	ghcr.io/trianalab/pacto		sha256:abcd	refused
+ghcr.io/trianalab/x:1	ghcr.io/trianalab/x	1		ok
+ghcr.io/x/a:1.0.0	ghcr.io/x/a	1.0.0		ok
+ghcr.io/x/api-gateway:1.0.0	ghcr.io/x/api-gateway	1.0.0		ok
+ghcr.io/x/auth-service:1.0.0	ghcr.io/x/auth-service	1.0.0		ok
+ghcr.io/x/b:1.0.0	ghcr.io/x/b	1.0.0		ok
+ghcr.io/x/broken:1.0.0	ghcr.io/x/broken	1.0.0		ok
+ghcr.io/x/cfg:1.0.0	ghcr.io/x/cfg	1.0.0		ok
+ghcr.io/x/d:1	ghcr.io/x/d	1		ok
+ghcr.io/x/d:latest	ghcr.io/x/d	latest		ok
+ghcr.io/x/internal-gl:2.3.0	ghcr.io/x/internal-gl	2.3.0		ok
+ghcr.io/x/ledger:2.0.0	ghcr.io/x/ledger	2.0.0		ok
+ghcr.io/x/missing:1.0.0	ghcr.io/x/missing	1.0.0		ok
+ghcr.io/x/notification-worker:2.0.0	ghcr.io/x/notification-worker	2.0.0		ok
+ghcr.io/x/one:1.0.0	ghcr.io/x/one	1.0.0		ok
+ghcr.io/x/orders:1.0.0	ghcr.io/x/orders	1.0.0		ok
+ghcr.io/x/payments:1.0.0	ghcr.io/x/payments	1.0.0		ok
+ghcr.io/x/payments:1.2.0	ghcr.io/x/payments	1.2.0		ok
+ghcr.io/x/payments:1.2.0@sha256:abcd	ghcr.io/x/payments	1.2.0	sha256:abcd	refused
+ghcr.io/x/payments:1.3.0@sha256:abcd	ghcr.io/x/payments	1.3.0	sha256:abcd	refused
+ghcr.io/x/payments@sha256:abcd	ghcr.io/x/payments		sha256:abcd	refused
+ghcr.io/x/pg:1.0.0	ghcr.io/x/pg	1.0.0		ok
+ghcr.io/x/pg@sha512:	ghcr.io/x/pg		sha512:	refused
+ghcr.io/x/stock:1.0.0	ghcr.io/x/stock	1.0.0		ok
+ghcr.io/x/svc:1.0.0	ghcr.io/x/svc	1.0.0		ok
+ghcr.io/x/svc@sha256:deadbeef	ghcr.io/x/svc		sha256:deadbeef	refused
+ghcr.io/x/two:1.0.0	ghcr.io/x/two	1.0.0		ok
+ghcr.io/x@sha256:	ghcr.io/x		sha256:	refused
+ghcr.io/x@sha256:abc	ghcr.io/x		sha256:abc	refused
+grafana/tempo:2	grafana/tempo	2		ok
+grafana/tempo:2.6	grafana/tempo	2.6		ok
+grafana/tempo:2.6.0	grafana/tempo	2.6.0		ok
+h/a/b@sha256:00	h/a/b		sha256:00	refused
+host/acme/x:y	host/acme/x	y		ok
+index.docker.io/x/b:1.0.0	index.docker.io/x/b	1.0.0		ok
+infra/main.tf:3	infra/main.tf	3		ok
+integrations/kubernetes/cmd/crossplane-adapter/main.go:run	integrations/kubernetes/cmd/crossplane-adapter/main.go	run		ok
+integrations/kubernetes/cmd/delivery/main.go:publishers	integrations/kubernetes/cmd/delivery/main.go	publishers		ok
+integrations/kubernetes/cmd/delivery/main.go:readOnlyOptions	integrations/kubernetes/cmd/delivery/main.go	readOnlyOptions		ok
+integrations/kubernetes/cmd/main.go:addSettings	integrations/kubernetes/cmd/main.go	addSettings		ok
+integrations/kubernetes/cmd/main.go:ownerCheck	integrations/kubernetes/cmd/main.go	ownerCheck		ok
+integrations/kubernetes/internal/producerinstaller/remote.go:UseRegistry	integrations/kubernetes/internal/producerinstaller/remote.go	UseRegistry		ok
+jaegertracing/all-in-one:1	jaegertracing/all-in-one	1		ok
+jaegertracing/all-in-one:1.60	jaegertracing/all-in-one	1.60		ok
+jaegertracing/jaeger:2.0	jaegertracing/jaeger	2.0		ok
+localhost/5000/demo/checkout:1.0.0	localhost/5000/demo/checkout	1.0.0		ok
+localhost/5000/demo/svc:1.0.0	localhost/5000/demo/svc	1.0.0		ok
+localhost:5000/a/b:1.0.0@sha256:	localhost:5000/a/b	1.0.0	sha256:	refused
+localhost:5000/a/b:stream-x	localhost:5000/a/b	stream-x		ok
+localhost:5000/acme/app:1.0.0	localhost:5000/acme/app	1.0.0		ok
+localhost:5000/acme/pay:1.0	localhost:5000/acme/pay	1.0		ok
+localhost:5000/acme/payments@sha256:abc	localhost:5000/acme/payments		sha256:abc	refused
+localhost:5000/acme/svc:1.0.0	localhost:5000/acme/svc	1.0.0		ok
+localhost:5000/app:1	localhost:5000/app	1		ok
+localhost:5000/crossplane:v1.20.0@sha256:abc	localhost:5000/crossplane	v1.20.0	sha256:abc	refused
+localhost:5000/demo/checkout:1.0.0	localhost:5000/demo/checkout	1.0.0		ok
+localhost:5000/demo/checkout@sha256:	localhost:5000/demo/checkout		sha256:	refused
+localhost:5000/demo/svc:1.0.0	localhost:5000/demo/svc	1.0.0		ok
+localhost:5000/demo/x:1	localhost:5000/demo/x	1		ok
+localhost:5000/dev/svc:2.0.0	localhost:5000/dev/svc	2.0.0		ok
+localhost:5000/export:1.0.0	localhost:5000/export	1.0.0		ok
+localhost:5000/payments:1	localhost:5000/payments	1		ok
+localhost:5000/repo:v1	localhost:5000/repo	v1		ok
+localhost:5000/svc:2	localhost:5000/svc	2		ok
+mirror/api:1.0.0	mirror/api	1.0.0		ok
+mirror/leaf:1	mirror/leaf	1		ok
+o.example/acme/api:1.0.0	o.example/acme/api	1.0.0		ok
+oci://				refused
+oci://...@sha256	...		sha256	refused
+oci://../../../../tmp/evil	../../../../tmp/evil			refused
+oci://10.0.0.12:2379/x:1	10.0.0.12:2379/x	1		ok
+oci://127.0.0.1:1/acme/charts	127.0.0.1:1/acme/charts			ok
+oci://127.0.0.1:1/acme/external-catalog@sha256:0000000000000000000000000000000000000000000000000000000000000000	127.0.0.1:1/acme/external-catalog		sha256:0000000000000000000000000000000000000000000000000000000000000000	ok
+oci://127.0.0.1:1/acme/reports:1.0.0	127.0.0.1:1/acme/reports	1.0.0		ok
+oci://127.0.0.1:1/acme/reports@sha256:	127.0.0.1:1/acme/reports		sha256:	refused
+oci://127.0.0.1:1/acme/svc:1.0.0	127.0.0.1:1/acme/svc	1.0.0		ok
+oci://127.0.0.1:1/acme/x:1.0.0	127.0.0.1:1/acme/x	1.0.0		ok
+oci://169.254.169.254/x:1	169.254.169.254/x	1		ok
+oci://REPOSITORY@sha256:DIGEST	REPOSITORY		sha256:DIGEST	refused
+oci://__REG_HOST__/demo/postgresql	__REG_HOST__/demo/postgresql			refused
+oci://a/payment-service@sha256:a	a/payment-service		sha256:a	refused
+oci://a/z	a/z			ok
+oci://acme/http-service:1.0.0	acme/http-service	1.0.0		ok
+oci://attacker.example/x@sha256:	attacker.example/x		sha256:	refused
+oci://attacker.example/x@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	attacker.example/x		sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok
+oci://b/payment-service@sha256:b	b/payment-service		sha256:b	refused
+oci://b/z	b/z			ok
+oci://db.cluster.local/x:1	db.cluster.local/x	1		ok
+oci://docker.io/envoyproxy	docker.io/envoyproxy			ok
+oci://docker.io/envoyproxy/gateway-helm	docker.io/envoyproxy/gateway-helm			ok
+oci://docker.io/envoyproxy/gateway-helm@sha256:aaaa	docker.io/envoyproxy/gateway-helm		sha256:aaaa	refused
+oci://docker.io/envoyproxy/gateway-helm@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7	docker.io/envoyproxy/gateway-helm		sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7	ok
+oci://elsewhere.example/apps/payments	elsewhere.example/apps/payments			ok
+oci://elsewhere.io/invoices	elsewhere.io/invoices			ok
+oci://elsewhere/postgresql-pacto:1.0.0	elsewhere/postgresql-pacto	1.0.0		ok
+oci://europe-docker.pkg.dev/acme/pacto/	europe-docker.pkg.dev/acme/pacto/			refused
+oci://europe-docker.pkg.dev/acme/pacto/pacto-targets	europe-docker.pkg.dev/acme/pacto/pacto-targets			ok
+oci://europe-docker.pkg.dev/acme/pacto/reports:1.0.0	europe-docker.pkg.dev/acme/pacto/reports	1.0.0		ok
+oci://evil.example/p:1	evil.example/p	1		ok
+oci://ex/cfg-svc	ex/cfg-svc			ok
+oci://ex/dep	ex/dep			ok
+oci://ex/ghost	ex/ghost			ok
+oci://ex/leaf	ex/leaf			ok
+oci://example.com/apps/scanner-image	example.com/apps/scanner-image			ok
+oci://example.com/cat:latest	example.com/cat	latest		ok
+oci://example.com/config:1.0	example.com/config	1.0		ok
+oci://example.com/db-config:1.0	example.com/db-config	1.0		ok
+oci://example.com/nowhere:1.0.0	example.com/nowhere	1.0.0		ok
+oci://example.com/own:latest	example.com/own	latest		ok
+oci://example.invalid/pacto-targets	example.invalid/pacto-targets			ok
+oci://example.invalid/svc:1.0.0	example.invalid/svc	1.0.0		ok
+oci://example.test/svc:1.0.0	example.test/svc	1.0.0		ok
+oci://example/orders:1.0	example/orders	1.0		ok
+oci://example/orders:1.0.0	example/orders	1.0.0		ok
+oci://example/svc:1.0.0	example/svc	1.0.0		ok
+oci://ghcr	ghcr			refused
+oci://ghcr.io//	ghcr.io//			refused
+oci://ghcr.io//acme/	ghcr.io//acme/			refused
+oci://ghcr.io/a/b	ghcr.io/a/b			ok
+oci://ghcr.io/a/b:1	ghcr.io/a/b	1		ok
+oci://ghcr.io/a/b:1.0.0	ghcr.io/a/b	1.0.0		ok
+oci://ghcr.io/a/b@sha256:	ghcr.io/a/b		sha256:	refused
+oci://ghcr.io/a/go:1.0.0	ghcr.io/a/go	1.0.0		ok
+oci://ghcr.io/a/go@sha256:	ghcr.io/a/go		sha256:	refused
+oci://ghcr.io/a/orders	ghcr.io/a/orders			ok
+oci://ghcr.io/a/orders:1.0.0	ghcr.io/a/orders	1.0.0		ok
+oci://ghcr.io/a/orders@sha256:	ghcr.io/a/orders		sha256:	refused
+oci://ghcr.io/a/orders@sha256:abc	ghcr.io/a/orders		sha256:abc	refused
+oci://ghcr.io/acme	ghcr.io/acme			ok
+oci://ghcr.io/acme-attacker/x	ghcr.io/acme-attacker/x			ok
+oci://ghcr.io/acme/	ghcr.io/acme/			refused
+oci://ghcr.io/acme/a:1.0.0	ghcr.io/acme/a	1.0.0		ok
+oci://ghcr.io/acme/aaa-pg:18.0.0	ghcr.io/acme/aaa-pg	18.0.0		ok
+oci://ghcr.io/acme/api:1.0.0	ghcr.io/acme/api	1.0.0		ok
+oci://ghcr.io/acme/app	ghcr.io/acme/app			ok
+oci://ghcr.io/acme/app:1.0.0	ghcr.io/acme/app	1.0.0		ok
+oci://ghcr.io/acme/app:1.0.0@sha256:ab	ghcr.io/acme/app	1.0.0	sha256:ab	refused
+oci://ghcr.io/acme/audit	ghcr.io/acme/audit			ok
+oci://ghcr.io/acme/aurora-pg:16.4.0	ghcr.io/acme/aurora-pg	16.4.0		ok
+oci://ghcr.io/acme/auth	ghcr.io/acme/auth			ok
+oci://ghcr.io/acme/auth-service:1.0.0	ghcr.io/acme/auth-service	1.0.0		ok
+oci://ghcr.io/acme/auth:1.0.0	ghcr.io/acme/auth	1.0.0		ok
+oci://ghcr.io/acme/b:1.0.0	ghcr.io/acme/b	1.0.0		ok
+oci://ghcr.io/acme/backend:1.0.0	ghcr.io/acme/backend	1.0.0		ok
+oci://ghcr.io/acme/base-config:1.0.0	ghcr.io/acme/base-config	1.0.0		ok
+oci://ghcr.io/acme/billing	ghcr.io/acme/billing			ok
+oci://ghcr.io/acme/billing:1.0.0	ghcr.io/acme/billing	1.0.0		ok
+oci://ghcr.io/acme/bundle-p:1.0.0	ghcr.io/acme/bundle-p	1.0.0		ok
+oci://ghcr.io/acme/bundle-q:1.0.0	ghcr.io/acme/bundle-q	1.0.0		ok
+oci://ghcr.io/acme/bundle-x:1.0.0	ghcr.io/acme/bundle-x	1.0.0		ok
+oci://ghcr.io/acme/bundle-y:1.0.0	ghcr.io/acme/bundle-y	1.0.0		ok
+oci://ghcr.io/acme/c:1.0.0	ghcr.io/acme/c	1.0.0		ok
+oci://ghcr.io/acme/cache:2.0.0	ghcr.io/acme/cache	2.0.0		ok
+oci://ghcr.io/acme/caller:1.0.0	ghcr.io/acme/caller	1.0.0		ok
+oci://ghcr.io/acme/cart	ghcr.io/acme/cart			ok
+oci://ghcr.io/acme/catalog:1	ghcr.io/acme/catalog	1		ok
+oci://ghcr.io/acme/catalog:latest	ghcr.io/acme/catalog	latest		ok
+oci://ghcr.io/acme/catalog@sha256:	ghcr.io/acme/catalog		sha256:	refused
+oci://ghcr.io/acme/catalog@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ghcr.io/acme/catalog		sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok
+oci://ghcr.io/acme/catalogs/platform:1.0.0	ghcr.io/acme/catalogs/platform	1.0.0		ok
+oci://ghcr.io/acme/cfg:1.0.0	ghcr.io/acme/cfg	1.0.0		ok
+oci://ghcr.io/acme/charts/payments	ghcr.io/acme/charts/payments			ok
+oci://ghcr.io/acme/checkout	ghcr.io/acme/checkout			ok
+oci://ghcr.io/acme/child-a:1.0.0	ghcr.io/acme/child-a	1.0.0		ok
+oci://ghcr.io/acme/child-b:1.0.0	ghcr.io/acme/child-b	1.0.0		ok
+oci://ghcr.io/acme/child-svc:1.0.0	ghcr.io/acme/child-svc	1.0.0		ok
+oci://ghcr.io/acme/config:1.0.0	ghcr.io/acme/config	1.0.0		ok
+oci://ghcr.io/acme/config:2.0.0	ghcr.io/acme/config	2.0.0		ok
+oci://ghcr.io/acme/contracts/ledger:1.0.0	ghcr.io/acme/contracts/ledger	1.0.0		ok
+oci://ghcr.io/acme/contracts/ledger:2.0.0	ghcr.io/acme/contracts/ledger	2.0.0		ok
+oci://ghcr.io/acme/contracts/ledger:2.3.0	ghcr.io/acme/contracts/ledger	2.3.0		ok
+oci://ghcr.io/acme/contracts/payments:2.3.0	ghcr.io/acme/contracts/payments	2.3.0		ok
+oci://ghcr.io/acme/contracts/payments@sha256:	ghcr.io/acme/contracts/payments		sha256:	refused
+oci://ghcr.io/acme/contracts/payments@sha256:ab12	ghcr.io/acme/contracts/payments		sha256:ab12	refused
+oci://ghcr.io/acme/contracts/web	ghcr.io/acme/contracts/web			ok
+oci://ghcr.io/acme/db-config:1.0.0	ghcr.io/acme/db-config	1.0.0		ok
+oci://ghcr.io/acme/db:2	ghcr.io/acme/db	2		ok
+oci://ghcr.io/acme/db:2.0.0	ghcr.io/acme/db	2.0.0		ok
+oci://ghcr.io/acme/dep:1.0.0	ghcr.io/acme/dep	1.0.0		ok
+oci://ghcr.io/acme/deploy/my-svc	ghcr.io/acme/deploy/my-svc			ok
+oci://ghcr.io/acme/deploy/orders	ghcr.io/acme/deploy/orders			ok
+oci://ghcr.io/acme/deploy/payments	ghcr.io/acme/deploy/payments			ok
+oci://ghcr.io/acme/edge-policy	ghcr.io/acme/edge-policy			ok
+oci://ghcr.io/acme/env-vcluster	ghcr.io/acme/env-vcluster			ok
+oci://ghcr.io/acme/environment-vcluster:1.0.0	ghcr.io/acme/environment-vcluster	1.0.0		ok
+oci://ghcr.io/acme/environment-vcluster@sha256:4b2a	ghcr.io/acme/environment-vcluster		sha256:4b2a	refused
+oci://ghcr.io/acme/events	ghcr.io/acme/events			ok
+oci://ghcr.io/acme/gift-cards	ghcr.io/acme/gift-cards			ok
+oci://ghcr.io/acme/go-http-postgres	ghcr.io/acme/go-http-postgres			ok
+oci://ghcr.io/acme/go-http-postgres@sha256:	ghcr.io/acme/go-http-postgres		sha256:	refused
+oci://ghcr.io/acme/go-http:1.0.0	ghcr.io/acme/go-http	1.0.0		ok
+oci://ghcr.io/acme/go-http:1.1.0	ghcr.io/acme/go-http	1.1.0		ok
+oci://ghcr.io/acme/http-service:1.0.0	ghcr.io/acme/http-service	1.0.0		ok
+oci://ghcr.io/acme/http-service:1.1.0	ghcr.io/acme/http-service	1.1.0		ok
+oci://ghcr.io/acme/http-service@sha256:	ghcr.io/acme/http-service		sha256:	refused
+oci://ghcr.io/acme/invoices	ghcr.io/acme/invoices			ok
+oci://ghcr.io/acme/invoices@sha256:abc	ghcr.io/acme/invoices		sha256:abc	refused
+oci://ghcr.io/acme/ledger	ghcr.io/acme/ledger			ok
+oci://ghcr.io/acme/ledger:1.0.0	ghcr.io/acme/ledger	1.0.0		ok
+oci://ghcr.io/acme/ledger:2.3.1	ghcr.io/acme/ledger	2.3.1		ok
+oci://ghcr.io/acme/ledger@sha256:	ghcr.io/acme/ledger		sha256:	refused
+oci://ghcr.io/acme/my-svc	ghcr.io/acme/my-svc			ok
+oci://ghcr.io/acme/my-svc-v2	ghcr.io/acme/my-svc-v2			ok
+oci://ghcr.io/acme/notification-worker	ghcr.io/acme/notification-worker			ok
+oci://ghcr.io/acme/notification-worker-pacto	ghcr.io/acme/notification-worker-pacto			ok
+oci://ghcr.io/acme/order-service-pacto	ghcr.io/acme/order-service-pacto			ok
+oci://ghcr.io/acme/orders	ghcr.io/acme/orders			ok
+oci://ghcr.io/acme/orders-v2	ghcr.io/acme/orders-v2			ok
+oci://ghcr.io/acme/orders-v2:2.0.0	ghcr.io/acme/orders-v2	2.0.0		ok
+oci://ghcr.io/acme/orders:1.0.0	ghcr.io/acme/orders	1.0.0		ok
+oci://ghcr.io/acme/orders@sha256:	ghcr.io/acme/orders		sha256:	refused
+oci://ghcr.io/acme/orders@sha256:1111111111111111111111111111111111111111111111111111111111111111	ghcr.io/acme/orders		sha256:1111111111111111111111111111111111111111111111111111111111111111	ok
+oci://ghcr.io/acme/other	ghcr.io/acme/other			ok
+oci://ghcr.io/acme/other-pacto:1.0.0	ghcr.io/acme/other-pacto	1.0.0		ok
+oci://ghcr.io/acme/pa	ghcr.io/acme/pa			ok
+oci://ghcr.io/acme/pa:1.0.0	ghcr.io/acme/pa	1.0.0		ok
+oci://ghcr.io/acme/pacto-index	ghcr.io/acme/pacto-index			ok
+oci://ghcr.io/acme/pacto-index:latest	ghcr.io/acme/pacto-index	latest		ok
+oci://ghcr.io/acme/pacto-inferred/Not_An_ID	ghcr.io/acme/pacto-inferred/Not_An_ID			refused
+oci://ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0	ghcr.io/acme/pacto-inferred/crossplane-6f1c/services	xbucket_0.0.0-inferred.2.0		ok
+oci://ghcr.io/acme/pacto-inferred/env-a/	ghcr.io/acme/pacto-inferred/env-a/			refused
+oci://ghcr.io/acme/pacto-inferred/my-idp/services:checkout_1.0.0	ghcr.io/acme/pacto-inferred/my-idp/services	checkout_1.0.0		ok
+oci://ghcr.io/acme/pacto-inferred/other-egress	ghcr.io/acme/pacto-inferred/other-egress			ok
+oci://ghcr.io/acme/pacto-inferred/stripe:0.0.2	ghcr.io/acme/pacto-inferred/stripe	0.0.2		ok
+oci://ghcr.io/acme/pacto-targets	ghcr.io/acme/pacto-targets			ok
+oci://ghcr.io/acme/pacto-targets:cluster-	ghcr.io/acme/pacto-targets	cluster-		ok
+oci://ghcr.io/acme/pacto/orders:1.0.0	ghcr.io/acme/pacto/orders	1.0.0		ok
+oci://ghcr.io/acme/parent-svc:1.0.0	ghcr.io/acme/parent-svc	1.0.0		ok
+oci://ghcr.io/acme/paths/http-service	ghcr.io/acme/paths/http-service			ok
+oci://ghcr.io/acme/paths/http-service:1.0.0	ghcr.io/acme/paths/http-service	1.0.0		ok
+oci://ghcr.io/acme/paths/http-service:1.1.0	ghcr.io/acme/paths/http-service	1.1.0		ok
+oci://ghcr.io/acme/paths/http:1.0.0	ghcr.io/acme/paths/http	1.0.0		ok
+oci://ghcr.io/acme/paths/worker	ghcr.io/acme/paths/worker			ok
+oci://ghcr.io/acme/pay:1.0	ghcr.io/acme/pay	1.0		ok
+oci://ghcr.io/acme/pay:1.0.0	ghcr.io/acme/pay	1.0.0		ok
+oci://ghcr.io/acme/pay@sha256:1	ghcr.io/acme/pay		sha256:1	refused
+oci://ghcr.io/acme/pay@sha256:abc	ghcr.io/acme/pay		sha256:abc	refused
+oci://ghcr.io/acme/payment-gateway-pacto	ghcr.io/acme/payment-gateway-pacto			ok
+oci://ghcr.io/acme/payment-service-pacto	ghcr.io/acme/payment-service-pacto			ok
+oci://ghcr.io/acme/payments	ghcr.io/acme/payments			ok
+oci://ghcr.io/acme/payments-api-v3	ghcr.io/acme/payments-api-v3			ok
+oci://ghcr.io/acme/payments-bundle@sha256:b	ghcr.io/acme/payments-bundle		sha256:b	refused
+oci://ghcr.io/acme/payments-deploy	ghcr.io/acme/payments-deploy			ok
+oci://ghcr.io/acme/payments-pacto	ghcr.io/acme/payments-pacto			ok
+oci://ghcr.io/acme/payments-pacto:1.0.0	ghcr.io/acme/payments-pacto	1.0.0		ok
+oci://ghcr.io/acme/payments-service:1.0.0	ghcr.io/acme/payments-service	1.0.0		ok
+oci://ghcr.io/acme/payments:1.0	ghcr.io/acme/payments	1.0		ok
+oci://ghcr.io/acme/payments:1.0.0	ghcr.io/acme/payments	1.0.0		ok
+oci://ghcr.io/acme/payments:1.2.0	ghcr.io/acme/payments	1.2.0		ok
+oci://ghcr.io/acme/payments:2.0.0	ghcr.io/acme/payments	2.0.0		ok
+oci://ghcr.io/acme/payments@sha256:	ghcr.io/acme/payments		sha256:	refused
+oci://ghcr.io/acme/payments@sha256:2222222222222222222222222222222222222222222222222222222222222222	ghcr.io/acme/payments		sha256:2222222222222222222222222222222222222222222222222222222222222222	ok
+oci://ghcr.io/acme/payments@sha256:aa	ghcr.io/acme/payments		sha256:aa	refused
+oci://ghcr.io/acme/payments@sha256:abababababababababababababababababababababababababababababababab	ghcr.io/acme/payments		sha256:abababababababababababababababababababababababababababababababab	ok
+oci://ghcr.io/acme/payments@sha256:abc	ghcr.io/acme/payments		sha256:abc	refused
+oci://ghcr.io/acme/payments@sha256:cc	ghcr.io/acme/payments		sha256:cc	refused
+oci://ghcr.io/acme/pg	ghcr.io/acme/pg			ok
+oci://ghcr.io/acme/pg:1.0.0	ghcr.io/acme/pg	1.0.0		ok
+oci://ghcr.io/acme/pg:16.0.0	ghcr.io/acme/pg	16.0.0		ok
+oci://ghcr.io/acme/pg:16.1.0	ghcr.io/acme/pg	16.1.0		ok
+oci://ghcr.io/acme/pg:17.0.0	ghcr.io/acme/pg	17.0.0		ok
+oci://ghcr.io/acme/platform-app-config	ghcr.io/acme/platform-app-config			ok
+oci://ghcr.io/acme/platform-config-pacto:1.0.0	ghcr.io/acme/platform-config-pacto	1.0.0		ok
+oci://ghcr.io/acme/platform-http-policy:1.0.0	ghcr.io/acme/platform-http-policy	1.0.0		ok
+oci://ghcr.io/acme/platform-policy-pacto:2.0.0	ghcr.io/acme/platform-policy-pacto	2.0.0		ok
+oci://ghcr.io/acme/platform-policy:1.0.0	ghcr.io/acme/platform-policy	1.0.0		ok
+oci://ghcr.io/acme/platform-worker-config	ghcr.io/acme/platform-worker-config			ok
+oci://ghcr.io/acme/platform/postgresql	ghcr.io/acme/platform/postgresql			ok
+oci://ghcr.io/acme/platform/postgresql-evil:16	ghcr.io/acme/platform/postgresql-evil	16		ok
+oci://ghcr.io/acme/platform/postgresql/sub:1	ghcr.io/acme/platform/postgresql/sub	1		ok
+oci://ghcr.io/acme/platform/postgresql:16	ghcr.io/acme/platform/postgresql	16		ok
+oci://ghcr.io/acme/platform/postgresql:16.1.0	ghcr.io/acme/platform/postgresql	16.1.0		ok
+oci://ghcr.io/acme/platform/redis:7	ghcr.io/acme/platform/redis	7		ok
+oci://ghcr.io/acme/platform:1.0.0	ghcr.io/acme/platform	1.0.0		ok
+oci://ghcr.io/acme/platform:1.4.0	ghcr.io/acme/platform	1.4.0		ok
+oci://ghcr.io/acme/policy-a:1.0.0	ghcr.io/acme/policy-a	1.0.0		ok
+oci://ghcr.io/acme/policy-b:1.0.0	ghcr.io/acme/policy-b	1.0.0		ok
+oci://ghcr.io/acme/policy-shared:1.0.0	ghcr.io/acme/policy-shared	1.0.0		ok
+oci://ghcr.io/acme/policy:1	ghcr.io/acme/policy	1		ok
+oci://ghcr.io/acme/policy:1.0.0	ghcr.io/acme/policy	1.0.0		ok
+oci://ghcr.io/acme/policy:2.0.0	ghcr.io/acme/policy	2.0.0		ok
+oci://ghcr.io/acme/postgresql	ghcr.io/acme/postgresql			ok
+oci://ghcr.io/acme/postgresql-17	ghcr.io/acme/postgresql-17			ok
+oci://ghcr.io/acme/postgresql-pacto	ghcr.io/acme/postgresql-pacto			ok
+oci://ghcr.io/acme/postgresql:16.0.1	ghcr.io/acme/postgresql	16.0.1		ok
+oci://ghcr.io/acme/postgresql:16.1.0	ghcr.io/acme/postgresql	16.1.0		ok
+oci://ghcr.io/acme/rabbitmq-pacto	ghcr.io/acme/rabbitmq-pacto			ok
+oci://ghcr.io/acme/redis:1.0.0	ghcr.io/acme/redis	1.0.0		ok
+oci://ghcr.io/acme/redis:2.0.0	ghcr.io/acme/redis	2.0.0		ok
+oci://ghcr.io/acme/redis:7.0.0	ghcr.io/acme/redis	7.0.0		ok
+oci://ghcr.io/acme/redis@sha256:	ghcr.io/acme/redis		sha256:	refused
+oci://ghcr.io/acme/redis@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef	ghcr.io/acme/redis		sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef	ok
+oci://ghcr.io/acme/reports	ghcr.io/acme/reports			ok
+oci://ghcr.io/acme/root	ghcr.io/acme/root			ok
+oci://ghcr.io/acme/root:1.0.0	ghcr.io/acme/root	1.0.0		ok
+oci://ghcr.io/acme/route:1.0.0	ghcr.io/acme/route	1.0.0		ok
+oci://ghcr.io/acme/sec:2.0.0	ghcr.io/acme/sec	2.0.0		ok
+oci://ghcr.io/acme/secret-pa:1.0.0	ghcr.io/acme/secret-pa	1.0.0		ok
+oci://ghcr.io/acme/shared-config-contract:1.0.0	ghcr.io/acme/shared-config-contract	1.0.0		ok
+oci://ghcr.io/acme/shared-config-contract:2.1.0	ghcr.io/acme/shared-config-contract	2.1.0		ok
+oci://ghcr.io/acme/shared-config-pacto:1.0.0	ghcr.io/acme/shared-config-pacto	1.0.0		ok
+oci://ghcr.io/acme/shared:1.0.0	ghcr.io/acme/shared	1.0.0		ok
+oci://ghcr.io/acme/shared:2.0.0	ghcr.io/acme/shared	2.0.0		ok
+oci://ghcr.io/acme/shared:3.0.0	ghcr.io/acme/shared	3.0.0		ok
+oci://ghcr.io/acme/shop:1.0.0	ghcr.io/acme/shop	1.0.0		ok
+oci://ghcr.io/acme/skeletons/python:1.0.0	ghcr.io/acme/skeletons/python	1.0.0		ok
+oci://ghcr.io/acme/specs/stripe@sha256:	ghcr.io/acme/specs/stripe		sha256:	refused
+oci://ghcr.io/acme/stripe	ghcr.io/acme/stripe			ok
+oci://ghcr.io/acme/stripe:1.0.0	ghcr.io/acme/stripe	1.0.0		ok
+oci://ghcr.io/acme/stripe:2023.10.16	ghcr.io/acme/stripe	2023.10.16		ok
+oci://ghcr.io/acme/svc	ghcr.io/acme/svc			ok
+oci://ghcr.io/acme/svc-a	ghcr.io/acme/svc-a			ok
+oci://ghcr.io/acme/svc-v2	ghcr.io/acme/svc-v2			ok
+oci://ghcr.io/acme/svc:1	ghcr.io/acme/svc	1		ok
+oci://ghcr.io/acme/svc:1.0.0	ghcr.io/acme/svc	1.0.0		ok
+oci://ghcr.io/acme/svc:2.0.0	ghcr.io/acme/svc	2.0.0		ok
+oci://ghcr.io/acme/svc:custom	ghcr.io/acme/svc	custom		ok
+oci://ghcr.io/acme/svc@sha256:	ghcr.io/acme/svc		sha256:	refused
+oci://ghcr.io/acme/svc@sha256:0000000000000000000000000000000000000000000000000000000000000000	ghcr.io/acme/svc		sha256:0000000000000000000000000000000000000000000000000000000000000000	ok
+oci://ghcr.io/acme/team/	ghcr.io/acme/team/			refused
+oci://ghcr.io/acme/user-service-pacto	ghcr.io/acme/user-service-pacto			ok
+oci://ghcr.io/acme/web	ghcr.io/acme/web			ok
+oci://ghcr.io/acme/web@sha256:abc	ghcr.io/acme/web		sha256:abc	refused
+oci://ghcr.io/acme/worker:1.0.0	ghcr.io/acme/worker	1.0.0		ok
+oci://ghcr.io/acme/x	ghcr.io/acme/x			ok
+oci://ghcr.io/acme:1.0.0	ghcr.io/acme	1.0.0		ok
+oci://ghcr.io/b/orders	ghcr.io/b/orders			ok
+oci://ghcr.io/checkout/base	ghcr.io/checkout/base			ok
+oci://ghcr.io/checkout/gift-cards	ghcr.io/checkout/gift-cards			ok
+oci://ghcr.io/e2e/	ghcr.io/e2e/			refused
+oci://ghcr.io/ledger:1.0.0	ghcr.io/ledger	1.0.0		ok
+oci://ghcr.io/org/auth-dep:1.0.0	ghcr.io/org/auth-dep	1.0.0		ok
+oci://ghcr.io/org/cache	ghcr.io/org/cache			ok
+oci://ghcr.io/org/contracts/ledger	ghcr.io/org/contracts/ledger			ok
+oci://ghcr.io/org/db:1.0.0	ghcr.io/org/db	1.0.0		ok
+oci://ghcr.io/org/external-svc:1.0.0	ghcr.io/org/external-svc	1.0.0		ok
+oci://ghcr.io/org/from-arg	ghcr.io/org/from-arg			ok
+oci://ghcr.io/org/my-service	ghcr.io/org/my-service			ok
+oci://ghcr.io/org/my-service:1.0.0	ghcr.io/org/my-service	1.0.0		ok
+oci://ghcr.io/org/my-service@sha256:abc123def456	ghcr.io/org/my-service		sha256:abc123def456	refused
+oci://ghcr.io/org/no-tags-dep:1.0.0	ghcr.io/org/no-tags-dep	1.0.0		ok
+oci://ghcr.io/org/offerings/preview-environment@sha256:..	ghcr.io/org/offerings/preview-environment		sha256:..	refused
+oci://ghcr.io/org/postgres:1.0.0	ghcr.io/org/postgres	1.0.0		ok
+oci://ghcr.io/org/redis@sha256:abc	ghcr.io/org/redis		sha256:abc	refused
+oci://ghcr.io/org/repo	ghcr.io/org/repo			ok
+oci://ghcr.io/org/svc	ghcr.io/org/svc			ok
+oci://ghcr.io/org/svc-a	ghcr.io/org/svc-a			ok
+oci://ghcr.io/org/svc-b	ghcr.io/org/svc-b			ok
+oci://ghcr.io/org/svc:1.0.0	ghcr.io/org/svc	1.0.0		ok
+oci://ghcr.io/org/svc:2.0.0	ghcr.io/org/svc	2.0.0		ok
+oci://ghcr.io/org/svc:latest	ghcr.io/org/svc	latest		ok
+oci://ghcr.io/other-org/auth-service	ghcr.io/other-org/auth-service			ok
+oci://ghcr.io/other-org/payments	ghcr.io/other-org/payments			ok
+oci://ghcr.io/other-org/shipping	ghcr.io/other-org/shipping			ok
+oci://ghcr.io/other/ledger:1.0.0	ghcr.io/other/ledger	1.0.0		ok
+oci://ghcr.io/other/pgnext:1.0.0	ghcr.io/other/pgnext	1.0.0		ok
+oci://ghcr.io/platform/environment-vcluster:1.0.0@sha256:	ghcr.io/platform/environment-vcluster	1.0.0	sha256:	refused
+oci://ghcr.io/platform/http-service:1.0.0	ghcr.io/platform/http-service	1.0.0		ok
+oci://ghcr.io/platform/postgresql	ghcr.io/platform/postgresql			ok
+oci://ghcr.io/platform/postgresql@sha256:	ghcr.io/platform/postgresql		sha256:	refused
+oci://ghcr.io/someone-else/pacto-demo/redis	ghcr.io/someone-else/pacto-demo/redis			ok
+oci://ghcr.io/trianalab/charts/pacto-operator	ghcr.io/trianalab/charts/pacto-operator			ok
+oci://ghcr.io/trianalab/pacto-e2e/ledger	ghcr.io/trianalab/pacto-e2e/ledger			ok
+oci://ghcr.io/trianalab/pacto-e2e/payments@sha256:abababababababababababababababababababababababababababababababab	ghcr.io/trianalab/pacto-e2e/payments		sha256:abababababababababababababababababababababababababababababababab	ok
+oci://ghcr.io/trianalab/pacto-old/redis	ghcr.io/trianalab/pacto-old/redis			ok
+oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator	ghcr.io/trianalab/pacto-operator/charts/pacto-operator			ok
+oci://ghcr.io/trianalab/pacto/analytics-pipeline	ghcr.io/trianalab/pacto/analytics-pipeline			ok
+oci://ghcr.io/trianalab/pacto/api-gateway	ghcr.io/trianalab/pacto/api-gateway			ok
+oci://ghcr.io/trianalab/pacto/auth-service	ghcr.io/trianalab/pacto/auth-service			ok
+oci://ghcr.io/trianalab/pacto/auth-service:1.0.0	ghcr.io/trianalab/pacto/auth-service	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/carrier-gateway	ghcr.io/trianalab/pacto/carrier-gateway			ok
+oci://ghcr.io/trianalab/pacto/catalog-service	ghcr.io/trianalab/pacto/catalog-service			ok
+oci://ghcr.io/trianalab/pacto/catalog/agent-sandbox:1.0.0	ghcr.io/trianalab/pacto/catalog/agent-sandbox	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/catalog/bucket:1.0.0	ghcr.io/trianalab/pacto/catalog/bucket	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/catalog/model:1.0.0	ghcr.io/trianalab/pacto/catalog/model	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/catalog/observability:1.0.0	ghcr.io/trianalab/pacto/catalog/observability	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.0.0	ghcr.io/trianalab/pacto/catalog/postgresql	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/catalog/queue:1.0.0	ghcr.io/trianalab/pacto/catalog/queue	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/catalog/secrets-store:1.0.0	ghcr.io/trianalab/pacto/catalog/secrets-store	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/charts/pacto-operator	ghcr.io/trianalab/pacto/charts/pacto-operator			ok
+oci://ghcr.io/trianalab/pacto/email-provider	ghcr.io/trianalab/pacto/email-provider			ok
+oci://ghcr.io/trianalab/pacto/event-bus	ghcr.io/trianalab/pacto/event-bus			ok
+oci://ghcr.io/trianalab/pacto/experiment-service	ghcr.io/trianalab/pacto/experiment-service			ok
+oci://ghcr.io/trianalab/pacto/feature-store	ghcr.io/trianalab/pacto/feature-store			ok
+oci://ghcr.io/trianalab/pacto/fraud-service	ghcr.io/trianalab/pacto/fraud-service			ok
+oci://ghcr.io/trianalab/pacto/fraud-service:1.0.0	ghcr.io/trianalab/pacto/fraud-service	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/frontend	ghcr.io/trianalab/pacto/frontend			ok
+oci://ghcr.io/trianalab/pacto/fulfillment-service	ghcr.io/trianalab/pacto/fulfillment-service			ok
+oci://ghcr.io/trianalab/pacto/gift-cards:0.1.0	ghcr.io/trianalab/pacto/gift-cards	0.1.0		ok
+oci://ghcr.io/trianalab/pacto/http-service:1.0.0	ghcr.io/trianalab/pacto/http-service	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/inventory-service	ghcr.io/trianalab/pacto/inventory-service			ok
+oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart	ghcr.io/trianalab/pacto/mirror/vcluster-chart			ok
+oci://ghcr.io/trianalab/pacto/notification-worker	ghcr.io/trianalab/pacto/notification-worker			ok
+oci://ghcr.io/trianalab/pacto/orders-service	ghcr.io/trianalab/pacto/orders-service			ok
+oci://ghcr.io/trianalab/pacto/orders-service:1.1.0	ghcr.io/trianalab/pacto/orders-service	1.1.0		ok
+oci://ghcr.io/trianalab/pacto/orders-service:1.2.0	ghcr.io/trianalab/pacto/orders-service	1.2.0		ok
+oci://ghcr.io/trianalab/pacto/payments-service	ghcr.io/trianalab/pacto/payments-service			ok
+oci://ghcr.io/trianalab/pacto/payments-service:2.1.0	ghcr.io/trianalab/pacto/payments-service	2.1.0		ok
+oci://ghcr.io/trianalab/pacto/platform-app-config	ghcr.io/trianalab/pacto/platform-app-config			ok
+oci://ghcr.io/trianalab/pacto/platform-app-config:1.0.1	ghcr.io/trianalab/pacto/platform-app-config	1.0.1		ok
+oci://ghcr.io/trianalab/pacto/platform-http-policy	ghcr.io/trianalab/pacto/platform-http-policy			ok
+oci://ghcr.io/trianalab/pacto/platform-http-policy:1.0.1	ghcr.io/trianalab/pacto/platform-http-policy	1.0.1		ok
+oci://ghcr.io/trianalab/pacto/platform-security:1.0.0	ghcr.io/trianalab/pacto/platform-security	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/platform-worker-config	ghcr.io/trianalab/pacto/platform-worker-config			ok
+oci://ghcr.io/trianalab/pacto/postgresql	ghcr.io/trianalab/pacto/postgresql			ok
+oci://ghcr.io/trianalab/pacto/postgresql-ha	ghcr.io/trianalab/pacto/postgresql-ha			ok
+oci://ghcr.io/trianalab/pacto/postgresql-ha:1.0.0	ghcr.io/trianalab/pacto/postgresql-ha	1.0.0		ok
+oci://ghcr.io/trianalab/pacto/postgresql:16.0.1	ghcr.io/trianalab/pacto/postgresql	16.0.1		ok
+oci://ghcr.io/trianalab/pacto/postgresql:16.1.0	ghcr.io/trianalab/pacto/postgresql	16.1.0		ok
+oci://ghcr.io/trianalab/pacto/postgresql:17.0.0	ghcr.io/trianalab/pacto/postgresql	17.0.0		ok
+oci://ghcr.io/trianalab/pacto/recommendations	ghcr.io/trianalab/pacto/recommendations			ok
+oci://ghcr.io/trianalab/pacto/redis	ghcr.io/trianalab/pacto/redis			ok
+oci://ghcr.io/trianalab/pacto/returns-service	ghcr.io/trianalab/pacto/returns-service			ok
+oci://ghcr.io/trianalab/pacto/shipping-rates	ghcr.io/trianalab/pacto/shipping-rates			ok
+oci://ghcr.io/trianalab/pacto/storefront-web:1.3.0	ghcr.io/trianalab/pacto/storefront-web	1.3.0		ok
+oci://ghcr.io/trianalab/pacto/stripe-api	ghcr.io/trianalab/pacto/stripe-api			ok
+oci://ghcr.io/trianalab/pacto/stripe-api:2024.01.01	ghcr.io/trianalab/pacto/stripe-api	2024.01.01		ok
+oci://ghcr.io/trianalab/pacto/ticketing-service	ghcr.io/trianalab/pacto/ticketing-service			ok
+oci://ghcr.io/trianalab/pacto/ticketing-service:1.2.0	ghcr.io/trianalab/pacto/ticketing-service	1.2.0		ok
+oci://ghcr.io/valkey-io/valkey-helm/valkey	ghcr.io/valkey-io/valkey-helm/valkey			ok
+oci://ghcr.io/x	ghcr.io/x			ok
+oci://ghcr.io/x/c:1	ghcr.io/x/c	1		ok
+oci://ghcr.io/x/c@sha256:	ghcr.io/x/c		sha256:	refused
+oci://ghcr.io/x/y	ghcr.io/x/y			ok
+oci://ghcr.io/x:1.0	ghcr.io/x	1.0		ok
+oci://ghcr.io/x:tag	ghcr.io/x	tag		ok
+oci://ghcr.io/x@sha256:	ghcr.io/x		sha256:	refused
+oci://ghcr.io/x@sha256:abc	ghcr.io/x		sha256:abc	refused
+oci://h:5000/a/b	h:5000/a/b			ok
+oci://host/path	host/path			ok
+oci://kubernetes.default.svc/x:1	kubernetes.default.svc/x	1		ok
+oci://legacy-harbor.acme/apps/	legacy-harbor.acme/apps/			refused
+oci://localhost:1/acme	localhost:1/acme			ok
+oci://localhost:5000/a..b:1	localhost:5000/a..b	1		refused
+oci://localhost:5000/acme/ledger	localhost:5000/acme/ledger			ok
+oci://localhost:5000/acme/ledger:1.0.0	localhost:5000/acme/ledger	1.0.0		ok
+oci://localhost:5000/acme/payments@sha256:abc	localhost:5000/acme/payments		sha256:abc	refused
+oci://localhost:5000/c/payments	localhost:5000/c/payments			ok
+oci://localhost:5000/payments:1.0.0	localhost:5000/payments	1.0.0		ok
+oci://nowhere/other	nowhere/other			ok
+oci://nowhere/thing	nowhere/thing			ok
+oci://other.example/a:1	other.example/a	1		ok
+oci://other.example/p:1	other.example/p	1		ok
+oci://other.example/x:1	other.example/x	1		ok
+oci://other.example/x:2	other.example/x	2		ok
+oci://other.io/x	other.io/x			ok
+oci://other.io/x/postgresql	other.io/x/postgresql			ok
+oci://pacto-registry.pacto-system.svc.cluster.local:5000/acme/apps/invoices	pacto-registry.pacto-system.svc.cluster.local:5000/acme/apps/invoices			ok
+oci://pacto-registry.pacto-system.svc.cluster.local:5000/apps/checkout	pacto-registry.pacto-system.svc.cluster.local:5000/apps/checkout			ok
+oci://pacto-registry.pacto-system.svc.cluster.local:5000/apps/orders	pacto-registry.pacto-system.svc.cluster.local:5000/apps/orders			ok
+oci://pacto-registry.pacto-system.svc.cluster.local:5000/charts/payments	pacto-registry.pacto-system.svc.cluster.local:5000/charts/payments			ok
+oci://pacto-registry.pacto-system.svc.cluster.local:5000/story/deploy/fraud	pacto-registry.pacto-system.svc.cluster.local:5000/story/deploy/fraud			ok
+oci://pacto-registry.platform.svc:5000/charts/pacto-operator	pacto-registry.platform.svc:5000/charts/pacto-operator			ok
+oci://partners.acme.com/pacto/platform-app-config	partners.acme.com/pacto/platform-app-config			ok
+oci://partners.acme.com/pacto/platform-http-policy	partners.acme.com/pacto/platform-http-policy			ok
+oci://quay.io/jetstack/charts/cert-manager	quay.io/jetstack/charts/cert-manager			ok
+oci://quay.io/jetstack/charts/cert-manager:v1.21.3	quay.io/jetstack/charts/cert-manager	v1.21.3		ok
+oci://quay.io/jetstack/charts/cert-manager@sha256:bbbb	quay.io/jetstack/charts/cert-manager		sha256:bbbb	refused
+oci://quay.io/jetstack/charts/cert-manager@sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240	quay.io/jetstack/charts/cert-manager		sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240	ok
+oci://quay.io/redhat-ai-services/modelcar-catalog:gpt-oss-20b@sha256:623e99c0f3d6e5c82a115585d3d6dae6ce3aa0659369e653fbeb1cc37e5c412e	quay.io/redhat-ai-services/modelcar-catalog	gpt-oss-20b	sha256:623e99c0f3d6e5c82a115585d3d6dae6ce3aa0659369e653fbeb1cc37e5c412e	ok
+oci://quay.io/redhat-ai-services/modelcar-catalog:granite-3.1-8b-instruct@sha256:f56f353421807e5c8cd6b93eace2e1b9d65cc6aa60b2b9b8f23e0adb2617580a	quay.io/redhat-ai-services/modelcar-catalog	granite-3.1-8b-instruct	sha256:f56f353421807e5c8cd6b93eace2e1b9d65cc6aa60b2b9b8f23e0adb2617580a	ok
+oci://r.example/a:1	r.example/a	1		ok
+oci://r.example/acme/orders:1.0.0	r.example/acme/orders	1.0.0		ok
+oci://r.example/acme/pacto-index	r.example/acme/pacto-index			ok
+oci://r.example/acme/pay:1.0.0	r.example/acme/pay	1.0.0		ok
+oci://r.example/acme/web:1.0.0	r.example/acme/web	1.0.0		ok
+oci://r.example/app:1.0.0	r.example/app	1.0.0		ok
+oci://r.example/app@sha256:	r.example/app		sha256:	refused
+oci://r.example/auth	r.example/auth			ok
+oci://r.example/c:1	r.example/c	1		ok
+oci://r.example/c@sha256:	r.example/c		sha256:	refused
+oci://r.example/cfg:1	r.example/cfg	1		ok
+oci://r.example/p:1	r.example/p	1		ok
+oci://r.example/v/stripe	r.example/v/stripe			ok
+oci://r.example/vendors/legacy-mq@sha256:	r.example/vendors/legacy-mq		sha256:	refused
+oci://r.io/a/b:1.0.0	r.io/a/b	1.0.0		ok
+oci://r.io/acme/	r.io/acme/			refused
+oci://r.io/acme/api	r.io/acme/api			ok
+oci://r.io/acme/c	r.io/acme/c			ok
+oci://r.io/acme/chart	r.io/acme/chart			ok
+oci://r.io/acme/deploy/payments	r.io/acme/deploy/payments			ok
+oci://r.io/acme/images/payments	r.io/acme/images/payments			ok
+oci://r.io/acme/ledger	r.io/acme/ledger			ok
+oci://r.io/acme/ledger-v2	r.io/acme/ledger-v2			ok
+oci://r.io/acme/payments	r.io/acme/payments			ok
+oci://r.io/acme/svc	r.io/acme/svc			ok
+oci://r.io/acme/team/invoices	r.io/acme/team/invoices			ok
+oci://r.io/acme/web	r.io/acme/web			ok
+oci://r.io/app	r.io/app			ok
+oci://r.io/ledger	r.io/ledger			ok
+oci://r.io/ledger:1	r.io/ledger	1		ok
+oci://r.io/ledger:1.0.0	r.io/ledger	1.0.0		ok
+oci://r.io/ledger@sha256:0	r.io/ledger		sha256:0	refused
+oci://r.io/p@sha256:1	r.io/p		sha256:1	refused
+oci://r.io/pg:1	r.io/pg	1		ok
+oci://r.io/pg:1.0.0	r.io/pg	1.0.0		ok
+oci://r.io/stripe	r.io/stripe			ok
+oci://r.io/team/db:1.0.0	r.io/team/db	1.0.0		ok
+oci://r/a	r/a			ok
+oci://r/a/other	r/a/other			ok
+oci://r/a/svc	r/a/svc			ok
+oci://r/a:1	r/a	1		ok
+oci://r/a:1.0.0	r/a	1.0.0		ok
+oci://r/a:1@sha256:d	r/a	1	sha256:d	refused
+oci://r/a@sha256:	r/a		sha256:	refused
+oci://r/a@sha256:c0	r/a		sha256:c0	refused
+oci://r/acme/offerings/pg:1.0.0	r/acme/offerings/pg	1.0.0		ok
+oci://r/acme/pacto-inferred/p/services:xbucket_0.0.0-inferred.2.0	r/acme/pacto-inferred/p/services	xbucket_0.0.0-inferred.2.0		ok
+oci://r/acme/pacto-targets:cluster-a	r/acme/pacto-targets	cluster-a		ok
+oci://r/acme/pacto-targets:cluster-b	r/acme/pacto-targets	cluster-b		ok
+oci://r/acme/payments:2.0.0	r/acme/payments	2.0.0		ok
+oci://r/acme/platform/producers/provider-aws:1.14.0@sha256:a	r/acme/platform/producers/provider-aws	1.14.0	sha256:a	refused
+oci://r/acme/stripe:1.0.0@sha256:d	r/acme/stripe	1.0.0	sha256:d	refused
+oci://r/acme/web:0.1.0@sha256:a	r/acme/web	0.1.0	sha256:a	refused
+oci://r/alpha	r/alpha			ok
+oci://r/app	r/app			ok
+oci://r/app:1.0.0	r/app	1.0.0		ok
+oci://r/b	r/b			ok
+oci://r/base:1.0.0	r/base	1.0.0		ok
+oci://r/bravo	r/bravo			ok
+oci://r/bundle-p	r/bundle-p			ok
+oci://r/bundle-q	r/bundle-q			ok
+oci://r/bundle-x	r/bundle-x			ok
+oci://r/bundle-y	r/bundle-y			ok
+oci://r/c:1	r/c	1		ok
+oci://r/c:1@sha256:d	r/c	1	sha256:d	refused
+oci://r/c@sha256:	r/c		sha256:	refused
+oci://r/c@sha256:c	r/c		sha256:c	refused
+oci://r/cache	r/cache			ok
+oci://r/cfg	r/cfg			ok
+oci://r/charlie	r/charlie			ok
+oci://r/child	r/child			ok
+oci://r/child-a	r/child-a			ok
+oci://r/child-b	r/child-b			ok
+oci://r/consumer:1.0.0	r/consumer	1.0.0		ok
+oci://r/db	r/db			ok
+oci://r/db:1	r/db	1		ok
+oci://r/db:1.0.0	r/db	1.0.0		ok
+oci://r/env	r/env			ok
+oci://r/env:1.0.0	r/env	1.0.0		ok
+oci://r/env@sha256:ab	r/env		sha256:ab	refused
+oci://r/environment-vcluster:1.0.0	r/environment-vcluster	1.0.0		ok
+oci://r/failed	r/failed			ok
+oci://r/fraud	r/fraud			ok
+oci://r/g:1@sha256:d	r/g	1	sha256:d	refused
+oci://r/g:2@sha256:e	r/g	2	sha256:e	refused
+oci://r/gone:1	r/gone	1		ok
+oci://r/http-service:1.0.0	r/http-service	1.0.0		ok
+oci://r/i:1@sha256:d	r/i	1	sha256:d	refused
+oci://r/leaf	r/leaf			ok
+oci://r/leaf-a	r/leaf-a			ok
+oci://r/leaf-b	r/leaf-b			ok
+oci://r/leaf:1.0.0	r/leaf	1.0.0		ok
+oci://r/ledger	r/ledger			ok
+oci://r/legacy	r/legacy			ok
+oci://r/met	r/met			ok
+oci://r/mid	r/mid			ok
+oci://r/mike	r/mike			ok
+oci://r/missing	r/missing			ok
+oci://r/missing@sha256:a	r/missing		sha256:a	refused
+oci://r/nested	r/nested			ok
+oci://r/new	r/new			ok
+oci://r/november	r/november			ok
+oci://r/o:1.0.0@sha256:a	r/o	1.0.0	sha256:a	refused
+oci://r/old	r/old			ok
+oci://r/orders	r/orders			ok
+oci://r/other	r/other			ok
+oci://r/other:1	r/other	1		ok
+oci://r/other:1.0.0	r/other	1.0.0		ok
+oci://r/p	r/p			ok
+oci://r/p:1	r/p	1		ok
+oci://r/p:1.0.0	r/p	1.0.0		ok
+oci://r/p:2	r/p	2		ok
+oci://r/p@sha256:1	r/p		sha256:1	refused
+oci://r/p@sha256:c	r/p		sha256:c	refused
+oci://r/pactos/payments	r/pactos/payments			ok
+oci://r/pay	r/pay			ok
+oci://r/pay-agent@sha256:c0	r/pay-agent		sha256:c0	refused
+oci://r/pay:1.0.0	r/pay	1.0.0		ok
+oci://r/pay:1.4.0	r/pay	1.4.0		ok
+oci://r/pay@sha256:2222222222222222222222222222222222222222222222222222222222222222	r/pay		sha256:2222222222222222222222222222222222222222222222222222222222222222	ok
+oci://r/pay@sha256:aa	r/pay		sha256:aa	refused
+oci://r/pay@sha256:bb	r/pay		sha256:bb	refused
+oci://r/pay@sha256:c	r/pay		sha256:c	refused
+oci://r/pay@sha256:cc	r/pay		sha256:cc	refused
+oci://r/pay@sha256:dd	r/pay		sha256:dd	refused
+oci://r/payments	r/payments			ok
+oci://r/payments@sha256:c	r/payments		sha256:c	refused
+oci://r/pg	r/pg			ok
+oci://r/pg2	r/pg2			ok
+oci://r/pg:1.0.0	r/pg	1.0.0		ok
+oci://r/pg:16.1.0	r/pg	16.1.0		ok
+oci://r/pg:1@sha256:d	r/pg	1	sha256:d	refused
+oci://r/pg@sha256:abc	r/pg		sha256:abc	refused
+oci://r/plain	r/plain			ok
+oci://r/platform:1.0.0	r/platform	1.0.0		ok
+oci://r/platform:2.0.0	r/platform	2.0.0		ok
+oci://r/pol	r/pol			ok
+oci://r/policy:1.0.0	r/policy	1.0.0		ok
+oci://r/postgresql:16.1.0	r/postgresql	16.1.0		ok
+oci://r/q	r/q			ok
+oci://r/q:1	r/q	1		ok
+oci://r/quiet	r/quiet			ok
+oci://r/redis	r/redis			ok
+oci://r/refused	r/refused			ok
+oci://r/root	r/root			ok
+oci://r/s/go@sha256:	r/s/go		sha256:	refused
+oci://r/s@sha256:ab	r/s		sha256:ab	refused
+oci://r/sec	r/sec			ok
+oci://r/sec-a	r/sec-a			ok
+oci://r/sec-b	r/sec-b			ok
+oci://r/shared	r/shared			ok
+oci://r/stock:1	r/stock	1		ok
+oci://r/unfetched	r/unfetched			ok
+oci://r/valid	r/valid			ok
+oci://r/vcluster	r/vcluster			ok
+oci://r/web@sha256:aa	r/web		sha256:aa	refused
+oci://r/x	r/x			ok
+oci://r/x@sha256:1	r/x		sha256:1	refused
+oci://r/zeta	r/zeta			ok
+oci://r:5000/a/svc	r:5000/a/svc			ok
+oci://r:5000/a/svc:1.0	r:5000/a/svc	1.0		ok
+oci://r:5000/a/svc:2	r:5000/a/svc	2		ok
+oci://r:5000/a/svc@sha256:0	r:5000/a/svc		sha256:0	refused
+oci://reg.example/ACME/orders:1	reg.example/ACME/orders	1		refused
+oci://reg.example/a	reg.example/a			ok
+oci://reg.example/acme	reg.example/acme			ok
+oci://reg.example/acme/	reg.example/acme/			refused
+oci://reg.example/acme/Pacto-Targets	reg.example/acme/Pacto-Targets			refused
+oci://reg.example/acme/environment-vcluster@sha256:4b2a	reg.example/acme/environment-vcluster		sha256:4b2a	refused
+oci://reg.example/acme/environment-vcluster@sha256:4b2a000000000000000000000000000000000000000000000000000000000000	reg.example/acme/environment-vcluster		sha256:4b2a000000000000000000000000000000000000000000000000000000000000	ok
+oci://reg.example/acme/ledger@sha256:	reg.example/acme/ledger		sha256:	refused
+oci://reg.example/acme/payments	reg.example/acme/payments			ok
+oci://reg.example/acme/payments:1.4.0	reg.example/acme/payments	1.4.0		ok
+oci://reg.example/acme/payments@sha256:	reg.example/acme/payments		sha256:	refused
+oci://reg.example/acme/payments@sha256:abc	reg.example/acme/payments		sha256:abc	refused
+oci://reg.example/acme/webapp@sha256:	reg.example/acme/webapp		sha256:	refused
+oci://reg.example/apps/	reg.example/apps/			refused
+oci://reg.example/apps/orders	reg.example/apps/orders			ok
+oci://reg.example/apps/payments	reg.example/apps/payments			ok
+oci://reg.example/apps/payments-argo	reg.example/apps/payments-argo			ok
+oci://reg.example/apps/payments-deploy	reg.example/apps/payments-deploy			ok
+oci://reg.example/b	reg.example/b			ok
+oci://reg.example/charts/payments	reg.example/charts/payments			ok
+oci://reg.example/db/pg-images	reg.example/db/pg-images			ok
+oci://reg.example/db/pg-images:16	reg.example/db/pg-images	16		ok
+oci://reg.example/dup:1	reg.example/dup	1		ok
+oci://reg.example/dup:2	reg.example/dup	2		ok
+oci://reg.example/finance/ledger	reg.example/finance/ledger			ok
+oci://reg.example/gone	reg.example/gone			ok
+oci://reg.example/ledger	reg.example/ledger			ok
+oci://reg.example/ledger:1	reg.example/ledger	1		ok
+oci://reg.example/ledger:2	reg.example/ledger	2		ok
+oci://reg.example/local:1	reg.example/local	1		ok
+oci://reg.example/missing	reg.example/missing			ok
+oci://reg.example/offerings/environment-vcluster:1.0.0	reg.example/offerings/environment-vcluster	1.0.0		ok
+oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:	reg.example/offerings/environment-vcluster	1.0.0	sha256:	refused
+oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:4b2a	reg.example/offerings/environment-vcluster	1.0.0	sha256:4b2a	refused
+oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:pg	reg.example/offerings/environment-vcluster	1.0.0	sha256:pg	refused
+oci://reg.example/offerings/postgresql	reg.example/offerings/postgresql			ok
+oci://reg.example/offerings/postgresql:1.0.0	reg.example/offerings/postgresql	1.0.0		ok
+oci://reg.example/offerings/postgresql:16.1.0	reg.example/offerings/postgresql	16.1.0		ok
+oci://reg.example/offerings/postgresql:16.1.0@sha256:pg	reg.example/offerings/postgresql	16.1.0	sha256:pg	refused
+oci://reg.example/offerings/postgresql@sha256:	reg.example/offerings/postgresql		sha256:	refused
+oci://reg.example/one	reg.example/one			ok
+oci://reg.example/orders	reg.example/orders			ok
+oci://reg.example/orders:1	reg.example/orders	1		ok
+oci://reg.example/orders:2	reg.example/orders	2		ok
+oci://reg.example/orders@sha256:	reg.example/orders		sha256:	refused
+oci://reg.example/orders@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	reg.example/orders		sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok
+oci://reg.example/orders@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	reg.example/orders		sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	ok
+oci://reg.example/other	reg.example/other			ok
+oci://reg.example/pactos/	reg.example/pactos/			refused
+oci://reg.example/pactos/events-v2	reg.example/pactos/events-v2			ok
+oci://reg.example/pactos/ledger@sha256:	reg.example/pactos/ledger		sha256:	refused
+oci://reg.example/pactos/orders	reg.example/pactos/orders			ok
+oci://reg.example/pactos/other	reg.example/pactos/other			ok
+oci://reg.example/pactos/payments	reg.example/pactos/payments			ok
+oci://reg.example/pactos/payments@sha256:	reg.example/pactos/payments		sha256:	refused
+oci://reg.example/pactos/payments@sha256:1111111111111111111111111111111111111111111111111111111111111111	reg.example/pactos/payments		sha256:1111111111111111111111111111111111111111111111111111111111111111	ok
+oci://reg.example/pactos/payments@sha256:2222222222222222222222222222222222222222222222222222222222222222	reg.example/pactos/payments		sha256:2222222222222222222222222222222222222222222222222222222222222222	ok
+oci://reg.example/pactos/shipping	reg.example/pactos/shipping			ok
+oci://reg.example/pay:1.0.0	reg.example/pay	1.0.0		ok
+oci://reg.example/payments	reg.example/payments			ok
+oci://reg.example/platform	reg.example/platform			ok
+oci://reg.example/shared	reg.example/shared			ok
+oci://reg.example/skewed:1	reg.example/skewed	1		ok
+oci://reg.example/skewed@sha256:	reg.example/skewed		sha256:	refused
+oci://reg.example/tagged:1	reg.example/tagged	1		ok
+oci://reg.example/team-secret/ledger@sha256:	reg.example/team-secret/ledger		sha256:	refused
+oci://reg.example/team/orders:1.0.0	reg.example/team/orders	1.0.0		ok
+oci://reg.example/team/orders:latest	reg.example/team/orders	latest		ok
+oci://reg.example/team/orders@sha256:	reg.example/team/orders		sha256:	refused
+oci://reg.example/team/payments@sha256:	reg.example/team/payments		sha256:	refused
+oci://reg.example/two	reg.example/two			ok
+oci://reg.example/vault:1	reg.example/vault	1		ok
+oci://reg.example/x:1.0.0	reg.example/x	1.0.0		ok
+oci://reg.io/acme/	reg.io/acme/			refused
+oci://reg.io/acme/a@sha256:d	reg.io/acme/a		sha256:d	refused
+oci://reg.io/acme/charts/x:1.0.0	reg.io/acme/charts/x	1.0.0		ok
+oci://reg.io/acme/contracts/	reg.io/acme/contracts/			refused
+oci://reg.io/acme/contracts/audit	reg.io/acme/contracts/audit			ok
+oci://reg.io/acme/contracts/audit:1.4.0	reg.io/acme/contracts/audit	1.4.0		ok
+oci://reg.io/acme/contracts/audit@sha256:bb	reg.io/acme/contracts/audit		sha256:bb	refused
+oci://reg.io/acme/contracts/canary	reg.io/acme/contracts/canary			ok
+oci://reg.io/acme/contracts/kms	reg.io/acme/contracts/kms			ok
+oci://reg.io/acme/contracts/ledger	reg.io/acme/contracts/ledger			ok
+oci://reg.io/acme/contracts/ledger:2.3.1	reg.io/acme/contracts/ledger	2.3.1		ok
+oci://reg.io/acme/contracts/ledger@sha256:aa	reg.io/acme/contracts/ledger		sha256:aa	refused
+oci://reg.io/acme/contracts/payments	reg.io/acme/contracts/payments			ok
+oci://reg.io/acme/contracts/payments:2.3.0	reg.io/acme/contracts/payments	2.3.0		ok
+oci://reg.io/acme/contracts/payments@sha256:aa	reg.io/acme/contracts/payments		sha256:aa	refused
+oci://reg.io/acme/db:1.0.0@sha256:a	reg.io/acme/db	1.0.0	sha256:a	refused
+oci://reg.io/acme/gone:1.0.0	reg.io/acme/gone	1.0.0		ok
+oci://reg.io/acme/gone:1.0.0@sha256:d	reg.io/acme/gone	1.0.0	sha256:d	refused
+oci://reg.io/acme/hidden:1.0.0@sha256:d	reg.io/acme/hidden	1.0.0	sha256:d	refused
+oci://reg.io/acme/http-postgres:0.9.0	reg.io/acme/http-postgres	0.9.0		ok
+oci://reg.io/acme/http-postgres:1.0.0	reg.io/acme/http-postgres	1.0.0		ok
+oci://reg.io/acme/orders:draft-1	reg.io/acme/orders	draft-1		ok
+oci://reg.io/acme/paths/etl:1.0.0@sha256:ab	reg.io/acme/paths/etl	1.0.0	sha256:ab	refused
+oci://reg.io/acme/pay:draft-1	reg.io/acme/pay	draft-1		ok
+oci://reg.io/acme/pg:1.0.0	reg.io/acme/pg	1.0.0		ok
+oci://reg.io/acme/platform/charts/cache@sha256:1111111111111111111111111111111111111111111111111111111111111111	reg.io/acme/platform/charts/cache		sha256:1111111111111111111111111111111111111111111111111111111111111111	ok
+oci://reg.io/acme/platform/charts/cloudnative-pg@sha256:4b2a000000000000000000000000000000000000000000000000000000000000	reg.io/acme/platform/charts/cloudnative-pg		sha256:4b2a000000000000000000000000000000000000000000000000000000000000	ok
+oci://reg.io/acme/postgresql	reg.io/acme/postgresql			ok
+oci://reg.io/acme/postgresql:1.0.0	reg.io/acme/postgresql	1.0.0		ok
+oci://reg.io/acme/redis	reg.io/acme/redis			ok
+oci://reg.io/acme/seen:1.0.0@sha256:d	reg.io/acme/seen	1.0.0	sha256:d	refused
+oci://reg.io/acme/seen@sha256:d	reg.io/acme/seen		sha256:d	refused
+oci://reg.io/acme/shared	reg.io/acme/shared			ok
+oci://reg.io/acme/shared:1.0.0	reg.io/acme/shared	1.0.0		ok
+oci://reg.io/acme/worker:1.0.0	reg.io/acme/worker	1.0.0		ok
+oci://reg.io/c/payments:2.3.0	reg.io/c/payments	2.3.0		ok
+oci://reg.io/fraud	reg.io/fraud			ok
+oci://reg.io/ledger	reg.io/ledger			ok
+oci://reg.io/s/node@sha256:	reg.io/s/node		sha256:	refused
+oci://reg.io:5000/acme/pg:1.0.0@sha256:ab	reg.io:5000/acme/pg	1.0.0	sha256:ab	refused
+oci://reg/acme-two/	reg/acme-two/			refused
+oci://reg/acme/	reg/acme/			refused
+oci://reg/acme/apps/invoices	reg/acme/apps/invoices			ok
+oci://reg/acme/apps/other	reg/acme/apps/other			ok
+oci://reg/acme/invoices:1	reg/acme/invoices	1		ok
+oci://reg/acme/ledger@sha256:	reg/acme/ledger		sha256:	refused
+oci://reg/acme/payments:2.0.0	reg/acme/payments	2.0.0		ok
+oci://reg/acme/web-bundle	reg/acme/web-bundle			ok
+oci://reg/acme/web@sha256:00	reg/acme/web		sha256:00	refused
+oci://reg/acme/xpostgresql@sha256:	reg/acme/xpostgresql		sha256:	refused
+oci://reg/api@sha256:abc	reg/api		sha256:abc	refused
+oci://reg/apps/payments	reg/apps/payments			ok
+oci://reg/b	reg/b			ok
+oci://reg/b-renamed	reg/b-renamed			ok
+oci://reg/db	reg/db			ok
+oci://reg/missing	reg/missing			ok
+oci://reg/p	reg/p			ok
+oci://reg/pacto/payments	reg/pacto/payments			ok
+oci://reg/pactos/payments	reg/pactos/payments			ok
+oci://reg/pactos/payments:1.0	reg/pactos/payments	1.0		ok
+oci://reg/payments-deploy	reg/payments-deploy			ok
+oci://reg/platform/base-config	reg/platform/base-config			ok
+oci://reg/platform/other:17.0.0	reg/platform/other	17.0.0		ok
+oci://reg/platform/pg-next:17.0.0	reg/platform/pg-next	17.0.0		ok
+oci://reg/remote:1.0.0	reg/remote	1.0.0		ok
+oci://reg:5000/a/b/	reg:5000/a/b/			refused
+oci://reg:5000/acme/pacto-targets:cluster-a	reg:5000/acme/pacto-targets	cluster-a		ok
+oci://registry.acme.com/db/postgresql	registry.acme.com/db/postgresql			ok
+oci://registry.acme/mirror/pacto-operator	registry.acme/mirror/pacto-operator			ok
+oci://registry.example.com/acme/pacto-inferred/stripe	registry.example.com/acme/pacto-inferred/stripe			ok
+oci://registry.example.com/pacto-demo/redis	registry.example.com/pacto-demo/redis			ok
+oci://registry.example.com/vendors/stripe	registry.example.com/vendors/stripe			ok
+oci://registry.example.com/vendors/stripe-openapi	registry.example.com/vendors/stripe-openapi			ok
+oci://registry.example.com/vendors/stripe-openapi@sha256:	registry.example.com/vendors/stripe-openapi		sha256:	refused
+oci://registry.example.com/vendors/stripe:2024	registry.example.com/vendors/stripe	2024		ok
+oci://registry.example.com:5000/acme/pacto/orders	registry.example.com:5000/acme/pacto/orders			ok
+oci://registry.example.com:5000/vendors/stripe	registry.example.com:5000/vendors/stripe			ok
+oci://registry.example/base	registry.example/base			ok
+oci://registry.example/contracts@sha256:0000000000000000000000000000000000000000000000000000000000000000	registry.example/contracts		sha256:0000000000000000000000000000000000000000000000000000000000000000	ok
+oci://registry.example/fleet/	registry.example/fleet/			refused
+oci://registry.example/gift-cards	registry.example/gift-cards			ok
+oci://registry.example/platform/postgresql:16.2.0	registry.example/platform/postgresql	16.2.0		ok
+oci://registry.example/platform/preview-environment	registry.example/platform/preview-environment			ok
+oci://registry.example/story/checkout	registry.example/story/checkout			ok
+oci://registry.example/story/contracts/fraud	registry.example/story/contracts/fraud			ok
+oci://registry.example/story/deploy/checkout	registry.example/story/deploy/checkout			ok
+oci://registry.example/story/deploy/fraud	registry.example/story/deploy/fraud			ok
+oci://registry.example/story/deploy/orders	registry.example/story/deploy/orders			ok
+oci://registry.example/story/deploy/pay-agent	registry.example/story/deploy/pay-agent			ok
+oci://registry.example/story/deploy/payments	registry.example/story/deploy/payments			ok
+oci://registry.example/story/fraud	registry.example/story/fraud			ok
+oci://registry.example/story/images/fraud	registry.example/story/images/fraud			ok
+oci://registry.example/story/orders	registry.example/story/orders			ok
+oci://registry.example/story/pay-agent	registry.example/story/pay-agent			ok
+oci://registry.example/story/payments	registry.example/story/payments			ok
+oci://registry.example/team/contracts/orders:1.0.0	registry.example/team/contracts/orders	1.0.0		ok
+oci://registry.example/team/orders	registry.example/team/orders			ok
+oci://registry.example/team/orders:1.2.3	registry.example/team/orders	1.2.3		ok
+oci://registry.example/team/orders:latest	registry.example/team/orders	latest		ok
+oci://registry.example/team/orders@sha256:	registry.example/team/orders		sha256:	refused
+oci://registry.example/team/orders@sha256:1111	registry.example/team/orders		sha256:1111	refused
+oci://registry.example/team/orders@sha512:	registry.example/team/orders		sha512:	refused
+oci://registry.io/config:1.0.0	registry.io/config	1.0.0		ok
+oci://registry.io/config:2.0.0	registry.io/config	2.0.0		ok
+oci://registry.io/db:1.0.0	registry.io/db	1.0.0		ok
+oci://registry.io/fail:1.0.0	registry.io/fail	1.0.0		ok
+oci://registry.io/missing:1.0.0	registry.io/missing	1.0.0		ok
+oci://registry.io/orphan:1.0.0	registry.io/orphan	1.0.0		ok
+oci://registry.io/policy:2.0.0	registry.io/policy	2.0.0		ok
+oci://registry.io/policy:3.0.0	registry.io/policy	3.0.0		ok
+oci://registry.io/repo	registry.io/repo			ok
+oci://registry.io/shared:1.0.0	registry.io/shared	1.0.0		ok
+oci://registry.io/svc-b:1.0.0	registry.io/svc-b	1.0.0		ok
+oci://registry.io/svc-b:2.0.0	registry.io/svc-b	2.0.0		ok
+oci://registry.io/svc-c:1.0.0	registry.io/svc-c	1.0.0		ok
+oci://registry.io/svc-c:2.0.0	registry.io/svc-c	2.0.0		ok
+oci://registry.io/svc-c:3.0.0	registry.io/svc-c	3.0.0		ok
+oci://registry.io/svc-d:1.0.0	registry.io/svc-d	1.0.0		ok
+oci://registry.io/svc-missing:1.0.0	registry.io/svc-missing	1.0.0		ok
+oci://registry.k8s.io/external-dns/charts/external-dns:1.24.0	registry.k8s.io/external-dns/charts/external-dns	1.24.0		ok
+oci://registry.k8s.io/external-dns/charts/external-dns@sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5	registry.k8s.io/external-dns/charts/external-dns		sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5	ok
+oci://registry.k8s.io/external-dns/charts/external-dns@sha256:cccc	registry.k8s.io/external-dns/charts/external-dns		sha256:cccc	refused
+oci://registry.lan:5000/charts/x	registry.lan:5000/charts/x			ok
+oci://registry.test/pacto-operator	registry.test/pacto-operator			ok
+oci://registry/cache:1.0.0	registry/cache	1.0.0		ok
+oci://registry/charts	registry/charts			ok
+oci://registry/different-service:1.0.0	registry/different-service	1.0.0		ok
+oci://registry/elsewhere	registry/elsewhere			ok
+oci://registry/external-api:1.0.0	registry/external-api	1.0.0		ok
+oci://registry/external-svc:1.0.0	registry/external-svc	1.0.0		ok
+oci://registry/headless:1.0.0	registry/headless	1.0.0		ok
+oci://registry/ledger	registry/ledger			ok
+oci://registry/managed-db	registry/managed-db			ok
+oci://registry/no-status:1.0.0	registry/no-status	1.0.0		ok
+oci://registry/payments	registry/payments			ok
+oci://registry/payments-pacto	registry/payments-pacto			ok
+oci://registry/payments-pacto:1.0.0	registry/payments-pacto	1.0.0		ok
+oci://registry/payments:1.2.0	registry/payments	1.2.0		ok
+oci://registry/ref-only:1.0.0	registry/ref-only	1.0.0		ok
+oci://registry/schema-pacto	registry/schema-pacto			ok
+oci://registry/service	registry/service			ok
+oci://registry/service:1.0.0	registry/service	1.0.0		ok
+oci://registry/service@sha256:abcd	registry/service		sha256:abcd	refused
+oci://registry:5000/payments	registry:5000/payments			ok
+oci://registry:5000/payments:1.2.3	registry:5000/payments	1.2.3		ok
+oci://registry:5000/payments@sha256:abcd	registry:5000/payments		sha256:abcd	refused
+oci://registry:5000/x	registry:5000/x			ok
+oci://registry:5000/x:1	registry:5000/x	1		ok
+oci://repo:tag	repo	tag		refused
+oci://repo:version@digest	repo	version	digest	refused
+oci://somewhere/db	somewhere/db			ok
+oci://stale/repo	stale/repo			ok
+oci://unreachable/x:1	unreachable/x	1		ok
+oci://x	x			refused
+oci://x/a	x/a			ok
+oci://x/a:1	x/a	1		ok
+oci://x/a:1.0	x/a	1.0		ok
+oci://x/a:2	x/a	2		ok
+oci://x/a@sha256:abc	x/a		sha256:abc	refused
+oci://x/alpha	x/alpha			ok
+oci://x/api	x/api			ok
+oci://x/auth	x/auth			ok
+oci://x/b	x/b			ok
+oci://x/bravo	x/bravo			ok
+oci://x/cache	x/cache			ok
+oci://x/cache:1	x/cache	1		ok
+oci://x/charlie	x/charlie			ok
+oci://x/checkout	x/checkout			ok
+oci://x/d	x/d			ok
+oci://x/db	x/db			ok
+oci://x/db:15	x/db	15		ok
+oci://x/delta	x/delta			ok
+oci://x/dep	x/dep			ok
+oci://x/echo	x/echo			ok
+oci://x/env-vcluster	x/env-vcluster			ok
+oci://x/ext	x/ext			ok
+oci://x/gcfg	x/gcfg			ok
+oci://x/gd	x/gd			ok
+oci://x/ghost	x/ghost			ok
+oci://x/ghost2	x/ghost2			ok
+oci://x/ghost:1.0.0	x/ghost	1.0.0		ok
+oci://x/gone	x/gone			ok
+oci://x/ha:2	x/ha	2		ok
+oci://x/leaf	x/leaf			ok
+oci://x/leaf-config	x/leaf-config			ok
+oci://x/leaf:1.0.0	x/leaf	1.0.0		ok
+oci://x/ledger	x/ledger			ok
+oci://x/lib	x/lib			ok
+oci://x/missing1	x/missing1			ok
+oci://x/new	x/new			ok
+oci://x/notification-worker	x/notification-worker			ok
+oci://x/orders:1.0.0	x/orders	1.0.0		ok
+oci://x/p	x/p			ok
+oci://x/p:2	x/p	2		ok
+oci://x/pay	x/pay			ok
+oci://x/payment-service:1.0	x/payment-service	1.0		ok
+oci://x/payment-service:latest	x/payment-service	latest		ok
+oci://x/payments:1.0.0	x/payments	1.0.0		ok
+oci://x/pg:17.0.0	x/pg	17.0.0		ok
+oci://x/policies	x/policies			ok
+oci://x/policy	x/policy			ok
+oci://x/postgresql	x/postgresql			ok
+oci://x/postgresql-pacto:16	x/postgresql-pacto	16		ok
+oci://x/postgresql:16	x/postgresql	16		ok
+oci://x/postgresql:16.1.0	x/postgresql	16.1.0		ok
+oci://x/redis	x/redis			ok
+oci://x/redis:7	x/redis	7		ok
+oci://x/retention	x/retention			ok
+oci://x/s	x/s			ok
+oci://x/secret-db	x/secret-db			ok
+oci://x/shared	x/shared			ok
+oci://x/stripe	x/stripe			ok
+oci://x/svc:1.0.0	x/svc	1.0.0		ok
+oci://x/svc:2.0.0	x/svc	2.0.0		ok
+oci://x/y	x/y			ok
+oci://x/y:1	x/y	1		ok
+oci://x/y@sha256:	x/y		sha256:	refused
+oci://y/base	y/base			ok
+oci://zot.acme.internal/Acme/	zot.acme.internal/Acme/			refused
+oci://zot.acme.internal/acme	zot.acme.internal/acme			ok
+oci://zot.acme.internal/acme/	zot.acme.internal/acme/			refused
+oci://zot.acme.internal/acme//	zot.acme.internal/acme//			refused
+oci://zot.acme.internal/acme/pacto-inferred/	zot.acme.internal/acme/pacto-inferred/			refused
+oci://zot.acme.internal/acme/team/	zot.acme.internal/acme/team/			refused
+oci://zot.acme.internal/acme@sha256:aa/	zot.acme.internal/acme		sha256:aa/	refused
+oci://zot:5000/demo/pacto-inferred/mq:0.0.1	zot:5000/demo/pacto-inferred/mq	0.0.1		ok
+otel/opentelemetry-collector-contrib:0.98.0	otel/opentelemetry-collector-contrib	0.98.0		ok
+otel/opentelemetry-collector:0.98.0	otel/opentelemetry-collector	0.98.0		ok
+otel/opentelemetry-collector:1	otel/opentelemetry-collector	1		ok
+other.example/team/payments:1.0.0	other.example/team/payments	1.0.0		ok
+other.example/x:1	other.example/x	1		ok
+other.io/acme/invoices@sha256:	other.io/acme/invoices		sha256:	refused
+owner/team:billing	owner/team	billing		ok
+owner/team:commerce	owner/team	commerce		ok
+owner/team:platform	owner/team	platform		ok
+pacto/operator:5.0.0-e2e	pacto/operator	5.0.0-e2e		ok
+pkg.test/x:1	pkg.test/x	1		ok
+quay.io/prom/x:1	quay.io/prom/x	1		ok
+quay.io/x/w:1	quay.io/x/w	1		ok
+quay.io/x/y:1	quay.io/x/y	1		ok
+quay.io/x/z:1	quay.io/x/z	1		ok
+quay.io/y/c:1.0.0	quay.io/y/c	1.0.0		ok
+r.example/a:1	r.example/a	1		ok
+r.example/acme/api:1.0.0	r.example/acme/api	1.0.0		ok
+r.example/app:1	r.example/app	1		ok
+r.io/a:1.0.0	r.io/a	1.0.0		ok
+r.io/acme/invoices:1.0.0	r.io/acme/invoices	1.0.0		ok
+r.io/acme/invoices@sha256:	r.io/acme/invoices		sha256:	refused
+r.io/acme/invoices@sha256:1	r.io/acme/invoices		sha256:1	refused
+r.io/acme/invoices@sha256:7c1d2e3f4a5b	r.io/acme/invoices		sha256:7c1d2e3f4a5b	refused
+r.io/acme/ledger:1.4.4@sha256:ab	r.io/acme/ledger	1.4.4	sha256:ab	refused
+r.io/acme/pacto-targets@sha256:	r.io/acme/pacto-targets		sha256:	refused
+r.io/acme/pay:pacto-0123456789ab	r.io/acme/pay	pacto-0123456789ab		ok
+r.io/acme/payments:1.0	r.io/acme/payments	1.0		ok
+r.io/acme/payments@sha256:abc	r.io/acme/payments		sha256:abc	refused
+r.io/acme/proxy:2	r.io/acme/proxy	2		ok
+r.io/acme/web:1.0.0@sha256:cd	r.io/acme/web	1.0.0	sha256:cd	refused
+r.io/api@sha256:	r.io/api		sha256:	refused
+r.io/ledger:1	r.io/ledger	1		ok
+r.io/p@sha256:1	r.io/p		sha256:1	refused
+r.io/payments:1	r.io/payments	1		ok
+r.io/worker@sha256:	r.io/worker		sha256:	refused
+r.io/x:1	r.io/x	1		ok
+r.io/x@sha256:abc	r.io/x		sha256:abc	refused
+r.io:5000/p:v1	r.io:5000/p	v1		ok
+r/acme/payments:2.0.0	r/acme/payments	2.0.0		ok
+r/acme/payments:2.1.0	r/acme/payments	2.1.0		ok
+r/api:1.0.0	r/api	1.0.0		ok
+r/c:1	r/c	1		ok
+r/invoices@sha256:d	r/invoices		sha256:d	refused
+r/p:1.1.0	r/p	1.1.0		ok
+r/pay:1.0.0	r/pay	1.0.0		ok
+r/pay:1.2.0	r/pay	1.2.0		ok
+r/pg:1.0.0@sha256:a	r/pg	1.0.0	sha256:a	refused
+r/platform:1.0.0	r/platform	1.0.0		ok
+r/svc:1	r/svc	1		ok
+r/x@sha512:	r/x		sha512:	refused
+reg.example/acme/payments:1.0.0	reg.example/acme/payments	1.0.0		ok
+reg.example/api@sha256:1	reg.example/api		sha256:1	refused
+reg.example/app:1	reg.example/app	1		ok
+reg.example/offerings/postgresql:16.1.0	reg.example/offerings/postgresql	16.1.0		ok
+reg.example/orders@sha256:	reg.example/orders		sha256:	refused
+reg.example/orders@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	reg.example/orders		sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok
+reg.example/pacto-gates@sha256:	reg.example/pacto-gates		sha256:	refused
+reg.example/pactos/invoices:1.4.0	reg.example/pactos/invoices	1.4.0		ok
+reg.example/pay:1.0.0	reg.example/pay	1.0.0		ok
+reg.example/pay:latest	reg.example/pay	latest		ok
+reg.example/streams:t	reg.example/streams	t		ok
+reg.example/streams@sha256:a	reg.example/streams		sha256:a	refused
+reg.example/two:1.0.0	reg.example/two	1.0.0		ok
+reg.internal/acme/x:1	reg.internal/acme/x	1		ok
+reg.io/a/b@sha256:abc	reg.io/a/b		sha256:abc	refused
+reg.io/acme/app:1	reg.io/acme/app	1		ok
+reg.io/acme/aws:1.0.0	reg.io/acme/aws	1.0.0		ok
+reg.io/acme/aws:1.0.0@sha256:a	reg.io/acme/aws	1.0.0	sha256:a	refused
+reg.io/acme/b:1.0.0	reg.io/acme/b	1.0.0		ok
+reg.io/acme/catalog/pg:1.0.0@sha256:c	reg.io/acme/catalog/pg	1.0.0	sha256:c	refused
+reg.io/acme/checkout:1.0.0	reg.io/acme/checkout	1.0.0		ok
+reg.io/acme/checkout:1.4.0	reg.io/acme/checkout	1.4.0		ok
+reg.io/acme/contracts/payments-v3:3.0.0	reg.io/acme/contracts/payments-v3	3.0.0		ok
+reg.io/acme/fraud:0.9.0	reg.io/acme/fraud	0.9.0		ok
+reg.io/acme/hidden:1.0.0@sha256:d	reg.io/acme/hidden	1.0.0	sha256:d	refused
+reg.io/acme/invoices:1	reg.io/acme/invoices	1		ok
+reg.io/acme/invoices:1.0.0	reg.io/acme/invoices	1.0.0		ok
+reg.io/acme/kms:1.0.0	reg.io/acme/kms	1.0.0		ok
+reg.io/acme/ledger:3.0.0	reg.io/acme/ledger	3.0.0		ok
+reg.io/acme/migrate:1.0.0	reg.io/acme/migrate	1.0.0		ok
+reg.io/acme/nightly:1.0.0	reg.io/acme/nightly	1.0.0		ok
+reg.io/acme/other:1	reg.io/acme/other	1		ok
+reg.io/acme/other:1.0.0	reg.io/acme/other	1.0.0		ok
+reg.io/acme/pacto-inferred/orders:g1	reg.io/acme/pacto-inferred/orders	g1		ok
+reg.io/acme/payments:2.0.0	reg.io/acme/payments	2.0.0		ok
+reg.io/acme/payments:2.3.0	reg.io/acme/payments	2.3.0		ok
+reg.io/acme/pg:1.0.0	reg.io/acme/pg	1.0.0		ok
+reg.io/acme/pg@sha256:d	reg.io/acme/pg		sha256:d	refused
+reg.io/acme/platform/producers/provider-gcp@sha256:b	reg.io/acme/platform/producers/provider-gcp		sha256:b	refused
+reg.io/acme/postgresql:1.0.0	reg.io/acme/postgresql	1.0.0		ok
+reg.io/acme/seen:1.0.0	reg.io/acme/seen	1.0.0		ok
+reg.io/acme/seen:1.0.0@sha256:d	reg.io/acme/seen	1.0.0	sha256:d	refused
+reg.io/acme/vcluster@sha256:	reg.io/acme/vcluster		sha256:	refused
+reg.io/acme/vcluster@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef	reg.io/acme/vcluster		sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef	ok
+reg.io/c/payments@sha256:	reg.io/c/payments		sha256:	refused
+reg.io/d:1.0.0	reg.io/d	1.0.0		ok
+reg.io/db@sha256:a	reg.io/db		sha256:a	refused
+reg.io/img:v1	reg.io/img	v1		ok
+reg.io/other/catalog:1.0.0	reg.io/other/catalog	1.0.0		ok
+reg.io/p/aws@sha256:a	reg.io/p/aws		sha256:a	refused
+reg.io/p/aws@sha256:b	reg.io/p/aws		sha256:b	refused
+reg.io/p/pg@sha256:d	reg.io/p/pg		sha256:d	refused
+reg.io/p/pg@sha256:e	reg.io/p/pg		sha256:e	refused
+reg.io/p@sha256:a	reg.io/p		sha256:a	refused
+reg.io/payments:2.3.0	reg.io/payments	2.3.0		ok
+reg.io/x:1.0.0	reg.io/x	1.0.0		ok
+reg.io:5000/acme/pg:1.0.0@sha256:ab	reg.io:5000/acme/pg	1.0.0	sha256:ab	refused
+reg.svc:5000/demo/checkout@sha256:abc	reg.svc:5000/demo/checkout		sha256:abc	refused
+reg.svc:5000/demo/orders:1.0.0	reg.svc:5000/demo/orders	1.0.0		ok
+reg.svc:5000/demo/orders:9.9.9	reg.svc:5000/demo/orders	9.9.9		ok
+reg/a:1	reg/a	1		ok
+reg/a:1.0.0	reg/a	1.0.0		ok
+reg/a:2	reg/a	2		ok
+reg/acme/pacto-targets:latest	reg/acme/pacto-targets	latest		ok
+reg/acme/pacto-targets@sha256:1	reg/acme/pacto-targets		sha256:1	refused
+reg/acme/svc:1.0.0	reg/acme/svc	1.0.0		ok
+reg/alpha/api:1.0.0	reg/alpha/api	1.0.0		ok
+reg/alpha:1.0.0	reg/alpha	1.0.0		ok
+reg/api:1.0.0	reg/api	1.0.0		ok
+reg/api:latest	reg/api	latest		ok
+reg/approvals@sha256:ab	reg/approvals		sha256:ab	refused
+reg/auth-pacto:1.0.0	reg/auth-pacto	1.0.0		ok
+reg/b:1	reg/b	1		ok
+reg/b:1.0.0	reg/b	1.0.0		ok
+reg/b:2	reg/b	2		ok
+reg/b:2.0.0	reg/b	2.0.0		ok
+reg/b:cluster-x	reg/b	cluster-x		ok
+reg/backend:1.0.0	reg/backend	1.0.0		ok
+reg/beta/api:1.0.0	reg/beta/api	1.0.0		ok
+reg/beta:2.0.0	reg/beta	2.0.0		ok
+reg/bottom:1	reg/bottom	1		ok
+reg/broken:1	reg/broken	1		ok
+reg/c:3.0.0	reg/c	3.0.0		ok
+reg/cache-pacto:2.0.0	reg/cache-pacto	2.0.0		ok
+reg/cart:1	reg/cart	1		ok
+reg/d0:1	reg/d0	1		ok
+reg/d1:1	reg/d1	1		ok
+reg/d2:1	reg/d2	1		ok
+reg/d3:1	reg/d3	1		ok
+reg/d:1	reg/d	1		ok
+reg/da:1	reg/da	1		ok
+reg/db:1	reg/db	1		ok
+reg/dep:1.0.0	reg/dep	1.0.0		ok
+reg/deploy:1.0.0	reg/deploy	1.0.0		ok
+reg/deploy@sha256:d	reg/deploy		sha256:d	refused
+reg/evil:1	reg/evil	1		ok
+reg/four:1	reg/four	1		ok
+reg/g0:1	reg/g0	1		ok
+reg/g1:1	reg/g1	1		ok
+reg/g2:1	reg/g2	1		ok
+reg/gamma/api:1.0.0	reg/gamma/api	1.0.0		ok
+reg/gone:1	reg/gone	1		ok
+reg/here:1	reg/here	1		ok
+reg/keycloak:26	reg/keycloak	26		ok
+reg/keycloak:26.0.0	reg/keycloak	26.0.0		ok
+reg/keycloak:26.1.0	reg/keycloak	26.1.0		ok
+reg/late:1	reg/late	1		ok
+reg/leaf:1	reg/leaf	1		ok
+reg/left:1	reg/left	1		ok
+reg/lib:1	reg/lib	1		ok
+reg/lib:1.0.0	reg/lib	1.0.0		ok
+reg/lib:2	reg/lib	2		ok
+reg/mid:1	reg/mid	1		ok
+reg/mid:1.0.0	reg/mid	1.0.0		ok
+reg/missing-a:1	reg/missing-a	1		ok
+reg/missing-b:1	reg/missing-b	1		ok
+reg/missing:1	reg/missing	1		ok
+reg/missing:1.0.0	reg/missing	1.0.0		ok
+reg/ok:1	reg/ok	1		ok
+reg/one:1	reg/one	1		ok
+reg/orders:2.0.0	reg/orders	2.0.0		ok
+reg/other@sha256:00	reg/other		sha256:00	refused
+reg/pacto-gates@sha256:1	reg/pacto-gates		sha256:1	refused
+reg/pacto-gates@sha256:2	reg/pacto-gates		sha256:2	refused
+reg/pacto-gates@sha256:a	reg/pacto-gates		sha256:a	refused
+reg/pacto-gates@sha256:b	reg/pacto-gates		sha256:b	refused
+reg/pactos/payments@sha256:1111	reg/pactos/payments		sha256:1111	refused
+reg/payment-service:1.0.0	reg/payment-service	1.0.0		ok
+reg/postgres:16	reg/postgres	16		ok
+reg/postgres:16.4.0	reg/postgres	16.4.0		ok
+reg/postgres:17.0.0	reg/postgres	17.0.0		ok
+reg/r1:1	reg/r1	1		ok
+reg/r2:1	reg/r2	1		ok
+reg/r:1	reg/r	1		ok
+reg/ra:1	reg/ra	1		ok
+reg/rb:1	reg/rb	1		ok
+reg/rec@sha256:1	reg/rec		sha256:1	refused
+reg/redis:7.2.0	reg/redis	7.2.0		ok
+reg/reports@sha256:ab	reg/reports		sha256:ab	refused
+reg/reports@sha256:cd	reg/reports		sha256:cd	refused
+reg/right:1	reg/right	1		ok
+reg/root:1	reg/root	1		ok
+reg/s:1	reg/s	1		ok
+reg/shared:1.0.0	reg/shared	1.0.0		ok
+reg/shared:2.0.0	reg/shared	2.0.0		ok
+reg/ship:3.0.0	reg/ship	3.0.0		ok
+reg/streams@sha256:cd	reg/streams		sha256:cd	refused
+reg/svc-a:1.0.0	reg/svc-a	1.0.0		ok
+reg/svc-b:1.0.0	reg/svc-b	1.0.0		ok
+reg/svc-c:2.0.0	reg/svc-c	2.0.0		ok
+reg/svc:2.0	reg/svc	2.0		ok
+reg/svc@sha256:d1	reg/svc		sha256:d1	refused
+reg/three:1	reg/three	1		ok
+reg/two:1	reg/two	1		ok
+reg/utils:1	reg/utils	1		ok
+reg/vsvc:2.0.0	reg/vsvc	2.0.0		ok
+reg/vsvc:9.9.9	reg/vsvc	9.9.9		ok
+reg/x:1	reg/x	1		ok
+reg/x:t	reg/x	t		ok
+reg/y:1	reg/y	1		ok
+reg/z:1	reg/z	1		ok
+reg/zebra:1.0.0	reg/zebra	1.0.0		ok
+reg:5000/acme/pacto-targets@sha256:abc	reg:5000/acme/pacto-targets		sha256:abc	refused
+reg:5000/demo/svc:1.0.0	reg:5000/demo/svc	1.0.0		ok
+registry.example.com/443/a/b/c:v2	registry.example.com/443/a/b/c	v2		ok
+registry.example.com:443/a/b/c:v2	registry.example.com:443/a/b/c	v2		ok
+registry.example/acme/postgresql:16.1.0	registry.example/acme/postgresql	16.1.0		ok
+registry.example/billing:1.4.2	registry.example/billing	1.4.2		ok
+registry.example/cart:1	registry.example/cart	1		ok
+registry.example/cart:2.0.1	registry.example/cart	2.0.1		ok
+registry.example/story/fraud:1.0.0	registry.example/story/fraud	1.0.0		ok
+registry.example/story/images/fraud:1.0.0	registry.example/story/images/fraud	1.0.0		ok
+registry.example/streams@sha256:	registry.example/streams		sha256:	refused
+registry.example/x/backstage:1	registry.example/x/backstage	1		ok
+registry.example/x/web:1	registry.example/x/web	1		ok
+registry.io/a/b/deep:2.0.0	registry.io/a/b/deep	2.0.0		ok
+registry.k8s.io/pause:3.10	registry.k8s.io/pause	3.10		ok
+registry/cache:1.0.0	registry/cache	1.0.0		ok
+registry/checkout:1.0.0	registry/checkout	1.0.0		ok
+registry/external-svc:1.0.0	registry/external-svc	1.0.0		ok
+registry/headless:1.0.0	registry/headless	1.0.0		ok
+registry/ledger:3	registry/ledger	3		ok
+registry/ledger:3.0.0	registry/ledger	3.0.0		ok
+registry/other-service:1.0.0	registry/other-service	1.0.0		ok
+registry/other:1	registry/other	1		ok
+registry/payments-pacto:1.0.0	registry/payments-pacto	1.0.0		ok
+registry/payments-pacto:1.5.0	registry/payments-pacto	1.5.0		ok
+registry/payments:1.2.0	registry/payments	1.2.0		ok
+registry/payments:1.4.0	registry/payments	1.4.0		ok
+registry/payments:1.5.0	registry/payments	1.5.0		ok
+registry/payments:2.0.0	registry/payments	2.0.0		ok
+registry/payments:2.3.0	registry/payments	2.3.0		ok
+registry/ref-only:1.0.0	registry/ref-only	1.0.0		ok
+registry/service:1.0.0	registry/service	1.0.0		ok
+registry:5000/org/repo:1.0	registry:5000/org/repo	1.0		ok
+registry:5000/org/svc:1.0.0	registry:5000/org/svc	1.0.0		ok
+registry:5000/org/svc:2.0.0	registry:5000/org/svc	2.0.0		ok
+registry:5000/pacto:1.0.0	registry:5000/pacto	1.0.0		ok
+registry:5000/payments:1.2.3	registry:5000/payments	1.2.3		ok
+repo/x:3.1.0	repo/x	3.1.0		ok
+sub/x:y.yaml	sub/x	y.yaml		ok
+team-a/dev:small	team-a/dev	small		ok
+tools/Dockerfile.dev:2	tools/Dockerfile.dev	2		refused
+tools/Dockerfile.dev:3	tools/Dockerfile.dev	3		refused
+unreachable.io/z/d:1.0.0	unreachable.io/z/d	1.0.0		ok
+vendor.io/catalogs/a:1.0.0	vendor.io/catalogs/a	1.0.0		ok
+vendor.io/catalogs/b:1.0.0	vendor.io/catalogs/b	1.0.0		ok
+x/cfg@sha256:1	x/cfg		sha256:1	refused
+x/fn@sha256:c	x/fn		sha256:c	refused
+x/p@sha256:a	x/p		sha256:a	refused
+x/provider-aws:v1@sha256:a	x/provider-aws	v1	sha256:a	refused
+x/provider-family-aws:v1@sha256:b	x/provider-family-aws	v1	sha256:b	refused
+xpkg.crossplane.io/crossplane/crossplane:v2.1.0	xpkg.crossplane.io/crossplane/crossplane	v2.1.0		ok
+xpkg.example/aws:v1	xpkg.example/aws	v1		ok
+xpkg.example/cfg:v1	xpkg.example/cfg	v1		ok
+xpkg.example/fn@sha256:cd	xpkg.example/fn		sha256:cd	refused
+xpkg.example/provider-aws:v1.14.0	xpkg.example/provider-aws	v1.14.0		ok
+xpkg.example/provider-aws@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	xpkg.example/provider-aws		sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok
+xpkg.io/aws:v1	xpkg.io/aws	v1		ok
+xpkg.io/aws@sha256:aa	xpkg.io/aws		sha256:aa	refused
+xpkg.io/pt@sha256:bb	xpkg.io/pt		sha256:bb	refused
+xpkg.io/x:v1	xpkg.io/x	v1		ok
+xpkg.upbound.io/crossplane-contrib/function-patch-and-transform@sha256:7f00000000000000000000000000000000000000000000000000000000000000	xpkg.upbound.io/crossplane-contrib/function-patch-and-transform		sha256:7f00000000000000000000000000000000000000000000000000000000000000	ok
+xpkg.upbound.io/upbound/provider-aws:v1	xpkg.upbound.io/upbound/provider-aws	v1		ok
+xpkg.upbound.io/upbound/provider-aws:v1.14.0	xpkg.upbound.io/upbound/provider-aws	v1.14.0		ok
+xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:	xpkg.upbound.io/upbound/provider-aws	v1.14.0	sha256:	refused
+xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:4b2a000000000000000000000000000000000000000000000000000000000000	xpkg.upbound.io/upbound/provider-aws	v1.14.0	sha256:4b2a000000000000000000000000000000000000000000000000000000000000	ok
+xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a	xpkg.upbound.io/upbound/provider-aws	v1.14.0	sha256:4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a4b2a	ok
+xpkg.upbound.io/upbound/provider-aws:v1.15.0@sha256:	xpkg.upbound.io/upbound/provider-aws	v1.15.0	sha256:	refused
+xpkg.upbound.io/upbound/provider-aws:v1.15.0@sha256:5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b	xpkg.upbound.io/upbound/provider-aws	v1.15.0	sha256:5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b	ok
+xpkg.upbound.io/upbound/provider-aws@sha256:4b2a000000000000000000000000000000000000000000000000000000000000	xpkg.upbound.io/upbound/provider-aws		sha256:4b2a000000000000000000000000000000000000000000000000000000000000	ok
+xpkg.upbound.io/upbound/provider-family-aws:v1.14.0@sha256:9c1e000000000000000000000000000000000000000000000000000000000000	xpkg.upbound.io/upbound/provider-family-aws	v1.14.0	sha256:9c1e000000000000000000000000000000000000000000000000000000000000	ok
+zot.acme.internal/acme/orders@sha256:abc	zot.acme.internal/acme/orders		sha256:abc	refused
+zot.acme.internal/acme/pacto-targets:cluster-x	zot.acme.internal/acme/pacto-targets	cluster-x		ok
+zot/acme/intents@sha256:1	zot/acme/intents		sha256:1	refused
