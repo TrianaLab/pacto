@@ -358,6 +358,11 @@ flux_of() { # NS NAME — the Flux objects Pacto names NAME in NS
   kubectl -n "$1" get ocirepository,kustomization,helmrelease -o name 2>/dev/null | grep "/$2\$" || true
 }
 
+# seeded — the view offers the chart ladder as the seed draft of the platform map.
+seeded() { view | jq -e '.seed.ladders == [{name: "default", path: ["staging", "production"]}]' >/dev/null; }
+eventually 40 seeded || fail "with no platform map published the view offers no seed draft of the chart ladder: $(view)"
+pass "with no platform map published, the view offers the chart ladder as the seed draft a person signs"
+
 section "STEP 1: payments gets two managed Stages, each on suspended Flux objects, and no deployer yet"
 eventually 80 has_stage staging payments-staging || fail "no Stage staging/payments-staging appeared: $(row payments staging) $(view)"
 eventually 40 has_stage production payments-production || fail "no Stage production/payments-production appeared: $(row payments production)"

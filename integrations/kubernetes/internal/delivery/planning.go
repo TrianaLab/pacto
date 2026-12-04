@@ -92,7 +92,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
 	in.VulnerabilityDefaults = r.Policy.Vulnerabilities
-	in.ProductionEnvironments, in.BreakGlassMinutes = r.Policy.ProductionEnvironments, r.Policy.BreakGlassMinutes
+	in.ProductionEnvironments, in.BreakGlassMinutes = r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments, r.Policy.BreakGlassMinutes
 	if op.Spec.Type == delivery.TypeAutonomyRamp {
 		owns, err := ownedBy(ctx, r.Environments)
 		if err != nil {

@@ -918,7 +918,7 @@ func (r *StageReconciler) recheck(ctx context.Context, stage *dv1.Stage) error {
 	if applied := parseOr(shipped.Status.Times.Applied); applied.After(from) {
 		from = applied
 	}
-	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(shipped, stage, from, now), stage, r.Policy))
+	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(shipped, stage, from, now), stage, r.Environments.withProduction(ctx, r.Policy)))
 	countVerdicts(vs)
 	check := &delivery.Recheck{Operation: s.LastOp, Digest: s.Pointer, At: ts(now), Verdicts: vs}
 	f := failing(vs)

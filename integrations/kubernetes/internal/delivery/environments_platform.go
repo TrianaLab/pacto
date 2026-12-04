@@ -157,6 +157,62 @@ func mapRungs(m *block.PlatformMap) []delivery.LadderRung {
 	return out
 }
 
+// declaredLadder is the declared ladder the view publishes and the seed draft:
+// the platform map's steps once one is used, the chart ladder (seeded,
+// its rungs) with the platform map it seeds while none is published, and
+// nothing while a published map cannot be read and none verified before.
+func (st *placementState) declaredLadder(seeded []delivery.LadderRung, ladder []string) ([]delivery.LadderRung, map[string]any) {
+	switch {
+	case st.platform != nil:
+		return mapDeclared(st.platform), nil
+	case st.platformUnread != "":
+		return nil, nil
+	}
+	return seeded, seedMap(ladder).Values()
+}
+
+// mapDeclared is every step of m's ladders as a rung fed by the step
+// before it on that ladder: a step two ladders reach from different steps
+// is one rung per upstream, so the rungs that end a ladder are production.
+func mapDeclared(m *block.PlatformMap) []delivery.LadderRung {
+	var out []delivery.LadderRung
+	for _, l := range m.Ladders {
+		for i, step := range l.Path {
+			rung := delivery.LadderRung{Name: step, Source: platformSource, Provenance: delivery.RungDeclared}
+			if i > 0 {
+				rung.Upstream = l.Path[i-1]
+			}
+			if !slices.Contains(out, rung) {
+				out = append(out, rung)
+			}
+		}
+	}
+	return out
+}
+
+// seedMap is the platform map the chart ladder seeds: each rung an
+// environment, on one ladder named default.
+func seedMap(ladder []string) block.PlatformMap {
+	m := block.PlatformMap{Ladders: []block.MapLadder{{Name: "default", Path: ladder}}}
+	for _, name := range ladder {
+		m.Environments = append(m.Environments, block.MapEnvironment{Name: name})
+	}
+	return m
+}
+
+// withProduction is p with the rungs that end the declared ladder the view
+// publishes added to its production environments: the platform map's, or
+// the chart seed's until a person publishes one. The readiness gate and
+// every production check read it, never the chart value beside a map.
+func (r *EnvironmentReconciler) withProduction(ctx context.Context, p delivery.ClassPolicy) delivery.ClassPolicy {
+	if r == nil || r.APIReader == nil { // no environments reconciler reads the view
+		return p
+	}
+	prod, _ := r.ladder(ctx)
+	p.ProductionEnvironments = slices.Concat(p.ProductionEnvironments, prod)
+	return p
+}
+
 // platformSource is where a rung of the platform map comes from.
 const platformSource = "the platform map in <registry>/pacto-ladder"
 

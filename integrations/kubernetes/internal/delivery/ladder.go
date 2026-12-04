@@ -224,7 +224,7 @@ func (r *StageReconciler) wouldHave(ctx context.Context, stage *dv1.Stage, spec 
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
 	in.VulnerabilityDefaults = r.Policy.Vulnerabilities
-	in.ProductionEnvironments = r.Policy.ProductionEnvironments
+	in.ProductionEnvironments = r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments
 	p := delivery.PlanFor(ctx, in)
 	e := delivery.Shadow{Candidate: to, From: from, Predicted: p.Predicted, IntentDigest: p.IntentDigest,
 		ImpactDigest: p.ImpactDigest, PlannedAt: ts(now), Question: p.Question}
@@ -264,7 +264,7 @@ func (r *StageReconciler) shadowVerify(ctx context.Context, stage *dv1.Stage, no
 	}
 	r.shadowTried[key] = now
 	r.mu.Unlock()
-	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(subjectInput("", delivery.FacetPointer, d, stage, since, now), stage, r.Policy))
+	vs := delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(subjectInput("", delivery.FacetPointer, d, stage, since, now), stage, r.Environments.withProduction(ctx, r.Policy)))
 	countVerdicts(vs)
 	worst := delivery.Worst(vs)
 	if worst == delivery.Unknown {

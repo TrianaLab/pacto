@@ -295,3 +295,50 @@ func TestPublishedPlacementPlacesTheEnvironment(t *testing.T) {
 		t.Fatalf("%q", v.CompletenessReason)
 	}
 }
+
+// TestChartLadderOnlySeedsThePlatformMap is the migration from the chart
+// ladder to the platform map: with no map published the chart value seeds
+// the installation and the view offers it as a platform map draft a person
+// signs; once a person publishes a map, the declared ladder, its production
+// rungs and the production every gate reads come from the map alone.
+func TestChartLadderOnlySeedsThePlatformMap(t *testing.T) {
+	ss := sigtest.New(t)
+	f := newEnvFixture(t, interceptor.Funcs{})
+	f.r.Ladder, f.r.Policy = []string{"staging", "live"}, withSigners(delivery.ClassPolicy{}, ss)
+	v := f.pass(t)
+	seed, err := block.ParsePlatformMap(v.Seed)
+	if err != nil || len(seed.Ladders) != 1 || seed.Ladders[0].Name != "default" || !slices.Equal(seed.Ladders[0].Path, []string{"staging", "live"}) || len(seed.Check()) > 0 {
+		t.Fatalf("the seed draft: %+v %v", seed, err)
+	}
+	if got := v.Production(); !slices.Equal(got, []string{"live"}) {
+		t.Fatalf("seeded production %v", got)
+	}
+	if p := f.r.withProduction(t.Context(), delivery.ClassPolicy{ProductionEnvironments: []string{"production"}}); !slices.Equal(p.ProductionEnvironments, []string{"production", "live"}) {
+		t.Fatalf("seeded policy production %v", p.ProductionEnvironments)
+	}
+
+	f.r.Platform = func(context.Context) ([]byte, string, error) {
+		return signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil
+	}
+	v = f.pass(t)
+	if v.Seed != nil || slices.ContainsFunc(v.Declared, func(r delivery.LadderRung) bool { return r.Name == "live" || r.Source == ladderSource }) {
+		t.Fatalf("the chart ladder still declares beside the map: %+v %+v", v.Seed, v.Declared)
+	}
+	if got := v.Production(); !slices.Equal(got, []string{"production"}) {
+		t.Fatalf("map production %v, want the end of both ladders", got)
+	}
+	if got := v.Rungs(); !slices.Equal(slices.Compact(slices.Sorted(slices.Values(got))), []string{"dev", "production", "qa", "staging"}) {
+		t.Fatalf("map rungs %v", got)
+	}
+	if p := f.r.withProduction(t.Context(), delivery.ClassPolicy{ProductionEnvironments: []string{"production"}}); slices.Contains(p.ProductionEnvironments, "live") {
+		t.Fatalf("the readiness gate still reads the chart ladder: %v", p.ProductionEnvironments)
+	}
+	if p := (*EnvironmentReconciler)(nil).withProduction(t.Context(), delivery.ClassPolicy{ProductionEnvironments: []string{"production"}}); !slices.Equal(p.ProductionEnvironments, []string{"production"}) {
+		t.Fatalf("no reconciler: %v", p.ProductionEnvironments)
+	}
+
+	f.r.Platform, f.r.kept = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }, keptDeclarations{}
+	if v = f.pass(t); v.Seed != nil || v.Declared != nil {
+		t.Fatalf("an unread map with none kept falls back to the chart ladder: %+v %+v", v.Seed, v.Declared)
+	}
+}

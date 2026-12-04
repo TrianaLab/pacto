@@ -483,14 +483,16 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
 	in.VulnerabilityDefaults = caller.Policy.Vulnerabilities
 	in.BreakGlassMinutes = caller.Policy.BreakGlassMinutes
-	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
+	// Production reads the declared ladder the promoter publishes (the
+	// platform map, or the chart seed until one is published), as the
+	// promoter does. A ladder the caller cannot read is unknown: the floor
+	// then asks a person, as the promoter does without one.
+	view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
+	in.ProductionEnvironments = slices.Concat(caller.Policy.ProductionEnvironments, view.Production())
 	if caller.PolicyErr != "" {
 		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
 	}
 	if spec.Type == delivery.TypeProvision {
-		// A ladder the caller cannot read is unknown: the floor then asks a
-		// person, as the promoter does without one.
-		view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
 		in.Production, in.Ladder = view.Production(), view.Rungs()
 	}
 	plan := delivery.PlanFor(ctx, in)

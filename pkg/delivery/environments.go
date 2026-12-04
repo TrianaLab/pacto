@@ -167,7 +167,15 @@ func ProposalDigest(p LadderProposal) string {
 // open proposal and its digest, where ladder records live, and how complete
 // the answer is. It names no service and no namespace.
 type EnvironmentsView struct {
-	Declared       []LadderRung   `json:"declared"`
+	// Declared is the declared ladder: the platform map's steps once a
+	// person published one, else the chart value delivery.environments.ladder,
+	// a seed until then; none while a published map cannot be read.
+	Declared []LadderRung `json:"declared"`
+	// Seed is, while no platform map is published, the platform map the chart
+	// ladder seeds (one ladder default): the first declaration a person
+	// signs and publishes with pacto block plan ladder --values. Absent once
+	// a map is published.
+	Seed           map[string]any `json:"seed,omitempty"`
 	Confirmed      []LadderRung   `json:"confirmed,omitempty"`
 	Proposal       LadderProposal `json:"proposal"`
 	ProposalDigest string         `json:"proposalDigest,omitempty"`
@@ -221,7 +229,7 @@ func (v *EnvironmentsView) Production() []string {
 	}
 	var out []string
 	for _, r := range ladder {
-		if !fed[r.Name] {
+		if !fed[r.Name] && !slices.Contains(out, r.Name) {
 			out = append(out, r.Name)
 		}
 	}
@@ -236,7 +244,9 @@ func (v *EnvironmentsView) Rungs() []string {
 	}
 	var out []string
 	for _, r := range slices.Concat(v.Declared, v.Confirmed) {
-		out = append(out, r.Name)
+		if !slices.Contains(out, r.Name) { // a platform map step with two upstreams is two rungs
+			out = append(out, r.Name)
+		}
 	}
 	return out
 }

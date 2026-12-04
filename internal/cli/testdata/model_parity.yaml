@@ -231,11 +231,12 @@ fields:
     only_for: [offering]
   # Settings keys that would be a second store of a kind's relation; waits
   # names the merging story that removes one, finding the open coherence
-  # finding that names the work left.
+  # finding that names the work left, seed the test that pins a key which
+  # only seeds the kind's first declaration.
   second_stores:
     - {key: delivery.ladder, owner: ladder}
     - {key: delivery.productionGate, owner: policy}
     - {key: delivery.readinessMinimum, owner: policy}
     - {key: mcp.scopes, owner: agent-access}
     - {key: vulnerabilities.gate, owner: policy}
-    - {key: delivery.environments.ladder, owner: ladder, finding: "C2: 511-S9 landed the platform map (ladder kind) and kept the installation ladder, which the promoter, the readiness gate and productionEnvironments still read; one of the two must go", why: "the installation ladder (511-S5) seeds the platform map until the ladder kind owns it"}
+    - {key: delivery.environments.ladder, owner: ladder, seed: integrations/kubernetes/internal/delivery/environments_platform_test.go TestChartLadderOnlySeedsThePlatformMap, why: "the chart ladder seeds the platform map until a person publishes the first one, which the promoter offers as a draft; the promoter, the readiness gate and production then read only the map"}

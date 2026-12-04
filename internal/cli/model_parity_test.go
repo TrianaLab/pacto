@@ -49,7 +49,10 @@ type paritySecondStore struct {
 	// Finding is an open finding of the coherence pass that names the work
 	// left: logged until the release's final gate, which fails on it.
 	Finding string `yaml:"finding"`
-	Why     string `yaml:"why"`
+	// Seed is "<file> <Test>": the key only seeds the kind until a person
+	// publishes its first declaration, and that test pins the migration.
+	Seed string `yaml:"seed"`
+	Why  string `yaml:"why"`
 }
 
 type parityDoc struct {
@@ -525,6 +528,11 @@ func TestNoSettingsSecondStore(t *testing.T) {
 		}
 		if k.Finding != "" {
 			t.Logf("settings key %s stores the %s kind's relation, an open finding: %s", k.Key, k.Owner, k.Finding)
+			continue
+		}
+		if file, test, _ := strings.Cut(k.Seed, " "); k.Seed != "" {
+			src, _ := repoFile(file)
+			expect(t, strings.Contains(src, "func "+test+"(t *testing.T)"), "settings key %s seeds the %s kind, and %s names no test pinning it", k.Key, k.Owner, k.Seed)
 			continue
 		}
 		t.Errorf("settings key %s is a second store of the %s kind's relation", k.Key, k.Owner)
