@@ -12,7 +12,6 @@
   import TokDialog from './TokDialog.svelte';
   import EnvDialog from './EnvDialog.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import ShowChip from '../home/ShowChip.svelte';
   import { PV0, lmTick, ladderCode, mFocus, ladSrc, type MapX } from './delivery.ts';
   import { plural, detailHref } from '../../kit/kit.ts';
   import { openDialog } from '../../ui.svelte.ts';
@@ -57,8 +56,7 @@
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvDialog {X} id={open.id} why={open.why} temp={M.temp} {ongate} />{/if}{/snippet}
 
 <!-- Now (no tab): the Showing filter in the header row and the Pacto itself fold; the Stages and autonomy tabs are the map alone, as the mockup's -->
-{#snippet show()}{#if now && teams}<ShowChip {teams} row={false} />{/if}{/snippet}
-<DlvHead cur="inbox" purpose="Where every change is, live." asOf={M.asOf} code={ladderCode(M)} {show} />
+<DlvHead cur="inbox" purpose="Where every change is, live." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />
 <p class="lm-sum" id="dl-ans"><LmSum {M} /></p>
 {#if M.completeness && M.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {M.completeness}{M.hidden ? `: ${plural(M.hidden, 'cluster')} you cannot read` : ''}{M.unreadable.length ? `; ${M.unreadable.length} could not be read` : ''}. A change missing here is unknown, not absent.</p>{/if}
 <section class="card lm-card" aria-labelledby="lm-h"><div class="lm-top"><h2 id="lm-h" class="h4">{M.flat ? 'Environments, no promotion order' : `Environments in promotion order · ${plural(M.ladders.length, 'ladder')}`}</h2><a class="lm-src" href="#/build/environments" title={M.ladders[0]?.source}>{M.ladders[0] ? `Ladders · ${ladSrc(M.ladders[0].source)}` : 'Ladders · none declared'}</a></div><p class="lm-key" aria-label="Key"><span><span class="g g-run" aria-hidden="true">→</span>moving</span><span><span class="g g-wait" aria-hidden="true">⧗</span>waits</span><span><span class="g g-warn" aria-hidden="true">▲</span>held</span><span><svg class="gi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6l8 6-8 6zM12 6l8 6-8 6z"/></svg>on its own</span><span><i class="lmd lmd-got"></i>has it</span><span><i class="lmd lmd-unknown"></i>unknown</span></p><div id="lm-host" role="presentation" onpointerover={lmPreview} onfocusin={lmPreview} onpointerout={leave} onfocusout={leave}>{#if M.flat}<div class="lm flat"><div class="lm-flow" data-n={M.rungs.length}>{#each M.rungs as r, k (r.id)}<LmNode {r} {k} {X} {ongate} {ontok} {onenv} />{/each}</div><LmSide temp={M.temp} proposed={M.proposed} dim={false} {onenv} /></div>{:else}<LmMap {X} {F} {ongate} {ontok} /><LmSide temp={M.temp} proposed={M.proposed} dim={!!ladder} {onenv} />{/if}<p class="lm-pv" id="lm-pv" aria-live="polite">{#if pv}{pv}{:else}{PV0}{/if}</p></div></section>

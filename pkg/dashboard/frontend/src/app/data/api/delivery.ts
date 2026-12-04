@@ -390,9 +390,11 @@ export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
 // number past the end reads the last page (the server's pageOf).
 export const HIST_PER = 20, PUB_PER = 15;
-// env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter
-export const readHistory = (pg = 1, env = '') => cached(`dlv:history:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}) }));
-export const readPublished = (pg = 1) => cached(`dlv:published:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER }));
+// env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter.
+// Both follow the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
+const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
+export const readHistory = (pg = 1, env = '') => { const sq = scopeQuery(); return cached(`dlv:history:${sqKey(sq)}:${env}:${pg}`, () => api.deliveryHistory('', '', { changes: true, offset: (pg - 1) * HIST_PER, limit: HIST_PER, ...(env ? { environment: env } : {}), ...sq })); };
+export const readPublished = (pg = 1) => { const sq = scopeQuery(); return cached(`dlv:published:${sqKey(sq)}:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER, ...sq })); };
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
 export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };
