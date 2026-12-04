@@ -362,3 +362,92 @@ guarded namespace besides Crossplane itself and break-glass.
 {{- define "pacto-operator.namespaceGuard.exempt" -}}
 system:serviceaccount:{{ .Release.Namespace }}:{{ include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
 {{- end }}
+
+{{/*
+The binding of the delivery admission policy <delivery fullname>-<name>:
+every delivery policy is bound the same way, denying. Called with (list .
+name).
+*/}}
+{{- define "pacto-operator.delivery.vapBinding" -}}
+{{- $root := index . 0 }}
+{{- $name := printf "%s-%s" (include "pacto-operator.delivery.fullname" $root) (index . 1) -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" $root | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+{{- end }}
+
+{{/*
+A delivery pointer policy: on an applier object labelled
+delivery.pacto.trianalab.io/apply-ref, the revision at spec.<ref>.<field>
+changes only by the promoter or break-glass, the label goes only by
+break-glass, creating or deleting one is for lifecycle, and the last rule
+guards the fields that decide what the pointer runs. Called with a dict:
+root, name (the policy is <delivery fullname>-<name>), group, resource, ref,
+field, var and oldVar (the revision variables), breakGlass and controller,
+vars (the kind's own variables, each line indented, ending in a newline),
+lifecycle, labelEscape, last (the last rule's expression lines) and
+lastMessage.
+
+The Flux and Argo CD pointers escape differently because they switch
+differently. On Flux the pointer is the OCIRepository the promoter creates
+and deletes beside a declared Kustomization or HelmRelease, so its lifecycle
+lets the promoter create and delete one named after its own label, and the
+source switch never touches the pointer's label. On Argo CD the pointer is
+the Application itself, which an adopt labels and a release unlabels, so its
+label rule and its last rule let the promoter's adopt and release through
+(variables.adopts, variables.releases).
+*/}}
+{{- define "pacto-operator.delivery.pointerPolicy" -}}
+{{- $p := . -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" $p.root }}-{{ $p.name }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" $p.root | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - key: delivery.pacto.trianalab.io/apply-ref
+          operator: Exists
+    resourceRules:
+      - apiGroups: [{{ $p.group }}]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [{{ $p.resource }}]
+  variables:
+    - name: {{ $p.var }}
+      expression: "has(object.spec.{{ $p.ref }}) && has(object.spec.{{ $p.ref }}.{{ $p.field }}) ? object.spec.{{ $p.ref }}.{{ $p.field }} : ''"
+    - name: {{ $p.oldVar }}
+      expression: "has(oldObject.spec.{{ $p.ref }}) && has(oldObject.spec.{{ $p.ref }}.{{ $p.field }}) ? oldObject.spec.{{ $p.ref }}.{{ $p.field }} : ''"
+    - name: breakGlass
+      expression: "request.userInfo.groups.exists(g, g in {{ $p.breakGlass }})"
+{{ $p.vars }}  validations:
+    - expression: >-
+        {{ $p.lifecycle }}
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        variables.{{ $p.var }} == variables.{{ $p.oldVar }} ||
+        request.userInfo.username == '{{ $p.controller }}' ||
+        variables.breakGlass
+      message: {{ include "pacto-operator.refusal.PointerGuarded" (printf "spec.%s.%s is the Pacto delivery pointer: propose a promote, or use break-glass" $p.ref $p.field) | quote }}
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' || variables.breakGlass ||{{ $p.labelEscape }}
+        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
+      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
+      reason: Forbidden
+    - expression: >-
+{{ $p.last }}      message: {{ include "pacto-operator.refusal.PointerGuarded" $p.lastMessage | quote }}
+      reason: Forbidden
+{{- end }}

@@ -214,15 +214,7 @@ spec:
       message: {{ include "pacto-operator.refusal.NotPermitted" "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-operation
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-operation
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "operation") }}
 ---
 # The promoter's superseded-by and no-intent annotations stay its own once an
 # operation exists: nobody but the promoter, and the recorder that marks a
@@ -261,15 +253,7 @@ spec:
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: leave them as they are" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-operation-annotations
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-operation-annotations
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "operation-annotations") }}
 ---
 # Cancelling is deleting, and it is refused once the pointer has moved: an
 # applied operation runs to its end, which may be a rollback. Once it has
@@ -310,15 +294,7 @@ spec:
       message: {{ include "pacto-operator.refusal.TooLate" "the pointer moved for this operation, so it can no longer be cancelled (roll it back instead), and once it concludes only the promoter or the namespace controller removes it: re-checks, rollbacks and the Stage's history cite it" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-cancel
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-cancel
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "cancel") }}
 ---
 # Approvals come from people: not a service account, a system user or an agent
 # group (nor, with the deprecated humanGroups set, anyone outside them), with
@@ -392,15 +368,7 @@ spec:
       message: {{ include "pacto-operator.refusal.ActorMismatch" "spec.groups must be the groups of the user creating the approval" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-approval
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-approval
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "approval") }}
 ---
 # The pointer: on an OCIRepository a Stage applies through (label it
 # delivery.pacto.trianalab.io/apply-ref), spec.ref.digest changes only by the
@@ -417,32 +385,7 @@ spec:
 # a labelled one, or creating one with the label, is an edit too: only
 # break-glass or the GitOps controller (admissionPolicies.gitopsUsers) does
 # it. Every other field, and Flux's own writes, pass.
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicy
-metadata:
-  name: {{ $fullname }}-pointer
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  failurePolicy: Fail
-  matchConstraints:
-    objectSelector:
-      matchExpressions:
-        - key: delivery.pacto.trianalab.io/apply-ref
-          operator: Exists
-    resourceRules:
-      - apiGroups: [source.toolkit.fluxcd.io]
-        apiVersions: ["*"]
-        operations: [CREATE, UPDATE, DELETE]
-        resources: [ocirepositories]
-  variables:
-    - name: digest
-      expression: "has(object.spec.ref) && has(object.spec.ref.digest) ? object.spec.ref.digest : ''"
-    - name: oldDigest
-      expression: "has(oldObject.spec.ref) && has(oldObject.spec.ref.digest) ? oldObject.spec.ref.digest : ''"
-    - name: breakGlass
-      expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
-    - name: verify
+{{- $fluxPointerVars := printf `    - name: verify
       expression: "has(object.spec.verify) ? object.spec.verify : {}"
     - name: oldVerify
       expression: "has(oldObject.spec.verify) ? oldObject.spec.verify : {}"
@@ -460,45 +403,23 @@ spec:
     # or removed when it was pacto-trusted-root; every other verify field equal.
     - name: promoterRoot
       expression: >-
-        request.userInfo.username == '{{ $controller }}' && {{ $wasManaged }} &&
+        request.userInfo.username == '%s' && %s &&
         has(oldObject.spec.verify) && has(object.spec.verify) && variables.verifyNoRoot &&
         (variables.rootName == variables.oldRootName || variables.rootName == 'pacto-trusted-root' ||
         (variables.rootName == '' && variables.oldRootName == 'pacto-trusted-root'))
-  validations:
-    - expression: >-
-        {{ $pointerLifecycle }}
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
-      reason: Forbidden
-    - expression: >-
-        request.operation != 'UPDATE' ||
-        variables.digest == variables.oldDigest ||
-        request.userInfo.username == '{{ $controller }}' ||
-        variables.breakGlass
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.ref.digest is the Pacto delivery pointer: propose a promote, or use break-glass" | quote }}
-      reason: Forbidden
-    - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
-        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
-      reason: Forbidden
-    - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass || (
+` $controller $wasManaged }}
+{{ include "pacto-operator.delivery.pointerPolicy" (dict "root" . "name" "pointer" "group" "source.toolkit.fluxcd.io"
+  "resource" "ocirepositories" "ref" "ref" "field" "digest" "var" "digest" "oldVar" "oldDigest"
+  "breakGlass" $breakGlass "controller" $controller "vars" $fluxPointerVars "lifecycle" $pointerLifecycle "labelEscape" ""
+  "last" `        request.operation != 'UPDATE' || variables.breakGlass || (
         (has(object.spec.url) ? object.spec.url : '') == (has(oldObject.spec.url) ? oldObject.spec.url : '') &&
         (has(object.spec.layerSelector) ? object.spec.layerSelector : {}) == (has(oldObject.spec.layerSelector) ? oldObject.spec.layerSelector : {}) &&
         (has(object.spec.ignore) ? object.spec.ignore : '') == (has(oldObject.spec.ignore) ? oldObject.spec.ignore : '') &&
         (variables.verify == variables.oldVerify || variables.promoterRoot))
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them" | quote }}
-      reason: Forbidden
+`
+  "lastMessage" "spec.url, spec.layerSelector, spec.ignore and spec.verify decide what the Pacto delivery pointer runs and whose signature it accepts: only break-glass changes them") }}
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-pointer
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-pointer
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "pointer") }}
 {{- if $createAppliers }}
 ---
 # The Sigstore root the pointers Pacto created verify against
@@ -541,15 +462,7 @@ spec:
       message: {{ include "pacto-operator.refusal.PointerGuarded" "pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-trusted-root
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-trusted-root
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "trusted-root") }}
 {{- end }}
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
@@ -560,73 +473,25 @@ spec:
 # runs, and the label itself change only by break-glass. Creating or deleting
 # a labelled one is for break-glass or the GitOps controller. Every other
 # field, and Argo CD's own writes, pass.
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicy
-metadata:
-  name: {{ $fullname }}-pointer-argocd
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  failurePolicy: Fail
-  matchConstraints:
-    objectSelector:
-      matchExpressions:
-        - key: delivery.pacto.trianalab.io/apply-ref
-          operator: Exists
-    resourceRules:
-      - apiGroups: [argoproj.io]
-        apiVersions: ["*"]
-        operations: [CREATE, UPDATE, DELETE]
-        resources: [applications]
-  variables:
-    - name: revision
-      expression: "has(object.spec.source) && has(object.spec.source.targetRevision) ? object.spec.source.targetRevision : ''"
-    - name: oldRevision
-      expression: "has(oldObject.spec.source) && has(oldObject.spec.source.targetRevision) ? oldObject.spec.source.targetRevision : ''"
-    - name: breakGlass
-      expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
-    - name: source
+{{- $argoPointerVars := printf `    - name: source
       expression: "has(object.spec.source) ? object.spec.source : {}"
     - name: oldSource
-      expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
-    {{- $argoSwitchVars }}
-    {{- $argoSwitchRules }}
-  validations:
-    - expression: >-
-        {{ $lifecycleRule }}
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
-      reason: Forbidden
-    - expression: >-
-        request.operation != 'UPDATE' ||
-        variables.revision == variables.oldRevision ||
-        request.userInfo.username == '{{ $controller }}' ||
-        variables.breakGlass
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass" | quote }}
-      reason: Forbidden
-    - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
-        has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
-      reason: Forbidden
-    - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases || (
+      expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"%s%s
+` $argoSwitchVars $argoSwitchRules }}
+{{ include "pacto-operator.delivery.pointerPolicy" (dict "root" . "name" "pointer-argocd" "group" "argoproj.io"
+  "resource" "applications" "ref" "source" "field" "targetRevision" "var" "revision" "oldVar" "oldRevision"
+  "breakGlass" $breakGlass "controller" $controller "vars" $argoPointerVars "lifecycle" $lifecycleRule
+  "labelEscape" " variables.releases ||"
+  "last" `        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases || (
         variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
         variables.oldSource.all(k, k == 'targetRevision' || k in variables.source) &&
         (has(object.spec.sources) ? object.spec.sources : []) == (has(oldObject.spec.sources) ? oldObject.spec.sources : []) &&
         (has(object.spec.destination) ? object.spec.destination : {}) == (has(oldObject.spec.destination) ? oldObject.spec.destination : {}) &&
         (has(object.spec.project) ? object.spec.project : '') == (has(oldObject.spec.project) ? oldObject.spec.project : ''))
-      message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
-      reason: Forbidden
+`
+  "lastMessage" "spec.source, spec.sources, spec.destination and spec.project decide what the Pacto delivery pointer runs: only break-glass changes them") }}
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-pointer-argocd
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-pointer-argocd
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "pointer-argocd") }}
 {{- end }}
 ---
 # The applier: on a Flux Kustomization labelled
@@ -689,15 +554,7 @@ spec:
       message: {{ include "pacto-operator.refusal.PointerGuarded" "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-applier
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-applier
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "applier") }}
 {{- if include "pacto-operator.delivery.fluxHelm" . }}
 ---
 # The applier on a Flux HelmRelease labelled
@@ -767,15 +624,7 @@ spec:
       message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.chartRef.namespace names the chart source the Pacto delivery pointer runs: only break-glass changes it" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-applier-helmrelease
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-applier-helmrelease
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "applier-helmrelease") }}
 {{- end }}
 {{- $writers := list $controller }}
 {{- if include "pacto-operator.recorderEnabled" . }}
@@ -824,15 +673,7 @@ spec:
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "the status of a Stage or an Operation is written only by the Pacto delivery promoter; a person may only clear a Stage's status.upstreamSeen" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-status
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-status
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "status") }}
 {{- if include "pacto-operator.recorderEnabled" . }}
 {{- $recorder := printf "system:serviceaccount:%s:%s" (include "pacto-operator.delivery.namespace" .) (include "pacto-operator.delivery.recorderServiceAccountName" .) }}
 ---
@@ -911,15 +752,7 @@ spec:
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the Pacto delivery recorder writes records, never what runs or how an operation ended" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-records
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-records
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "records") }}
 {{- end }}
 ---
 # The promoter itself: its RBAC may patch any OCIRepository, so admission holds
@@ -965,15 +798,7 @@ spec:
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter may change only spec.ref.digest" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-promoter-writes
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-promoter-writes
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "promoter-writes") }}
 {{- if include "pacto-operator.delivery.environments" . }}
 ---
 # The promoter creates, updates and retires only objects labelled
@@ -1065,15 +890,7 @@ spec:
       reason: Forbidden
     {{- end }}
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-promoter-managed
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-promoter-managed
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "promoter-managed") }}
 {{- end }}
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
@@ -1123,14 +940,6 @@ spec:
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter may change only spec.source.targetRevision" | quote }}
       reason: Forbidden
 ---
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: {{ $fullname }}-promoter-writes-argocd
-  labels:
-    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
-spec:
-  policyName: {{ $fullname }}-promoter-writes-argocd
-  validationActions: [Deny]
+{{ include "pacto-operator.delivery.vapBinding" (list . "promoter-writes-argocd") }}
 {{- end }}
 {{- end }}
