@@ -294,6 +294,7 @@ nav:
           - Run records: integrations/kubernetes/delivery-run-records.md
           - Setup and gates: integrations/kubernetes/delivery-setup.md
           - Waves: integrations/kubernetes/delivery-waves.md
+          - Error budget: integrations/kubernetes/delivery-error-budget.md
           - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
           - Platform mode: integrations/kubernetes/delivery-idp.md
           - Plan, propose and approve: integrations/kubernetes/delivery-operations.md
