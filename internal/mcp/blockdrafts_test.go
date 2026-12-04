@@ -153,7 +153,7 @@ func TestPendingDraftRefusals(t *testing.T) {
 func TestPendingDraftStoreFailures(t *testing.T) {
 	fail, failClose := false, false
 	st := draftStore(t, func(r *http.Request) bool {
-		return (fail && strings.Contains(r.URL.Path, "/tags/list")) || (failClose && r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/manifests/closed-"))
+		return (fail && strings.Contains(r.URL.Path, "/tags/list")) || (failClose && r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, ".closed"))
 	})
 	b := &BlockMode{Kernel: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}}), Plans: true, Drafts: true, Pending: st}
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: b}))

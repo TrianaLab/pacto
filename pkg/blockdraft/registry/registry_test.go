@@ -3,10 +3,14 @@ package registry
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote/errcode"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -55,7 +59,7 @@ func TestDraftLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.ExpiresAt.Equal(now.Add(blockdraft.DefaultTTL)) || !strings.HasPrefix(a.ID, strconv.FormatInt(now.Add(blockdraft.DefaultTTL).Unix(), 10)+"-") {
+	if !a.ExpiresAt.Equal(now.Add(blockdraft.DefaultTTL)) || !strings.HasPrefix(a.ID, strconv.FormatInt(now.Add(blockdraft.DefaultTTL).Unix(), 10)+"-"+authorKey("sa:agents:bot")+"-") {
 		t.Fatalf("draft = %+v", a)
 	}
 	*now = now.Add(time.Second)
@@ -138,10 +142,11 @@ func TestDraftPendingBound(t *testing.T) {
 }
 
 func TestDraftMalformedAndErrors(t *testing.T) {
-	fail, failManifest := false, false
+	fail, failManifest, failHead := false, false, false
 	s, _ := open(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if (fail && strings.Contains(r.URL.Path, "/tags/list")) || (failManifest && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/manifests/")) {
+			if (fail && strings.Contains(r.URL.Path, "/tags/list")) || (failManifest && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/manifests/")) ||
+				(failHead && r.Method == http.MethodHead) {
 				http.Error(w, "boom", http.StatusForbidden)
 				return
 			}
@@ -149,6 +154,10 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 		})
 	})
 	ctx := t.Context()
+	good, err := s.Put(ctx, draft("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	// a draft tag whose payload names another id
 	art := ocireferrer.Build(ArtifactType, ArtifactType+"+json", []byte(`{"id":"other"}`), nil, nil)
 	if err := ocireferrer.PushWriteOnce(ctx, s.repo, art, draftPrefix+"9999999999-x"); err != nil {
@@ -160,14 +169,16 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 	if _, err := s.Get(ctx, "9999999999-x"); err == nil {
 		t.Fatal("a malformed draft was read")
 	}
-	good, err := s.Put(ctx, draft("a"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	s.keep(nil) // forget good, read by the listing
 	failManifest = true
 	if _, err := s.Get(ctx, good.ID); err == nil {
 		t.Fatal("an unreadable draft was read")
 	}
+	failHead = true
+	if _, err := s.List(ctx); err == nil {
+		t.Fatal("a listing whose anchor is unreadable answered")
+	}
+	failHead = false
 	fail = true
 	for name, err := range map[string]error{"list": second(s.List(ctx)), "get": second(s.Get(ctx, "x")), "put": second(s.Put(ctx, draft("a"))), "close": s.Close(ctx, "x", blockdraft.StateWithdrawn, "a", "")} {
 		if err == nil {
@@ -181,5 +192,194 @@ func second[T any](_ T, err error) error { return err }
 func TestOpenRefusesABadRegistry(t *testing.T) {
 	if _, err := Open("UPPER CASE/x", nil, nil); err == nil {
 		t.Fatal("a bad registry opened")
+	}
+}
+
+// TestDraftPerAuthorQuota: one author holds at most MaxPerAuthor pending
+// drafts besides the repository's bound, refused at author with the next
+// step; another author still writes, and a withdrawn or expired draft stops
+// counting.
+func TestDraftPerAuthorQuota(t *testing.T) {
+	old := MaxPerAuthor
+	t.Cleanup(func() { MaxPerAuthor = old })
+	MaxPerAuthor = 1
+	s, now := open(t, nil)
+	s.TTL = time.Hour
+	ctx := t.Context()
+	a, err := s.Put(ctx, draft("bot"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Put(ctx, draft("bot"))
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.NotAllowed || r.Path != "author" || r.MCP != "pacto_block_drafts" || !strings.Contains(r.Message, "pacto_block_withdraw") {
+		t.Fatalf("a second draft of one author = %v", err)
+	}
+	if _, err := s.Put(ctx, draft("other")); err != nil {
+		t.Fatalf("another author = %v", err)
+	}
+	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "bot", ""); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Put(ctx, draft("bot"))
+	if err != nil {
+		t.Fatalf("after a withdraw = %v", err)
+	}
+	*now = b.ExpiresAt
+	if _, err := s.Put(ctx, draft("bot")); err != nil {
+		t.Fatalf("after an expiry = %v", err)
+	}
+}
+
+// tagsOf is every tag of s's repository.
+func tagsOf(t *testing.T, s *Store) []string {
+	t.Helper()
+	tags, err := ocireferrer.Tags(t.Context(), s.repo, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tags
+}
+
+// TestDraftCollected: a put deletes the tags that no longer count where
+// the registry allows DELETE: a closed draft and its closure, then, days
+// later, the expired drafts and the past anchors. Only today's anchor and
+// the pending draft are left.
+func TestDraftCollected(t *testing.T) {
+	s, now := open(t, nil)
+	s.TTL = time.Hour
+	ctx := t.Context()
+	a, _ := s.Put(ctx, draft("bot"))
+	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "bot", ""); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.Put(ctx, draft("bot2"))
+	if tags := tagsOf(t, s); slices.Contains(tags, draftPrefix+a.ID) || slices.Contains(tags, draftPrefix+a.ID+closedSuffix) || !slices.Contains(tags, draftPrefix+b.ID) {
+		t.Fatalf("after a put the closed draft is still there: %v", tags)
+	}
+	*now = now.Add(3 * 24 * time.Hour)
+	c, err := s.Put(ctx, draft("bot3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tags := tagsOf(t, s); len(tags) != 2 || tags[1] != draftPrefix+c.ID {
+		t.Fatalf("after days the past is still there: %v", tags)
+	}
+}
+
+// TestDraftNoDeleteStaysBounded: on a registry that refuses DELETE a put
+// still stores, tries one DELETE in the store's life, and the listing seeks
+// from today's anchor, so the drafts that expired before today are never
+// read again; with no anchor for today nothing is listed at all.
+func TestDraftNoDeleteStaysBounded(t *testing.T) {
+	var deletes int
+	var seeks []string
+	s, now := open(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodDelete:
+				deletes++
+				http.Error(w, `{"errors":[{"code":"UNSUPPORTED"}]}`, http.StatusMethodNotAllowed)
+				return
+			case strings.HasSuffix(r.URL.Path, "/tags/list") && r.URL.Query().Get("last") != "":
+				seeks = append(seeks, r.URL.Query().Get("last"))
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	s.TTL = time.Hour
+	ctx := t.Context()
+	a, _ := s.Put(ctx, draft("bot"))
+	_ = s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "bot", "")
+	if _, err := s.Put(ctx, draft("bot")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Put(ctx, draft("bot2")); err != nil || deletes != 1 {
+		t.Fatalf("deletes = %d, %v", deletes, err)
+	}
+	*now = now.Add(2 * 24 * time.Hour)
+	seeks = nil
+	if l, err := s.List(ctx); err != nil || len(l) != 0 || len(seeks) != 0 {
+		t.Fatalf("with no anchor for today: %v %v, seeks %v", l, err, seeks)
+	}
+	d, _ := s.Put(ctx, draft("bot"))
+	seeks = nil
+	if l, err := s.List(ctx); err != nil || len(l) != 1 || l[0].ID != d.ID || len(seeks) == 0 || seeks[0] != draftPrefix+strconv.FormatInt(now.Truncate(day).Unix(), 10) {
+		t.Fatalf("list = %v %v, seeks %v", l, err, seeks)
+	}
+}
+
+// TestDraftReadOnce: a listing fetches each draft once in the store's
+// life, its id naming its content.
+func TestDraftReadOnce(t *testing.T) {
+	var fetches int
+	s, _ := open(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/blobs/") {
+				fetches++
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	ctx := t.Context()
+	if _, err := s.Put(ctx, draft("bot")); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if l, err := s.List(ctx); err != nil || len(l) != 1 {
+			t.Fatalf("list = %v %v", l, err)
+		}
+	}
+	if fetches != 1 {
+		t.Fatalf("fetches = %d", fetches)
+	}
+}
+
+// TestDraftWriteFailures: a put whose anchor or draft cannot be written
+// fails, and a draft tag whose expiry is no number never counts.
+func TestDraftWriteFailures(t *testing.T) {
+	var failPut string
+	s, _ := open(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if failPut != "" && r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/manifests/"+failPut) {
+				http.Error(w, "boom", http.StatusBadRequest)
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	ctx := t.Context()
+	failPut = draftPrefix
+	if _, err := s.Put(ctx, draft("bot")); err == nil {
+		t.Fatal("a put whose anchor failed stored")
+	}
+	failPut = ""
+	if _, err := s.Put(ctx, draft("bot")); err != nil {
+		t.Fatal(err)
+	}
+	failPut = draftPrefix + strconv.FormatInt(s.now().Add(s.ttl()).Unix(), 10) + "-"
+	if _, err := s.Put(ctx, draft("other")); err == nil {
+		t.Fatal("a put whose draft failed stored")
+	}
+	failPut = ""
+	art := ocireferrer.Build(ArtifactType, ArtifactType+"+json", []byte(`{}`), nil, nil)
+	if err := ocireferrer.PushWriteOnce(ctx, s.repo, art, draftPrefix+"9x-a-b"); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.List(ctx); err != nil || len(l) != 1 {
+		t.Fatalf("list = %v %v", l, err)
+	}
+}
+
+func TestRefusedDelete(t *testing.T) {
+	for err, want := range map[error]bool{
+		errdef.ErrUnsupported: true,
+		&errcode.ErrorResponse{StatusCode: http.StatusForbidden}:                                                           true,
+		&errcode.ErrorResponse{StatusCode: http.StatusBadRequest, Errors: errcode.Errors{{Code: errcode.ErrorCodeDenied}}}: true,
+		&errcode.ErrorResponse{StatusCode: http.StatusInternalServerError}:                                                 false,
+		nil: false,
+	} {
+		if refused(err) != want {
+			t.Errorf("refused(%v) = %v", err, !want)
+		}
 	}
 }
