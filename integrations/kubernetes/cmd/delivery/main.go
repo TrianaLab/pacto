@@ -112,7 +112,8 @@ func runPromoter(args []string) error {
 			"The operation a Stage runs is never deleted.")
 	gateProviders := fs.String("gate-providers", "",
 		`The health gate providers Stages may name, as JSON: `+
-			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval. `+
+			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval, and the error budget `+
+			`sources prometheus, grafana and openslo (a mira provider with an objective reads one too). `+
 			`Plain http only on loopback or with "allowPlainHTTP": true.`)
 	upstreamTrust := fs.String("upstream-trust-config", "",
 		"A trust config (YAML) of the recorder keys of other clusters, per stream glob. "+
@@ -236,7 +237,7 @@ func runPromoter(args []string) error {
 	clusterID := ident.ID
 	scope, keychain := writerScope(*registry, *statsRepository)
 	insecure := oci.EnvInsecureRegistries()
-	configured, err := configuredGates(*gateProviders)
+	configured, budgets, err := configuredGates(*gateProviders)
 	if err != nil {
 		return err
 	}
@@ -246,7 +247,7 @@ func runPromoter(args []string) error {
 	}
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Cache: mgr.GetCache(), CacheApplications: *argocd,
 		NoFlux: !*flux, FluxHelm: *fluxHelm, Managers: managers, PromoterCRDs: promoterCRDs, Linked: linkedCM,
-		Allowed: allowed,
+		Allowed: allowed, Budgets: budgets,
 		Registry: func(hosts ...string) core.Registry {
 			return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(insecure, hosts)...))
 		}}
@@ -462,16 +463,23 @@ func checkAppliers(create bool, role string) error {
 	return nil
 }
 
-// configuredGates are the health gate providers of the JSON in raw.
-func configuredGates(raw string) (map[string]core.Gate, error) {
+// configuredGates are the health gate providers of the JSON in raw and
+// the error budget sources among them.
+func configuredGates(raw string) (map[string]core.Gate, *core.Budgets, error) {
 	providers, err := core.ParseProviders(raw)
 	if err == nil {
 		err = core.ReadCredentials(providers, os.Getenv)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return core.NewGates(providers, &http.Client{Timeout: 30 * time.Second}, signing.OpenKey)
+	hc := &http.Client{Timeout: 30 * time.Second}
+	gates, err := core.NewGates(providers, hc, signing.OpenKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	budgets, err := core.NewBudgets(providers, hc)
+	return gates, budgets, err
 }
 
 // addStorageMigration adds the runnable that rewrites every delivery object

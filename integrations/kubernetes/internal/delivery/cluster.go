@@ -117,6 +117,10 @@ type Cluster struct {
 	// exceptions on its bundle. Nil reads none, so a Stage's
 	// pacto.vulnerabilities gate is Unknown and a person decides.
 	Vulnerabilities func(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
+	// Budgets reads error budgets from the SLO sources and mira providers
+	// of delivery.gates.providers. Nil reads none, so every budget is
+	// unknown and pacto.errorbudget holds for a person.
+	Budgets *delivery.Budgets
 	// Provisioned reads the provisioning reports the providers' adapters
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.

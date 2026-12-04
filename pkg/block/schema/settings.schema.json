@@ -2960,11 +2960,29 @@
                     "type": "object",
                     "writeOnly": true
                   },
+                  "datasource": {
+                    "description": "grafana: the uid of the Prometheus data source the query runs on through Grafana's data source proxy.",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "name": {
                     "not": {
                       "pattern": "^pacto[.]"
                     },
                     "pattern": "^[a-z0-9][a-z0-9.-]*$",
+                    "type": "string"
+                  },
+                  "objective": {
+                    "description": "mira: the share of server spans that must succeed, such as 0.999. With it Mira also answers the error budget, the fallback when no SLO source is configured.",
+                    "exclusiveMaximum": 1,
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "query": {
+                    "description": "prometheus or grafana: the PromQL instant query that answers the share of the error budget left (1 untouched, 0 spent), with {{service}} and {{environment}} filled in.",
+                    "maxLength": 4096,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "signers": {
@@ -3037,16 +3055,30 @@
                     },
                     "type": "array"
                   },
+                  "slos": {
+                    "description": "openslo: the OpenSLO YAML whose SLOs define the error budgets; their Prometheus queries run on url.",
+                    "maxLength": 262144,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "type": {
                     "enum": [
                       "mira",
                       "http",
-                      "eval"
+                      "eval",
+                      "prometheus",
+                      "grafana",
+                      "openslo"
                     ],
                     "type": "string"
                   },
                   "url": {
                     "pattern": "^https?://[^/]+",
+                    "type": "string"
+                  },
+                  "window": {
+                    "description": "mira: the window the error budget is read over, as a Go duration (default 1h).",
+                    "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
                     "type": "string"
                   }
                 },

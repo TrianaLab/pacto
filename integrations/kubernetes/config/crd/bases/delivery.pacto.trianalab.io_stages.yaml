@@ -208,6 +208,27 @@ spec:
                   Gates configures the Stage's gates. The pre-gates are fixed by the operation
                   type; the Pacto contract check always verifies, beside the Stage's checks.
                 properties:
+                  errorBudget:
+                    description: |-
+                      ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+                      is off.
+                    properties:
+                      min:
+                        description: Min is the percent of the error budget that must
+                          remain.
+                        maximum: 100
+                        minimum: 0
+                        type: integer
+                      source:
+                        description: |-
+                          Source names the provider of delivery.gates.providers to read. Empty
+                          reads the configured SLO source (prometheus, grafana or openslo),
+                          else a mira provider that sets an objective.
+                        maxLength: 253
+                        type: string
+                    required:
+                    - min
+                    type: object
                   impact:
                     description: ImpactGate tunes pacto.impact.
                     properties:
@@ -567,6 +588,51 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              errorBudget:
+                description: |-
+                  ErrorBudget is the service's error budget in the Stage's environment
+                  as the promoter last read it, every recheck interval.
+                properties:
+                  asOf:
+                    description: AsOf is when the budget was read (RFC 3339).
+                    type: string
+                  completeness:
+                    description: Completeness is complete when a source answered,
+                      unknown when none did.
+                    enum:
+                    - complete
+                    - unknown
+                    type: string
+                  provenance:
+                    description: 'Provenance is observed: the value is what a source
+                      measured.'
+                    type: string
+                  query:
+                    description: Query is what the source was asked, so the value
+                      can be read again.
+                    type: string
+                  remaining:
+                    description: |-
+                      Remaining is the percent of the error budget left, rounded down so it
+                      never reads higher than the source said: 100 untouched, 0 spent, below
+                      0 overspent. Absent when it is unknown.
+                    type: integer
+                  source:
+                    description: |-
+                      Source and SourceType name the provider of delivery.gates.providers
+                      that answered.
+                    type: string
+                  sourceType:
+                    type: string
+                  why:
+                    description: Why says why the budget is unknown, naming each source
+                      tried.
+                    type: string
+                required:
+                - asOf
+                - completeness
+                - provenance
+                type: object
               failedDigests:
                 description: |-
                   FailedDigests are the last 50 versions that failed here; none of them is
@@ -1306,6 +1372,27 @@ spec:
                   Gates configures the Stage's gates. The pre-gates are fixed by the operation
                   type; the Pacto contract check always verifies, beside the Stage's checks.
                 properties:
+                  errorBudget:
+                    description: |-
+                      ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+                      is off.
+                    properties:
+                      min:
+                        description: Min is the percent of the error budget that must
+                          remain.
+                        maximum: 100
+                        minimum: 0
+                        type: integer
+                      source:
+                        description: |-
+                          Source names the provider of delivery.gates.providers to read. Empty
+                          reads the configured SLO source (prometheus, grafana or openslo),
+                          else a mira provider that sets an objective.
+                        maxLength: 253
+                        type: string
+                    required:
+                    - min
+                    type: object
                   impact:
                     description: ImpactGate tunes pacto.impact.
                     properties:
@@ -1665,6 +1752,51 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              errorBudget:
+                description: |-
+                  ErrorBudget is the service's error budget in the Stage's environment
+                  as the promoter last read it, every recheck interval.
+                properties:
+                  asOf:
+                    description: AsOf is when the budget was read (RFC 3339).
+                    type: string
+                  completeness:
+                    description: Completeness is complete when a source answered,
+                      unknown when none did.
+                    enum:
+                    - complete
+                    - unknown
+                    type: string
+                  provenance:
+                    description: 'Provenance is observed: the value is what a source
+                      measured.'
+                    type: string
+                  query:
+                    description: Query is what the source was asked, so the value
+                      can be read again.
+                    type: string
+                  remaining:
+                    description: |-
+                      Remaining is the percent of the error budget left, rounded down so it
+                      never reads higher than the source said: 100 untouched, 0 spent, below
+                      0 overspent. Absent when it is unknown.
+                    type: integer
+                  source:
+                    description: |-
+                      Source and SourceType name the provider of delivery.gates.providers
+                      that answered.
+                    type: string
+                  sourceType:
+                    type: string
+                  why:
+                    description: Why says why the budget is unknown, naming each source
+                      tried.
+                    type: string
+                required:
+                - asOf
+                - completeness
+                - provenance
+                type: object
               failedDigests:
                 description: |-
                   FailedDigests are the last 50 versions that failed here; none of them is

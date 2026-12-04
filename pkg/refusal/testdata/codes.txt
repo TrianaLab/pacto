@@ -227,6 +227,8 @@ EvidenceUnsigned
 WavePending
 WaveFailed
 WavesUnknown
+ErrorBudgetLow
+ErrorBudgetUnknown
 NotForThisCluster
 RequestExpired
 AmbiguousStage

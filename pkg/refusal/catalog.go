@@ -291,6 +291,9 @@ const (
 	WavePending  Code = "WavePending"
 	WaveFailed   Code = "WaveFailed"
 	WavesUnknown Code = "WavesUnknown"
+	// Error budget: what pacto.errorbudget holds a promote with.
+	ErrorBudgetLow     Code = "ErrorBudgetLow"
+	ErrorBudgetUnknown Code = "ErrorBudgetUnknown"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -602,6 +605,8 @@ var catalog = []Entry{
 	{Code: WavePending, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the waves before this one and not every one has verified the version yet, or the wait after the last of them has not passed, so the promote waits", Next: "pacto delivery status, then let the earlier waves verify", MCP: status},
 	{Code: WaveFailed, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the waves before this one and the version failed on one of them, so the next wave holds for a person", Next: "pacto delivery explain <operation>, then a person approves the next wave or the version is fixed", MCP: explain, Person: true},
 	{Code: WavesUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the Stages of the service in the environment and could not read them, or when an earlier wave verified, so the promote holds for a person", Next: "pacto delivery status, or a person accepts the unknown", MCP: status, Person: true},
+	{Code: ErrorBudgetLow, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget in the environment, read from its SLO source, and less remains than the gate needs, so the promote holds for a person", Next: "pacto delivery status --service <service>, then a person approves the promote or waits for the budget to recover", MCP: status, Person: true},
+	{Code: ErrorBudgetUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget and could not read it: no SLO source or Mira is configured, or none answered, so the promote holds for a person", Next: "configure an SLO source in delivery.gates.providers, or a person accepts the unknown", MCP: status, Person: true},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

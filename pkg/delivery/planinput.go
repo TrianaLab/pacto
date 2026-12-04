@@ -62,6 +62,10 @@ type PlanSources interface {
 	// bundle and the exceptions that cover it (PlanInput.Vulnerabilities),
 	// with the reader's own registry client and publisher trust.
 	Vulnerabilities(ctx context.Context, stage StageObject, to Revision) (vuln.Evidence, []vuln.Exception)
+	// ErrorBudget reads the error budget of the Stage's service in its
+	// environment from the named source ("" for the default order), with
+	// the reader's own sources: one that reads none answers it unknown.
+	ErrorBudget(ctx context.Context, stage StageObject, source string) ErrorBudget
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -137,9 +141,11 @@ func inspectSides(src PlanSources, stage StageObject, in *PlanInput) {
 // promoteReads sets what only a promote reads once both sides are read: the
 // revision its provision plans from and, on a Stage that opts into
 // pacto.vulnerabilities, a read of the incoming revision's evidence the gate
-// makes when it asks.
+// makes when it asks, and the read of the error budget a budget gate makes
+// when it asks.
 func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
 	in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+	in.ErrorBudget = func(ctx context.Context, source string) ErrorBudget { return src.ErrorBudget(ctx, stage, source) }
 	if stage.Spec.Gates.Vulnerabilities != nil {
 		to := in.To
 		in.Vulnerabilities = func(ctx context.Context) (vuln.Evidence, []vuln.Exception) {

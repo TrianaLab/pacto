@@ -57,6 +57,10 @@ func (f *fakeSources) Vulnerabilities(_ context.Context, _ StageObject, to Revis
 	return f.evidence, nil
 }
 
+func (f *fakeSources) ErrorBudget(context.Context, StageObject, string) ErrorBudget {
+	return ErrorBudget{Completeness: BudgetUnknown, Why: "the fake reads none"}
+}
+
 func (f *fakeSources) Place(context.Context) RenderPlace { return f.place }
 
 func (f *fakeSources) LastProvisioned(context.Context, StageObject) (string, error) {

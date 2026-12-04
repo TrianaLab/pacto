@@ -112,6 +112,10 @@ const (
 	// every Stage of the waves before its own verified the version, and a
 	// failure there holds it for a person.
 	GateWaves = "pacto.waves"
+	// GateErrorBudget holds a promote for a person while less of the
+	// service's error budget remains than the Stage asks
+	// (Gates.ErrorBudget), and while it is unknown.
+	GateErrorBudget = "pacto.errorbudget"
 	// GateRestore admits a restore only of the running revision's
 	// configuration, through an offering that offers the restore asked,
 	// into the namespace the backup came from or a new one a person names.

@@ -190,7 +190,7 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-	if err := r.recheck(ctx, stage); err != nil {
+	if err := errors.Join(r.recheck(ctx, stage), r.readBudget(ctx, stage)); err != nil {
 		return reconcile.Result{}, err
 	}
 	cand, up, err := r.ready(ctx, stage)
@@ -926,6 +926,27 @@ func (r *StageReconciler) recheck(ctx context.Context, stage *dv1.Stage) error {
 		return r.recordCheck(ctx, stage, check, now)
 	}
 	return r.recheckFailed(ctx, stage, shipped, check, f)
+}
+
+// readBudget reads the Stage's error budget into status.errorBudget every
+// recheck interval, on a Stage that opts into pacto.errorbudget or once the
+// promoter has a source, so every reader sees it beside the Stage. A budget
+// no source answered is written as unknown with why, never left out.
+func (r *StageReconciler) readBudget(ctx context.Context, stage *dv1.Stage) error {
+	g := stage.Spec.Gates.ErrorBudget
+	if g == nil && !r.Cluster.Budgets.Configured() {
+		return nil
+	}
+	now := r.Now().UTC()
+	if b := stage.Status.ErrorBudget; b != nil && now.Before(parseOr(b.AsOf).Add(delivery.RecheckInterval(stage.Spec))) {
+		return nil
+	}
+	source := ""
+	if g != nil {
+		source = g.Source
+	}
+	b := r.Cluster.Budgets.Read(ctx, stage.Spec.Service.Name, stage.Spec.Environment, source, now)
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) { s.Status.ErrorBudget = &b })
 }
 
 // recheckDue says the Stage's running version is due a re-check: nothing

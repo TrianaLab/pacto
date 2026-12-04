@@ -282,6 +282,26 @@ type Gates struct {
 	// Waves opts the Stage into pacto.waves. Absent, the gate is off.
 	// +optional
 	Waves *WavesGate `json:"waves,omitempty"`
+	// ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate
+	// is off.
+	// +optional
+	ErrorBudget *ErrorBudgetGate `json:"errorBudget,omitempty"`
+}
+
+// ErrorBudgetGate tunes pacto.errorbudget: a promote holds for a person
+// while less than Min percent of the service's error budget remains in the
+// Stage's environment, and while the budget is unknown.
+type ErrorBudgetGate struct {
+	// Min is the percent of the error budget that must remain.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	Min int `json:"min"`
+	// Source names the provider of delivery.gates.providers to read. Empty
+	// reads the configured SLO source (prometheus, grafana or openslo),
+	// else a mira provider that sets an objective.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	Source string `json:"source,omitempty"`
 }
 
 // WavesGate tunes pacto.waves. The targets are the Stages that deliver the
@@ -603,6 +623,10 @@ type StageStatus struct {
 	// 3339): pacto.waves waits by it.
 	// +optional
 	VerifiedAt string `json:"verifiedAt,omitempty"`
+	// ErrorBudget is the service's error budget in the Stage's environment
+	// as the promoter last read it, every recheck interval.
+	// +optional
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty"`
 	// FailedDigests are the last 50 versions that failed here; none of them is
 	// promoted again. An older failure drops out.
 	// +optional
@@ -1035,6 +1059,10 @@ type Plan struct {
 	// one this Stage is in.
 	// +optional
 	Waves *WavePlan `json:"waves,omitempty"`
+	// ErrorBudget is the error budget pacto.errorbudget or a progressive
+	// gate block judged.
+	// +optional
+	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty"`
 }
 
 // WavePlan is the waves of a promote: every wave with its Stages and the

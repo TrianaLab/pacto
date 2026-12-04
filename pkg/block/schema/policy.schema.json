@@ -72,8 +72,8 @@
         "waves": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many waves the Stages that deliver the service to the environment split into, ordered by cluster, namespace and name."},
         "sizes": {"type": "array", "maxItems": 19, "items": {"type": "string", "pattern": "^([1-9][0-9]{0,3}|[1-9][0-9]?%)$"}, "description": "How many Stages the waves up to each one cover, for every wave but the last: a count such as 1 or a percentage such as 25%. Absent splits them evenly."},
         "wait": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$", "description": "How long a wave waits after the waves before it verified, as a Go duration."},
-        "budget": {"type": "integer", "minimum": 0, "maximum": 100},
-        "budgetSource": {"type": "string", "maxLength": 253}
+        "budget": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Once the waves pass, hold a promote for a person while less than this percent of the service's error budget remains in the environment, or while it is unknown."},
+        "budgetSource": {"type": "string", "maxLength": 253, "description": "The provider of delivery.gates.providers in Settings the error budget is read from. Absent reads the configured SLO source (prometheus, grafana or openslo), else a mira provider with an objective."}
       }
     },
     {

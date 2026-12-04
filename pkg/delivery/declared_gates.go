@@ -1,7 +1,9 @@
 package delivery
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,12 +37,12 @@ const conflictWindowClosed = "ChangeWindowClosed: "
 // until their evaluators exist. An Unknown asks a person to accept
 // it, so an unknown gate never passes on its own; a closed window waits. A
 // promote another gate already failed plans none: it is refused anyway.
-func declaredGates(in PlanInput, p *Plan) {
+func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Fail }) {
 		return
 	}
 	for _, g := range in.DeclaredGates {
-		v := declaredVerdict(in, p, g)
+		v := declaredVerdict(ctx, in, p, g)
 		v.Gate, v.Phase = g.Name, "pre"
 		if v.Citation == nil {
 			v.Citation = map[string]string{}
@@ -55,6 +57,8 @@ func declaredGates(in PlanInput, p *Plan) {
 			p.Conflicts = append(p.Conflicts, conflictWavePending+g.Name+": "+v.Message)
 		case v.Citation["code"] == string(refusal.WaveFailed):
 			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
+		case v.Citation["code"] == string(refusal.ErrorBudgetLow):
+			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+short(p.To)+"?")
 		case gateType(g) == "approval":
 			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+short(p.To)+"?")
 			for _, a := range stringList(g.Values["approvers"]) {
@@ -75,7 +79,7 @@ func gateType(g DeclaredGate) string {
 }
 
 // declaredVerdict judges g; the caller names and cites it.
-func declaredVerdict(in PlanInput, p *Plan, g DeclaredGate) Verdict {
+func declaredVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate) Verdict {
 	unknown := func(why string) Verdict { return Verdict{Result: Unknown, Message: why} }
 	if g.Unread != "" {
 		return unknown(g.Unread)
@@ -106,24 +110,32 @@ func declaredVerdict(in PlanInput, p *Plan, g DeclaredGate) Verdict {
 	case "window":
 		return windowVerdict(g.Values, in.Now)
 	case "progressive":
-		return progressiveVerdict(in, p, g)
+		return progressiveVerdict(ctx, in, p, g)
 	}
 	return unknown("Pacto has no evaluator for a " + gateType(g) + " gate yet, so it is unknown")
 }
 
 // progressiveVerdict judges a progressive gate's waves as pacto.waves does,
-// putting them on the plan unless pacto.waves did. Its error budget is
-// not read yet, so a gate that declares one stays Unknown once its waves
-// pass.
-func progressiveVerdict(in PlanInput, p *Plan, g DeclaredGate) Verdict {
+// putting them on the plan unless pacto.waves did. Once its waves pass, a
+// gate that declares a budget judges the error budget read from its
+// budgetSource as pacto.errorbudget does, putting it on the plan unless
+// pacto.errorbudget did.
+func progressiveVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate) Verdict {
 	v, w := wavesVerdict(in, wavesGateOf(g.Values))
 	if p.Waves == nil {
 		p.Waves = w
 	}
-	if _, budget := g.Values["budget"]; budget && v.Result == Pass {
-		v.Result, v.Message = Unknown, v.Message+"; Pacto does not read the error budget yet, so it is unknown"
+	if _, budget := g.Values["budget"]; !budget || v.Result != Pass {
+		return v
 	}
-	return v
+	source, _ := g.Values["budgetSource"].(string)
+	bv, b := budgetVerdict(ctx, in, number(g.Values["budget"]), source)
+	if p.ErrorBudget == nil {
+		p.ErrorBudget = b
+	}
+	maps.Copy(bv.Citation, v.Citation)
+	bv.Message = v.Message + "; " + bv.Message
+	return bv
 }
 
 // readinessAtLeast judges the incoming contract's declared readiness score

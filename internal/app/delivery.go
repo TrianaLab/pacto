@@ -577,6 +577,22 @@ func (p planSources) Vulnerabilities(ctx context.Context, _ delivery.StageObject
 	return p.d.Vulnerabilities(ctx, to)
 }
 
+// ErrorBudget is the budget the promoter last read for the Stage
+// (status.errorBudget) when it is from source, or source is "": a client
+// holds no SLO source credentials, so it reads none of its own, and any
+// other budget is unknown.
+func (p planSources) ErrorBudget(_ context.Context, stage delivery.StageObject, source string) delivery.ErrorBudget {
+	if b := stage.Status.ErrorBudget; b != nil && (source == "" || source == b.Source) {
+		return *b
+	}
+	what := "the error budget"
+	if source != "" {
+		what += " from " + source
+	}
+	return delivery.ErrorBudget{Completeness: delivery.BudgetUnknown, Provenance: "observed", AsOf: p.d.Now().UTC().Format(time.RFC3339),
+		Why: "the promoter has not read " + what + " for this Stage, and this client reads no SLO source"}
+}
+
 // Namespace reads a restore's target namespace with the caller's own
 // credentials: what the caller may not read is unknown, never empty.
 func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {

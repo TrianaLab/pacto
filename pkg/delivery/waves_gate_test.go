@@ -157,7 +157,7 @@ func TestDeclaredProgressiveGateRunsTheWaves(t *testing.T) {
 	in.DeclaredGates = []DeclaredGate{{Name: "waves", Values: map[string]any{"type": "progressive", "waves": 2, "budget": 20}}}
 	p = PlanFor(context.Background(), in)
 	if v := verdict(t, p, "waves"); v.Result != Unknown || p.Floor.Decision != AcceptUnknown {
-		t.Fatalf("an error budget Pacto does not read is unknown, never a pass: %+v", v)
+		t.Fatalf("an error budget Pacto did not read is unknown, never a pass: %+v", v)
 	}
 }
 

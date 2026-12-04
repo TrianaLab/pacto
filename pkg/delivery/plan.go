@@ -184,6 +184,11 @@ type PlanInput struct {
 	// operator's adoption pass read: the live objects the applier applies
 	// against the signed bundle. Nil reads unknown.
 	AdoptionObjects *ObjectsDiff
+	// ErrorBudget reads the service's error budget in the Stage's
+	// environment from the named source ("" for the default order
+	// Budgets.Read follows). pacto.errorbudget and a progressive gate block
+	// with a budget call it; nil reads nothing, so the budget is unknown.
+	ErrorBudget func(ctx context.Context, source string) ErrorBudget
 	// Vulnerabilities reads the evidence attached to the images of To and
 	// the person-signed exceptions that cover it. pacto.vulnerabilities calls
 	// it only on a Stage that opts into the gate; nil reads nothing, so the
@@ -288,7 +293,8 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		levelPromote(in, p)
 		wavesGate(in, p)
-		declaredGates(in, p)
+		errorBudgetGate(ctx, in, p)
+		declaredGates(ctx, in, p)
 		routeToServiceTeam(in, p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:

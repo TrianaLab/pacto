@@ -217,13 +217,15 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 
 // references is NotFound for what gate c names that the newest settings
 // declaration under c's registry does not hold: an external gate's
-// provider (delivery.gates.providers) and an approval gate's team:<name>
+// provider and a progressive gate's budgetSource (delivery.gates.providers)
+// and an approval gate's team:<name>
 // approvers (declare.teams, when Settings lists teams). With no registry,
 // no settings published or none readable, they stay unjudged, said as a
 // note. A person or a role an approval names is never judged here.
 func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusal.Refusal, []block.Note) {
 	v := c.Edit.Values
 	provider, _ := v["provider"].(string)
+	budgetSource, _ := v["budgetSource"].(string)
 	var teams []string
 	approvers, _ := v["approvers"].([]any) // decoded values: CheckDocument accepted a list of strings
 	for _, a := range approvers {
@@ -231,7 +233,7 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 			teams = append(teams, t)
 		}
 	}
-	if provider == "" && len(teams) == 0 {
+	if provider == "" && budgetSource == "" && len(teams) == 0 {
 		return nil, nil
 	}
 	var settings map[string]any
@@ -247,8 +249,11 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 		return nil, []block.Note{{Code: refusal.NotFound, Path: "provider", Message: why + ", so the provider and team approvers this gate names are not judged"}}
 	}
 	var out []refusal.Refusal
-	if provider != "" && !slices.Contains(settingNames(settings, "delivery", "gates", "providers"), provider) {
-		out = append(out, *refusal.New(refusal.NotFound, "provider", "the provider "+provider+" is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is"))
+	providers := settingNames(settings, "delivery", "gates", "providers")
+	for path, name := range map[string]string{"provider": provider, "budgetSource": budgetSource} {
+		if name != "" && !slices.Contains(providers, name) {
+			out = append(out, *refusal.New(refusal.NotFound, path, "the provider "+name+" is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is"))
+		}
 	}
 	declared, _ := dig(settings, "declare", "teams").(map[string]any)
 	for _, t := range teams {
