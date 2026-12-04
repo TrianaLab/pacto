@@ -206,7 +206,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-216 | contracts | The version picker's "running in production" option opens no compare [contracts-04]. | invariants UC-CONTRACT happy |
 | D-217 | home | The inferred lens (`?lens=inferred`) adds its banner but leaves everything Home lists unchanged [contracts-14]. | invariants UC-HOME edge |
 | D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
-| D-219 | contracts | An infrastructure claim names no digest it is pinned to and shows "phase unknown" [contracts-30]. | invariants UC-CONTRACT happy |
+| D-219 | contracts | An infrastructure claim shows "phase unknown": no provider phase reaches the claim [contracts-30]. | invariants UC-CONTRACT happy |
 | D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
 | D-221 | home | The map has two catch-all domain groups, "No domain" and "Domain unknown" [home-14]. | invariants UC-MAP edge |
 | D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |

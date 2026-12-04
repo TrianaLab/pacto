@@ -163,9 +163,9 @@ test.describe('UC-CONTRACT sections', () => {
 test.describe('UC-EXTERNAL', () => {
   test('[UC-EXTERNAL] happy: an external shows who depends on it and who a change reaches', async ({ page }) => {
     await open(page, '#/externals/stripe');
-    await expect(view(page)).toContainText('Who depends on stripe');
+    await expect(view(page)).toContainText(/Who depends on stripe\b/i); // the page names it by its label, Stripe (catalog-28)
     await open(page, '#/externals/stripe/changes');
-    await expect(view(page)).toContainText('Who does a change to stripe reach?');
+    await expect(view(page)).toContainText(/Who does a change to stripe reach\?/i);
   });
   test('[UC-EXTERNAL] edge: an unknown external is said so', async ({ page }) => {
     await unknownEntity(page, '#/externals/no-such-external-e2e');

@@ -53,12 +53,13 @@ test.describe('UC-FEED', () => {
   test('[UC-FEED] edge: the History pager range equals the rows on the page and counts changes (delivery-09)', async ({ page }) => {
     await open(page, '#/delivery/history');
     const t = await text(page);
-    const m = t.match(/(\d+)–(\d+) of (\d+) (\w+)/);
+    // the mockup's History pager reads the range alone ("1–20 of 104"); the header above it counts the changes
+    const m = t.match(/(\d+)–(\d+) of (\d+)(?: (\w+))?/);
     expect(m, 'History shows a pager range').toBeTruthy();
     const rows = moves(t).length + [...t.matchAll(/^[a-z][\w-]* → [\w./-]+/gm)].length;
     await known('D-209', async () => {
       expect(rows, `the page shows the ${+m![2] - +m![1] + 1} rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
-      expect(m![4], 'the pager counts changes').not.toMatch(/Stages?/);
+      expect(m![4] ?? '', 'the pager counts changes').not.toMatch(/Stages?/);
     });
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
@@ -152,11 +153,12 @@ test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
     await unfold(page);
-    const t = between(await text(page), 'Infrastructure', 'To request another');
-    const claims = [...t.matchAll(/^([a-z][\w-]*) \^\d/gm)].map((m) => m[1]);
-    expect(claims.length, 'the service has claims').toBeGreaterThan(0);
+    const all = await text(page);
+    const t = between(all, 'Infrastructure', 'To request another');
+    const claims = +(all.match(/Infrastructure (\d+) claims?/)?.[1] ?? 0);
+    expect(claims, 'the service has claims').toBeGreaterThan(0);
+    expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims);
     await known('D-219', async () => {
-      expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims.length);
       expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);
     });
   });
