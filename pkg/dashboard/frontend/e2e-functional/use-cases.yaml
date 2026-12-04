@@ -252,6 +252,7 @@ usecases:
     routes: [home-security, vulnerability]
     actions: [Security, Plan the upgrade, Record a VEX statement, Add an exception]
     sections: ['Vulnerabilities']
+    ops: [fleet-affected]
     cli: [pacto fleet affected, pacto ci scan]
     mcp: [pacto_fleet_affected]
     stories: [515-S15]
