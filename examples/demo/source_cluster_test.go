@@ -303,3 +303,25 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 		t.Errorf("sources %d, want 23: the carrier is never listed", len(snap.Sources))
 	}
 }
+
+// TestDemoShowcaseRunsAnExactRevision: the Showcase's main production target
+// records the digest of the contract it runs, so the fleet links it exactly;
+// every other target of it stays matched by tag (the service page's "exact
+// digest match" against "matched by tag or version").
+func TestDemoShowcaseRunsAnExactRevision(t *testing.T) {
+	exact, inferred := 0, 0
+	for _, tr := range demoFleet(t).Targets {
+		if tr.Name != orgShowcase {
+			continue
+		}
+		switch tr.RevisionMatch {
+		case "exact":
+			exact++
+		case "inferred":
+			inferred++
+		}
+	}
+	if exact != 1 || inferred == 0 {
+		t.Fatalf("Showcase targets: %d exact, %d inferred; want 1 exact and the rest inferred", exact, inferred)
+	}
+}

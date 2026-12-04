@@ -61,10 +61,15 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 
 // withCIRuns stamps each diff, impact and publish record with the URL of the
 // CI run that wrote it, as pacto-actions does: those run in the service's CI.
+// A publish that published also names the image its bundle deploys, as
+// <repository>@<digest>, the way the recorder writes it.
 func withCIRuns(records []runrecord.Record) []runrecord.Record {
 	for i, r := range records {
 		if r.CIRunURL == "" && (r.Kind == runrecord.KindDiff || r.Kind == runrecord.KindImpact || r.Kind == runrecord.KindPublish) {
 			records[i].CIRunURL = fmt.Sprintf("https://github.com/acme/%s/actions/runs/%d", r.Service, 7700000+i)
+		}
+		if r.Kind == runrecord.KindPublish && r.BundleDigest != "" && len(r.Images) == 0 {
+			records[i].Images = []string{"ghcr.io/acme/" + r.Service + "@" + orgDigest("image", r.Service, r.NewRevision)}
 		}
 	}
 	return records

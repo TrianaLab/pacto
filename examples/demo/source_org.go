@@ -73,6 +73,9 @@ func orgTargets() []fleet.RawTarget {
 		}
 		out = append(out, prod, orgTarget(s, s.Domain+"-staging", "staging", "eu-west-1", 1, fresh))
 		if s.Name == orgShowcase {
+			// its main production target records the digest of the contract it
+			// runs, so the fleet links it to that revision exactly, not by tag
+			out[len(out)-2].Digest = orgDigest("contract", s.Name, s.Version(0))
 			// more than a page of places: its production in a dozen regions
 			for _, r := range orgfleet.ShowcaseRegions {
 				out = append(out, orgTarget(s, s.Domain+"-"+r, "production", r, 0, fresh))

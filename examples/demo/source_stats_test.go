@@ -30,6 +30,9 @@ func TestDemoStatsServesTheStory(t *testing.T) {
 	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish }); i < 0 || want[i].CIRunURL == "" {
 		t.Fatal("no publish record names the CI run that wrote it")
 	}
+	if i := slices.IndexFunc(want, func(r runrecord.Record) bool { return r.Kind == runrecord.KindPublish && r.BundleDigest != "" }); i < 0 || len(want[i].Images) != 1 {
+		t.Fatal("no published record names the image it deploys")
+	}
 	for _, tc := range []struct {
 		name     string
 		coverage *runrecord.Coverage
