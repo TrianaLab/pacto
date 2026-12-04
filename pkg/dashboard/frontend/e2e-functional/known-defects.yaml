@@ -36,7 +36,7 @@ asymmetry:
   - { defect: D-101, match: '^(home(-[a-z]+)?|me) (missing link:Use an offering in one of your services|effect (button:(Names|Services|Groups)|canvas:Fleet map grouped by))' }
   - { defect: D-102, match: '^owner (extra (link:✓(receipts|payments)payments|button:(Confirm placement|Approve))|copy button:Confirm placement|missing button:(Approve: |Confirm placement: ))' }
   - { spec: UC-DAY2-OP, match: '^service(-inferred|-declare)? (copy button:Rotate secret > toggle:Restart the|extra button:(Scale|Restore) > text:|missing button:Restore > text:Point in time|effect button:Restore > select:Snapshot)' }
-  - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstage|CODEOWNERS)→' }
+  - { defect: D-78, match: '^service-(inferred|declare) missing link:CODEOWNERS→' }
   - { defect: D-103, match: '^service (extra button:(Previous|Next) page|effect button:<data rows>)' }
   - { defect: D-65, match: '^cluster missing button:<data rows>' }
   - { defect: D-103, match: '^(domain extra button|build-code extra link):<data rows>' }
@@ -102,7 +102,6 @@ asymmetry:
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
   # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) extra link:Declare it$' }
-  - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstagesystem|Workload→ observed)' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
   - { defect: D-82.1, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) missing button:Gate into <env>: readiness #' }
   - { defect: D-82.3, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing|copy) button:Gate into <env>: waves' }

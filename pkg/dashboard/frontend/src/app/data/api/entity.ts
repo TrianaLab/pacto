@@ -240,12 +240,13 @@ const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | '
   const [kind, name] = f.field === 'service.owner' && f.value.includes(':') ? f.value.split(/:(.*)/s) : ['', f.value];
   return { path: kind ? `owner.${kind}` : f.field, accept: f.field, value: name, source: f.source, accepted: true };
 });
-const SRC_KIND: Record<string, string> = { backstage: 'Backstage' };
+// a catalog source's id names its tool (backstage-catalog): the figure names the tool, as the mockup does
+const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : id);
 function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string): InferredModel['seen'] {
   const out: InferredModel['seen'] = [];
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
   const f = s.inferredBusinessDomain;
-  if (f) out.push({ label: SRC_KIND[f.source] ?? f.source, sub: `system ${f.value}`, src: f.source, how: 'inferred' });
+  if (f) out.push({ label: srcKind(f.source), sub: `system ${f.value}`, src: f.source, how: 'inferred' });
   return out;
 }
 export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
