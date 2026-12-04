@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -11,6 +12,10 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
+
+// draftsPage is the drafts a page holds when the caller names no
+// page_size: a draft summary is some 700 bytes.
+const draftsPage = 20
 
 type blockDraftsArgs struct {
 	ID string `json:"id"`
@@ -59,7 +64,7 @@ func registerBlockDrafts(server *mcpsdk.Server, b *BlockMode) {
 		Name:        "pacto_block_drafts",
 		Annotations: readOnly(true),
 		Description: "List the pending agent drafts pacto_block_plan stored on this server, newest first, one page at a time: pass a page's " +
-			"nextCursor as cursor for the next. Each draft is unsigned, " +
+			"nextCursor as cursor for the next (20 drafts a page unless page_size says). Each draft is unsigned, " +
 			"named by its author, actor class agent, waiting for a person and never applied. A draft lasts until a person publishes it " +
 			"with their own signature, the author or a person withdraws it, or it expires. You see the drafts you wrote and those whose " +
 			"blocks your view of the fleet holds; hidden counts the rest, never naming them. id answers one draft whole, its change included.",
@@ -114,6 +119,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 		r, err := jsonResult(d)
 		return r, nil, err
 	}
+	a.PageSize = cmp.Or(a.PageSize, draftsPage)
 	digest := fleet.QueryDigest(a)
 	p, err := livePage(a.pageArgs, digest)
 	if err != nil {

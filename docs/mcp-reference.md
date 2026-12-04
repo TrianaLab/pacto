@@ -111,6 +111,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_block_list source=catalogs` | 8192 | 100 | 100 | 16 catalogs of 64 entries each, whatever the fleet holds |
 | mcp | `pacto_block_get` | 8192 | 100 | 100 |  |
 | mcp | `pacto_block_plan` | 8192 | 100 | 150 | measured for kind environment-offering: the planner reads every newest accepted revision's declarations |
+| mcp | `pacto_block_drafts` | 16384 | 100 | 100 | the default page of 20 drafts, some 700 bytes each, at the bound of 500 pending ones; each draft is fetched once per server, whatever the fleet holds |
 | mcp | `pacto_stats` | 8192 | 100 | 100 | with metric: one page of the records behind a number; the registry read is bounded apart |
 | mcp | `pacto_export` | 262144 | 100 | 100 | the installation's chart, read from its clusters and not from the fleet: capped at 256 KiB, past it the file list and the command that writes the files |
 | cli | `fleet search` | 53248 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
