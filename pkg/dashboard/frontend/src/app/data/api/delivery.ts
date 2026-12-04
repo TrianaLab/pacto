@@ -509,7 +509,7 @@ async function inHistory(id: string): Promise<{ ns: string; name: string } | nul
 }
 // The installation ladder's proposal as a decision page (the mockup's ladder-perf): what it adds, from what, and the confirmation.
 const ladderId = (l: NonNullable<DeliveryInbox['ladder']>) => `ladder-${(l.proposal ?? []).map((r) => r.name).join('-')}`;
-const ladderHrefOf = (l: NonNullable<DeliveryInbox['ladder']>) => `#/delivery/decisions/${encodeURIComponent(ladderId(l))}`;
+export const ladderHrefOf = (l: NonNullable<DeliveryInbox['ladder']>) => `#/delivery/decisions/${encodeURIComponent(ladderId(l))}`;
 export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: DeliveryCaller | null): DecisionM {
   const P = l.proposal ?? []; const names = P.map((r) => r.name).join(', '); const from = P.map((r) => r.source).join('; ');
   const may = !!l.canConfirm && !l.unread;

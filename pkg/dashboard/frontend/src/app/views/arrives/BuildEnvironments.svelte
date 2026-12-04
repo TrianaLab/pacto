@@ -11,15 +11,21 @@
   import Cli from '../../kit/Cli.svelte';
   import LgMap from '../delivery/LgMap.svelte';
   import KdHist from '../offerings/KdHist.svelte';
+  import GateDialog from '../delivery/GateDialog.svelte';
+  import EnvDialog from '../delivery/EnvDialog.svelte';
+  import { ladderHrefOf } from '../../data/api/delivery.ts';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { openDialog } from '../../ui.svelte.ts';
+  import { openDialog, closeDialog } from '../../ui.svelte.ts';
   import { TG_KEY, tgPref } from '../delivery/delivery.ts';
-  import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { readLabelKeys, CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { api, type BlockPlan, type DeliveryInbox } from '../../../lib/api.ts';
+  import type { Gate, Rung } from '../../data/api/delivery.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edNewLadder, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
-  let { route, map = null }: { route: Route; map?: PlatformMap } = $props();
+  let { route, map = null, ladder = null }: { route: Route; map?: PlatformMap; ladder?: DeliveryInbox['ladder'] | null } = $props();
+  // the installation ladder's open proposal (the mockup's "perf: proposed"): its decision page confirms it
+  const proposed = $derived(ladder && !ladder.unread && ladder.proposal?.length ? { names: ladder.proposal.map((r) => r.name).join(', '), href: ladderHrefOf(ladder) } : null);
   const NAME = 'platform-map';
   const step = $derived(Math.max(2, Math.min(4, Number(route.query.get('step')) || 2)));
   const code = $derived(route.query.get('code') === '1');
@@ -50,16 +56,15 @@
   const dropStep = (lid: string, i: number) => path(lid, d.ladders.find((l) => l.id === lid)!.path.filter((_, k) => k !== i), `[data-ld-add="${lid}"]`);
   const addStep = (lid: string, id: string) => { if (id) path(lid, [...d.ladders.find((l) => l.id === lid)!.path, id]); };
   const slug = (v: string) => v.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  // Delete ladder asks first: the confirm names who follows it, and a ladder services follow is refused with the kernel's
+  // LadderInUse before any plan; a ladder nobody follows leaves the draft on confirm
   function delLadder(lid: string) {
-    const o = map?.ladders.find((l) => l.id === lid);
-    if (o?.services) { fieldErr = { [lid]: ['LadderInUse', `${plural(o.services, 'service')} follow it; give them another ladder first.`] }; return; }
-    edit((x) => { x.ladders = x.ladders.filter((l) => l.id !== lid); }, '[data-ld-new]');
+    const l = d.ladders.find((x) => x.id === lid); if (!l) return;
+    open = { kind: 'del', id: lid, name: l.name, services: map?.ladders.find((x) => x.id === lid)?.services ?? 0 };
+    openDialog({ kind: 'custom', label: `Delete ladder ${l.name}`, body: panel });
   }
-  function newLadder() {
-    let n = 1; while (d.ladders.some((l) => l.id === `ladder-${n}`)) n++;
-    const id = `ladder-${n}`;
-    edit((x) => { x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id), rule: { k: 'domain', v: '' } }); }, `[data-ld-name="${id}"]`);
-  }
+  const dropLadder = (lid: string) => { closeDialog(); edit((x) => { x.ladders = x.ladders.filter((l) => l.id !== lid); }, '[data-ld-new]'); };
+  function newLadder() { let id = ''; edit((x) => { id = edNewLadder(x); }); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-ld-name="${id}"]`)?.focus()); }
   function delEnv(id: string) {
     const used = d.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
     if (used.length) { fieldErr = { ['env:' + id]: ['EnvironmentInUse', `used by ${used.join(', ')}; remove it from ${used.length === 1 ? 'that ladder' : 'those ladders'} first.`] }; return; }
@@ -75,7 +80,11 @@
   const setRule = (lid: string, k: string, v?: string) => edit((x) => { const l = x.ladders.find((y) => y.id === lid)!; l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; });
   const discard = () => { if (map) { edSave(null); d = edFrom(map); fieldErr = {}; codeSrc = null; plan = null; refused = null; published = ''; } };
   // the combined graph's controls lead to the card that edits them
-  const toCard = (sel: string) => requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(sel); el?.scrollIntoView({ block: 'center' }); el?.focus(); });
+  // the combined graph's gates and environments open the same panels Delivery's map opens
+  let open = $state<{ kind: 'gate'; g: Gate; r: Rung; from: string } | { kind: 'env'; id: string; why: boolean } | { kind: 'del'; id: string; name: string; services: number } | null>(null);
+  const ongate = (g: Gate, r: Rung, from: string) => { open = { kind: 'gate', g, r, from }; openDialog({ kind: 'custom', label: `Gate ${g.label} into ${r.name}`, body: panel }); };
+  const onenv = (id: string, why: boolean) => { open = { kind: 'env', id, why }; openDialog({ kind: 'custom', label: id, body: panel }); };
+  const X = $derived(G ? { rungs: G.rungs, ladders: G.ladders, toks: [], flat: false } : null);
 
   // the plan of the draft, and its publish
   let plan = $state<BlockPlan | null>(null);
@@ -109,10 +118,11 @@
 <Crumb parts={[['Your platform', '#/build'], ['Environments']]} />
 <div class="ph"><h1>Environments</h1><span class="asof">{map ? `Ladders · ${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} />{#if G}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: { title: NAME, ref: `ladder/${NAME}`, cmd: `pacto block get ladder/${NAME}`, mcp: 'pacto_block_list {kind: ladder}', files: [{ name: 'ladder.yaml', kind: diff.length ? 'this draft, not published yet' : 'as the read answers', text: src }] } })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
 <ol class="pipe" aria-label="Build steps">{#each CF_STEPS as s, i (s)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={i ? withQ(pathOf(), { step: i + 1 }) : '#/build/new?step=1'} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{s}</a></li>{/each}</ol>
+{#snippet panel()}{#if X && open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} />{:else if X && open?.kind === 'env'}<EnvDialog {X} id={open.id} why={open.why} temp={[]} {ongate} />{:else if open?.kind === 'del'}<h2 tabindex="-1">Delete ladder <span class="more">{open.name}</span></h2><h3 class="h4">Services that follow it <span class="more">{open.services}</span></h3>{#if open.services}<div class="callout err" role="alert"><b class="mono">LadderInUse</b> {plural(open.services, 'service')} promote along {open.name}; give them another ladder first.</div>{:else}<p class="more">Nothing follows it. It leaves this draft; Preview the impact plans the change.</p>{/if}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" /><div class="actions">{#if !open.services}{@const id = open.id}<button type="button" class="btn primary" data-ld-del={id} onclick={() => dropLadder(id)}>Delete</button>{/if}<button type="button" class="btn" data-dclose="1">{open.services ? 'Close' : 'Cancel'}</button></div>{/if}{/snippet}
 {#if !map || !G}<div class="empty"><b>Pacto could not read the environments</b>The ladders and environments are unknown, not none.</div>
 {:else}
   {#snippet errBox()}{#if all.length}<div class="callout err" role="alert"><b>Fix {plural(all.length, 'refusal')} to publish</b><ul class="rows">{#each all as e (e.code + e.message)}<li><span class="t1 mono">{e.code}</span><span class="s">{e.message}</span></li>{/each}</ul></div>{/if}{/snippet}
-  {#snippet graph()}{#if G.ladders.length}<section class="card lm-card" id="ed-graph" aria-labelledby="edg-h"><div class="lm-top"><h2 id="edg-h" class="h4">Combined graph <span class="more">{plural(G.ladders.length, 'ladder')} · {plural(G.rungs.length, 'environment')}</span></h2></div><div class="lm"><LgMap X={{ rungs: G.rungs, ladders: G.ladders, toks: [], flat: false }} lad={null} ladder="" ongate={(_g, r, from) => toCard(`[data-edl] [data-ld-step="${from}>${r.id}"]`)} ontok={() => {}} onenv={(id) => toCard(`[data-led-name="${id}"]`)} /></div></section>{/if}{/snippet}
+  {#snippet graph()}{#if G.ladders.length}<section class="card lm-card" id="ed-graph" aria-labelledby="edg-h"><div class="lm-top"><h2 id="edg-h" class="h4">Combined graph <span class="more">{plural(G.ladders.length, 'ladder')} · {plural(G.rungs.length, 'environment')}</span></h2></div><div class="lm"><LgMap X={X!} lad={null} ladder="" {ongate} ontok={() => {}} {onenv} /></div></section>{/if}{/snippet}
   {#snippet nav(next: number, label: string)}<div class="actions flow-nav"><a class="btn" href={step === 2 ? '#/build' : withQ(pathOf(), { step: step - 1 })}>Back</a>{#if next}<a class="btn primary" href={withQ(pathOf(), { step: next })}>{label}</a>{/if}<AgentPrompt {spec} /></div>{/snippet}
   {#if step === 3}
     {@render errBox()}{@render graph()}
@@ -151,7 +161,7 @@
           <p class="more">{r?.ladders.length ? `On ${r.ladders.map((id) => d.ladders.find((l) => l.id === id)?.name ?? id).join(', ')}` : 'On no ladder'}</p>
           {#if fieldErr['env:' + e.id]}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{fieldErr['env:' + e.id][0]}</span> {fieldErr['env:' + e.id][1]}</p>{/if}
           <p class="lm-nf"><button type="button" class="linkb" onclick={() => delEnv(e.id)}>Delete</button></p>
-        </section>{/each}</div><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button></div>
+        </section>{/each}</div><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button>{#if proposed}<a class="btn" href={proposed.href}>{proposed.names}: proposed</a>{/if}</div>
         {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}</section>
     {/if}
     <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets by the cluster label</span><select onchange={(e) => setTg(e.currentTarget.value)}><option value="" selected={tg === ''}>not grouped</option><option value="place" selected={tg === 'place'}>cluster or namespace</option>{#each keys as k (k)}<option value="label:{k}" selected={tg === `label:${k}`}>{k}</option>{/each}</select><small>Only your view.{#if keys.length} Labels as your GitOps and cluster managers name them.{/if}</small></label></div></section>

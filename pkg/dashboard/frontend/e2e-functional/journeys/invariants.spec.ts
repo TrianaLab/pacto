@@ -231,11 +231,13 @@ test.describe('UC-BUILD-WRITE', () => {
     await known('D-224', async () => { for (const s of ['What Pacto writes', 'History']) await expect(view(page), `step 4 has ${s}`).toContainText(s, { timeout: 1000 }); });
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
-    // the Owner hint says an empty owner keeps the one Pacto read: Publish must then not refuse with OwnerRequired
-    await offerTo(page, 4, '');
-    await expect(view(page).getByText('Impact', { exact: true }).first(), 'the plan has run').toBeVisible();
-    await expect(view(page).getByRole('button', { name: /^Publish xbucket/ })).toBeVisible();
-    await known('D-225', async () => expect(await text(page), 'an empty owner, as the hint allows, is not refused').not.toContain('OwnerRequired'));
+    // the Owner hint says a block published for the first time needs an owner: xbucket is new, so an empty owner is
+    // refused at the Owner field with the kernel's OwnerRequired before Review, never by Review and publish
+    await offerTo(page, 3);
+    await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
+    await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
+    await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
+    await expect(view(page).locator('#cf-e-owner'), 'refused at its field with its code').toContainText('OwnerRequired');
     await offerTo(page, 4, 'payments');
     await view(page).getByRole('button', { name: /^Publish xbucket/ }).click();
     const s = page.locator('#pacto-signin');
