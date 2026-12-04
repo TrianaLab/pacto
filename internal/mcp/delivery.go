@@ -272,13 +272,13 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	}
 }
 
-// noProposeNote ends a status answer on a server that registered no write
-// tools, so its offers are not read as something this server can do.
 // deliveryWritesInstructions name the write tools where the caller's identity
 // registers them, so an agent finds the propose step without a catalog.
 const deliveryWritesInstructions = "For your identity this server serves pacto_delivery_operation_propose, which proposes a plan by its intent digest, " +
 	"and pacto_delivery_cancel, which withdraws a proposal that has not run. Neither approves: a plan whose floor needs a person is Held until one decides."
 
+// noProposeNote ends a status answer on a server that registered no write
+// tools, so its offers are not read as something this server can do.
 const noProposeNote = "; this MCP server registers no propose tool for your identity; a person proposes from the CLI or the dashboard"
 
 func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool) {
