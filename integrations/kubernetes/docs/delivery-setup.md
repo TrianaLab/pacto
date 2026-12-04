@@ -246,6 +246,8 @@ flowchart LR
   `VulnerabilityUnknown`, `ScanTooOld` or `EvidenceUnsigned` and holds the
   promote for a person. A version that deploys no image passes. See
   [Know who a vulnerability affects](../../vulnerabilities.md#the-stage-gate).
+  `pacto.waves` moves a promote through waves of the service's Stages in the
+  environment on a Stage that sets `gates.waves`: see [Waves](delivery-waves.md).
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the
   current workload generation. `Compliant` and `Warning` pass, `NonCompliant`

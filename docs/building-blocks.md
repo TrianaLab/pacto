@@ -29,7 +29,9 @@ lacks one. The kernel knows fourteen kinds: `service`, `offering`,
 
 A gate (`policy`) that names a provider or a `team:<name>` approver Settings
 does not list is refused with `NotFound`, and its plan says how many changes
-it would hold now and over the last 30 days. An `agent-access` grant names
+it would hold now and over the last 30 days. A `progressive` gate moves a promote
+through waves of the service's Stages in the environment, as
+[`gates.waves`](integrations/kubernetes/delivery-waves.md) does. An `agent-access` grant names
 only tools `tools/list` holds at the running version, renders a read-only
 Role for each namespace, and needs a person for any change that widens it.
 An agent may publish a change that narrows it.
