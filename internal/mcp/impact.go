@@ -60,7 +60,7 @@ func impactTool() *mcpsdk.Tool {
 			"its 'note'. 'consumerTallies' counts every consumer by outcome (incompatible includes a consumer that refuses a " +
 			"required guarantee) and ranks their owners; state counts from it rather than by counting the list. Over stdio, when no fleet source holds the changed service, the new revision is added to the snapshot " +
 			"('newRevisionAdded'); on a server whose callers sign in it is not, and the answer says " +
-			"SERVICE_NOT_IN_FLEET with an unverified gate. Over HTTP, old_ref and new_ref must name revisions your fleet view holds, " +
+			"SERVICE_NOT_IN_FLEET with an unverified gate. Over HTTP, old_ref and new_ref must name revisions your fleet view holds, or an oci://repo@sha256: digest of a repository one of them lives in, " +
 			"and the server reads each revision from where your fleet view says it lives. On a stdio server that names no target source of its own and was not started with " +
 			"--target-snapshot off, the answer reads the change's signed target snapshot ('registry', 'targetSnapshots'); an HTTP server reads none until per-cluster review exists. " +
 			"Over stdio the answer also finds the consumers published to the organization index (<registry>/pacto-index, derived from the provider's oci:// reference) " +
@@ -83,8 +83,8 @@ func impactTool() *mcpsdk.Tool {
 			"with none running, only consumers' ranges are checked, and a server whose answers are restricted to your view refuses it. " +
 			"Read-only: it lists review targets, never recommends or takes actions.",
 		InputSchema: inputSchema(map[string]property{
-			"old_ref":          {Type: "string", Description: "Old contract revision: a local directory or oci:// ref over stdio, an oci:// ref of a revision in your fleet view over HTTP"},
-			"new_ref":          {Type: "string", Description: "New contract revision: a local directory or oci:// ref over stdio, an oci:// ref of a revision in your fleet view over HTTP"},
+			"old_ref":          {Type: "string", Description: "Old contract revision: a local directory or oci:// ref over stdio, an oci:// ref of a revision in your fleet view, or a digest of its repository, over HTTP"},
+			"new_ref":          {Type: "string", Description: "New contract revision: a local directory or oci:// ref over stdio, an oci:// ref of a revision in your fleet view, or a digest of its repository, over HTTP"},
 			"include_observed": {Type: "boolean", Description: "Let observed (runtime) relationships raise consumer confidence; with old_ref and new_ref only, since an event always reads observed callers"},
 			"traces":           {Type: "string", Description: "Path to an OTLP/JSON trace file; its observed edges corroborate and surface consumers (implies include_observed); not read with 'external'"},
 			"event":            {Type: "string", Description: "What happens to 'service' instead of a contract change; changed only with 'external'", Enum: impactEvents},
