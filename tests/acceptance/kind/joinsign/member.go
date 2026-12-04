@@ -95,8 +95,11 @@ func kubeHub(name string) hubFunc {
 		if err != nil {
 			return app.MemberPlanOptions{}, err
 		}
-		return app.MemberPlanOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn),
-			Delivery: &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}}, nil
+		// As pacto cluster does: the hub recorder's key judges the automatic
+		// join of a produced member, which no person approved.
+		d := &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+		return app.MemberPlanOptions{Repository: repo, Hub: hub, Authorize: authn.SubjectAccessReview(dyn), Delivery: d,
+			Provisioned: app.HubProvisioned(d, hub)}, nil
 	}
 }
 
