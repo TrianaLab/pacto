@@ -207,29 +207,7 @@ func TestTargetSnapshotBodyUnchangedByAdoptions(t *testing.T) {
 func TestDeclarationPatchRoundTrips(t *testing.T) {
 	for _, step := range []delivery.AdoptionStep{delivery.AdoptionObserve, delivery.AdoptionGate, delivery.AdoptionOCI} {
 		for _, o := range []delivery.DeclaredObject{app, {Kind: delivery.KindKustomization, Namespace: "p", Name: "k"}, {Kind: delivery.KindHelmRelease, Namespace: "p", Name: "h"}} {
-			var patch struct {
-				APIVersion string `yaml:"apiVersion"`
-				Kind       string
-				Metadata   struct {
-					Name, Namespace string
-					Annotations     map[string]*string
-				}
-			}
-			if err := yaml.Unmarshal([]byte(delivery.DeclarationPatch(o, step)), &patch); err != nil {
-				t.Fatal(err)
-			}
-			if patch.Kind != o.Kind || patch.Metadata.Name != o.Name || patch.Metadata.Namespace != o.Namespace || patch.APIVersion == "" {
-				t.Fatalf("%s %s: %+v", o.Kind, step, patch)
-			}
-			// Applied as a merge patch over both keys set to other values.
-			anns := map[string]string{delivery.AnnotationGate: "x", delivery.AnnotationDelivery: "y", block.AnnotationRelation: "z", "keep": "me"}
-			for k, v := range patch.Metadata.Annotations {
-				if v == nil {
-					delete(anns, k)
-				} else {
-					anns[k] = *v
-				}
-			}
+			anns := mergedDeclaration(t, o, step)
 			if adopted := anns[block.AnnotationRelation] == string(block.RelationAdopted); adopted != (step == delivery.AdoptionOCI) {
 				t.Fatalf("%s %s: relation=adopted is %v", o.Kind, step, adopted)
 			}
@@ -243,6 +221,35 @@ func TestDeclarationPatchRoundTrips(t *testing.T) {
 			}
 		}
 	}
+}
+
+// mergedDeclaration is the annotations o holds once the patch declaring step
+// is applied as a merge patch over both keys set to other values.
+func mergedDeclaration(t *testing.T, o delivery.DeclaredObject, step delivery.AdoptionStep) map[string]string {
+	t.Helper()
+	var patch struct {
+		APIVersion string `yaml:"apiVersion"`
+		Kind       string
+		Metadata   struct {
+			Name, Namespace string
+			Annotations     map[string]*string
+		}
+	}
+	if err := yaml.Unmarshal([]byte(delivery.DeclarationPatch(o, step)), &patch); err != nil {
+		t.Fatal(err)
+	}
+	if patch.Kind != o.Kind || patch.Metadata.Name != o.Name || patch.Metadata.Namespace != o.Namespace || patch.APIVersion == "" {
+		t.Fatalf("%s %s: %+v", o.Kind, step, patch)
+	}
+	anns := map[string]string{delivery.AnnotationGate: "x", delivery.AnnotationDelivery: "y", block.AnnotationRelation: "z", "keep": "me"}
+	for k, v := range patch.Metadata.Annotations {
+		if v == nil {
+			delete(anns, k)
+		} else {
+			anns[k] = *v
+		}
+	}
+	return anns
 }
 
 func TestParentOfArgoTrackingFluxLabelsAndApplicationSet(t *testing.T) {
