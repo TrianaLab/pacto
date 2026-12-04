@@ -132,19 +132,31 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 // verifyProducer is who signed repo@digest: the installation key the
 // detection at req.Detected advertises for that repository, or a key the
 // contribution trust config grants producer. Content no key verified is
-// refused, so no inferredFrom names a producer that did not sign it.
+// refused, so no inferredFrom names a producer that did not sign it. Under
+// the run's or the installation's requirePostQuantum rule (publisherRule)
+// only an ML-DSA key verifies.
 func (pl *declarePlanner) verifyProducer(ctx context.Context, repo, digest, producer string) (string, error) {
 	keys, why := pl.producerKeys(ctx, repo, producer)
+	caller := BlockCallerOf(ctx)
+	caller.Declare.RequirePostQuantum = caller.Declare.RequirePostQuantum || pl.req.RequirePostQuantum
+	rule := publisherRule(caller, nil)
 	var errs []error
+	var pq *refusal.Refusal
 	for _, k := range keys {
 		p, err := signing.PolicyOf(k)
 		if err == nil {
-			err = publish.VerifyDigest(ctx, pl.reg, publish.PolicyVerifier(p), repo, digest)
+			err = verifyDigest(ctx, pl.reg, pqVerifier(rule, delivery.KindPublisher, k, publish.PolicyVerifier(p)), repo, digest)
 		}
 		if err == nil {
 			return k.Name, nil
 		}
+		if r, ok := refusal.As(err); ok && pq == nil {
+			pq = r
+		}
 		errs = append(errs, fmt.Errorf("%s: %w", k.Name, err))
+	}
+	if pq != nil {
+		return "", pq
 	}
 	if len(keys) > 0 {
 		why = errors.Join(errs...).Error()

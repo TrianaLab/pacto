@@ -306,10 +306,18 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	if err != nil {
 		return "", "", err
 	}
+	var pq *refusal.Refusal
 	for _, v := range verifiers {
-		if publish.VerifyDigest(ctx, reg, v.verify, src.Repo, src.Digest) == nil {
+		verr := verifyDigest(ctx, reg, v.verify, src.Repo, src.Digest)
+		if verr == nil {
 			return v.name, v.by, nil
 		}
+		if r, ok := refusal.As(verr); ok && pq == nil {
+			pq = r
+		}
+	}
+	if pq != nil {
+		return "", "", pq
 	}
 	verr := publish.VerifyDigest(ctx, reg, func([]byte, []byte) (string, error) { return "", errors.New("unread") }, src.Repo, src.Digest)
 	if errors.Is(verr, publish.ErrNoSignature) {
@@ -385,7 +393,7 @@ func (s *Service) trustedVerifiers(caller BlockCaller, kind block.Kind) ([]named
 			return nil, refusal.New(refusal.ArgumentInvalid, "--trust-key", fmt.Sprint(cmp.Or[any](err, "no key")))
 		}
 		name := new(string)
-		out = append(out, namedVerifier{name: "the key " + run.Key, by: trustedByRun, verify: keysVerifier(*t, t.Keys, name)})
+		out = append(out, namedVerifier{name: "the key " + run.Key, by: trustedByRun, verify: keysVerifier(publisherRule(caller, t), delivery.KindPublisher, t.Keys, name)})
 	}
 	var pubs []block.Publisher
 	if run.Publisher != "" || run.Issuer != "" {
@@ -414,13 +422,16 @@ func (s *Service) trustedVerifiers(caller BlockCaller, kind block.Kind) ([]named
 
 // publisherVerifier names p and verifies a signature by it: its key, or
 // its keyless identity and issuer under the caller's trusted root.
+// Under the run's or the installation's requirePostQuantum rule
+// (publisherRule) only an ML-DSA key verifies.
 func publisherVerifier(caller BlockCaller, p block.Publisher) (string, publish.BundleVerifier, *refusal.Refusal) {
+	rule, k := publisherRule(caller, nil), delivery.TrustedKey{PublicKey: p.Key, Identity: p.Identity, Issuer: p.Issuer}
 	if p.Key != "" {
 		pol, err := signing.PolicyOf(delivery.TrustedKey{PublicKey: p.Key})
 		if err != nil {
 			return "", nil, refusal.New(refusal.ArgumentInvalid, "blocks.publishers", err.Error())
 		}
-		return "the key " + signing.Hint(pol.Key), publish.PolicyVerifier(pol), nil
+		return "the key " + signing.Hint(pol.Key), pqVerifier(rule, delivery.KindPublisher, k, publish.PolicyVerifier(pol)), nil
 	}
 	if p.Identity == "" || p.Issuer == "" {
 		return "", nil, refusal.New(refusal.ArgumentInvalid, "--trust-publisher", "--trust-publisher and --trust-issuer name one keyless publisher together: pass both")
@@ -430,7 +441,20 @@ func publisherVerifier(caller BlockCaller, p block.Publisher) (string, publish.B
 	if err != nil {
 		return "", nil, refusal.New(refusal.ArgumentInvalid, "--trusted-root", err.Error())
 	}
-	return p.Identity + " from " + p.Issuer, publish.PolicyVerifier(signing.Policy{Identity: p.Identity, Issuer: p.Issuer, Root: tm, Tlog: root == ""}), nil
+	return p.Identity + " from " + p.Issuer, pqVerifier(rule, delivery.KindPublisher, k, publish.PolicyVerifier(signing.Policy{Identity: p.Identity, Issuer: p.Issuer, Root: tm, Tlog: root == ""})), nil
+}
+
+// publisherRule is the requirePostQuantum rule a publisher, catalog or
+// producer signature is read under (delivery.KindPublisher): on when the
+// run asks for it (--require-post-quantum), the installation's
+// blocks.requirePostQuantum is set or t, a --trust-key or contribution
+// trust config (nil for none), lists publisher.
+func publisherRule(caller BlockCaller, t *delivery.TrustConfig) delivery.TrustConfig {
+	if caller.Declare.RequirePostQuantum || caller.Facts.Trust != nil && caller.Facts.Trust.RequirePostQuantum ||
+		t != nil && slices.Contains(t.RequirePostQuantum, delivery.KindPublisher) {
+		return delivery.TrustConfig{RequirePostQuantum: []string{delivery.KindPublisher}}
+	}
+	return delivery.TrustConfig{}
 }
 
 // publisherVerdict is the newest verdict a signer the caller trusts

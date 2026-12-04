@@ -1364,6 +1364,10 @@
               "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" }
             }
           }
+        },
+        "requirePostQuantum": {
+          "type": "boolean",
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired."
         }
       }
     },

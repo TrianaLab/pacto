@@ -51,6 +51,10 @@ type DeclareRequest struct {
 	CallWindow                          time.Duration
 	Signing                             declareSigning
 	Dynamic                             dynamic.Interface
+	// RequirePostQuantum (--require-post-quantum) accepts only ML-DSA
+	// signatures by the publishers, catalogs and producers this run reads
+	// (delivery.KindPublisher), as blocks.requirePostQuantum does.
+	RequirePostQuantum bool
 	// DeliveryTrust is the trust config the signed target snapshots that
 	// carry the owner policy are verified with ($PACTO_DELIVERY_TRUST when
 	// empty).

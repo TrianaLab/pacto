@@ -62,7 +62,9 @@ the default algorithm stays `ecdsa-p256`, because ML-DSA signatures are 2.4 to
 4.6 KB and not every verifier reads them yet.
 
 A trust config can require ML-DSA signatures for some kinds of record with
-`requirePostQuantum`. It lists `record`, `runner`, `template` or `policy`:
+`requirePostQuantum`. It lists `record`, `runner`, `template`, `policy` or
+`publisher`, the last for a trust config passed with `--trust-key` on an
+import or a catalog:
 
 ```yaml
 requirePostQuantum: [record, template]
@@ -83,6 +85,18 @@ old key, then turn on the rule. Records the old key signed read as unverified
 once the rule is on. The rule is part of the trust config's digest, which
 every record cites.
 
+The same rule covers what a person imports. Set the chart value
+`blocks.requirePostQuantum: true`, or pass `--require-post-quantum` to
+`pacto block plan`, and Pacto accepts only an ML-DSA signature by a
+publisher in `blocks.publishers`, a catalog, a `--trust-key` or the producer
+of an offering contribution. A classical key or a keyless identity is
+refused with `PostQuantumSignatureRequired`, on the CLI, the MCP tools and
+the dashboard alike.
+
+The delivery policy's signers (`delivery.publishers.policySigners`) are a
+trust config: list `policy` in its `requirePostQuantum` and only an ML-DSA
+policy key verifies the policy.
+
 Evidence envelopes take an ML-DSA key too. Create one with
 `pacto evidence keygen --algorithm ml-dsa-65`: the private key is a PKCS#8
 PEM and the public key the base64 of its PKIX encoding, and both drop into
@@ -102,7 +116,7 @@ rotate, then give readers and the hub the new key.
 | Where | Algorithm today | What Pacto does |
 |---|---|---|
 | Keyless Sigstore signing: `pacto publish` without a key, person signatures, signed approvals, join records | ECDSA P-256 certificates from Fulcio | Sigstore's post-quantum certificates and transparency log are experimental. Pacto adds them behind an option once sigstore-go and cosign release them |
-| Flux and cosign checking what `pacto publish` signs | ECDSA or the key you sign with | Their ML-DSA support is experimental: sign artifacts Flux checks with `ecdsa-p256` |
+| Flux and cosign checking what `pacto publish` signs | ECDSA or the key you sign with | Their ML-DSA support is experimental: sign artifacts Flux checks with `ecdsa-p256`. `pacto publish` notes an ML-DSA `--sign-key` on a deploy artifact, and refuses it with `FluxSignatureUnsupported` when `--propose` names a Stage that reads its candidates from a Flux OCIRepository. A Stage that reads the registry verifies ML-DSA |
 | Dashboard session cookies and tokens | HMAC-SHA-256 and the cluster's own token signatures | Symmetric keys keep their margin. Kubernetes signs ServiceAccount tokens |
 | OIDC ID tokens | the identity provider's algorithm, usually RS256 or ES256 | Pacto checks what the provider signs |
 

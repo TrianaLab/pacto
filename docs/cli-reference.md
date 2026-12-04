@@ -462,64 +462,65 @@ pacto block plan <kind>[/<name>] [flags]
 **Flags:**
 
 ```
-      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
-      --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
-      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
-      --action string                    what the change does to the block: edit (the default), delete or retire
-      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
-      --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
-      --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
-      --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
-      --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
-      --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
-      --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
-      --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
-      --explain string                   explain the field at this path of the block the start pins, planning nothing
-      --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
-      --force[=true|false]               with --out: overwrite the file when it exists
-      --from string                      with --break, the provider's checkout or oci:// ref to read an unpublished break from
-      --from-draft string                accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
-      --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
-      --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
-  -h, --help[=true|false]                help for plan
-      --kind string                      with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
-      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
-      --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
-  -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
-      --offering string                  with external:, the platform offering the external system joins
-      --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
-      --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --orphan[=true|false]              with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-      --out string                       with adoption/<name>: write the patch to commit to this local file
-  -o, --output string                    output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone) (default "text")
-      --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
-      --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
-      --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
-      --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
-      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
-      --registry string                  the registry the block is published to, as host/path
-      --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
-      --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
-      --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
-      --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
-      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
-      --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
-      --step string                      with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)
-      --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
-      --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
-      --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
-      --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
-      --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
-      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
-      --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
-      --values-json string               the values the change sets, as one JSON object
-      --variables string                 with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
-      --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+      --accept stringArray                  with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-unsigned stringArray         with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
+      --accept-vulnerability string         with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
+      --action string                       what the change does to the block: edit (the default), delete or retire
+      --backstage-url string                with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --block string                        the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
+      --break string                        with no start, accept the break this provider version announces, as <provider>@<version>
+      --call-window duration                with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
+      --contribution-trust string           with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
+      --delivery-trust string               the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
+      --detected string                     with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
+      --device[=true|false]                 log in with a device code instead of a browser
+      --dir string                          with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
+      --environment-values stringArray      an environment's values as <environment>=<file>; repeat it for more
+      --explain string                      explain the field at this path of the block the start pins, planning nothing
+      --folder string                       with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
+      --force[=true|false]                  with --out: overwrite the file when it exists
+      --from string                         with --break, the provider's checkout or oci:// ref to read an unpublished break from
+      --from-draft string                   accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
+      --fulcio-url string                   Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
+      --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
+  -h, --help[=true|false]                   help for plan
+      --kind string                         with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
+      --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
+      --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
+  -n, --namespace string                    with workload:, the namespace of the workload (default: every namespace the name is found in)
+      --offering string                     with external:, the platform offering the external system joins
+      --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
+      --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
+      --out string                          with adoption/<name>: write the patch to commit to this local file
+  -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone) (default "text")
+      --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
+      --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
+      --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
+      --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
+      --reason string                       with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
+      --registry string                     the registry the block is published to, as host/path
+      --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
+      --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
+      --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
+      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
+      --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
+      --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --step string                         with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)
+      --timestamp-url string                timestamp authority to date the signature with
+      --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
+      --trust-issuer string                 the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
+      --trust-key string                    with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trust-publisher string              with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
+      --trusted-root string                 Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                        with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
+      --upgrade-origin[=true|false]         move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
+      --values string                       a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
+      --values-json string                  the values the change sets, as one JSON object
+      --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
+      --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
 ### `pacto block publish`
@@ -571,63 +572,64 @@ pacto block publish [<kind>[/<name>]] [flags]
 **Flags:**
 
 ```
-      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
-      --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
-      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
-      --action string                    what the change does to the block: edit (the default), delete or retire
-      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
-      --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
-      --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
-      --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
-      --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
-      --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
-      --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
-      --draft[=true|false]               write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
-      --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
-      --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
-      --from string                      with --break, the provider's checkout or oci:// ref to read an unpublished break from
-      --from-draft string                accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
-      --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
-      --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
-  -h, --help[=true|false]                help for publish
-      --intent string                    the intent digest of the plan you reviewed: a different plan is refused
-      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
-      --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
-  -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
-      --offering string                  with external:, the platform offering the external system joins
-      --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
-      --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --on-behalf-of string              with --draft, the person the draft is written for
-      --orphan[=true|false]              with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-  -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
-      --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
-      --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
-      --plan string                      the plan pacto block plan -o json printed
-      --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
-      --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
-      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
-      --registry string                  the registry the block is published to, as host/path
-      --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
-      --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
-      --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
-      --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
-      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
-      --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
-      --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
-      --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
-      --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
-      --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
-      --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
-      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
-      --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
-      --values-json string               the values the change sets, as one JSON object
-      --variables string                 with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
-      --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+      --accept stringArray                  with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-unsigned stringArray         with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
+      --accept-vulnerability string         with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
+      --action string                       what the change does to the block: edit (the default), delete or retire
+      --backstage-url string                with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --block string                        the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
+      --break string                        with no start, accept the break this provider version announces, as <provider>@<version>
+      --call-window duration                with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
+      --contribution-trust string           with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
+      --delivery-trust string               the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
+      --detected string                     with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
+      --device[=true|false]                 log in with a device code instead of a browser
+      --dir string                          with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
+      --draft[=true|false]                  write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
+      --environment-values stringArray      an environment's values as <environment>=<file>; repeat it for more
+      --folder string                       with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
+      --from string                         with --break, the provider's checkout or oci:// ref to read an unpublished break from
+      --from-draft string                   accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
+      --fulcio-url string                   Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
+      --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
+  -h, --help[=true|false]                   help for publish
+      --intent string                       the intent digest of the plan you reviewed: a different plan is refused
+      --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
+      --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
+  -n, --namespace string                    with workload:, the namespace of the workload (default: every namespace the name is found in)
+      --offering string                     with external:, the platform offering the external system joins
+      --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
+      --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --on-behalf-of string                 with --draft, the person the draft is written for
+      --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
+  -o, --output string                       output: text, yaml (the declarations alone) or json (default "text")
+      --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
+      --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
+      --plan string                         the plan pacto block plan -o json printed
+      --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
+      --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
+      --reason string                       with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
+      --registry string                     the registry the block is published to, as host/path
+      --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
+      --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
+      --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
+      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
+      --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
+      --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --timestamp-url string                timestamp authority to date the signature with
+      --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
+      --trust-issuer string                 the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
+      --trust-key string                    with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trust-publisher string              with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
+      --trusted-root string                 Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                        with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
+      --upgrade-origin[=true|false]         move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
+      --values string                       a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
+      --values-json string                  the values the change sets, as one JSON object
+      --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
+      --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
 ### `pacto block test`
@@ -690,67 +692,68 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 **Flags:**
 
 ```
-      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
-      --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
-      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
-      --action string                    what the change does to the block: edit (the default), delete or retire
-      --attach[=true|false]              sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
-      --attached-policy string           a producer's cloud policy you exported from its identity, to check against the generated one
-      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
-      --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
-      --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
-      --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
-      --class string                     with --sandbox, the class the test instance asks for; needed when the offering declares no default class
-      --cluster string                   with --attached-policy, the member whose identity the policy is attached to
-      --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
-      --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
-      --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
-      --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
-      --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
-      --from string                      with --break, the provider's checkout or oci:// ref to read an unpublished break from
-      --from-draft string                accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
-      --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
-      --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
-  -h, --help[=true|false]                help for test
-      --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
-      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
-      --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
-  -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
-      --offering string                  with external:, the platform offering the external system joins
-      --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
-      --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --orphan[=true|false]              with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-  -o, --output string                    output: text or json (default "text")
-      --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
-      --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
-      --plan string                      the plan pacto block plan -o json printed, to test its draft
-      --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
-      --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
-      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
-      --registry string                  the registry the block is published to, as host/path
-      --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
-      --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
-      --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
-      --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
-      --sandbox[=true|false]             also start a test instance of the offering that expires on its own, on the Stage --stage names
-      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
-      --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --stage string                     with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
-      --timestamp-url string             timestamp authority to date the signature with
-      --trust-file string                a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
-      --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
-      --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
-      --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
-      --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
-      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
-      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
-      --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
-      --values-json string               the values the change sets, as one JSON object
-      --variables string                 with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
-      --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
+      --accept stringArray                  with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-unsigned stringArray         with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
+      --accept-vulnerability string         with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
+      --action string                       what the change does to the block: edit (the default), delete or retire
+      --attach[=true|false]                 sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
+      --attached-policy string              a producer's cloud policy you exported from its identity, to check against the generated one
+      --backstage-url string                with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --block string                        the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
+      --break string                        with no start, accept the break this provider version announces, as <provider>@<version>
+      --call-window duration                with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
+      --class string                        with --sandbox, the class the test instance asks for; needed when the offering declares no default class
+      --cluster string                      with --attached-policy, the member whose identity the policy is attached to
+      --contribution-trust string           with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
+      --delivery-trust string               the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
+      --detected string                     with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
+      --device[=true|false]                 log in with a device code instead of a browser
+      --dir string                          with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
+      --environment-values stringArray      an environment's values as <environment>=<file>; repeat it for more
+      --folder string                       with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
+      --from string                         with --break, the provider's checkout or oci:// ref to read an unpublished break from
+      --from-draft string                   accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
+      --fulcio-url string                   Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
+      --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
+  -h, --help[=true|false]                   help for test
+      --intent string                       the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
+      --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
+      --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
+  -n, --namespace string                    with workload:, the namespace of the workload (default: every namespace the name is found in)
+      --offering string                     with external:, the platform offering the external system joins
+      --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
+      --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+      --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
+  -o, --output string                       output: text or json (default "text")
+      --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
+      --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
+      --plan string                         the plan pacto block plan -o json printed, to test its draft
+      --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
+      --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
+      --reason string                       with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
+      --registry string                     the registry the block is published to, as host/path
+      --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
+      --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
+      --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
+      --sandbox[=true|false]                also start a test instance of the offering that expires on its own, on the Stage --stage names
+      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
+      --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
+      --stage string                        with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
+      --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --timestamp-url string                timestamp authority to date the signature with
+      --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
+      --trust-issuer string                 the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
+      --trust-key string                    with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trust-publisher string              with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
+      --trusted-root string                 Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                        with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
+      --upgrade-origin[=true|false]         move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
+      --values string                       a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
+      --values-json string                  the values the change sets, as one JSON object
+      --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
+      --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
 ---

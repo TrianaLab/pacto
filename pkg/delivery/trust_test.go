@@ -425,3 +425,21 @@ func TestTrustRequiresPostQuantumConfig(t *testing.T) {
 		t.Error("PostQuantumKey misreads a key")
 	}
 }
+
+// TestTrustRequiresPostQuantumPublisher: publisher is a kind the rule
+// lists, and PostQuantumAs judges a key under the kind it is read for,
+// whatever its role.
+func TestTrustRequiresPostQuantumPublisher(t *testing.T) {
+	ed, pq := pqKeys(t)
+	cfg, err := ParseTrust([]byte("requirePostQuantum: [publisher]\nkeys:\n  - publicKey: " + quoteYAML(pq.PublicKey) + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := func([]byte) error { return nil }
+	if r, isRefusal := refusal.As(cfg.PostQuantumAs(KindPublisher, ed, ok)(nil)); !isRefusal || r.Code != refusal.PostQuantumSignatureRequired {
+		t.Errorf("a classical publisher key verified under the rule: %v", r)
+	}
+	if cfg.PostQuantumAs(KindPublisher, pq, ok)(nil) != nil || cfg.PostQuantum(ed, ok)(nil) != nil {
+		t.Error("an ML-DSA publisher key, or a record key the rule does not list, was refused")
+	}
+}

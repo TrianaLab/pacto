@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -789,3 +791,37 @@ func TestUnsignedPackageAcceptedOnce(t *testing.T) {
 
 // refusalsOf is the refusals of a CheckValues answer, its notes dropped.
 func refusalsOf(r []refusal.Refusal, _ []block.Note) []refusal.Refusal { return r }
+
+// TestImportRequiresPostQuantumPublisher: the one requirePostQuantum rule
+// (delivery.KindPublisher) holds an import a classical key signed with
+// PostQuantumSignatureRequired whether the person asks for it
+// (--require-post-quantum), blocks.requirePostQuantum sets it or the
+// --trust-key config lists publisher, and an ML-DSA publisher's block
+// still imports under it (sec-c P13b).
+func TestImportRequiresPostQuantumPublisher(t *testing.T) {
+	e := newImportEnv(t)
+	trustPQ := writeTemp(t, "trust.yaml", "requirePostQuantum: [publisher]\nkeys:\n  - publicKey: "+strconv.Quote(e.vendorPEM)+"\n")
+	listed := &block.Trust{Publishers: []block.Publisher{{Key: e.vendorPEM}}, RequirePostQuantum: true}
+	for name, caller := range map[string]BlockCaller{
+		"flag":             {RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{RequirePostQuantum: true}},
+		"installation":     {Facts: block.Facts{Read: true, Trust: listed}},
+		"trust-key config": {RunTrust: RunTrust{Key: trustPQ}},
+	} {
+		p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), caller), e.change(e.src, ""))
+		if !isRefusal(err, refusal.PostQuantumSignatureRequired) || p.IntentDigest != "" || !strings.Contains(err.Error(), "ML-DSA signatures on publisher") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	kp, err := signing.FromPrivateKey(ml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mlPEM, _ := delivery.PublicKeyPEM(ml.Public())
+	repo := e.host + "/pq/postgresql"
+	ref := block.Ref{Repo: repo, Version: "16.1.0", Digest: e.pushDir(t, repo, "16.1.0", filepath.Join(conformanceDir, "conformance", "pg"), kp)}
+	pq := WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: mlPEM}}, RequirePostQuantum: true}}})
+	if acc := acceptanceOf(t, e.plan(t, pq, e.change(ref, ""))); acc.TrustedBy != trustedBySettings {
+		t.Fatalf("an ML-DSA publisher under the rule: %+v", acc)
+	}
+}

@@ -8,7 +8,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -42,7 +41,10 @@ func (cs blockCatalogs) Entries(ctx context.Context, c block.Catalog) ([]block.B
 		return nil, r
 	}
 	ref := block.ParseRef(at)
-	if err := publish.VerifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+	if err := verifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+		if r, ok := refusal.As(err); ok {
+			return nil, r
+		}
 		return nil, refusal.New(refusal.BlockSignatureUnverified, subject, "no signature by "+signer+" verifies on "+at+": "+err.Error())
 	}
 	pack, err := decodePack(ctx, reg, ref.Repo, head)

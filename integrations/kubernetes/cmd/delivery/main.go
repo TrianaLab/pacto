@@ -260,8 +260,8 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := addMemberHandoff(mgr, *handoffCM, *member, *recordTrustConfig, peerOptions(*targetsRepo, clusterID, *member, policy,
-		mgr.GetClient(), keychain, insecure)); err != nil {
+	if err := addMemberHandoff(mgr, *handoffCM, *member, *recordTrustConfig,
+		peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(), keychain, insecure)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)

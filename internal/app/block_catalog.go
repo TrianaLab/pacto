@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
@@ -204,7 +205,10 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 	if err != nil {
 		return catalogpack.Pack{}, "", "", err
 	}
-	if err := publish.VerifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+	if err := verifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+		if r, ok := refusal.As(err); ok {
+			return catalogpack.Pack{}, "", "", r
+		}
 		return catalogpack.Pack{}, "", "", refusal.New(refusal.BlockSignatureUnverified, at, "the catalog "+at+" is not copied: no signature by "+signedBy+" verifies: "+err.Error()).
 			WithCLI("name who signs the catalog: --trust-key <key or trust config>, or --trust-publisher <identity> --trust-issuer <issuer>")
 	}
@@ -249,7 +253,7 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 		for _, k := range t.Keys {
 			names = append(names, keyName(k))
 		}
-		return keysVerifier(*t, t.Keys, new(string)), strings.Join(names, " or "), nil
+		return keysVerifier(publisherRule(caller, t), delivery.KindPublisher, t.Keys, new(string)), strings.Join(names, " or "), nil
 	}
 	root := caller.Declare.Signing.TrustedRoot
 	tm, err := declareRoot(root)
@@ -257,7 +261,8 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trusted-root", err.Error())
 	}
 	id, iss := cmp.Or(src.Publisher, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
-	return publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""}), id + " from " + iss, nil
+	return pqVerifier(publisherRule(caller, nil), delivery.KindPublisher, delivery.TrustedKey{Identity: id, Issuer: iss},
+		publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""})), id + " from " + iss, nil
 }
 
 // planEntry decides one entry: kept when its target repository lists a

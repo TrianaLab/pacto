@@ -28,7 +28,9 @@ type TrustConfig struct {
 	Keys []TrustedKey `json:"keys" yaml:"keys"`
 	// RequirePostQuantum lists the kinds whose signatures must be
 	// post-quantum (ML-DSA): record (the records of the streams), runner,
-	// template and policy. A classical key (Ed25519, ECDSA, RSA) or a keyless
+	// template, policy and publisher (the keys a block import, a catalog or
+	// an offering contribution is verified with, when this config is
+	// --trust-key or a contribution trust). A classical key (Ed25519, ECDSA, RSA) or a keyless
 	// certificate, classical until Sigstore issues post-quantum ones,
 	// verifies nothing of a listed kind: its signature is refused with
 	// PostQuantumSignatureRequired. Empty keeps classical keys trusted.
@@ -89,7 +91,15 @@ const (
 	// RolePolicy is the role of a key that signs the delivery policy
 	// artifact, the publisher rules a promoter judges signers against.
 	RolePolicy = "policy"
+	// KindPublisher names, in requirePostQuantum, the keys and keyless
+	// identities that sign what a person imports: blocks.publishers, the
+	// catalogs, --trust-key on an import or a catalog and the producer keys
+	// of an offering contribution. It is no key role.
+	KindPublisher = "publisher"
 )
+
+// postQuantumKinds are the kinds requirePostQuantum may list.
+var postQuantumKinds = []string{KindRecord, RoleRunner, RoleTemplate, RolePolicy, KindPublisher}
 
 // HistoryOnly is the error of a record that only a revoked key signs, at or
 // below the seq it was revoked after: the record is history only if Until,
@@ -134,8 +144,8 @@ func (t TrustConfig) Digest() string {
 // stream; open turns one key into the check of a bundle (pkg/signing does).
 func (t TrustConfig) Verifier(open func(TrustedKey) (func(bundle []byte) error, error)) (Verifier, error) {
 	for _, kind := range t.RequirePostQuantum {
-		if !slices.Contains([]string{KindRecord, RoleRunner, RoleTemplate, RolePolicy}, kind) {
-			return nil, fmt.Errorf("trust config: requirePostQuantum kind %q is not %s, %s, %s or %s", kind, KindRecord, RoleRunner, RoleTemplate, RolePolicy)
+		if !slices.Contains(postQuantumKinds, kind) {
+			return nil, fmt.Errorf("trust config: requirePostQuantum kind %q is not %s or %s", kind, strings.Join(postQuantumKinds[:len(postQuantumKinds)-1], ", "), KindPublisher)
 		}
 	}
 	open = t.guard(open)
@@ -565,7 +575,13 @@ func (t TrustConfig) guard(open func(TrustedKey) (func(bundle []byte) error, err
 // through it (Verifier, Runners, PolicyVerifier, and pkg/app for template
 // keys).
 func (t TrustConfig) PostQuantum(k TrustedKey, v func(bundle []byte) error) func(bundle []byte) error {
-	kind := cmp.Or(k.Role, KindRecord)
+	return t.PostQuantumAs(cmp.Or(k.Role, KindRecord), k, v)
+}
+
+// PostQuantumAs is PostQuantum for kind, whatever k's role: the one rule
+// every reader of a key-based signature shares, such as a block import
+// under blocks.requirePostQuantum (KindPublisher).
+func (t TrustConfig) PostQuantumAs(kind string, k TrustedKey, v func(bundle []byte) error) func(bundle []byte) error {
 	if !slices.Contains(t.RequirePostQuantum, kind) {
 		return v
 	}
