@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
 import type { DeliveryOperation } from '../../../lib/api.ts';
-import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode } from './delivery.ts';
+import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode, targetGroups, TG_KEY } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import DlvHistoryView from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
@@ -399,5 +399,30 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.pager span')!.textContent).toBe('26–40 of 40 Stages');
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
+  });
+});
+
+describe('grouping targets by a cluster label (D-16.9)', () => {
+  afterEach(() => localStorage.removeItem(TG_KEY));
+  // eu-prod's candidate is matched and labelled; staging-west's is unmatched, so its labels are unknown, never guessed
+  const joins = { candidates: [
+    { source: 'argocd', kind: 'Secret', name: 'eu-prod', match: 'matched', member: { uid: 'u1', name: 'eu-prod' }, labels: { region: 'eu', env: 'prod' } },
+    { source: 'argocd', kind: 'Secret', name: 'staging-west', match: 'unmatched', labels: { region: 'us-west' } },
+  ] } as never;
+  const prod = () => graphOf(ENV, clusterLabels(joins)).rungs.find((r) => r.id === 'prod')!.envs;
+  it('groups by the label the reader chose, unknown where Pacto read none', () => {
+    localStorage.setItem(TG_KEY, 'label:region');
+    expect(targetGroups(prod()).map(([g, ts]) => [g, ts.map((t) => t.name)])).toEqual([['region eu', ['eu-prod']], ['region unknown', ['staging-west']]]);
+    localStorage.setItem(TG_KEY, 'label:tenant');
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['tenant none', 'tenant unknown']);
+  });
+  it('keeps the cluster grouping by default and one group when turned off', () => {
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['cluster eu-prod', 'cluster staging-west']);
+    localStorage.setItem(TG_KEY, '');
+    expect(targetGroups(prod()).map(([g]) => g)).toEqual(['all targets']);
+  });
+  it('reads no labels when the clusters read failed', () => {
+    expect(clusterLabels(null)).toBeNull();
+    expect(graphOf(ENV, null).rungs.find((r) => r.id === 'prod')!.envs.every((t) => !t.labels)).toBe(true);
   });
 });

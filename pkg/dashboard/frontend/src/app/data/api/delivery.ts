@@ -2,7 +2,7 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
-import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage } from '../../../lib/api.ts';
+import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
@@ -22,7 +22,8 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 export type Gate = { type: string; label: string; state: string; rule: string; stages: number };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
-export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
+// labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
+export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[] };
 export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string };
@@ -62,16 +63,26 @@ export function gateLabel(type: string, full: string): string {
 }
 
 const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;
+// The labels of each member cluster, by UID and by name, from the candidates the hub matched to it: inferred from its GitOps
+// and cluster managers, never signed by the member. null when the clusters read failed; a member with no matched candidate
+// has no entry, so its labels stay unknown.
+export type ClusterLabels = Map<string, Record<string, string>> | null;
+export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
+  if (!j) return null;
+  const m = new Map<string, Record<string, string>>();
+  for (const c of j.candidates ?? []) if (c.member) { m.set(c.member.uid, c.labels ?? {}); if (c.member.name) m.set(c.member.name, c.labels ?? {}); }
+  return m;
+}
 // targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown.
-function targetOf(r: Row): Target {
+function targetOf(r: Row, L: ClusterLabels = null): Target {
   const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
   const why = r.frozen ? `held: ${r.frozenReason || 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
-  const pl = r.placement;
-  return { name: r.cluster || r.namespace, group: r.cluster ? `cluster ${r.cluster}` : `namespace ${r.namespace}`, st, why, ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
+  const pl = r.placement; const labels = r.cluster ? L?.get(r.cluster) : undefined;
+  return { name: r.cluster || r.namespace, group: r.cluster ? `cluster ${r.cluster}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
-export function graphOf(env: Env): { rungs: Rung[]; ladders: Ladder[] } {
+export function graphOf(env: Env, L: ClusterLabels = null): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source,
     gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: (g.type as string) === 'vuln' ? 'unknown' : g.state, rule: g.rule, stages: g.stages }))])),
@@ -92,7 +103,7 @@ export function graphOf(env: Env): { rungs: Rung[]; ladders: Ladder[] } {
     // one target per place, its worst state
     const byName = new Map<string, Target>();
     for (const r of rows.filter((x) => x.environment === id)) {
-      const t = targetOf(r); const o = byName.get(t.name);
+      const t = targetOf(r, L); const o = byName.get(t.name);
       if (!o || ORDER.indexOf(t.st) < ORDER.indexOf(o.st)) byName.set(t.name, t);
     }
     return {
@@ -178,10 +189,10 @@ export function ladderNeed(l: DeliveryInbox['ladder'] | undefined): NeedsYou | n
 }
 let ladderProposal: DeliveryInbox['ladder'] | undefined;
 
-export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null } = {}): DlvModel {
+export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
-  const { rungs, ladders } = graphOf(env);
+  const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null));
   for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
   const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));
   ladderProposal = inbox?.ladder ?? undefined;
@@ -232,13 +243,13 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 // Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
 // every other page reads every Stage.
 const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
-  const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox(sq).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller()]);
-  return { env, inbox, inflight, autonomy };
+  const [env, inbox, inflight, autonomy, , clusters] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox(sq).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), cached('clusters', () => api.fleetClusters()).catch(() => null)]);
+  return { env, inbox, inflight, autonomy, clusters };
 }); };
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy } = await readRaw(scoped);
+  const { env, inbox, inflight, autonomy, clusters } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
-  last = needsYou(modelOf(env, inbox, { inflight, autonomy }));
+  last = needsYou(modelOf(env, inbox, { inflight, autonomy, clusters }));
   return { model: last, inbox, env };
 };
 

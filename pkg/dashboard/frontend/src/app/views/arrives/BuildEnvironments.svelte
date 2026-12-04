@@ -14,9 +14,9 @@
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { openDialog } from '../../ui.svelte.ts';
-  import { TG_KEY } from '../delivery/delivery.ts';
+  import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null }: { route: Route; map?: PlatformMap } = $props();
@@ -95,7 +95,11 @@
   $effect(() => { if (step > 2 && map && !errs.length && !plan && !refused && !busy && !published) void preview(); });
   const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
 
-  let tg = $state((() => { try { return localStorage.getItem(TG_KEY) ?? 'place'; } catch { return 'place'; } })());
+  let tg = $state(tgPref());
+  // the cluster label keys to group by (the mockup's LKEYS), read from the clusters the hub matched; the chosen one stays listed
+  let lkeys = $state<string[]>([]);
+  readLabelKeys().then((k) => (lkeys = k));
+  const keys = $derived(tg.startsWith('label:') && !lkeys.includes(tg.slice(6)) ? [...lkeys, tg.slice(6)] : lkeys);
   const setTg = (v: string) => { tg = v; try { localStorage.setItem(TG_KEY, v); } catch { /* storage off: the choice lives for this page */ } };
 
   const spec = promptOf({ kind: 'ladder', name: 'the ladders', goal: 'Propose a change to the ladders and the environments they pass through', cmd: `pacto block plan ladder/${NAME}`, mcp: 'pacto_block_plan',
@@ -150,7 +154,7 @@
         </section>{/each}</div><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button></div>
         {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}</section>
     {/if}
-    <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets on Delivery by</span><select value={tg} onchange={(e) => setTg(e.currentTarget.value)}><option value="">not grouped</option><option value="place">cluster or namespace</option></select><small>Only your view.</small></label></div></section>
+    <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets by the cluster label</span><select onchange={(e) => setTg(e.currentTarget.value)}><option value="" selected={tg === ''}>not grouped</option><option value="place" selected={tg === 'place'}>cluster or namespace</option>{#each keys as k (k)}<option value="label:{k}" selected={tg === `label:${k}`}>{k}</option>{/each}</select><small>Only your view.{#if keys.length} Labels as your GitOps and cluster managers name them.{/if}</small></label></div></section>
     {@render nav(3, 'Preview the impact')}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" />
     <KdHist kind="ladder" id={NAME} />
   {/if}
