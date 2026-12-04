@@ -4,6 +4,8 @@
   // Delivery groups targets, and the ladder's history. Step 3 plans the draft's declarations through POST /api/block/plan
   // and shows what changes and every refusal as it comes; step 4 publishes the reviewed plan through /api/block/publish.
   // A step that would break the graph is refused at the field with its code and never enters the draft.
+  import HlYaml from './HlYaml.svelte';
+  import { fcSize } from './arrives.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -11,9 +13,10 @@
   import KdHist from '../offerings/KdHist.svelte';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { TG_KEY } from '../delivery/delivery.ts';
+  import { openDialog } from '../../ui.svelte.ts';
+  import { TG_KEY, tgPref } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type PlatformMap } from '../../data/api/arrives.ts';
+  import { readLabelKeys, CF_STEPS, edLoad, edSave, edFrom, edTryPath, edErrors, edDiff, edGraph, mapYaml, refusalOf, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null }: { route: Route; map?: PlatformMap } = $props();
@@ -30,7 +33,7 @@
   const G = $derived(map ? edGraph(map, d) : null);
   const errs = $derived(map ? edErrors(d, map) : []);
   const diff = $derived(map ? edDiff(map, d) : []);
-  const yaml = $derived(G ? mapYaml(G) : '');
+  const yaml = $derived(G ? mapYaml(G, d) : '');
   let codeSrc = $state<string | null>(null);
   const src = $derived(codeSrc ?? yaml);
 
@@ -55,7 +58,7 @@
   function newLadder() {
     let n = 1; while (d.ladders.some((l) => l.id === `ladder-${n}`)) n++;
     const id = `ladder-${n}`;
-    edit((x) => { x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id) }); }, `[data-ld-name="${id}"]`);
+    edit((x) => { x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id), rule: { k: 'domain', v: '' } }); }, `[data-ld-name="${id}"]`);
   }
   function delEnv(id: string) {
     const used = d.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
@@ -67,6 +70,9 @@
     const id = `new-${n}`;
     edit((x) => { x.envs.push({ id, name: `env-${n}` }); }, `[data-led-name="${id}"]`);
   }
+  // which services follow a ladder: an unset rule keeps the published one, which the read does not name
+  const RULES: [EdRule['k'], string][] = [['default', 'everything else'], ['domain', 'domain ='], ['team', 'team ='], ['label', 'label =']];
+  const setRule = (lid: string, k: string, v?: string) => edit((x) => { const l = x.ladders.find((y) => y.id === lid)!; l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; });
   const discard = () => { if (map) { edSave(null); d = edFrom(map); fieldErr = {}; codeSrc = null; plan = null; refused = null; published = ''; } };
   // the combined graph's controls lead to the card that edits them
   const toCard = (sel: string) => requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(sel); el?.scrollIntoView({ block: 'center' }); el?.focus(); });
@@ -89,7 +95,11 @@
   $effect(() => { if (step > 2 && map && !errs.length && !plan && !refused && !busy && !published) void preview(); });
   const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
 
-  let tg = $state((() => { try { return localStorage.getItem(TG_KEY) ?? 'place'; } catch { return 'place'; } })());
+  let tg = $state(tgPref());
+  // the cluster label keys to group by (the mockup's LKEYS), read from the clusters the hub matched; the chosen one stays listed
+  let lkeys = $state<string[]>([]);
+  readLabelKeys().then((k) => (lkeys = k));
+  const keys = $derived(tg.startsWith('label:') && !lkeys.includes(tg.slice(6)) ? [...lkeys, tg.slice(6)] : lkeys);
   const setTg = (v: string) => { tg = v; try { localStorage.setItem(TG_KEY, v); } catch { /* storage off: the choice lives for this page */ } };
 
   const spec = promptOf({ kind: 'ladder', name: 'the ladders', goal: 'Propose a change to the ladders and the environments they pass through', cmd: `pacto block plan ladder/${NAME}`, mcp: 'pacto_block_plan',
@@ -97,7 +107,7 @@
 </script>
 
 <Crumb parts={[['Your platform', '#/build'], ['Environments']]} />
-<div class="ph"><h1>Environments</h1><span class="asof">{map ? `Ladders · ${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} /></span></div>
+<div class="ph"><h1>Environments</h1><span class="asof">{map ? `Ladders · ${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} />{#if G}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: { title: NAME, ref: `ladder/${NAME}`, cmd: `pacto block get ladder/${NAME}`, mcp: 'pacto_block_get {kind: ladder}', files: [{ name: 'ladder.yaml', kind: diff.length ? 'this draft, not published yet' : 'as the read answers', text: src }] } })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
 <ol class="pipe" aria-label="Build steps">{#each CF_STEPS as s, i (s)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={i ? withQ(pathOf(), { step: i + 1 }) : '#/build/new?step=1'} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{s}</a></li>{/each}</ol>
 {#if !map || !G}<div class="empty"><b>Pacto could not read the environments</b>The ladders and environments are unknown, not none.</div>
 {:else}
@@ -122,14 +132,15 @@
     {@render errBox()}{@render graph()}
     <div class="fc-bar"><span class="seg fc-sw" role="group" aria-label="Edit as"><button type="button" data-fc="form" aria-pressed={!code} onclick={() => go({ code: '' })}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => go({ code: '1' })}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the declarations Preview the impact plans' : 'the same draft as YAML'}</span></div>
     {#if code}
-      <div class="fc-code"><div class="cv-ed fc-ed"><textarea class="fc-src" spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; plan = null; refused = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
+      <div class="fc-code"><div class="cv-ed fc-ed"><HlYaml text={src} /><textarea class="fc-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Environments and ladders, YAML" value={src} oninput={(e) => { codeSrc = (e.currentTarget as HTMLTextAreaElement).value; fcSize(e.currentTarget as HTMLTextAreaElement); plan = null; refused = null; }}></textarea></div><p class="more">Pacto checks these declarations when you preview the impact.</p></div>
     {:else}
       <section class="sec" id="ed-ladders" aria-labelledby="edl-h"><h2 id="edl-h" class="h4">Ladders</h2><div class="ed-grid">{#each d.ladders as l (l.id)}{@const o = G.ladders.find((x) => x.id === l.id)}
         <section class="card ed-l" data-edl={l.id} aria-label="Ladder {l.name}"><h3 class="lm-nh" id="edl-{l.id}">{l.name}</h3>
           <label class="fld"><span>Name</span><input data-ld-name={l.id} value={l.name} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => { x.ladders.find((y) => y.id === l.id)!.name = slug(e.currentTarget.value); })}></label>
-          <div class="fld"><span id="edp-{l.id}">Path</span><ol class="ed-path" aria-labelledby="edp-{l.id}">{#each l.path as id, i (id)}{#if i}<li class="ed-arr" aria-hidden="true">→</li>{/if}<li class="ed-chip" data-ld-step="{i ? l.path[i - 1] : ''}>{id}" tabindex="-1"><b>{nm(id)}</b>{#if i}{@const gs = o?.gates[`${l.path[i - 1]}>${id}`] ?? []}{#if gs.length}<span class="more" title={gs.map((g) => g.label).join(', ')}>◆ {gs.map((g) => g.type).join(', ')}</span>{/if}{/if}<span class="ed-cb"><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|-1" aria-label="Move {nm(id)} earlier" disabled={!i} onclick={() => move(l.id, i, -1)}>←</button><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|1" aria-label="Move {nm(id)} later" disabled={i === l.path.length - 1} onclick={() => move(l.id, i, 1)}>→</button><button type="button" class="icon-btn" aria-label="Remove {nm(id)} from {l.name}" onclick={() => dropStep(l.id, i)}>✕</button></span></li>{/each}</ol>
+          <div class="fld"><span id="edp-{l.id}">Path</span><ol class="ed-path" aria-labelledby="edp-{l.id}">{#each l.path as id, i (id)}{#if i}<li class="ed-arr" aria-hidden="true">→</li>{/if}<li class="ed-chip" data-ld-step="{i ? l.path[i - 1] : ''}>{id}" tabindex="-1"><b>{nm(id)}</b>{#if i}{@const gs = o?.gates[`${l.path[i - 1]}>${id}`] ?? []}{#if gs.length}<a class="more" href="#/build?focus={encodeURIComponent(`env:${id}/gate:${l.id}:${l.path[i - 1]}>${id}`)}" title={gs.map((g) => g.label).join(', ')} aria-label="Gate into {nm(id)}: {gs.map((g) => g.type).join(', ')}">◆ {gs.map((g) => g.type).join(', ')}</a>{/if}{/if}<span class="ed-cb"><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|-1" aria-label="Move {nm(id)} earlier" disabled={!i} onclick={() => move(l.id, i, -1)}>←</button><button type="button" class="icon-btn" data-ld-mv="{l.id}|{i}|1" aria-label="Move {nm(id)} later" disabled={i === l.path.length - 1} onclick={() => move(l.id, i, 1)}>→</button><button type="button" class="icon-btn" aria-label="Remove {nm(id)} from {l.name}" onclick={() => dropStep(l.id, i)}>✕</button></span></li>{/each}</ol>
             <label class="ed-add"><span class="visually-hidden">Add an environment to {l.name}</span><select data-ld-add={l.id} value="" onchange={(e) => { addStep(l.id, e.currentTarget.value); e.currentTarget.value = ''; }}><option value="">+ add a step</option>{#each d.envs as e (e.id)}<option value={e.id}>{e.name}{l.path.includes(e.id) ? ' (already here)' : ''}</option>{/each}</select></label>
             {#if fieldErr[l.id]}<p class="ed-bad" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{fieldErr[l.id][0]}</span> {fieldErr[l.id][1]}</p>{/if}</div>
+          <div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={l.id} value={l.rule?.k ?? ''} onchange={(e) => setRule(l.id, e.currentTarget.value)}>{#if !l.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if l.rule && l.rule.k !== 'default'}<label class="fld"><span>Value</span><input data-ld-rv={l.id} value={l.rule.v ?? ''} placeholder={l.rule.k === 'label' ? 'tier=edge' : l.rule.k === 'team' ? 'web-team' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => setRule(l.id, l.rule!.k, e.currentTarget.value)}></label>{/if}</div>
           <p class="ed-pv"><b>{plural(o?.services ?? 0, 'service')}</b> <span class="more">follow it · {o?.provenance ?? 'new'}{o?.source ? ` from ${o.source}` : ''}</span></p>
           <p class="lm-nf"><button type="button" class="linkb" onclick={() => delLadder(l.id)}>Delete ladder</button></p>
         </section>{/each}</div><div class="actions"><button type="button" class="btn" data-ld-new="1" onclick={newLadder}>+ New ladder</button></div></section>
@@ -143,7 +154,7 @@
         </section>{/each}</div><div class="actions"><button type="button" class="btn" data-led-add="1" onclick={addEnv}>+ Add environment</button></div>
         {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}</section>
     {/if}
-    <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets on Delivery by</span><select value={tg} onchange={(e) => setTg(e.currentTarget.value)}><option value="">not grouped</option><option value="place">cluster or namespace</option></select><small>Only your view.</small></label></div></section>
+    <section class="sec" id="ed-display" aria-labelledby="edd-h"><h2 id="edd-h" class="h4">Group targets on Delivery by</h2><div class="form ed-disp"><label class="fld"><span class="visually-hidden">Group targets by the cluster label</span><select onchange={(e) => setTg(e.currentTarget.value)}><option value="" selected={tg === ''}>not grouped</option><option value="place" selected={tg === 'place'}>cluster or namespace</option>{#each keys as k (k)}<option value="label:{k}" selected={tg === `label:${k}`}>{k}</option>{/each}</select><small>Only your view.{#if keys.length} Labels as your GitOps and cluster managers name them.{/if}</small></label></div></section>
     {@render nav(3, 'Preview the impact')}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" />
     <KdHist kind="ladder" id={NAME} />
   {/if}

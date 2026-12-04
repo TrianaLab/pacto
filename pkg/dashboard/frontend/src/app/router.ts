@@ -92,6 +92,8 @@ export function route(hash = location.hash): Resolved {
   if (isOffline()) return offlineRoute(hash);
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
   const path = pathOf(hash);
+  // an in-page anchor after the address (#/settings#breakglass) opens that part of the page: ?open=<anchor> (build-29)
+  if (path.includes('#')) { const [p, frag] = path.split('#'); const q = queryOf(hash); q.set('open', frag); return { kind: 'redirect', to: '#' + (p || '/') + '?' + q }; }
   // the mockup's old ?scope= links land on the Showing filter: fleet is everything (show=all), me and team your team
   const sq = queryOf(hash), sp = sq.get('scope');
   if (sp === 'me' || sp === 'team' || sp === 'fleet') {

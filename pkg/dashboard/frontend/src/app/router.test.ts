@@ -20,6 +20,10 @@ describe('the port router', () => {
     expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
   });
 
+  it('opens the part of the page an anchor after the address names (build-29)', () => {
+    expect(route('#/settings#breakglass')).toEqual({ kind: 'redirect', to: '#/settings?open=breakglass' });
+  });
+
   it('lands the old ?scope= links on the Showing filter', () => {
     expect(route('#/?group=team&only=1&scope=fleet')).toEqual({ kind: 'redirect', to: '#/?group=team&only=1&show=all' });
     expect(route('#/?scope=me&show=all')).toEqual({ kind: 'redirect', to: '#/' });

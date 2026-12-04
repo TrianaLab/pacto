@@ -5,7 +5,7 @@
 import { api, ApiError } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
-import { graphOf, type Rung, type Ladder } from './delivery.ts';
+import { graphOf, clusterLabels, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail } from './entity.ts';
@@ -20,8 +20,6 @@ export type Arrival = { story: string; text: string; hint: string };
 // One arrives-with state per capability. story is the owning story's plan id, kept in data-arrives for the suite and the
 // waivers; the reader sees the product words.
 export const ARRIVES = {
-  create: { story: '511-S9', text: 'Creating environments, gates and agent access arrives with the declarative platform update', hint: 'Until then, you add environments and gates in your Stages and Pacto reads them. Offerings and golden paths are created here today.' },
-  availability: { story: '515-S13', text: 'Choosing where an offering is available arrives with the environments update', hint: 'Until then, an offering is available wherever its producer runs, to every team.' },
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
@@ -54,7 +52,7 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list.
 export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string };
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build' };
 export type Release = { cluster: string; ns: string; name: string };
 export const CF_KINDS = ['offer', 'golden-path'];
 export const cfKind = (goal: string) => (goal === 'offer' ? 'offering' : 'golden-path');
@@ -68,10 +66,12 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 
 // What Pacto found to start from: inferred offerings with the source they were read from, or inferred templates a catalog
 // holds that a person may still accept.
+// a data source id names its kind and a generated uuid; the card names the kind (build-32)
+export const srcWord = (id: string) => { const k = id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, ''); return k === id ? id : `found by ${k}`; };
 export function cfFound(goal: string, cat: Catalog | null): CfPick[] {
   if (!cat) return [];
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub || 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
-  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub || 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub ? srcWord(o.pub) : 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
+  return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub ? srcWord(g.pub) : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
@@ -80,10 +80,28 @@ export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: (
 export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
-// A reference you point to: a signed catalog of offerings, or a template as <namespace>/<name>.
-export const cfOwnPick = (goal: string, ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: goal === 'offer' ? 'a signed catalog you point to' : 'a template you point to', tag: 'your own', start: goal === 'offer' ? { catalog: ref } : { inferred: ref }, params: [] });
+// A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
+export const cfOwnPick = (ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: 'a template you point to', tag: 'your own', start: { inferred: ref }, params: [] });
+// The mockup's "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read
+// into the kernel's helm wrap (chart, chartVersion, repository). This only reads the words: whether the chart exists and
+// comes from a trusted source is the plan's answer. A version is required, as the mockup says: Pacto never follows latest.
+export function cfChartPick(ref: string): CfPick | { code: string; message: string } {
+  const r = ref.trim();
+  const m = r.match(/^((?:oci:\/\/)?[^\s:@]+)\/([a-z0-9][a-z0-9._-]*)(?::v?([\w.+-]+))?$/i);
+  if (!m) return { code: 'OfferingWithoutProducer', message: `Pacto cannot read a chart in ${r}: write the repository and the name, for example bitnami/redis:19.0.1, or an oci:// address.` };
+  const [, repository, chart, chartVersion] = m;
+  if (!chartVersion || !/^[0-9]/.test(chartVersion)) return { code: 'ProducerVersionMissing', message: `Add a version, for example ${repository}/${chart}:1.0.0. Pacto never follows "latest".` };
+  return { src: 'own', id: chart, title: `${chart} ${chartVersion}`, says: `the Helm chart ${chart}, version ${chartVersion}, from ${repository}`, tag: 'your chart', start: { wrap: { kind: 'helm', chart, chartVersion, repository } }, params: [] };
+}
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: 'helm', name: r.name, namespace: r.ns } }, params: [] });
+// The mockup's STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
+// new one in catalog/starter shows up before this list learns it.
+const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['http-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
+export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
+  const named = new Set(STARTER_GRP.flatMap((g) => g[2]));
+  return [...STARTER_GRP.map(([k, l, ids]) => [k, l, ids.map((id) => items.find((x) => x.id === id)).filter((x): x is CfPick => !!x)] as [string, string, CfPick[]]), ['other', 'Other', items.filter((x) => !named.has(x.id))] as [string, string, CfPick[]]].filter((g) => g[2].length);
+}
 // A target's label is "cluster / namespace / name", or "namespace/kind/name" where its cluster is unnamed.
 export function releaseOf(label: string): Release | null {
   const a = label.split(' / ');
@@ -125,7 +143,6 @@ type Count = components['schemas']['Auditlog.Count'];
 
 export type RegistryData = { registries: Registry[]; kinds: Count[]; total: number; hidden: number; asOf: string; completeness: string } | null;
 export type Found = { services: number; inferred: number; goldenPaths: number; providers: { name: string; status: string }[]; asOf: string; completeness: string } | null;
-export type Fact = { label: string; value: string; provenance: string; source: string; completeness: string };
 
 // A read that fails is unknown: the page says so instead of failing whole.
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
@@ -159,6 +176,8 @@ export function reposOf(kinds: Count[]): Repo[] {
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
 export const readRepo = (r: Repo): Promise<RepoEvents> => cached(`arr:repo:${r.k}`, () => soft(api.audit({ kind: r.kinds, limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
+// One version's events, the mockup's version drawer: the artifact itself and every record that refers to its digest.
+export const readVersionRefs = (digest: string): Promise<RepoEvents> => cached(`arr:ver:${digest}`, () => soft(api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Where a repository's artifacts live: the one repository its events name, or one repository per object.
 export function repoPath(e: { registry: string; repository: string; object?: string; kind: string }[]): string {
   const paths = [...new Set(e.map((x) => `${x.registry}/${x.repository}`))];
@@ -206,21 +225,39 @@ export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformM
   }
   return { rungs, ladders, gates: [...gates.values()], asOf: env.asOf, completeness: env.completeness };
 }
-export const readMap = (): Promise<PlatformMap> => cached('arr:map', () => soft(api.deliveryEnvironments({}).then(mapOf)));
+const readEnv = () => cached('arr:env', () => api.deliveryEnvironments({}));
+export const readMap = (): Promise<PlatformMap> => cached('arr:map', () => soft(readEnv().then(mapOf)));
+// Where each version runs, the mockup's "in prod, staging": the environments whose Stage runs a digest, by digest: the
+// deploy artifact (EnvironmentRow.pointer) and the digest-pinned contract it names (contractRef); partial when the Stages
+// read is, so a version with no environment may still run somewhere
+export type Runs = { by: Record<string, string[]>; partial: boolean } | null;
+export function runsOf(env: { environments?: { environment: string; pointer?: string; contractRef?: string }[] | null; completeness?: string }): NonNullable<Runs> {
+  const by: Record<string, string[]> = {};
+  for (const r of env.environments ?? []) for (const d of new Set([r.pointer, r.contractRef?.match(/sha256:[0-9a-f]+$/)?.[0]])) if (d && !(by[d] ??= []).includes(r.environment)) by[d].push(r.environment);
+  return { by, partial: env.completeness !== 'complete' };
+}
+export const readRuns = (): Promise<Runs> => cached('arr:runs', () => soft(readEnv().then(runsOf)));
+// the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
+export const readClusters = (): Promise<string[] | null> => cached('arr:clusters', () => soft(api.fleetClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x) : null))));
+// the cluster label keys Delivery can group targets by: those of the candidates the hub matched to a member (inferred)
+export const readLabelKeys = (): Promise<string[]> => cached('clusters', () => api.fleetClusters()).then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 
 // The platform map as declarations: one Ladder document with every line, its stations and the gates on each step, all
 // values from the read. Code mode shows it and Preview the impact plans it.
-export function mapYaml(m: NonNullable<PlatformMap>): string {
+export function mapYaml(m: NonNullable<PlatformMap>, d?: EdDraft): string {
   const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
   const lines = ['apiVersion: pacto.trianalab.io/v1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
-  for (const r of m.rungs) lines.push(`    - name: ${q(r.name)}`);
+  for (const r of m.rungs) { lines.push(`    - name: ${q(r.name)}`); const a = d?.avail?.[r.id]; if (a?.length) lines.push(`      offerings: [${a.map(q).join(', ')}]`); }
   lines.push(m.ladders.length ? '  ladders:' : '  ladders: []');
   for (const l of m.ladders) {
     lines.push(`    - name: ${q(l.name)}`, `      path: [${l.path.map(q).join(', ')}]`);
     const g = Object.entries(l.gates).filter(([, v]) => v.length);
     if (g.length) { lines.push('      gates:'); for (const [k, v] of g) lines.push(`        "${k.replace('>', ' -> ')}": [${v.map((x) => q(x.type)).join(', ')}]`); }
   }
+  // which services follow which ladder: one assignment per rule set in the draft
+  const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
+  if (rules.length) { lines.push('  assignments:'); for (const [n, r] of rules) lines.push(`    - ladder: ${q(n)}`, `      ${r.k === 'default' ? 'default: true' : `${r.k}: ${JSON.stringify(r.v ?? '')}`}`); }
   return lines.join('\n') + '\n';
 }
 
@@ -233,7 +270,14 @@ export const refusalOf = (e: unknown): { code: string; message: string } => e in
 // The ladder editor's draft (#600, M10b), the mockup's edState(): the environments and ladders the read answers, edited
 // here and kept for this tab until it is published or discarded. Pacto writes nothing from it: Preview the impact plans
 // the draft's declarations through POST /api/block/plan and Publish sends the reviewed plan to /api/block/publish.
-export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[] }[] };
+// rule is which services follow a ladder (the mockup's Services that follow it), written as the platform map's
+// assignments. The read does not name it for a published ladder, so an unset rule keeps what is published and only a
+// rule set here is written.
+export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
+// avail is an environment's whole offerings list once the draft adds one there (the mockup's Add to…): what the catalog
+// says is available plus what was added, written as the platform map's environments[].offerings. It is only set where
+// the catalog's availability for that environment is known, so the list never drops an offering Pacto could not see.
+export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule }[]; avail?: Record<string, string[]> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
@@ -266,6 +310,8 @@ export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
   if (new Set(en).size !== en.length) errs.push(['NameTaken', 'Two environments share a name.']);
   if (new Set(ln).size !== ln.length) errs.push(['NameTaken', 'Two ladders share a name.']);
   if (d.ladders.some((l) => l.path.length < 2)) errs.push(['ParameterOutOfRange', 'A ladder needs at least two environments.']);
+  if (d.ladders.length && d.ladders.every((l) => l.rule) && !d.ladders.some((l) => l.rule!.k === 'default')) errs.push(['ParameterRequired', 'One ladder takes "everything else".']);
+  if (d.ladders.some((l) => l.rule && l.rule.k !== 'default' && !(l.rule.v ?? '').trim())) errs.push(['ParameterRequired', 'A rule needs a value.']);
   return errs;
 }
 // What the draft changes against the read, in words.
@@ -274,8 +320,10 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
   m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
   d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
-    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); } });
+    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); }
+    if (l.rule) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
+  Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
   return out;
 }
 // The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,
@@ -287,20 +335,10 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
     ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });
   return { ...m, rungs, ladders };
 }
-// The installation as the host reads it, one fact per row with where Pacto learned it. A fact the host has not read is
-// unknown, never a default.
-export function factsOf(i: Installation | null | undefined): Fact[] {
-  if (!i) return [];
-  const row = (label: string, value: string | null | undefined, f: { provenance: string; source: string; completeness: string }) => ({ label, value: value || 'unknown', provenance: f.provenance, source: f.source, completeness: f.completeness });
-  return [
-    row('profile', i.profile.value?.join(', '), i.profile),
-    row('registry', i.registry.value, i.registry),
-    row('delivery', i.delivery.enabled == null ? '' : i.delivery.enabled ? 'served' : 'not served', i.delivery),
-    row('provisioning', i.provisioning.engine === 'unknown' ? '' : i.provisioning.engine, i.provisioning),
-    row('MCP endpoint', i.mcp.served ? 'served' : 'not served', i.mcp),
-  ];
-}
-export const readInstallation = (): Promise<Fact[] | null> => cached('arr:install', () => soft(api.capabilities().then((c) => factsOf(c.installation))));
+// The installation as the host reads it (capabilities), and the Audit log about the settings declaration: the
+// Settings page reads its values from the first; a read that fails leaves every value unknown.
+export const readInstallation = (): Promise<Installation | null> => cached('arr:install', () => soft(api.capabilities().then((c) => c.installation ?? null)));
+export const readSettingsAudit = () => cached('arr:set-aud', () => soft(api.audit({ object: ['pacto-settings'], limit: 6 })));
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
 const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
@@ -338,7 +376,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) { const [map, cat] = await Promise.all([readMap(), readCatalog()]); return { map, cat }; }
   if (a === 'build' && b === 'new') {
-    if (!CF_KINDS.includes(r.query.get('goal') || '')) return {};
+    if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusters()]); return { map, clusters }; }
     const [cat, releases, teams] = await Promise.all([readCatalog(), r.query.get('goal') === 'offer' ? readReleases() : null, readTeams()]);
     return { cat, releases, teams };
   }
@@ -346,11 +384,13 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const registry = await readRegistry();
     const repos = reposOf(registry?.kinds ?? []);
     const cur = repos.find((x) => x.k === r.query.get('repo')) ?? repos[0];
-    return { registry, repos, cur: cur ?? null, events: cur ? await readRepo(cur) : null };
+    const ver = r.query.get('ver');
+    const [events, refs, runs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns()]);
+    return { registry, repos, cur: cur ?? null, events, ver, refs, runs };
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
-  if (a === 'settings') { const [facts, gates] = await Promise.all([readInstallation(), readVGates()]); return { facts, gates }; }
+  if (a === 'settings') { const [inst, audit, clusters, gates] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates()]); return { inst, audit, clusters, gates }; }
   if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); return { adv, gates }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
   return {};

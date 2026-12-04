@@ -14,7 +14,8 @@
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { CF_GOALS, cfHref, type Found, type Breaks } from '../../data/api/arrives.ts';
+  import CreateMenu from './CreateMenu.svelte';
+  import { cfHref, type Found, type Breaks } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
 
   let { found = null, breaks = null, cat = null }: { found?: Found; breaks?: Breaks; cat?: Catalog | null } = $props();
@@ -37,20 +38,16 @@
   ]);
   const sugSpec = (t: string, kind: string, name: string) => promptOf({ kind, name, goal: t, cmd: `pacto block plan ${kind}`, mcp: 'pacto_block_plan', steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Show who it affects.', 'Stop before publishing: a person publishes it.'] });
 
-  // the Create menu, the mockup's createMenu(): every goal, anchored under its button
-  let menu = $state<DOMRect | null>(null);
-  const vw = () => document.documentElement.clientWidth;
 </script>
 
-<svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.menu-pop, [data-createm]')) menu = null; }} onkeydown={(e) => { if (e.key === 'Escape') menu = null; }} />
 <PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{#if code}<CodeBtn {code} />{/if}{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
 <Fig question="What can you build from?" answer="Found at install, before any contract." key={false}>
   {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more providers" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
     {#if found.completeness !== 'complete'}<p class="more">Partial: what Pacto did not read is unknown, not absent.</p>{/if}
   {:else}<p class="more">Pacto could not read what runs: unknown, not empty.</p>{/if}
 </Fig>
-<section class="welcome-cta" aria-labelledby="wc-h"><h2 class="h2" id="wc-h">Build your first block</h2><div class="actions"><button type="button" class="btn primary create-btn" aria-haspopup="menu" aria-expanded={!!menu} data-createm="1" onclick={(e) => (menu = menu ? null : e.currentTarget.getBoundingClientRect())}><span>Create</span><span class="chev" aria-hidden="true">▾</span></button></div></section>
-{#if menu}{@const w = Math.min(352, vw() - 16)}<div class="menu-pop create-l" role="menu" aria-label="Create" style:position="fixed" style:top="{menu.bottom + 4}px" style:left="{Math.max(8, Math.min(menu.right - w, vw() - 8 - w))}px" style:inline-size="{w}px">{#each CF_GOALS as [k, l, w2] (k)}<a class="create-i" role="menuitem" tabindex="-1" href={k === 'source' ? '#/sources/connect?step=1' : cfHref(k, 1)} onclick={() => (menu = null)}><b>{l}</b> <span class="more">{w2}</span></a>{/each}<div class="create-sep" role="separator"></div><a class="create-i" role="menuitem" tabindex="-1" href="#/settings" onclick={() => (menu = null)}><b>Change settings</b> <span class="more">how this installation behaves</span></a></div>{/if}
+<section class="welcome-cta" aria-labelledby="wc-h"><h2 class="h2" id="wc-h">Build your first block</h2><div class="actions"><CreateMenu /></div></section>
+
 <h3 class="h4">Suggested from what Pacto found</h3>
 <div class="cards welcome-sug">{#each sug as [id, t, pay, use, href, kind] (id)}<article class="dcard"><h3>{t}</h3><span class="payoff pay-i" title={pay}><span aria-hidden="true">ⓘ why</span><span class="visually-hidden">{pay}</span></span><div class="actions"><a class="btn" {href}>Use {use}</a><AgentPrompt spec={sugSpec(t, kind, use)} /></div></article>{/each}</div>
 <div class="folds">

@@ -185,6 +185,23 @@ describe('Home', () => {
     expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
   });
 
+  it('lists the repositories with a contract but no CI run under Review in the queue', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const { resetCore } = await import('../../data/core.ts');
+    resetCore(); scope.teams = ['payments'];
+    try {
+      const row = (label: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller: 'none', plan: { state: 'none' }, servicesTotal: 1, owners: [], services: [], provenance: 'attested', callerReason: '' } });
+      const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 1, entities: [row('github.com/o/b')], meta: meta('complete') } as never);
+      show(mapAnswer(), attention(), '#/', full);
+      await new Promise((r) => setTimeout(r, 0)); flushSync();
+      const r = document.querySelector('#me-queue #mq-review')?.closest('section');
+      expect(r?.querySelector('.mq-t')?.textContent).toBe('1 repository has a contract but no CI run');
+      expect(r?.querySelector('a.mq-main')?.getAttribute('href')).toBe('#/?rf=gap');
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
+    } finally { scope.teams = []; resetCore(); }
+  });
+
   it('folds what the signed-in person did today under the queue', () => {
     scope.teams = ['payments'];
     try {
