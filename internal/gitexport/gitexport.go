@@ -19,9 +19,9 @@ import (
 	"path"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // Kind is a Git host's API.
@@ -222,14 +222,7 @@ func prBody(d Declaration) string {
 // runes.
 func code(s string) string {
 	s = strings.NewReplacer("`", "", "\n", " ", "\r", " ").Replace(s)
-	return "`" + capRunes(s, 200) + "`"
-}
-
-func capRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n])
+	return "`" + textcap.Runes(s, 200, "") + "`"
 }
 
 // client sends the host's requests with the token, one bounded request at a
@@ -301,7 +294,7 @@ func (c *client) hostMessage(data []byte) string {
 	if json.Unmarshal(data, &m) == nil && m.Message != "" {
 		msg = m.Message
 	}
-	return capRunes(c.redact(msg), 200)
+	return textcap.Runes(c.redact(msg), 200, "")
 }
 
 // redact removes the token, and the password half of a username:password,

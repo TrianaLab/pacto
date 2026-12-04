@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -19,6 +18,7 @@ import (
 	"golang.org/x/net/websocket"
 
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 var (
@@ -178,7 +178,7 @@ func verifyHello(host, nonce string, hello Hello, pub crypto.PublicKey, keyID st
 
 // truncate bounds a peer-supplied cluster UID before it reaches a log.
 func truncate(s string) string {
-	return fmt.Sprintf("%.64s", s)
+	return textcap.Runes(s, 64, "")
 }
 
 // add makes l the cluster's live link, closing an older one.

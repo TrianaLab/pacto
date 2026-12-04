@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There
@@ -285,16 +286,7 @@ func runtimePreview(m map[string]any) RuntimePreview {
 func capRuntimeValue(v any) string { return capLen(fmt.Sprint(v), maxRuntimeValueLen) }
 
 // capLen truncates s to at most max runes, appending an ellipsis when truncated.
-func capLen(s string, max int) string {
-	if len(s) <= max { // fast path: byte length <= max implies rune count <= max
-		return s
-	}
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max]) + "…"
-}
+func capLen(s string, max int) string { return textcap.Runes(s, max, "…") }
 
 // keysBounded returns up to limit lexicographically-smallest keys of m in sorted
 // order and whether ALL of m's keys fit (len(m) <= limit). It allocates O(limit),

@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // provenanceRegistry is the registry access a provenance check needs.
@@ -689,10 +690,7 @@ func cloneProvenance(p *fleet.BundleProvenance) *fleet.BundleProvenance {
 
 // capReason bounds copy that embeds a registry or verifier error.
 func capReason(s string) string {
-	if r := []rune(s); len(r) > provenanceMaxReason {
-		return string(r[:provenanceMaxReason]) + "…"
-	}
-	return s
+	return textcap.Runes(s, provenanceMaxReason, "…")
 }
 
 // needsTLog says whether a signature must carry a transparency log entry:
