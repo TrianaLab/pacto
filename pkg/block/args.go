@@ -6,6 +6,7 @@ import (
 	"path"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/wrapgen"
 )
 
 // AcceptArg is one dependency range a change accepts, as the block tools
@@ -193,4 +194,25 @@ func (e *Edit) paths(edit map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// Redacted is c with a wrap source's secret values redacted: a plan is a
+// file a person keeps and passes on, and a publish from it drafts the same
+// files.
+func (c Change) Redacted() Change {
+	if c.Start == nil || c.Start.Wrap == nil {
+		return c
+	}
+	w := *c.Start.Wrap
+	choices := make([]wrapgen.Choice, len(w.Choices))
+	for i, x := range w.Choices {
+		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
+	}
+	r := wrapgen.Redacted(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+	w.Values, w.Objects = r.Values, r.Objects
+	start := *c.Start
+	start.Wrap = &w
+	c.Start = &start
+	return c
 }

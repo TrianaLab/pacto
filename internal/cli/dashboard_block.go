@@ -119,6 +119,7 @@ func (b dashboardBlocks) caller(r *http.Request, c block.Change, a block.Approva
 	}
 	req := d.base
 	req.Registry, req.Version, req.Owner, req.Draft, req.OnBehalfOf = c.Registry, c.Version, c.Owner, a.Agent, a.OnBehalfOf
+	req.Detected = d.detected // the installation the dashboard reads, as pacto block plan --detected names it
 	ctx := dashboardActor(r)
 	bc, err := blockCallerFor(ctx, d.svc, req, c, app.RunTrust{}, os.Stderr)
 	bc.Accept = app.AcceptOptions{Trust: d.trust, Signing: d.base.Signing, Getenv: os.Getenv, Agent: a.Agent}

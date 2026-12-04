@@ -326,10 +326,10 @@ func (h *agentRun) wrapDraft(ctx context.Context, name string, o wrapOffering, s
 		return err
 	}
 	switch {
-	case a.Refusal != nil && (a.Refusal.Code != "ExecuteNeedsStdio" || !a.Refusal.HasNext()):
+	case a.Refusal != nil && !a.Refusal.HasNext():
 		return fmt.Errorf("the wrap draft of %s was refused without its next step: %s", name, describe(a))
-	case a.Refusal == nil && !strings.Contains(string(a.Structured), `"intentDigest":"sha256:`):
-		return fmt.Errorf("the wrap draft of %s wrapPlan no intent digest: %s", name, describe(a))
+	case a.Refusal == nil && (!strings.Contains(string(a.Structured), `"intentDigest":"sha256:`) || !strings.Contains(string(a.Structured), `"waitsFor":"person"`)):
+		return fmt.Errorf("the wrap plan of %s is no draft that waits for a person: %s", name, describe(a))
 	}
 	answers := [][]byte{a.Structured, []byte(a.Text)}
 	var in struct {

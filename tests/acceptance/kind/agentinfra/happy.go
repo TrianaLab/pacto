@@ -262,10 +262,10 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 }
 
 // draft asks for the invoices draft from the golden path. The dashboard's
-// /mcp plans only a new contract from scratch and publishes nothing, so its
-// refusal must name the next step, which the person takes: they create
-// invoices 0.1.0 from the golden path with the agent's entry and answer the
-// contract reference.
+// /mcp publishes nothing: it answers the plan as the agent's draft that
+// waits for a person (or a refusal with its next step), and the person
+// takes it: they create invoices 0.1.0 from the golden path with the
+// agent's entry and answer the contract reference.
 func (h *agentRun) draft(ctx context.Context, entry configuration) (string, error) {
 	a, err := h.s.Call(ctx, "pacto_block_plan", map[string]any{"kind": "golden-path", "name": "invoices", "owner": h.c.namespace,
 		"registry": h.c.registry, "version": "0.1.0", "start": map[string]any{"golden_path": h.c.goldenPath},
@@ -274,10 +274,10 @@ func (h *agentRun) draft(ctx context.Context, entry configuration) (string, erro
 		return "", err
 	}
 	switch {
-	case a.Refusal != nil && (a.Refusal.Code != "ExecuteNeedsStdio" || !a.Refusal.HasNext()):
+	case a.Refusal != nil && !a.Refusal.HasNext():
 		return "", fmt.Errorf("the golden-path draft was refused without its next step: %s", describe(a))
-	case a.Refusal == nil && !strings.Contains(string(a.Structured), `"intentDigest":"sha256:`):
-		return "", fmt.Errorf("the golden-path draft planned no intent digest: %s", describe(a))
+	case a.Refusal == nil && (!strings.Contains(string(a.Structured), `"intentDigest":"sha256:`) || !strings.Contains(string(a.Structured), `"waitsFor":"person"`)):
+		return "", fmt.Errorf("the golden-path plan is no draft that waits for a person: %s", describe(a))
 	}
 	raw, err := json.Marshal(entry)
 	if err != nil {

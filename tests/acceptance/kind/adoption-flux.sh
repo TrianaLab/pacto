@@ -137,7 +137,7 @@ ks_source() { ks_json | jq -r '"\(.spec.sourceRef.kind)/\(.spec.sourceRef.name):
 ks_ready() { [ "$(ks_json | jq -r '[.status.conditions[]? | select(.type == "Ready")][0].status')" = True ]; }
 ks_spec() { ks_json | jq -cS '{l: .metadata.labels, a: (.metadata.annotations // {} | with_entries(select(.key | startswith("pacto.trianalab.io/")))), s: .spec}' | openssl dgst -sha256 | awk '{print $NF}'; }
 
-section "Pacto with delivery on (profile default), the installation ladder off until payments runs"
+section "Pacto with delivery on (profile govern, the default), the installation ladder off until payments runs"
 helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set dashboard.enabled=false --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \

@@ -24,7 +24,7 @@
 #   happy: the agent reads pacto_create_infrastructure and calls its tools in
 #     order; reads the consumable postgresql row (asOf, completeness, snippet);
 #     asks pacto_block_plan for invoices from the golden path, which the
-#     dashboard's /mcp refuses with its next step (ExecuteNeedsStdio), so
+#     dashboard's /mcp answers as the agent's draft that waits for a person, so
 #     PERSON_B creates invoices 0.1.0 from the golden path with the agent's
 #     values and the Stage invoices-staging starts at advise; the agent plans
 #     the promote of 0.2.0, reads the refusals and the impact and proposes it
@@ -86,8 +86,8 @@
 #     CI publishes storefront 0.1.0, which consumes web, shop and web again
 #     with replicaCount 3, and signs the drafts in the one sign_as_ci call. No
 #     pushed draft holds the password (oras pull). The agent asks
-#     pacto_block_plan for each wrap, which the dashboard's /mcp refuses with
-#     its next step (ExecuteNeedsStdio), reads each draft's input schema and
+#     pacto_block_plan for each wrap, which the dashboard's /mcp answers as a
+#     draft that waits for a person (or refuses with its next step), reads each draft's input schema and
 #     declarations, plans and proposes the promote of storefront on behalf of
 #     PERSON_A (OP-wrap), reads the provision the promoter raised (a create per
 #     configuration, Orphan) for PERSON_B (PROVISION-wrap), waits for every
@@ -456,8 +456,8 @@ phase_happy() {
   eventually 60 signed_ready || fail "pacto fleet entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
   pass "the dashboard logs the agent's propose as actorKind agent, client $AGENT_SA; the Evidence Server holds the signed ResourceProvisioned report"
   # A person deleting the offering invoices runs on is refused while it is in use
-  # (A9 P6d). The agent cannot ask: over HTTP pacto_block_plan drafts only a
-  # new contract (ExecuteNeedsStdio). The refusal must name invoices, since an
+  # (A9 P6d). The person runs it: over HTTP an agent's pacto_block_plan is a
+  # draft that waits for a person. The refusal must name invoices, since an
   # unreadable fleet refuses with the same code and no use (unknown is never
   # "not in use", nor a proof of one).
   local del

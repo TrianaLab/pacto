@@ -784,3 +784,78 @@ func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
 		t.Fatalf("%v", page)
 	}
 }
+
+// TestDraftsPlanInTheCallersView: a draft server plans every change in the
+// caller's view, which the caller's planners read (ViewSnapshot), answers
+// it as a draft that names its author and waits for a person, and refuses
+// a pinned block or a published subject outside that view as a missing
+// one; a view that cannot be read fails the call.
+func TestDraftsPlanInTheCallersView(t *testing.T) {
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"orders@1": {ResolvedRef: "oci://reg.io/acme/orders:1.0.0@sha256:o"}, "pg@1": {ResolvedRef: pgRef}}})
+	var viewErr error
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, viewErr }}}
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}, Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}})
+	b := ViewedBlocks(k, f)
+	var seen *fleet.FleetSnapshot
+	b.Plans, b.Drafts, b.Caller = true, true, func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+		seen = ViewSnapshot(ctx)
+		return ctx, nil
+	}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	for _, args := range []map[string]any{
+		{"kind": "service", "name": "orders", "registry": "reg.io/acme"},
+		{"kind": "service", "name": "oci://reg.io/acme/orders"},
+		{"kind": "service", "name": "new", "start": map[string]any{"golden_path": pgRef}},
+	} {
+		if got := blockAnswer(t, blockCall(t, s, "pacto_block_plan", args)); !isDraft(got) || seen == nil {
+			t.Errorf("%v: %v", args, got)
+		}
+	}
+	for _, args := range []map[string]any{
+		{"kind": "service", "name": "hidden", "registry": "reg.io/acme"},
+		{"kind": "service", "name": "orders", "registry": "reg.io/acme", "block": "oci://reg.io/hidden/pg:1.0.0@sha256:h"},
+	} {
+		if r := structuredRefusal(t, blockCall(t, s, "pacto_block_plan", args)); r == nil || r.Code != refusal.NotFound {
+			t.Errorf("%v: %+v", args, r)
+		}
+	}
+	viewErr = errors.New("review failed")
+	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme"}); !res.IsError {
+		t.Errorf("a view that cannot be read: %s", contentText(res))
+	}
+	if subjectRepo(block.Change{Kind: block.KindLadder, Name: "web"}) != "" || len(pinnedRefs(block.Change{Kind: block.KindService})) != 0 {
+		t.Error("an installation's document or a change pinning nothing names a block")
+	}
+	tools, _ := s.ListTools(t.Context(), nil)
+	for _, tool := range tools.Tools {
+		if tool.Name == "pacto_block_plan" && !strings.Contains(tool.Description, "waits for a person") || tool.Name == "pacto_block_publish" {
+			t.Errorf("%s: %s", tool.Name, tool.Description)
+		}
+	}
+}
+
+// isDraft is whether a plan answer is a draft of its change, by the local
+// caller, that waits for a person and names how they accept it.
+func isDraft(got map[string]any) bool {
+	d, _ := got["draft"].(map[string]any)
+	accept, _ := d["accept"].(string)
+	return d["actorClass"] == ActorAgent && d["waitsFor"] == "person" && d["author"] == "local" && got["change"] != nil &&
+		strings.Contains(accept, "pacto block publish --plan")
+}
+
+// TestDraftsOffWithoutAView: a draft server whose blocks carry no view
+// plans with no view snapshot, and a server that answers no drafts says
+// nothing of them.
+func TestDraftsOffWithoutAView(t *testing.T) {
+	b := &BlockMode{Kernel: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}}), Plans: true, Drafts: true}
+	got := blockAnswer(t, blockCall(t, catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: b})), "pacto_block_plan", map[string]any{"kind": "service", "name": "x"}))
+	if got["draft"] == nil {
+		t.Errorf("%v", got)
+	}
+	if draftsNote(&BlockMode{}) != "" {
+		t.Error("a server that answers no drafts names them")
+	}
+}

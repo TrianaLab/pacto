@@ -2,6 +2,7 @@ package block
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -54,5 +55,22 @@ func TestChangeArgsGoldenPathOptions(t *testing.T) {
 	}
 	if _, err := (ChangeArgs{Variables: map[string]any{"replicas": 3}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+}
+
+// TestChangeRedacted: a wrap start's sensitive values are redacted and the
+// change it came from keeps them; a change with no wrap start is itself.
+func TestChangeRedacted(t *testing.T) {
+	plain := Change{Kind: KindService, Name: "orders"}
+	if got := plain.Redacted(); got.Name != "orders" || got.Start != nil {
+		t.Fatalf("%+v", got)
+	}
+	w := &WrapSource{Kind: "helm", Name: "pg", Values: map[string]any{"auth": map[string]any{"password": "hunter2"}},
+		Choices: []WrapChoice{{Path: "auth.password", Tier: "tunable", Sensitive: true}}}
+	c := Change{Kind: KindOffering, Start: &Start{Wrap: w}}
+	got := c.Redacted()
+	data, _ := json.Marshal(got.Start.Wrap.Values)
+	if strings.Contains(string(data), "hunter2") || w.Values["auth"].(map[string]any)["password"] != "hunter2" {
+		t.Fatalf("redacted %s, source %v", data, w.Values)
 	}
 }

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +31,14 @@ type BlockMode struct {
 	// sandbox instance lands on, asking for class; nil starts no sandbox
 	// on a Stage (over HTTP a caller would borrow the server's cluster).
 	Sandbox func(ctx context.Context, namespace, name, class string) (context.Context, error)
+	// Drafts answers every plan as a draft signed with the caller's
+	// identity, actor class agent, that waits for a person: the server
+	// applies and publishes nothing (pacto_block_plan over HTTP). The plan
+	// reads the caller's view of the fleet (ViewSnapshot) and refuses a
+	// block or a subject outside it.
+	Drafts bool
+	// view, when set, is the caller's view of the fleet.
+	view func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error)
 	// scope, when set, is the bundle repositories the caller's view of the
 	// fleet holds a revision of: a block from any other is hidden.
 	scope func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error)
@@ -40,13 +49,25 @@ type BlockMode struct {
 // (listed only as a count) and read as a missing one. It plans and
 // publishes nothing.
 func ViewedBlocks(k *block.Kernel, f *FleetMode) *BlockMode {
-	return &BlockMode{Kernel: k, scope: func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error) {
-		q, err := viewQuery(ctx, req, f.Src, f.Opts.View)
+	view := func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error) {
+		return viewQuery(ctx, req, f.Src, f.Opts.View)
+	}
+	return &BlockMode{Kernel: k, view: view, scope: func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error) {
+		q, err := view(ctx, req)
 		if err != nil {
 			return nil, err
 		}
 		return q.BundleRepos(), nil
 	}}
+}
+
+type viewSnapshotKey struct{}
+
+// ViewSnapshot is the caller's view of the fleet a draft plan reads
+// (BlockMode.Drafts), nil outside one.
+func ViewSnapshot(ctx context.Context) *fleet.FleetSnapshot {
+	s, _ := ctx.Value(viewSnapshotKey{}).(*fleet.FleetSnapshot)
+	return s
 }
 
 // visible refuses the block ref pins when the caller's view hides it, as a
@@ -173,6 +194,33 @@ type blockPlanView struct {
 	Grade    string            `json:"grade,omitempty"`
 	// Detail is the planner's own plan, such as an adoption's.
 	Detail any `json:"detail,omitempty"`
+	// Change and Draft are a draft server's (BlockMode.Drafts): the change
+	// planned, every secret value redacted, which pacto block publish
+	// --plan reads from this answer, and who wrote it and who accepts it.
+	Change *block.Change `json:"change,omitempty"`
+	Draft  *blockDraft   `json:"draft,omitempty"`
+}
+
+// blockDraft is a plan as a draft server answers it: written by the caller
+// as an agent, never applied by itself, waiting for a person.
+type blockDraft struct {
+	// Author is the caller, as the server knows them (AuthorSource:
+	// reviewed by the apiserver, a verified token subject or local).
+	Author       string `json:"author"`
+	AuthorSource string `json:"authorSource"`
+	ActorClass   string `json:"actorClass"`
+	WaitsFor     string `json:"waitsFor"`
+	// Accept is what the person runs to accept it.
+	Accept string `json:"accept"`
+}
+
+// draftOf is plan p, planned by the caller of req, as a draft that waits
+// for a person.
+func draftOf(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) *blockDraft {
+	author, source := callerOf(ctx, req)
+	return &blockDraft{Author: author, AuthorSource: source, ActorClass: ActorAgent, WaitsFor: "person",
+		Accept: "a person saves this answer as plan.json and runs pacto block publish --plan plan.json, or publishes the same change " +
+			"with intentDigest " + p.IntentDigest + " in the dashboard (POST /api/block/publish); the engine plans it again and refuses a plan that moved"}
 }
 
 func viewOfPlan(p block.Plan) blockPlanView {
@@ -324,7 +372,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
 			"values, environments and accept edit a block, checked against the block they fill (block); edit sets fields of a document kind by " +
 			"path, such as a ladder's environments.<env>.offerings. action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
-			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed.",
+			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, such as service, offering or golden-path"},
 			"name":         {Type: "string", Description: "The block's name"},
@@ -349,6 +397,17 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
 	})
+}
+
+// draftsNote is what pacto_block_plan says of its answer on a server that
+// answers drafts (BlockMode.Drafts), "" elsewhere.
+func draftsNote(b *BlockMode) string {
+	if !b.Drafts {
+		return ""
+	}
+	return " On this server every kind plans against what the registry publishes, read in your view of the fleet, and every plan is a " +
+		"draft: draft names you as its author, actor class agent, and the plan waits for a person. Nothing here applies or publishes it, " +
+		"and nothing here approves: a person accepts it in the dashboard or runs draft.accept. A start that reads a folder is planned over stdio."
 }
 
 // registerBlockPublish adds pacto_block_publish.
@@ -627,11 +686,20 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if err != nil {
 		return nil, nil, err
 	}
+	if b.Drafts {
+		if ctx, err = b.inView(ctx, req, c); err != nil {
+			return nil, nil, err
+		}
+	}
 	if ctx, err = b.withCaller(ctx, c, block.Approval{}); err != nil {
 		return nil, nil, err
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := viewOfPlan(p)
+	if b.Drafts && err == nil && p.IntentDigest != "" {
+		redacted := p.Change.Redacted()
+		view.Change, view.Draft = &redacted, draftOf(ctx, req, p)
+	}
 	if err != nil {
 		r, ok := refusal.As(err)
 		if !ok {
@@ -689,6 +757,62 @@ func prepareDecision(p block.Plan) string {
 	return "Prepare this decision for a person; do not perform it. The " + string(p.Kind) + " change " + p.Name + " (intent " + p.IntentDigest +
 		") needs a person for: " + strings.Join(codes, ", ") + ". Show them the plan's declarations and ask them to run " +
 		"pacto block publish " + string(p.Kind) + "/" + p.Name + " with the plan's arguments and --intent " + p.IntentDigest + "."
+}
+
+// inView is ctx carrying the caller's view of the fleet (ViewSnapshot),
+// refusing change c, as a missing block, when a block it pins or the
+// published block it changes with no start lies outside that view. An
+// installation's own documents (a ladder, a gate, settings) are no one's
+// block, so every caller plans them.
+func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change) (context.Context, error) {
+	if b.view == nil {
+		return ctx, nil
+	}
+	q, err := b.view(ctx, req)
+	if err != nil {
+		return ctx, err
+	}
+	scope := q.BundleRepos()
+	for _, r := range pinnedRefs(c) {
+		if !scope[r.Repo] && block.DocumentRef(r) == nil {
+			return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
+		}
+	}
+	if repo := subjectRepo(c); repo != "" && !scope[repo] {
+		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet")
+	}
+	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
+}
+
+// pinnedRefs are the blocks change c names by reference: the block its
+// values fill and the block its start reads.
+func pinnedRefs(c block.Change) []block.Ref {
+	var out []block.Ref
+	if c.Edit != nil && c.Edit.Block != nil {
+		out = append(out, *c.Edit.Block)
+	}
+	if s := c.Start; s != nil {
+		for _, r := range []*block.Ref{s.Inferred, s.GoldenPath, s.Catalog, s.Import, s.UpgradeOrigin} {
+			if r != nil && r.Repo != "" {
+				out = append(out, *r)
+			}
+		}
+	}
+	return out
+}
+
+// subjectRepo is the repository of the published block change c changes
+// with no start (an edit, an acceptance, a delete or a retire of a
+// service, offering or golden path), "" for a change that starts a block
+// or changes an installation's own document.
+func subjectRepo(c block.Change) string {
+	if c.Start != nil || c.Name == "" || (c.Kind != block.KindService && c.Kind != block.KindOffering && c.Kind != block.KindGoldenPath) {
+		return ""
+	}
+	if name, ok := strings.CutPrefix(c.Name, "oci://"); ok {
+		return block.ParseRef(name).Repo
+	}
+	return path.Join(c.Registry, c.Name)
 }
 
 // withCaller is ctx with what the planners read of the caller for c.
