@@ -3131,10 +3131,10 @@ export interface components {
             /** @description The intent digest of the plan the person reviewed: a plan that moved since is refused with PlanStale */
             intentDigest: string;
             /**
-             * @description sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later
+             * @description sign: publish the declared version signed by the person's fresh login; draft: save a draft-<n> a person accepts later; withdraw: close the draft fromDraft names, the workload stays inferred
              * @enum {string}
              */
-            mode: "sign" | "draft";
+            mode: "sign" | "draft" | "withdraw";
             /** @description The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment */
             name?: string;
             /** @description The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid */
@@ -5856,8 +5856,6 @@ export interface components {
             declaration?: "declared" | "inferred";
             /** @description On an inferred service: Pacto could not read the Pacto targets of its namespace, so a contract may describe it */
             declarationUnverified?: boolean;
-            /** @description On a target: the digest it runs */
-            digest?: string;
             domain?: string;
             environment?: string;
             explanation?: string;
@@ -5913,11 +5911,8 @@ export interface components {
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
             repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
-            /**
-             * @description On a target: how its running revision was linked; exact is by an immutable digest, inferred by a mutable tag or version
-             * @enum {string}
-             */
-            revisionMatch?: "exact" | "inferred";
+            /** @description On a target in a service detail's deployments: the version it runs, how that revision was linked and its findings */
+            running?: components["schemas"]["Fleet.TargetRunning"];
             scope?: string;
             secondary?: string;
             /** Format: int64 */
@@ -9262,6 +9257,15 @@ export interface components {
             sources?: string[] | null;
             stale: boolean;
         };
+        "Fleet.TargetRunning": {
+            /** Format: int64 */
+            findings: number;
+            /** @description The code of the target's first finding */
+            firstFinding?: string;
+            /** @enum {string} */
+            match?: "exact" | "inferred";
+            version?: string;
+        };
         "Fleet.TargetView": {
             meta: components["schemas"]["Fleet.Meta"];
             revision?: components["schemas"]["Fleet.ContractRevision"];
@@ -11640,8 +11644,6 @@ export interface components {
             declaration?: "declared" | "inferred";
             /** @description On an inferred service: Pacto could not read the Pacto targets of its namespace, so a contract may describe it */
             declarationUnverified?: boolean;
-            /** @description On a target: the digest it runs */
-            digest?: string;
             domain?: string;
             environment?: string;
             explanation?: string;
@@ -11698,11 +11700,8 @@ export interface components {
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
             repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
-            /**
-             * @description On a target: how its running revision was linked; exact is by an immutable digest, inferred by a mutable tag or version
-             * @enum {string}
-             */
-            revisionMatch?: "exact" | "inferred";
+            /** @description On a target in a service detail's deployments: the version it runs, how that revision was linked and its findings */
+            running?: components["schemas"]["Fleet.TargetRunning"];
             scope?: string;
             secondary?: string;
             /** Format: int64 */

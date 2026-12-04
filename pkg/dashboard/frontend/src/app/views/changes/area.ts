@@ -22,6 +22,13 @@ async function codeOf(svc: D.Svc, rev: D.Rev | undefined): Promise<CodeSpec | nu
   }
 }
 
+// The reference a revision was read from (oci://...); '' when the revision names none
+async function refOf(key: string): Promise<string> {
+  const d = await cached(`det:revision:${key}`, () => api.fleetEntityDetail('revision', key)).catch(() => null);
+  const id = d && 'revision' in d ? (d.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
+  return id?.requestedRef || id?.resolvedRef || '';
+}
+
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const page = Math.max(1, +(r.query.get('page') || 1));
   const offset = (page - 1) * PAGE;
@@ -50,5 +57,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     D.landed(),
     codeOf(svc, pair?.[1] ?? revs[0]),
   ]);
-  return { kind: 'svc', svc, revs, pair, ev, imp, landed, code, page };
+  // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
+  const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
+  return { kind: 'svc', svc, revs, pair, ev, imp, landed, code, page, refs };
 }

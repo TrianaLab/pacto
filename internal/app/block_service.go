@@ -17,7 +17,9 @@ import (
 // init drafts it (start scratch), a workload declared from the cluster
 // (start workload), an external system claimed (start external), both
 // through the declare engine, and the ranges a service accepts (edit
-// accept) through the accept engine.
+// accept) through the accept engine, and the next version of a published
+// service that retires it, sets its lifecycle or drops a dependency
+// (planLifecycle).
 type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
@@ -30,6 +32,9 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		}
 		record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
 		return block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}, nil
+	}
+	if c.Start == nil && block.LifecycleChange(c) {
+		return planLifecycle(ctx, pl.s, c)
 	}
 	if c.Start.Name() == "scratch" {
 		return planScratch(ctx, pl.s, c)
@@ -45,6 +50,9 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	if p.Change.Start.Name() == "scratch" {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+	}
+	if p.Change.Start == nil && block.LifecycleChange(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}
 	if !accepts(p.Change) {
 		req, _ := serviceRequest(ctx, p.Change) // Plan refused any other start

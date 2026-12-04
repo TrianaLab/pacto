@@ -166,13 +166,17 @@ export type ListRow = { _muted?: boolean; name: string; href: string; status: st
 export type ListPage = { rows: ListRow[]; total: number };
 const ST_OF: Record<string, string> = { Compliant: 'ok', Warning: 'warn', NonCompliant: 'err', Invalid: 'err', Unknown: 'unknown', Reference: 'reference' };
 // listPage reads one page of 50 services for the List fold's fine search, in the address's scope
-export async function listPage(text: string, page: number): Promise<ListPage> {
+export async function listPage(text: string, page: number, lens = ''): Promise<ListPage> {
   const sq = scopeQuery();
+  // the inferred lens lists only the services nobody declared (the server filters, so the pager counts them); an
+  // inferred service has no owner yet, so it is listed whatever team the page shows
+  const declaration = lens === 'inferred' ? 'inferred' as const : undefined;
+  if (declaration) sq.scope = sq.teams = undefined;
   // fleet-entities names the reader scope viewScope: its scope is the target scope, which teams is not
-  const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, viewScope: sq.scope, teams: sq.teams }));
+  const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}:${declaration ?? ''}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, viewScope: sq.scope, teams: sq.teams, declaration }));
   return {
     total: r.total,
-    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: ST_OF[e.status ?? ''] ?? 'unknown', inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.domain ?? '' })),
+    rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: ST_OF[e.status ?? ''] ?? 'unknown', inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.businessDomain ?? '' })),
   };
 }
 

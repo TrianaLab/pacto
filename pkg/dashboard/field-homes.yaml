@@ -285,6 +285,7 @@ api:
     "currentRevision.declarationUnverified": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.domain": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.environment": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.running": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.explanation": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.failedRequests": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.failingHealth": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -421,6 +422,7 @@ api:
     "ownerRevision.declarationUnverified": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.domain": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.environment": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.running": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.explanation": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.failedRequests": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.failingHealth": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -623,6 +625,7 @@ api:
     "currentRevision.declarationUnverified": {today: "none", home: {page: revision, section: header}}
     "currentRevision.domain": {today: "none", home: {page: revision, section: header}}
     "currentRevision.environment": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.running": {today: "none", home: {page: revision, section: header}}
     "currentRevision.explanation": {today: "none", home: {page: revision, section: header}}
     "currentRevision.failedRequests": {today: "none", home: {page: revision, section: header}}
     "currentRevision.failingHealth": {today: "none", home: {page: revision, section: header}}
@@ -793,6 +796,7 @@ api:
     "next.declarationUnverified": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.domain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.environment": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.running": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.explanation": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.failedRequests": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.failingHealth": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -868,6 +872,7 @@ api:
     "previous.declarationUnverified": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.domain": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.environment": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.running": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.explanation": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.failedRequests": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.failingHealth": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -959,6 +964,7 @@ api:
     "service.declarationUnverified": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.domain": {today: "RevisionEntity", home: {page: revision, section: header}}
     "service.environment": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.running": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.explanation": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.failedRequests": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.failingHealth": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1137,6 +1143,7 @@ api:
     "revision.declarationUnverified": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.domain": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.environment": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.running": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.explanation": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.failedRequests": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.failingHealth": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1192,6 +1199,7 @@ api:
     "service.declarationUnverified": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.domain": {today: "TargetEntity", home: {page: target, section: header}}
     "service.environment": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.running": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.explanation": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.failedRequests": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.failingHealth": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1524,6 +1532,7 @@ api:
     "caller.declarationUnverified": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.domain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.environment": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.running": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.explanation": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.failedRequests": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.failingHealth": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1581,6 +1590,7 @@ api:
     "entity.declarationUnverified": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.domain": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.environment": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.running": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.explanation": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.failedRequests": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.failingHealth": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -2029,6 +2039,7 @@ api:
     "owner.declarationUnverified": {today: "none", home: {page: owner, section: team}}
     "owner.domain": {today: "none", home: {page: owner, section: team}}
     "owner.environment": {today: "none", home: {page: owner, section: team}}
+    "owner.running": {today: "none", home: {page: owner, section: team}}
     "owner.explanation": {today: "none", home: {page: owner, section: team}}
     "owner.failedRequests": {today: "none", home: {page: owner, section: team}}
     "owner.failingHealth": {today: "none", home: {page: owner, section: team}}

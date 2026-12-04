@@ -217,7 +217,7 @@ func auditVulnEvidence(reg demoAuditRegistry, verdicts map[string]string, at fun
 		}
 		for k, r := range refs {
 			d := auditDemoDesc(path, fmt.Sprintf("image-%d", k), r[0], r[1], ci, svc, img.Digest, at(i).Add(time.Duration(k+1)*7*time.Minute))
-			reg.tags[path][fmt.Sprintf("ref-image-%d", k)] = d
+			reg.refer(path, img.Digest, d)
 			verdicts[d.Digest] = auditlog.VerdictVerified
 		}
 		verdicts[img.Digest] = auditlog.VerdictVerified

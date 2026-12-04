@@ -179,6 +179,25 @@ describe('the history section', () => {
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
   });
 
+  it('suggests versions and signers to jump to, and ends the strip where the window ends (contracts-06, contracts-26)', () => {
+    history.replaceState(null, '', '#/services/billing/contract');
+    const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
+    expect(body.querySelector('input[name=j]')!.getAttribute('list')).toBe('jump-billing');
+    expect([...body.querySelectorAll('#jump-billing option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['3.0.0', '2.0.1', '2.0.0', '1.0.4', '1.0.0', 'ci@acme']);
+    expect(body.querySelector('[role=slider][data-side=lo]')!.getAttribute('aria-valuetext')).toBe('2026-01-01');
+    expect(body.querySelector('[role=slider][data-side=hi]')!.getAttribute('aria-valuetext')).toBe('2026-03-01');
+  });
+
+  it('says an undated history is undated instead of an empty window (contracts-33)', () => {
+    history.replaceState(null, '', '#/services/billing/contract?gx=2.0');
+    const undated = hist({ bins: [], groups: [{ label: '2.0', steps: [{ key: 'r6', version: '2.0.1', class: 'compatible' }] }] });
+    const body = draw(HistorySection, { name: 'billing', read: { full: undated, win: undated, a: 0, b: 0 } });
+    expect(body.textContent).toContain('Undated: no source says when it read these revisions');
+    expect(body.textContent).not.toMatch(/Window\s+–/);
+    expect(body.querySelector('[data-hd=from]')).toBeNull();
+    expect(body.querySelector('.vgh .more')!.textContent).toBe('1 revision · undated');
+  });
+
   it('picks A then B and opens their compare', () => {
     history.replaceState(null, '', '#/services/billing/contract?gx=2.0');
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
@@ -221,5 +240,15 @@ describe('the compare of two revisions', () => {
     expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xintroduced in 2.0.0');
     const nc = [...body.querySelectorAll('.vdiff section')].find((s) => s.querySelector('h3')!.textContent === 'Not comparable')!;
     expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retryBudget');
+  });
+});
+
+// contracts-23: a change names its operation and field, never a raw JSON path
+describe('pathWords', () => {
+  it('reads an OpenAPI path as words and keeps any other path', async () => {
+    const { pathWords } = await import('./changes.ts');
+    expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
+    expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
+    expect(pathWords('service.version')).toBe('service.version');
   });
 });

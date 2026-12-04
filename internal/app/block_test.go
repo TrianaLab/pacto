@@ -189,6 +189,33 @@ func TestKernelPublishSignsOrDrafts(t *testing.T) {
 	}
 }
 
+// TestKernelServiceLifecycle: the next version of a published service that
+// sets its lifecycle is planned from the newest version its repository
+// holds and published from its folder, never here; a path the service
+// kind does not list is refused before any read.
+func TestKernelServiceLifecycle(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.withOwnerPolicy(t)
+	ctx, k := kernelCtx(t.Context(), claimBase(e)), e.svc.BlockKernel()
+	e.login(personToken("admin@acme.com"))
+	p, _ := k.PlanChange(ctx, claimChange(e))
+	if _, err := k.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindService, Registry: e.host + "/acme", Name: "stripe", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": "2026-12-03"}}}
+	p, err := k.PlanChange(ctx, c)
+	if err != nil || !strings.Contains(string(p.Declarations), `deprecated: "2026-12-03"`) || p.IntentDigest == "" {
+		t.Fatalf("%s %v", p.Declarations, err)
+	}
+	if _, err := k.Publish(ctx, p, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatal(err)
+	}
+	c.Edit.Set = map[string]any{"service.owner": "x"}
+	if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatal(err)
+	}
+}
+
 // TestKernelAcceptEdit: an accept edit plans the acceptance record through
 // the accept engine and publishes it bound to the intent: an agent's
 // approval writes an acceptance draft.

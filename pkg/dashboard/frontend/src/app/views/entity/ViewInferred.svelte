@@ -20,7 +20,9 @@
   import type { InferredModel } from '../../data/api/entity.ts';
   let { m }: { m: InferredModel } = $props();
 
-  const plan = $derived(m.declare?.plan);
+  // Accept on a draft loads that draft's plan into Declare this service; Declare then signs it
+  let loaded = $state<{ tag: string; digest: string; plan: NonNullable<NonNullable<InferredModel['declare']>['plan']> } | null>(null);
+  const plan = $derived(loaded?.plan ?? m.declare?.plan);
   const version = $derived(plan?.version || '0.1.0');
   let accept = $state<Record<string, boolean>>({});
   const on = (f: InferredModel['fields'][number]) => accept[f.path] ?? f.accepted;
@@ -33,11 +35,33 @@
   });
   const n = $derived(spec.left.length);
   // the mockup's Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
-  const dels = $derived<DelItem[]>(q().get('drafts') && m.declare?.drafts?.length ? [{ key: `withdraw:${m.declare.drafts[0].tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${m.declare.drafts[0].tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact' }] : []);
+  const dels = $derived.by<DelItem[]>(() => {
+    const d = m.declare?.drafts?.[0];
+    if (!q().get('drafts') || !d?.digest) return [];
+    const act = async () => {
+      const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest: plan?.intentDigest || d.digest!, mode: 'withdraw', fromDraft: { tag: d.tag, digest: d.digest! } });
+      if (r.refusal) throw new ApiError(422, r.refusal.message || 'Pacto refused the withdrawal', r.refusal.code);
+      return `Withdrew ${d.tag}. ${m.name} stays inferred.`;
+    };
+    return [{ key: `withdraw:${d.tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${d.tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact', act }];
+  });
   // Declare signs as the person (their fresh login) or saves a draft; the server refuses what it cannot do and says why.
-  async function declare(mode: 'sign' | 'draft', fromDraft?: { tag: string; digest: string }) {
+  async function load(d: { tag: string; digest: string }) {
+    try {
+      const a = await api.fleetDeclare({ serviceKey: m.key, fromDraft: d, accept: m.fields.filter(on).map((f) => f.accept) });
+      if (a.refusal || !a.plan) return toast(a.refusal?.message || `Pacto has no plan for ${d.tag}`);
+      loaded = { ...d, plan: a.plan };
+      const notes = (a.plan.notes ?? []).filter((x) => x.startsWith('requested by the draft')).length;
+      toast(`Loaded the plan of ${d.tag}${notes ? `: ${notes === 1 ? '1 requested range is' : notes + ' requested ranges are'} listed above Declare` : ''}.`);
+      location.hash = `#/services/${encodeURIComponent(m.name)}?declare=1&drafts=1`;
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
+    }
+  }
+  async function declare(mode: 'sign' | 'draft') {
     if (!plan) return;
     const accept = m.fields.filter(on).map((f) => f.accept);
+    const fromDraft = mode === 'sign' && loaded ? { tag: loaded.tag, digest: loaded.digest } : undefined;
     try {
       // a draft is accepted by its own plan, read again with the ranges the person keeps
       let intentDigest = plan.intentDigest;
@@ -49,6 +73,8 @@
       const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest, mode, accept, ...(fromDraft ? { fromDraft } : {}) });
       if (r.refusal) return toast(r.refusal.message || 'Pacto refused the declaration');
       forget();
+      loaded = null;
+      window.dispatchEvent(new Event('pacto:refresh'));
       toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'Pacto did not answer');
@@ -57,20 +83,21 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn primary" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1'}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
     <div class="actions"><button class="btn primary big" type="button" disabled={m.declare?.signing.mode !== 'fresh-login'} onclick={() => declare('sign')}>Declare {m.name} {version}</button><button class="btn" type="button" disabled={!m.declare?.write.available} title={m.declare?.write.reason} onclick={() => declare('draft')}>Save draft</button></div>
+    {#if loaded}<p class="more">Declare accepts {loaded.tag}{(loaded.plan.notes ?? []).length ? ': ' + (loaded.plan.notes ?? []).join('; ') : ''}.</p>{/if}
     {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
     {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}
   {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
 </Fold>
 <Fold title="Drafts" summary="{m.declare?.draftsTotal ?? 0} waiting" open={!!q().get('drafts')}>
-  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{d.asker.subject || 'unsigned'}{d.onBehalfOf ? ` · on behalf of ${d.onBehalfOf}` : ''}{d.signed ? '' : ' · asserted by the proposer, unsigned'}{d.requested?.length ? ` · ${d.requested.join(', ')}` : ''}</p><div class="actions"><button class="btn" type="button" onclick={() => declare('sign', { tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button></div></div>{/each}</div>
+  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => load({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button></div></div>{/each}</div>
   {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
 <AudMini aud={m.aud} ref="service/{m.name}" />
-<Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp="pacto_fleet_explain" />
+<Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />
 <OpsGroup svc={m.name} consumers={m.consumers} />

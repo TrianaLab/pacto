@@ -1,0 +1,162 @@
+package block
+
+import (
+	"bytes"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	mmsemver "github.com/Masterminds/semver/v3"
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// LifecycleFromFolder is why a lifecycle change is not published by the
+// kernel: a person publishes the next version from the service's folder.
+const LifecycleFromFolder = "a lifecycle change is published from the service's folder: apply the plan's declarations there (pacto edit, or pacto_edit with lifecycle or remove_dependencies), review them, then run pacto publish"
+
+// contractFile is the contract's path in a bundle.
+const contractFile = "pacto.yaml"
+
+// LifecycleChange says c changes a published service in place: retiring
+// it, or setting its lifecycle or dropping a dependency by edit path.
+func LifecycleChange(c Change) bool {
+	return c.Action == ActionRetire || c.Edit != nil && len(c.Edit.Set) > 0
+}
+
+// LifecycleDraft is the next version of the contract raw under c, on day
+// now: a retire marks the service deprecated (unless it already is) and
+// sunset on that day; each edit path sets service.lifecycle.<field> (null
+// drops it) or drops dependencies.<name> (only null). The minor version is
+// raised, and a 2.x pactoVersion to 2.4 for a lifecycle; comments and key
+// order stay. The intent digest names the draft.
+func LifecycleDraft(raw []byte, c Change, now time.Time) (Plan, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the published contract of "+c.Name+" does not parse")
+	}
+	root := doc.Content[0]
+	svc := mapValue(root, "service")
+	ver := mapValue(svc, "version")
+	if ver == nil {
+		return Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the published contract of "+c.Name+" declares no service.version to raise")
+	}
+	v, err := mmsemver.NewVersion(ver.Value)
+	if err != nil {
+		return Plan{}, refusal.New(refusal.ArgumentInvalid, "name", ver.Value+" is no version Pacto can raise")
+	}
+	ver.Value = v.IncMinor().String()
+	if c.Action == ActionRetire {
+		day := now.UTC().Format(time.DateOnly)
+		lc := ensureMap(svc, "lifecycle")
+		if mapValue(lc, "deprecated") == nil {
+			setScalar(lc, "deprecated", day)
+		}
+		setScalar(lc, "sunset", day)
+	}
+	if c.Edit != nil {
+		for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
+			if err := setPath(root, svc, key, c.Edit.Set[key]); err != nil {
+				return Plan{}, err
+			}
+		}
+	}
+	raiseForLifecycle(root, svc)
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	_ = enc.Encode(&doc) // a node decoded above always encodes
+	files := map[string][]byte{contractFile: out.Bytes()}
+	return Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: digestOf(files[contractFile])}, nil
+}
+
+// raiseForLifecycle raises a 2.x pactoVersion below 2.4, where the service
+// lifecycle arrived, to 2.4 when the draft carries one; any other version
+// stays as declared.
+func raiseForLifecycle(root, svc *yaml.Node) {
+	pv := mapValue(root, "pactoVersion")
+	if pv == nil || mapValue(svc, "lifecycle") == nil {
+		return
+	}
+	if v, err := mmsemver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < 4 {
+		pv.Value = "2.4"
+	}
+}
+
+// setPath applies one edit path of a lifecycle change.
+func setPath(root, svc *yaml.Node, key string, v any) error {
+	if field, ok := strings.CutPrefix(key, "service.lifecycle."); ok {
+		lc := ensureMap(svc, "lifecycle")
+		switch s, isString := v.(string); {
+		case v == nil:
+			dropKey(lc, field)
+		case isString:
+			setScalar(lc, field, s)
+		default:
+			return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" takes a string, or null to drop it")
+		}
+		if len(lc.Content) == 0 {
+			dropKey(svc, "lifecycle")
+		}
+		return nil
+	}
+	name, _ := strings.CutPrefix(key, "dependencies.")
+	if v != nil {
+		return refusal.New(refusal.ArgumentInvalid, "edit."+key, "a dependency is dropped by setting it to null; add one with pacto edit")
+	}
+	deps := mapValue(root, "dependencies")
+	if deps != nil {
+		for i, d := range deps.Content {
+			if n := mapValue(d, "name"); n != nil && n.Value == name {
+				deps.Content = slices.Delete(deps.Content, i, i+1)
+				return nil
+			}
+		}
+	}
+	return refusal.New(refusal.ArgumentInvalid, "edit."+key, fmt.Sprintf("the contract declares no dependency named %s", name))
+}
+
+// mapValue is the value of key in mapping m, nil when absent.
+func mapValue(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// ensureMap is the mapping at key in m, added when absent.
+func ensureMap(m *yaml.Node, key string) *yaml.Node {
+	if n := mapValue(m, key); n != nil {
+		return n
+	}
+	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, n)
+	return n
+}
+
+// setScalar sets key in m to the string s.
+func setScalar(m *yaml.Node, key, s string) {
+	if n := mapValue(m, key); n != nil {
+		n.Kind, n.Tag, n.Value, n.Content = yaml.ScalarNode, "!!str", s, nil
+		return
+	}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s})
+}
+
+// dropKey removes key from m.
+func dropKey(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = slices.Delete(m.Content, i, i+2)
+			return
+		}
+	}
+}

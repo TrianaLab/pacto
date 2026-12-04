@@ -15,7 +15,7 @@ import (
 // the demo's kernel as GET /api/block/get?detail=install reads it.
 func demoInstall(t *testing.T, i int) block.InstallDetail {
 	t.Helper()
-	in, err := demoBlockKernel(nil).Install(context.Background(), demoProducerBlocks()[i].Ref, "", time.Now())
+	in, err := demoBlockKernel(nil, nil).Install(context.Background(), demoProducerBlocks()[i].Ref, "", time.Now())
 	if err != nil || in.Completeness != "complete" || strings.Join(in.UsedBy, ",") != "postgresql" || in.Signer == "" {
 		t.Fatalf("detail = %+v, %v", in, err)
 	}
@@ -63,7 +63,7 @@ func TestDemoProducersIdentity(t *testing.T) {
 func TestDemoProducersPerEnvironment(t *testing.T) {
 	ps := demoProducerBlocks()
 	o := demoPostgresOffering(ps)
-	b, _, err := demoBlockKernel(nil).Get(context.Background(), o.Ref)
+	b, _, err := demoBlockKernel(nil, nil).Get(context.Background(), o.Ref)
 	if err != nil || len(b.Requires) != 2 || b.Requires[0].Ref != ps[1].Ref.String() || b.Requires[0].Environments[0] != story.Prod ||
 		b.Requires[1].Ref != ps[0].Ref.String() {
 		t.Fatalf("postgresql = %+v, %v", b, err)
