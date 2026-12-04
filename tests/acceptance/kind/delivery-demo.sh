@@ -15,7 +15,7 @@
 #            payments in prod, a break-glass edit is a witnessed record),
 #            then the agent beat (pay-agent ships behind its evals); it runs
 #            once per cluster.
-#   reach    phase 8: a second cluster, prod-us, follows prod through its
+#   reach    phase 8: a second cluster, prod-us, follows test through its
 #            signed records, and Argo CD applies what its promoter promotes;
 #            then prod-eu (first cluster) freezes on a failed re-check it
 #            cannot roll back, and prod-us refuses the frozen version.
@@ -1392,9 +1392,11 @@ cmd_browser() {
 
 # --- reach (phase 8) ---------------------------------------------------------
 
-# A second cluster, prod-us, runs payments wherever prod (the first cluster)
-# verified it. The controllers never talk to each other: prod-us's promoter
-# reads prod's signed records from the registry (in the demo that registry runs
+# A second cluster, prod-us, runs payments wherever test (the first cluster)
+# verified it. It follows test, not prod: prod's health check reads Mira, which
+# signs no verdict, so prod verifies nothing a follower could take. The
+# controllers never talk to each other: prod-us's promoter reads test's signed
+# records from the registry (in the demo that registry runs
 # in the first cluster and prod-us reaches it through a NodePort), and Argo CD,
 # not Flux, applies what it promotes.
 US_CLUSTER=pacto-delivery-demo-us
@@ -1472,20 +1474,20 @@ cmd_reach() {
   reach_cluster
   reach_follow
   reach_freeze
-  echo; echo "REACH PASS: prod-us followed prod through signed records, applied by Argo CD, and refused a version prod-eu froze on"
+  echo; echo "REACH PASS: prod-us followed test through signed records, applied by Argo CD, and refused a version prod-eu froze on"
 }
 
-prod_stream() { kubectl -n prod get stage payments -o jsonpath='{.status.stream.id}'; }
+stream_of() { kubectl -n "$1" get stage payments -o jsonpath='{.status.stream.id}'; } # NS
 
 # reach_cluster — prod-us: a second cluster with Argo CD, the Pacto operator
-# and the promoter, trusting the first cluster's recorder for prod's stream and
+# and the promoter, trusting the first cluster's recorder for test's stream and
 # prod-eu's.
 reach_cluster() {
   local ver stream op_chart trust
   ver="$(release_version kubernetes)"
-  has_stream() { [ -n "$(prod_stream)" ]; }
-  eventually 30 has_stream || fail "payments prod has no record stream yet"
-  stream="$(prod_stream)"
+  has_stream() { [ -n "$(stream_of test)" ]; }
+  eventually 30 has_stream || fail "payments test has no record stream yet"
+  stream="$(stream_of test)"
 
   section "prod-us: a second cluster with Argo CD, the Pacto operator and the promoter"
   kind get clusters 2>/dev/null | grep -qx "$US_CLUSTER" \
@@ -1500,7 +1502,7 @@ reach_cluster() {
   # The first cluster's recorder key, trusted for that one stream only.
   trust="$DEMO/us-values.json"
   jq -n --arg k "$(cat "$KEYS/recorder.pub")" --arg s "$stream" --arg eu "${stream%%/*}/prod-eu/payments" \
-    '{delivery: {promoter: {upstreamTrust: ({keys: [{name: "prod-recorder", publicKey: $k, streams: [$s, $eu]}]} | tojson)}}}' > "$trust"
+    '{delivery: {promoter: {upstreamTrust: ({keys: [{name: "first-cluster-recorder", publicKey: $k, streams: [$s, $eu]}]} | tojson)}}}' > "$trust"
   us helm upgrade --install pacto-operator "$op_chart" -n "$NS" --set global.imageRegistry= --set image.repository=localhost:5001/pacto-operator/pacto-controller \
     --set image.tag="$ver" --set image.pullPolicy=Never --set "insecureRegistries[0]=$REG_HOST" \
     --set delivery.enabled=true --set delivery.image.repository=localhost:5001/pacto-delivery --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
@@ -1524,12 +1526,12 @@ us_ready() {
   [ "$rc" = 0 ] || exit "$rc"
 }
 
-# reach_follow — payments in prod-us takes what prod verified, applied by Argo
-# CD, and refuses what failed there (2.4.0, in B2).
+# reach_follow — payments in prod-us takes the newest version test verified,
+# applied by Argo CD.
 reach_follow() {
   us_ready
-  local stream d; stream="$(prod_stream)"
-  section "payments in prod-us follows prod through its signed records, applied by Argo CD"
+  local stream d v; stream="$(stream_of test)"
+  section "payments in prod-us follows test through its signed records, applied by Argo CD"
   us kubectl apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -1551,34 +1553,25 @@ spec:
   startLevel: autonomous
   gates: {impact: {declaredConsumersOnly: true}}
 YAML
-  d="$(digest_of payments 2.3.0)"
+  # The newest version test offered and still counts verified: in the shard
+  # 2.3.0, after the whole story the newest one that never failed there.
+  d="$(kubectl -n test get stage payments -o json | jq -r '.status as $s | [$s.offered // [] | .[] | select(. as $d | ($s.verified // []) | index($d))] | last // empty')"
+  [ -n "$d" ] || fail "test verified no payments version prod-us could take"
+  v="$(grep -lxF "$d" "$DEMO"/digests/payments-* | head -1)"; v="${v##*/payments-}"
   us_runs() { [ "$(us kubectl -n prod get stage payments -o jsonpath='{.status.pointer}')" = "$d" ]; }
-  eventually 150 us_runs || fail "prod-us never took payments 2.3.0: $(us kubectl -n prod get stage payments -o jsonpath='{.status.conditions}')"
+  eventually 150 us_runs || fail "prod-us never took payments $v: $(us kubectl -n prod get stage payments -o jsonpath='{.status.conditions}')"
   synced() { us kubectl -n prod get application payments -o json | jq -e --arg d "$d" \
     '.status.sync.status == "Synced" and .status.health.status == "Healthy" and (.status.sync.revision | endswith($d | ltrimstr("sha256:")))' >/dev/null; }
-  eventually 90 synced || fail "Argo CD never applied payments 2.3.0: $(us kubectl -n prod get application payments -o jsonpath='{.status.sync}')"
-  [ "$(us kubectl -n prod get deploy payments -o jsonpath='{.spec.template.metadata.labels.app\.kubernetes\.io/version}')" = 2.3.0 ] \
-    || fail "prod-us does not run payments 2.3.0"
-  pass "prod-us runs payments 2.3.0, the version prod verified, and Argo CD applied it"
+  eventually 90 synced || fail "Argo CD never applied payments $v: $(us kubectl -n prod get application payments -o jsonpath='{.status.sync}')"
+  [ "$(us kubectl -n prod get deploy payments -o jsonpath='{.spec.template.metadata.labels.app\.kubernetes\.io/version}')" = "$v" ] \
+    || fail "prod-us does not run payments $v"
+  pass "prod-us runs payments $v, the newest version test verified, and Argo CD applied it"
   # The Application lives in the Stage namespace (apps in any namespace), so
   # its tracking id names prod_payments and the Stage adopts it.
   us_adopted() { [ "$(us kubectl -n prod get stage payments -o jsonpath='{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}')" = \
     "argocd/Adopted/Application prod/payments/tracking annotation" ]; }
   eventually 30 us_adopted || fail "prod-us did not adopt Application prod/payments: $(us kubectl -n prod get stage payments -o jsonpath='{.status.applier}')"
   pass "prod-us adopted Application prod/payments as the Stage's applier from its tracking annotation"
-  [ -s "$DEMO/digests/payments-2.4.0" ] || fail "payments 2.4.0 never failed in prod: run 'make e2e-delivery-demo-story' first"
-  local bad msg; bad="$(digest_of payments 2.4.0)"
-  # reach reuses a running prod-us, and propose is a plain create: drop the last run's operation first.
-  us kubectl -n prod delete operation payments-2-4-0 --ignore-not-found --wait --timeout=60s >/dev/null \
-    || fail "could not remove the previous payments 2.4.0 operation in prod-us"
-  us "$PACTO" delivery propose -n prod --stage payments --to "$bad" --name payments-2-4-0 --reason "2.4.0 failed in prod" >/dev/null \
-    || fail "could not propose payments 2.4.0 in prod-us"
-  refused() { [ "$(us kubectl -n prod get operation payments-2-4-0 -o jsonpath='{.status.outcome}')" = Rejected ]; }
-  eventually 60 refused || fail "prod-us did not refuse payments 2.4.0: $(us kubectl -n prod get operation payments-2-4-0 -o jsonpath='{.status}')"
-  msg="$(us kubectl -n prod get operation payments-2-4-0 -o jsonpath='{.status.reason}: {.status.message}')"
-  grep -qF "failed after release on the upstream Stage $stream" <<<"$msg" \
-    || fail "prod-us refused payments 2.4.0 for another reason than its failure in prod: $msg"
-  pass "prod-us refuses payments 2.4.0 because it failed after release in prod: $msg"
 }
 
 # eu_ship OP DIGEST REASON — pay-agent proposes DIGEST for payments in prod-eu,
@@ -1602,7 +1595,7 @@ eu_ship() {
 reach_freeze() {
   local a x eu fz=eu-2-4-0-rollback-freeze
   a="$(digest_of payments 2.3.0)" x="$(digest_of payments 2.4.0)"
-  eu="$(prod_stream)"; eu="${eu%%/*}/prod-eu/payments"
+  eu="$(stream_of test)"; eu="${eu%%/*}/prod-eu/payments"
   # reach reuses the first cluster too: prod-eu plays once per cluster.
   if ! kubectl -n prod-eu get operation "$fz" >/dev/null 2>&1; then
     section "prod-eu: a re-check fails on the promoter's own rollback, so the Stage freezes"
@@ -1773,7 +1766,7 @@ cmd_status() {
 # shard NAME — one CI shard (delivery-demo.yml runs a job per name in SHARDS):
 # the seed `up` leaves (DEMO_SEED), then the beats `play` runs. Together they
 # play every beat of the full run. A beat a shard needs to reach its own (B1
-# and B2 in reach) is played and checked again; the seed_* steps stand in for
+# and B2 in rollback) is played and checked again; the seed_* steps stand in for
 # beats another shard checks.
 SHARDS="story browser rollback reach freeze agent"
 shard() {
@@ -1781,7 +1774,7 @@ shard() {
     story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats story_readiness" ;;
     browser) echo "all seed_held b6 b7 b8 b9 history_beat metrics_beat" ;;
     rollback) echo "payments story_b1 story_b2 story_records b10 story_stats" ;;
-    reach) echo "payments us_bg story_b1 story_b2 reach_follow" ;;
+    reach) echo "payments us_bg reach_follow" ;;
     freeze) echo "payments us_bg seed_240 reach_freeze freeze_paused" ;;
     agent) echo "none b_agent" ;;
     *) return 1 ;;

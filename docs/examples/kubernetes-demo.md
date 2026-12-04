@@ -131,12 +131,13 @@ the [run record reference](../run-record-reference.md) lists every field.
 ## Another cluster and Argo CD
 
 `make e2e-delivery-demo-reach` adds a second cluster, prod-us. Its payments
-Stage follows prod in the first cluster through prod's signed records, and
-Argo CD applies what it promotes. Each controller works on its own:
-prod-us reads prod's signed records from the registry. In the demo that
+Stage follows test in the first cluster through test's signed records, and
+Argo CD applies what it promotes. It follows test, a Stage that verifies:
+prod's health check reads Mira, which signs no verdict, so a person accepts
+each prod version and prod verifies none. Each controller works on its own:
+prod-us reads test's signed records from the registry. In the demo that
 registry runs in the first cluster and prod-us reaches it through a NodePort.
-It takes the newest version prod verified and refuses 2.4.0 because it failed
-after release there, so run `story` before `reach`. Then prod-eu, a third
+It takes the newest version test verified. Then prod-eu, a third
 payments Stage in the first cluster, takes 2.4.0, which fails after release and
 rolls back to 2.3.0; 2.3.0 then fails its re-check too. A Stage is rolled back
 only once, so prod-eu freezes, and the freeze is a signed record naming 2.3.0.
