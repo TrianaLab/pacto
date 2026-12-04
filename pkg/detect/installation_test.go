@@ -478,13 +478,16 @@ func TestProviderConfigsBounded(t *testing.T) {
 // an empty, read list; one that does not validate decodes as unread.
 func TestInstallationBlocksRoundTrip(t *testing.T) {
 	in := &block.Trust{Publishers: []block.Publisher{{Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}},
-		Catalogs: []block.Catalog{{Name: "platform", Ref: "ghcr.io/acme/catalogs/platform:1.0.0", Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}}}
+		Catalogs:           []block.Catalog{{Name: "platform", Ref: "ghcr.io/acme/catalogs/platform:1.0.0", Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}},
+		RequirePostQuantum: true}
 	res, err := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{Blocks: in}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := res.Declared("x")
-	if d.Trust == nil || len(d.Trust.Publishers) != 1 || d.Trust.Catalogs[0].Name != "platform" {
+	// blocks.requirePostQuantum reaches every surface that reads the
+	// advertisement: the dashboard, the MCP tools and pacto block --detected.
+	if d.Trust == nil || len(d.Trust.Publishers) != 1 || d.Trust.Catalogs[0].Name != "platform" || !d.Trust.RequirePostQuantum {
 		t.Fatalf("trust = %+v", d.Trust)
 	}
 	d.Trust.Publishers[0].Identity = "changed"
