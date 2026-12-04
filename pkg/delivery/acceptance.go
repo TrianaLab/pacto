@@ -103,12 +103,7 @@ func (v AcceptedVulnerability) Expires() time.Time {
 
 // AcceptanceStatement is an in-toto Statement v1 carrying an acceptance.
 // Its subject is the accepting service's bundle.
-type AcceptanceStatement struct {
-	Type          string           `json:"_type"`
-	Subject       []Subject        `json:"subject"`
-	PredicateType string           `json:"predicateType"`
-	Predicate     AcceptanceRecord `json:"predicate"`
-}
+type AcceptanceStatement = PredicateStatement[AcceptanceRecord]
 
 // NewAcceptanceStatement builds the statement accepting r on subject
 // (<repository>@sha256:<hex>).
@@ -192,15 +187,7 @@ func DecodeAcceptanceDraft(mediaType string, payload []byte) (AcceptanceDraft, e
 // statement and id. A bundle that is not one signed
 // delivery.pacto.trianalab.io/acceptance/v1 statement is an error.
 func OpenAcceptance(bundle []byte, verify func(bundle []byte) error) (AcceptanceStatement, string, error) {
-	var st AcceptanceStatement
-	payload, err := openStatement(bundle, PredicateAcceptance, &st)
-	if err != nil {
-		return AcceptanceStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return AcceptanceStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openSigned(bundle, PredicateAcceptance, bundleVerifier[AcceptanceRecord](bundle, verify))
 }
 
 // AcceptanceIntent is the intent digest of accepting r on subject

@@ -331,12 +331,7 @@ func (ad Adoption) check() error {
 
 // TargetAdoptionsStatement is an in-toto Statement v1 carrying an adoptions
 // statement.
-type TargetAdoptionsStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     TargetAdoptions `json:"predicate"`
-}
+type TargetAdoptionsStatement = PredicateStatement[TargetAdoptions]
 
 // NewTargetAdoptionsStatement builds the statement of a: its subject is the
 // cluster's adoptions tag, by the sha256 of the adoptions JSON.

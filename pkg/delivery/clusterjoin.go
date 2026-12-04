@@ -331,12 +331,7 @@ func (j ClusterJoin) Check() error {
 }
 
 // ClusterJoinStatement is an in-toto Statement v1 carrying a join record.
-type ClusterJoinStatement struct {
-	Type          string      `json:"_type"`
-	Subject       []Subject   `json:"subject"`
-	PredicateType string      `json:"predicateType"`
-	Predicate     ClusterJoin `json:"predicate"`
-}
+type ClusterJoinStatement = PredicateStatement[ClusterJoin]
 
 // NewClusterJoinStatement builds the statement of j: its subject is the
 // member's snapshot tag, by the sha256 of the member key's DER (its key id).
@@ -356,12 +351,9 @@ func SignClusterJoin(ctx context.Context, s Signer, st ClusterJoinStatement) ([]
 // statement, once Check accepts the record and its subject is the snapshot
 // tag of the cluster and the key it names.
 func OpenClusterJoin(bundle []byte, verify func(bundle []byte) error) (ClusterJoinStatement, error) {
-	var st ClusterJoinStatement
-	if _, err := openStatement(bundle, PredicateClusterJoin, &st); err != nil {
+	st, _, err := openSigned(bundle, PredicateClusterJoin, bundleVerifier[ClusterJoin](bundle, verify))
+	if err != nil {
 		return ClusterJoinStatement{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return ClusterJoinStatement{}, fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Check(); err != nil {
 		return ClusterJoinStatement{}, err

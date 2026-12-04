@@ -46,12 +46,7 @@ type SettingsDeclaration struct {
 
 // SettingsStatement is a signed settings declaration; its one subject is
 // settings.yaml with the sha256 of the values.
-type SettingsStatement struct {
-	Type          string              `json:"_type"`
-	Subject       []Subject           `json:"subject"`
-	PredicateType string              `json:"predicateType"`
-	Predicate     SettingsDeclaration `json:"predicate"`
-}
+type SettingsStatement = PredicateStatement[SettingsDeclaration]
 
 // settingsSubject is the subject a declaration of values names.
 func settingsSubject(values string) []Subject {

@@ -27,13 +27,18 @@ const (
 	RecordGap = "gap"
 )
 
-// Statement is an in-toto Statement v1 carrying a record.
-type Statement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     RecordPredicate `json:"predicate"`
+// PredicateStatement is an in-toto Statement v1 carrying a predicate of type
+// P. Every delivery record is one; the named statement types are its
+// instances, so they share one wire shape.
+type PredicateStatement[P any] struct {
+	Type          string    `json:"_type"`
+	Subject       []Subject `json:"subject"`
+	PredicateType string    `json:"predicateType"`
+	Predicate     P         `json:"predicate"`
 }
+
+// Statement is an in-toto Statement v1 carrying a record.
+type Statement = PredicateStatement[RecordPredicate]
 
 // Subject is one artifact a record is about, by digest.
 type Subject struct {

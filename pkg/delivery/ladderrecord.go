@@ -157,12 +157,7 @@ func checkDropped(dropped []string, rungs []LadderRung) error {
 
 // LadderStatement is an in-toto Statement v1 carrying a ladder record. Its
 // subject is the sha256 of the cluster's ladder stream id.
-type LadderStatement struct {
-	Type          string       `json:"_type"`
-	Subject       []Subject    `json:"subject"`
-	PredicateType string       `json:"predicateType"`
-	Predicate     LadderRecord `json:"predicate"`
-}
+type LadderStatement = PredicateStatement[LadderRecord]
 
 // NewLadderStatement builds the statement of l: its subject is the ladder
 // stream of the cluster it names.

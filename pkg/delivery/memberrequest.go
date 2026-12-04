@@ -161,12 +161,7 @@ func (r OperationRequest) Timely(signedAt, now time.Time, ttl time.Duration) (co
 }
 
 // OperationRequestStatement is an in-toto Statement v1 carrying a request.
-type OperationRequestStatement struct {
-	Type          string           `json:"_type"`
-	Subject       []Subject        `json:"subject"`
-	PredicateType string           `json:"predicateType"`
-	Predicate     OperationRequest `json:"predicate"`
-}
+type OperationRequestStatement = PredicateStatement[OperationRequest]
 
 // requestSubject is the subject of a request or outcome on cluster's request
 // stream: that stream, by the hex of the digest it is about.
@@ -183,12 +178,9 @@ func sameSubject(a, b []Subject) bool {
 // statement, once Check accepts the request and its subject is the request
 // stream of its cluster keyed by its digest.
 func OpenOperationRequest(bundle []byte, verify func(bundle []byte) error) (OperationRequestStatement, error) {
-	var st OperationRequestStatement
-	if _, err := openStatement(bundle, PredicateOperationRequest, &st); err != nil {
+	st, _, err := openSigned(bundle, PredicateOperationRequest, bundleVerifier[OperationRequest](bundle, verify))
+	if err != nil {
 		return OperationRequestStatement{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return OperationRequestStatement{}, fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Check(); err != nil {
 		return OperationRequestStatement{}, err
@@ -277,12 +269,7 @@ func (o RequestOutcome) checkState() error {
 }
 
 // RequestOutcomeStatement is an in-toto Statement v1 carrying an outcome.
-type RequestOutcomeStatement struct {
-	Type          string         `json:"_type"`
-	Subject       []Subject      `json:"subject"`
-	PredicateType string         `json:"predicateType"`
-	Predicate     RequestOutcome `json:"predicate"`
-}
+type RequestOutcomeStatement = PredicateStatement[RequestOutcome]
 
 // NewRequestOutcomeStatement builds the statement of o: its subject is its
 // cluster's request stream, by the request it answers.

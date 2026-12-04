@@ -105,12 +105,7 @@ type SnapshotSource struct {
 var snapshotSectionKinds = []string{fleet.SourceKindKubernetes, fleet.SourceKindKubernetesWorkloads, fleet.SourceKindEvidenceHTTP}
 
 // TargetSnapshotStatement is an in-toto Statement v1 carrying a target snapshot.
-type TargetSnapshotStatement struct {
-	Type          string         `json:"_type"`
-	Subject       []Subject      `json:"subject"`
-	PredicateType string         `json:"predicateType"`
-	Predicate     TargetSnapshot `json:"predicate"`
-}
+type TargetSnapshotStatement = PredicateStatement[TargetSnapshot]
 
 // NewTargetSnapshotStatement builds the statement of s: its subject is the
 // cluster's tag, by the sha256 of the snapshot JSON.

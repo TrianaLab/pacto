@@ -223,12 +223,7 @@ func intentOutputs(b *producer.Binding, serviceAccount string) (creates []string
 
 // ProvisionIntentStatement is an in-toto Statement v1 carrying a provision
 // intent. Its subject is the consumer contract the changes render.
-type ProvisionIntentStatement struct {
-	Type          string          `json:"_type"`
-	Subject       []Subject       `json:"subject"`
-	PredicateType string          `json:"predicateType"`
-	Predicate     ProvisionIntent `json:"predicate"`
-}
+type ProvisionIntentStatement = PredicateStatement[ProvisionIntent]
 
 // contractSubject is the subject of a provision record about the contract
 // reference ref.
@@ -253,18 +248,16 @@ func SignProvisionIntent(ctx context.Context, s Signer, st ProvisionIntentStatem
 // changes hash to its plan digest, and returns its statement and id. A
 // bundle that is not one signed provision-intent/v1 statement is an error.
 func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStatement, string, error) {
-	var st ProvisionIntentStatement
-	payload, err := openStatement(bundle, PredicateProvisionIntent, &st)
+	st, id, err := openSigned(bundle, PredicateProvisionIntent, func(st ProvisionIntentStatement) error {
+		return verify(st.Predicate.Stream(), st.Predicate.Seq, bundle)
+	})
 	if err != nil {
 		return ProvisionIntentStatement{}, "", err
-	}
-	if err := verify(st.Predicate.Stream(), st.Predicate.Seq, bundle); err != nil {
-		return ProvisionIntentStatement{}, "", fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Verify(); err != nil {
 		return ProvisionIntentStatement{}, "", err
 	}
-	return st, sha256Hex(payload), nil
+	return st, id, nil
 }
 
 // ProvisionTrust is the trust config an adapter verifies a cluster's
@@ -337,12 +330,7 @@ type ProvisionRefusal struct {
 
 // ProvisionRefusalStatement is an in-toto Statement v1 carrying a provision
 // refusal. Its subject is the consumer contract the refused changes render.
-type ProvisionRefusalStatement struct {
-	Type          string           `json:"_type"`
-	Subject       []Subject        `json:"subject"`
-	PredicateType string           `json:"predicateType"`
-	Predicate     ProvisionRefusal `json:"predicate"`
-}
+type ProvisionRefusalStatement = PredicateStatement[ProvisionRefusal]
 
 // ProvisionRefusalStream is the stream a service's provision refusals are
 // attached to: provision-refusals/<domain or ->/<name>.
@@ -413,13 +401,5 @@ func SignProvisionRefusal(ctx context.Context, s Signer, st ProvisionRefusalStat
 // returns its statement and id. A bundle that is not one signed
 // provision-refusal/v1 statement is an error.
 func OpenProvisionRefusal(bundle []byte, verify func(bundle []byte) error) (ProvisionRefusalStatement, string, error) {
-	var st ProvisionRefusalStatement
-	payload, err := openStatement(bundle, PredicateProvisionRefusal, &st)
-	if err != nil {
-		return ProvisionRefusalStatement{}, "", err
-	}
-	if err := verify(bundle); err != nil {
-		return ProvisionRefusalStatement{}, "", fmt.Errorf("signature: %w", err)
-	}
-	return st, sha256Hex(payload), nil
+	return openSigned(bundle, PredicateProvisionRefusal, bundleVerifier[ProvisionRefusal](bundle, verify))
 }
