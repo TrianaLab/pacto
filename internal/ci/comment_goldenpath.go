@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
@@ -14,7 +15,7 @@ const maxUsageNames = 3
 // behindLine is the one line a service behind its golden path gets, with
 // the golden paths page when the dashboard URL is set.
 func behindLine(o CommentOptions, b Behind) string {
-	s := "ⓘ Behind its golden path " + mdCode(b.GoldenPath) + " " + ver(b.Version) + " → " + ver(b.Newest) + " · " + mdCode(b.Upgrade)
+	s := "ⓘ Behind its golden path " + mdsafe.Code(b.GoldenPath) + " " + ver(b.Version) + " → " + ver(b.Newest) + " · " + mdsafe.Code(b.Upgrade)
 	if d := linkURL(o.DashboardURL); d != "" {
 		s += " · [Plan the upgrade](" + linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths") + ")"
 	}
@@ -47,7 +48,7 @@ func goldenHeading(g GoldenPathChange) string {
 	if g.unchecked(UncheckedUsage) {
 		created = "services created from it unknown"
 	}
-	return "⚠ Golden path " + mdCode(g.Name) + " " + ver(g.From) + " → " + ver(g.To) + " · " + created
+	return "⚠ Golden path " + mdsafe.Code(g.Name) + " " + ver(g.From) + " → " + ver(g.To) + " · " + created
 }
 
 // goldenBadges are the variables, upgrade and template files badges.
@@ -138,7 +139,7 @@ func usageTable(g GoldenPathChange) string {
 		if u.Revision == g.To {
 			after = "current"
 		}
-		b.WriteString("| " + cellCode(u.Revision) + " | " + cell + " | " + after + " |\n")
+		b.WriteString("| " + mdsafe.Cell(u.Revision) + " | " + cell + " | " + after + " |\n")
 	}
 	return b.String()
 }
@@ -148,7 +149,7 @@ func codeList(names []string, n int) string {
 	shown := names[:min(len(names), maxUsageNames)]
 	out := make([]string, len(shown))
 	for i, s := range shown {
-		out[i] = cellCode(s)
+		out[i] = mdsafe.Cell(s)
 	}
 	s := strings.Join(out, ", ")
 	if more := n - len(shown); more > 0 {
@@ -184,7 +185,7 @@ func upgradeSection(g GoldenPathChange) string {
 			if len(f.ConflictNames) > 0 {
 				conflict += " · " + codeList(f.ConflictNames, f.Conflict)
 			}
-			b.WriteString("| " + cellCode(f.Path) + " | " + strconv.Itoa(f.Clean) + " | " + conflict + " |\n")
+			b.WriteString("| " + mdsafe.Cell(f.Path) + " | " + strconv.Itoa(f.Clean) + " | " + conflict + " |\n")
 		}
 	}
 	return b.String()
@@ -198,11 +199,11 @@ func safetySection(g GoldenPathChange) string {
 		b.WriteString("- ✓ No sensitive template file changes.\n")
 	}
 	for _, f := range g.Sensitive {
-		b.WriteString("- ⚠ **" + mdCode(string(f.Code)) + "** · ")
+		b.WriteString("- ⚠ **" + mdsafe.Code(string(f.Code)) + "** · ")
 		if f.Subject != "" {
-			b.WriteString(mdCode(f.Subject) + ": ")
+			b.WriteString(mdsafe.Code(f.Subject) + ": ")
 		}
-		b.WriteString(mdCode(f.Message) + "\n")
+		b.WriteString(mdsafe.Code(f.Message) + "\n")
 	}
 	return b.String()
 }
@@ -222,7 +223,7 @@ func newFilesDetails(g GoldenPathChange) string {
 		t.WriteString(strings.NewReplacer("\r", " ", "\n", " ").Replace(line) + "\n")
 	}
 	text := t.String()
-	fc := fence(text)
+	fc := mdsafe.Fence(text)
 	return "\n<details>\n<summary><b>Files a new service gets</b> · " + words.Count(len(g.NewServiceFiles), "file", "files") + "</summary>\n\n" +
 		fc + "text\n" + text + fc + "\n\n</details>\n"
 }
@@ -239,13 +240,13 @@ func upgradeDetails(o CommentOptions, g GoldenPathChange) string {
 		}
 	}
 	cmdText := "pacto block plan golden-path/" + service + " --upgrade-origin --dir <checkout of " + service + ">\n"
-	f := fence(cmdText)
+	f := mdsafe.Fence(cmdText)
 	s := "\n<details>\n<summary><b>Plan the upgrade for one service</b></summary>\n\n" + f + "text\n" + cmdText + f + "\n"
 	if d := linkURL(o.DashboardURL); d != "" {
 		prompt := "Connect to Pacto over MCP (" + strings.TrimSuffix(d, "/") + "/mcp). For service " + service + ", call\n" +
 			"pacto_block_plan with upgrade_origin to " + g.To + ", apply the clean files, show me the\n" +
 			"conflicts side by side, run pacto_check, and open a pull request for the owners.\n"
-		pf := fence(prompt)
+		pf := mdsafe.Fence(prompt)
 		s += "\nAgent prompt:\n\n" + pf + "text\n" + prompt + pf + "\n"
 	}
 	return s + "\n</details>\n"

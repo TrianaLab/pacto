@@ -10,6 +10,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
@@ -45,25 +46,25 @@ func Markdown(p *Plan) string {
 	if publishing(p) {
 		b.WriteString("### pacto ci publish\n\n")
 		for _, l := range header(p) {
-			b.WriteString("- " + code(l) + "\n")
+			b.WriteString("- " + mdsafe.Code(l) + "\n")
 		}
 		b.WriteString("\n")
 		for _, r := range p.Rows {
-			b.WriteString("- " + code(strings.Join(publishCells(r), "  ")) + "\n")
+			b.WriteString("- " + mdsafe.Code(strings.Join(publishCells(r), "  ")) + "\n")
 		}
 		writeFooter(&b, p)
 		return b.String()
 	}
 	b.WriteString("### pacto ci plan\n\n")
 	for _, l := range header(p) {
-		b.WriteString("- " + code(l) + "\n")
+		b.WriteString("- " + mdsafe.Code(l) + "\n")
 	}
 	b.WriteString("\n| " + strings.Join(columns, " | ") + " |\n|" + strings.Repeat("---|", len(columns)) + "\n")
 	for _, r := range p.Rows {
 		cs := cells(r)
 		for i, c := range cs {
 			if c != "-" {
-				cs[i] = strings.ReplaceAll(code(c), "|", `\|`)
+				cs[i] = mdsafe.Cell(c)
 			}
 		}
 		b.WriteString("| " + strings.Join(cs, " | ") + " |\n")
@@ -78,7 +79,7 @@ func writeFooter(b *strings.Builder, p *Plan) {
 	if f := footer(p); len(f) > 0 {
 		b.WriteString("\n")
 		for _, l := range f {
-			b.WriteString("- " + code(l) + "\n")
+			b.WriteString("- " + mdsafe.Code(l) + "\n")
 		}
 	}
 }
@@ -99,7 +100,7 @@ func advisoryLines(p *Plan) []string {
 func writeAdvisories(b *strings.Builder, p *Plan) {
 	for _, r := range p.Rows {
 		for _, a := range r.Advisories {
-			b.WriteString("\n- " + code(a.Line(r.Service)) + "\n\n  <details><summary>Declare " + html.EscapeString(a.Interface) +
+			b.WriteString("\n- " + mdsafe.Code(a.Line(r.Service)) + "\n\n  <details><summary>Declare " + html.EscapeString(a.Interface) +
 				"</summary>\n\n  ```yaml\n" + indent(a.Declare) + "  ```\n\n  </details>\n")
 		}
 	}
@@ -163,12 +164,6 @@ func attempt(r Row) string {
 // MaxAttempts bounds how often a publish that lost a tag to a concurrent run
 // re-plans (D14).
 const MaxAttempts = 3
-
-// code is s as one inline code span: backticks become quotes and line
-// breaks spaces, so s can neither close the span nor start a new block.
-func code(s string) string {
-	return "`" + strings.NewReplacer("`", "'", "\r", " ", "\n", " ").Replace(s) + "`"
-}
 
 // columns are the plan table's headers.
 var columns = []string{"SERVICE", "CHANGED", "VERSION", "CLASSIFICATION", "IMPACT", "INFERRED"}

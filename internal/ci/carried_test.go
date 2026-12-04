@@ -107,7 +107,7 @@ func TestCarriedLinesNoneNoVersionLine(t *testing.T) {
 func TestCarriedLinesMarkdownAreCodeSpans(t *testing.T) {
 	p := &Plan{Rows: []Row{carriedRow(Carried{Field: "service.owner", Value: "bill`ing|x", Record: declRef, State: CarriedCarried})}}
 	md := Markdown(p)
-	if !strings.Contains(md, "- `invoices: owner: bill'ing|x, declared in registry (rev sha256:7c1d2e3f4a5b…)`\n") {
+	if !strings.Contains(md, "- ``invoices: owner: bill`ing|x, declared in registry (rev sha256:7c1d2e3f4a5b…)``\n") {
 		t.Fatalf("%s", md)
 	}
 }

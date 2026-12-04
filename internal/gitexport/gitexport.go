@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
@@ -203,26 +204,19 @@ func branchExists(branch string) *Error {
 // from Pacto sits in a code span, so it cannot mention people or plant links.
 func prBody(d Declaration) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Declares %s %s, published as %s.\n\n", code(d.Service), code(d.Tag), code(d.Bundle))
+	fmt.Fprintf(&b, "Declares %s %s, published as %s.\n\n", mdsafe.Cap(d.Service, 200), mdsafe.Cap(d.Tag, 200), mdsafe.Cap(d.Bundle, 200))
 	fmt.Fprintf(&b, "- State: %s\n", d.State)
 	signer := "unsigned draft, proposer asserted"
 	if d.Signer != "" {
-		signer = code(d.Signer)
+		signer = mdsafe.Cap(d.Signer, 200)
 	}
 	fmt.Fprintf(&b, "- Signed by: %s\n", signer)
 	if d.OnBehalfOf != "" {
-		fmt.Fprintf(&b, "- On behalf of: %s\n", code(d.OnBehalfOf))
+		fmt.Fprintf(&b, "- On behalf of: %s\n", mdsafe.Cap(d.OnBehalfOf, 200))
 	}
-	fmt.Fprintf(&b, "- Repository found by: %s\n\n", code(d.Rung))
+	fmt.Fprintf(&b, "- Repository found by: %s\n\n", mdsafe.Cap(d.Rung, 200))
 	b.WriteString("CI recomputes pacto.inferred.yaml on its next publish; declared values travel through the registry.\n")
 	return b.String()
-}
-
-// code is s as a code span: backticks and line breaks dropped, at most 200
-// runes.
-func code(s string) string {
-	s = strings.NewReplacer("`", "", "\n", " ", "\r", " ").Replace(s)
-	return "`" + textcap.Runes(s, 200, "") + "`"
 }
 
 // client sends the host's requests with the token, one bounded request at a

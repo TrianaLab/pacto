@@ -421,11 +421,6 @@ func TestCommentRowRefusedAndNoDashboard(t *testing.T) {
 }
 
 func TestCommentTextHelpers(t *testing.T) {
-	for in, want := range map[string]string{"": "—", "a": "`a`", "a`b": "``a`b``", "`x": "`` `x ``", "a\nb": "`a b`"} {
-		if got := mdCode(in); got != want {
-			t.Errorf("mdCode(%q) = %q, want %q", in, got, want)
-		}
-	}
 	if got := truncate("ab\ncd\nef", 6); got != "ab\ncd\n" {
 		t.Errorf("truncate %q", got)
 	}
