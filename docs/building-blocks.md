@@ -27,6 +27,10 @@ lacks one. The kernel knows fourteen kinds: `service`, `offering`,
 `placement`. A kind whose row is still being filled has no planner, so
 `pacto block plan` refuses it with `ArgumentInvalid`.
 
+A gate's `type` is `policy`, `impact`, `readiness`, `approval`, `runtime`,
+`window`, `progressive` or `external`. An `impact` gate's `unknown` is `hold`
+or `holdAndNotify`, and both hold. The
+[vulnerability gate](vulnerabilities.md#the-stage-gate) is set on a Stage.
 A gate (`policy`) that names a provider or a `team:<name>` approver Settings
 does not list is refused with `NotFound`, and its plan says how many changes
 it would hold now and over the last 30 days. An `agent-access` grant names

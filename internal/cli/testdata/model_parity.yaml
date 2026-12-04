@@ -120,21 +120,26 @@ enums:
     model: kinds.gate.types
     values: [policy, impact, readiness, approval, runtime, window, progressive, external, vulnerability]
     model_only:
-      policy: "pending: 511-S9"
-      impact: "pending: 511-S9"
-      readiness: "pending: 511-S9"
-      approval: "pending: 511-S9"
-      runtime: "pending: 511-S9"
-      window: "pending: 511-S9"
-      progressive: "pending: 511-S9"
-      external: "pending: 511-S9"
-      vulnerability: "pending: 515-S15"
-    homes: {core: "pending: 511-S9", cli: "pending: 511-S9", mcp: "pending: 511-S9", api: "pending: 511-S9", chart: "n/a: gates are policy blocks, never chart values", dashboard: "pending: #600", docs: "pending: 511-S9"}
+      vulnerability: "n/a: the vulnerability gate is a Stage's gates.vulnerabilities over the installation's vulnerabilities settings (515-S15, orchestrator decision 2026-12-04), not a type of the gate document"
+    homes:
+      core: [block.KindPolicy document type]
+      cli: "n/a: the type is the gate document's type field, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the type is the gate document's type field, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the type is the gate document's type field, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: "n/a: gates are policy blocks, never chart values"
+      dashboard: "pending: #600"
+      docs: [docs/building-blocks.md]
   impact-gate-unknown:
     model: kinds.gate.types.impact.fields.unknown
-    values: [hold, hold-and-notify]
-    model_only: {hold: "pending: 511-S9", hold-and-notify: "pending: 511-S9"}
-    homes: {core: "pending: 511-S9", cli: "pending: 511-S9", mcp: "pending: 511-S9", api: "pending: 511-S9", chart: "n/a: a gate's field, never a chart value", dashboard: "pending: #600", docs: "pending: 511-S9"}
+    values: [hold, holdAndNotify]
+    homes:
+      core: [block.KindPolicy document impact unknown]
+      cli: "n/a: the impact gate's unknown field, closed by the gate document's schema (pacto block get --detail schema)"
+      mcp: "n/a: the impact gate's unknown field, closed by the gate document's schema (pacto_block_get {detail: schema})"
+      api: "n/a: the impact gate's unknown field, closed by the gate document's schema (GET /api/block/get?detail=schema)"
+      chart: "n/a: a gate's field, never a chart value"
+      dashboard: "pending: #600"
+      docs: [docs/building-blocks.md]
   settings-level:
     model: kinds.settings.relations.level.to
     values: [observe, govern, platform]
@@ -164,33 +169,14 @@ enums:
   vulnerability-threshold:
     model: kinds.settings.relations.vulnerability_threshold.to
     values: [critical, high, medium, low]
-    surface_only:
-      low: "515-S15 put the threshold on each Stage (gates.vulnerabilities.minSeverity), whose enum also admits low; the model's installation setting vulnerabilities.severityThreshold has no implementation (C2 finding for the maintainer)"
     homes:
       core: [vuln.SeverityCritical, vuln.SeverityHigh, vuln.SeverityMedium, vuln.SeverityLow]
-      cli: "n/a: the threshold is a Stage's spec.gates.vulnerabilities.minSeverity, written in the Stage's YAML; pacto delivery plan cites it in the pacto.vulnerabilities verdict"
-      mcp: "n/a: the threshold is a Stage's spec.gates.vulnerabilities.minSeverity; pacto_delivery_operation_plan cites it in the pacto.vulnerabilities verdict"
-      api: "n/a: the threshold is a Stage's spec.gates.vulnerabilities.minSeverity; POST /api/delivery/plan cites it in the pacto.vulnerabilities verdict"
-      chart: "n/a: 515-S15 put the threshold on each Stage, not in the installation settings"
+      cli: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (pacto block plan settings/<name>), and a Stage's stricter spec.gates.vulnerabilities.minSeverity; pacto delivery plan cites the one it applied in the pacto.vulnerabilities verdict"
+      mcp: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (pacto_block_plan {kind: settings}); pacto_delivery_operation_plan cites the one it applied in the pacto.vulnerabilities verdict"
+      api: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (POST /api/block/plan); POST /api/delivery/plan cites the one it applied in the pacto.vulnerabilities verdict"
+      chart: [vulnerabilities.severityThreshold]
       dashboard: "pending: #600"
       docs: [docs/vulnerabilities.md]
-  scan-freshness:
-    model: kinds.settings.relations.scan_freshness.to
-    values: [1d, 3d, 7d, 14d, 30d]
-    model_only:
-      1d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list (C2 finding for the maintainer)"
-      3d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
-      7d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
-      14d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
-      30d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
-    homes:
-      core: "n/a: vuln.DefaultMaxScanAge and a parsed time.Duration, no closed list"
-      cli: "n/a: pacto fleet affected --max-scan-age takes a duration"
-      mcp: "n/a: pacto_fleet_affected.max_scan_age takes a duration"
-      api: "n/a: GET /api/fleet/affected?maxScanAge takes a duration"
-      chart: "n/a: 515-S15 put the scan age on each Stage (gates.vulnerabilities.maxScanAge), not in the installation settings"
-      dashboard: "pending: #600"
-      docs: "n/a: docs/vulnerabilities.md documents maxScanAge as a duration"
   vex-status:
     model: kinds.vex-statement.schema_source
     values: [notAffected, affected, fixed, underInvestigation]
@@ -219,8 +205,8 @@ distinct:
   "api GET /api/fleet/cost?by": "the dimensions cost is grouped by (service, owner, offering, environment)"
   "api GET /api/fleet/entities?kinds": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "api GET /api/fleet/related?kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
-  "api GET /api/stats/records?window": "the stats window (7d, 30d, 90d), in the same day unit as scan freshness"
-  "api GET /api/stats?window": "the stats window (7d, 30d, 90d), in the same day unit as scan freshness"
+  "api GET /api/stats/records?window": "the stats window (7d, 30d, 90d), a closed list of periods, not a scan age (scan ages are Go durations such as 168h)"
+  "api GET /api/stats?window": "the stats window (7d, 30d, 90d), a closed list of periods, not a scan age (scan ages are Go durations such as 168h)"
   "api ProductAttentionItem.category": "attention categories (golden-path, adoption, ...): why a service needs attention, not block kinds"
   "api ProductRiskItem.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "api ProductRef.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
@@ -243,12 +229,13 @@ fields:
     model: sizing.field_pattern
     pattern: '^(size|class|instanceClass|nodeType|skuName|storageGiB|storage|cpu|memory|resources)$'
     only_for: [offering]
-    waits: ["ladder (environment limits) 511-S9", "policy 511-S9", "agent-access 511-S9"]
-  # Settings keys that would be a second store of a kind's relation.
+  # Settings keys that would be a second store of a kind's relation; waits
+  # names the merging story that removes one, finding the open coherence
+  # finding that names the work left.
   second_stores:
     - {key: delivery.ladder, owner: ladder}
     - {key: delivery.productionGate, owner: policy}
     - {key: delivery.readinessMinimum, owner: policy}
     - {key: mcp.scopes, owner: agent-access}
     - {key: vulnerabilities.gate, owner: policy}
-    - {key: delivery.environments.ladder, owner: ladder, waits: 511-S9, why: "the installation ladder (511-S5) seeds the platform map until the ladder kind owns it"}
+    - {key: delivery.environments.ladder, owner: ladder, finding: "C2: 511-S9 landed the platform map (ladder kind) and kept the installation ladder, which the promoter, the readiness gate and productionEnvironments still read; one of the two must go", why: "the installation ladder (511-S5) seeds the platform map until the ladder kind owns it"}

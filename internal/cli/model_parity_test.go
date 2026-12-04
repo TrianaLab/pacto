@@ -46,7 +46,10 @@ type paritySecondStore struct {
 	Key   string `yaml:"key"`
 	Owner string `yaml:"owner"`
 	Waits string `yaml:"waits"`
-	Why   string `yaml:"why"`
+	// Finding is an open finding of the coherence pass that names the work
+	// left: logged until the release's final gate, which fails on it.
+	Finding string `yaml:"finding"`
+	Why     string `yaml:"why"`
 }
 
 type parityDoc struct {
@@ -96,7 +99,10 @@ func modelEnumCore() map[string][]string {
 	for _, o := range delivery.Types() {
 		types = append(types, strings.TrimPrefix(o.ID, "delivery.pacto.trianalab.io/"))
 	}
+	gates, unknown := policyEnums()
 	return map[string][]string{
+		"gate-type":               gates,
+		"impact-gate-unknown":     unknown,
 		"installation-level":      {block.LevelObserve, block.LevelGovern, block.LevelPlatform},
 		"renders-on":              {producer.RendersOnWorkload, producer.RendersOnControlPlane},
 		"source-type":             block.SourceTypes(),
@@ -107,6 +113,26 @@ func modelEnumCore() map[string][]string {
 		"vulnerability-threshold": {string(vuln.SeverityCritical), string(vuln.SeverityHigh), string(vuln.SeverityMedium), string(vuln.SeverityLow)},
 		"vex-status":              {string(vuln.VEXNotAffected), string(vuln.VEXAffected), string(vuln.VEXFixed), string(vuln.VEXUnderInvestigation)},
 	}
+}
+
+// policyEnums are the gate types the policy kind's document closes, one
+// oneOf branch per type, and the impact gate's unknown values.
+func policyEnums() (types, unknown []string) {
+	var doc struct {
+		OneOf []struct {
+			Properties struct {
+				Type    struct{ Const string }
+				Unknown struct{ Enum []string }
+			}
+		}
+	}
+	i := slices.IndexFunc(block.Kinds(), func(k block.KindSpec) bool { return k.Kind == block.KindPolicy })
+	_ = json.Unmarshal(block.Kinds()[i].Document, &doc) // the embedded document is JSON
+	for _, b := range doc.OneOf {
+		types = append(types, b.Properties.Type.Const)
+		unknown = append(unknown, b.Properties.Unknown.Enum...)
+	}
+	return types, unknown
 }
 
 func repoFile(rel string) (string, bool) {
@@ -413,8 +439,9 @@ func sizingFields(at string, v any, pattern *regexp.Regexp) []string {
 }
 
 // nonOfferingSchemas are the schemas of every kind the model gives no size
-// that HEAD carries: each source type, the producer document and the
-// installation settings (the chart's values.schema.json).
+// that HEAD carries: each source type, the producer document, the
+// installation settings (the chart's values.schema.json), the platform map,
+// gates, agent access and placements.
 func nonOfferingSchemas(t *testing.T) map[string][]byte {
 	t.Helper()
 	out := map[string][]byte{"producer": producer.SchemaBytes()}
@@ -425,6 +452,11 @@ func nonOfferingSchemas(t *testing.T) map[string][]byte {
 	chart, ok := repoFile(chartSchema)
 	expect(t, ok, "read %s", chartSchema)
 	out["settings"] = []byte(chart)
+	for _, k := range block.Kinds() {
+		if k.Kind == block.KindLadder || k.Kind == block.KindPolicy || k.Kind == block.KindAgentAccess || k.Kind == block.KindPlacement {
+			out[string(k.Kind)] = k.Document
+		}
+	}
 	return out
 }
 
@@ -474,7 +506,8 @@ func TestNoSizingOutsideOfferings(t *testing.T) {
 }
 
 // TestNoSettingsSecondStore: no settings key holds what a kind's relation
-// stores; a key a merging story still removes is logged, not failed.
+// stores; a key a merging story still removes, or an open finding names, is
+// logged, not failed, until the release's final gate.
 func TestNoSettingsSecondStore(t *testing.T) {
 	chart, _ := repoFile(chartSchema)
 	var schema any
@@ -488,6 +521,10 @@ func TestNoSettingsSecondStore(t *testing.T) {
 		}
 		if k.Waits != "" && slices.Contains(inventoryWaits, k.Waits) {
 			t.Logf("settings key %s stores the %s kind's relation until %s: %s", k.Key, k.Owner, k.Waits, k.Why)
+			continue
+		}
+		if k.Finding != "" {
+			t.Logf("settings key %s stores the %s kind's relation, an open finding: %s", k.Key, k.Owner, k.Finding)
 			continue
 		}
 		t.Errorf("settings key %s is a second store of the %s kind's relation", k.Key, k.Owner)
@@ -628,8 +665,8 @@ func TestNoModelParityCellIsPending(t *testing.T) {
 		owed = append(owed, "sizing "+w)
 	}
 	for _, k := range doc.Fields.SecondStores {
-		if k.Waits != "" {
-			owed = append(owed, "second store "+k.Key+" ("+k.Waits+")")
+		if k.Waits != "" || k.Finding != "" {
+			owed = append(owed, "second store "+k.Key+" ("+k.Waits+k.Finding+")")
 		}
 	}
 	slices.Sort(owed)

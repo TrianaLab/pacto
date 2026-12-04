@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ type inventoryRow struct {
 
 // inventoryWaits are the stories still merging that a pending cell may
 // name; C7 empties the list once they are in.
-var inventoryWaits = []string{"511-S9", "515-S15", "#600"}
+var inventoryWaits = []string{"#600"}
 
 func kindInventory(t *testing.T) map[string]inventoryRow {
 	t.Helper()
@@ -175,8 +176,8 @@ func inventoryPage(surface, name string, docs func(string) bool) string {
 			return "a route starts with #/"
 		}
 	case "docs":
-		if !strings.HasPrefix(name, "docs/") || !strings.HasSuffix(name, ".md") || !docs(name) {
-			return "no page under docs/"
+		if !docsPage.MatchString(name) || !docs(name) {
+			return "no page under docs/ or an integration's docs/"
 		}
 	default:
 		if _, ok := refusal.Parse(name); !ok {
@@ -185,6 +186,10 @@ func inventoryPage(surface, name string, docs func(string) bool) string {
 	}
 	return ""
 }
+
+// docsPage is a page the docs site publishes: under docs/ or an
+// integration's own docs/.
+var docsPage = regexp.MustCompile(`^(docs|integrations/[a-z0-9-]+/docs)/.+\.md$`)
 
 func repoDocExists(rel string) bool {
 	_, err := os.Stat(filepath.Join("..", "..", rel))

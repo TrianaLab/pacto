@@ -6,7 +6,7 @@
 #   mcp         MCP tools, "<tool>.<argument>", resources or prompts
 #   api         dashboard operations, "<METHOD> <path>"
 #   dashboard   dashboard routes, "#/<path>" with <placeholders>
-#   docs        pages under docs/
+#   docs        pages under docs/ or an integration's docs/
 #   refusals    catalogued refusal codes the kind's flows return
 #   waits       what a story still merging adds to a row whose cells are full
 #
@@ -59,13 +59,12 @@ kinds:
     refusals: [VersionInUse, ServiceExists, ContractInvalid, VersionBumpRequired, AlreadyDeclared, DestructiveNeedsPerson]
   environment:
     block_kind: ladder
-    cli: ["fleet entity <kind>", "delivery environments"]
-    mcp: [pacto_fleet_entity, pacto_delivery_environments]
-    api: ["GET /api/fleet/entities/{kind}", "GET /api/delivery/environments"]
+    cli: ["fleet entity <kind>", "delivery environments", "block plan ladder/<name>"]
+    mcp: [pacto_fleet_entity, pacto_delivery_environments, pacto_block_plan]
+    api: ["GET /api/fleet/entities/{kind}", "GET /api/delivery/environments", "POST /api/block/plan"]
     dashboard: ["#/fleet/environments/<key>", "#/delivery/environments"]
     docs: [docs/contract-reference/environments.md, docs/environment-compositions.md]
     refusals: [EnvironmentInUse, EnvironmentNotDeclared, EnvironmentDeleteNeedsPerson]
-    waits: ["511-S9: block plan ladder/<name> edits environments.<env> of the platform map"]
   environment-offering:
     block_kind: environment-offering
     cli: ["block plan environment-offering/<name>", "block publish environment-offering/<name>"]
@@ -76,50 +75,48 @@ kinds:
     refusals: [ENVIRONMENT_OFFERING_NOT_CLUSTER, ProviderConfigMissing, EnvironmentInUse, EnvironmentDeleteNeedsPerson]
   placement:
     block_kind: placement
-    cli: "pending: 511-S9"
-    mcp: "pending: 511-S9"
-    api: "pending: 511-S9"
+    cli: ["block plan placement/<name>", "block publish placement/<name>"]
+    mcp: [pacto_block_plan, pacto_block_publish]
+    api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #600"
-    docs: "pending: 511-S9"
+    docs: [integrations/kubernetes/docs/delivery-idp.md]
     refusals: [PlacementUnknown, MemberNotPlaced, EnvironmentInUse]
   ladder:
     block_kind: ladder
-    cli: ["delivery ladder confirm"]
-    mcp: "n/a: a person signs the installation ladder keyless from a terminal; planning it as a block waits on 511-S9"
-    api: "pending: 511-S9"
+    cli: ["block plan ladder/<name>", "block publish ladder/<name>", "delivery ladder confirm"]
+    mcp: [pacto_block_plan, pacto_block_publish]
+    api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: ["#/delivery/autonomy"]
-    docs: [docs/autonomy.md, docs/autonomy-reference.md]
+    docs: [docs/autonomy.md, docs/autonomy-reference.md, integrations/kubernetes/docs/delivery-environments.md]
     refusals: [LadderInUse]
-    waits: ["511-S9: block plan ladder/<name> plans and publishes the platform map"]
   gate:
     block_kind: policy
-    cli: ["delivery explain <operation>"]
-    mcp: [pacto_delivery_explain]
-    api: ["GET /api/delivery/operations/{namespace}/{name}"]
+    cli: ["block plan policy/<name>", "block publish policy/<name>", "delivery explain <operation>"]
+    mcp: [pacto_block_plan, pacto_block_publish, pacto_delivery_explain]
+    api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/delivery/operations/{namespace}/{name}"]
     dashboard: ["#/delivery/changes/<namespace>/<name>"]
-    docs: "pending: 511-S9"
-    refusals: [GateFailed, PolicyUnknown, NeedsApproval]
-    waits: ["511-S9: block plan policy/<name> plans and publishes a gate; the cells above read gate verdicts on an operation"]
+    docs: [docs/building-blocks.md]
+    refusals: [GateFailed, PolicyUnknown, NeedsApproval, GateAlreadyOnStep, NotFound]
   agent-access:
     block_kind: agent-access
-    cli: "pending: 511-S9"
-    mcp: "pending: 511-S9"
-    api: "pending: 511-S9"
+    cli: ["block plan agent-access/<name>", "block publish agent-access/<name>"]
+    mcp: [pacto_block_plan, pacto_block_publish]
+    api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #600"
-    docs: [docs/mcp-integration.md]
+    docs: [docs/building-blocks.md, docs/mcp-integration.md]
     refusals: [NotPermitted, AgentsMayNotApprove]
   settings:
     block_kind: settings
-    cli: "pending: 511-S9"
-    mcp: "pending: 511-S9"
-    api: "pending: 511-S9"
+    cli: ["block plan --values", "block publish --values", "block get <oci://repo:version@digest | kind/name>"]
+    mcp: [pacto_block_plan, pacto_block_publish, pacto_block_get]
+    api: ["POST /api/block/plan", "POST /api/block/publish", "GET /api/block/get"]
     dashboard: "pending: #600"
-    docs: "pending: 511-S9"
-    refusals: "pending: 511-S9"
+    docs: [integrations/kubernetes/docs/settings.md, integrations/kubernetes/docs/profiles.md]
+    refusals: [SettingNeedsPerson, PlanStale]
   adoption:
     block_kind: adoption
     cli: [init]
-    mcp: "pending: 511-S9"
+    mcp: [pacto_block_plan]
     api: ["POST /api/fleet/declare", "POST /api/fleet/declare/accept"]
     dashboard: ["#/fleet/services/<key>"]
     docs: [docs/pactify.md, docs/bootstrap-contracts.md]
@@ -182,44 +179,44 @@ kinds:
     refusals: [NeedsApproval, AgentsMayNotApprove, ApproveFromCLI, OperationInvalid, StageFrozen, UnboundRollback]
   vulnerability:
     block_kind: "n/a: an advisory is read from the scanners' results, never planned"
-    cli: "pending: 515-S15"
-    mcp: "pending: 515-S15"
-    api: "pending: 515-S15"
+    cli: ["fleet affected <query>", "fleet affected --status", "fleet affected --running"]
+    mcp: [pacto_fleet_affected]
+    api: ["GET /api/fleet/affected"]
     dashboard: "pending: #600"
-    docs: "pending: 515-S15"
-    refusals: "pending: 515-S15"
+    docs: [docs/vulnerabilities.md, docs/fleet-tools.md]
+    refusals: [VulnerabilityBlocksPromotion, VulnerabilityUnknown, ArgumentInvalid]
   sbom:
     block_kind: "n/a: an SBOM is an evidence referrer of the image a publish writes, never planned"
     cli: [publish, ci]
-    mcp: "pending: 515-S15"
-    api: "pending: 515-S15"
+    mcp: [pacto_fleet_affected, pacto_fleet_entity]
+    api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
-    docs: [docs/publishing.md, docs/publish-from-ci.md]
+    docs: [docs/publishing.md, docs/publish-from-ci.md, docs/vulnerabilities.md]
     refusals: [SBOMNotProduced]
   scan:
     block_kind: "n/a: a scan result is an evidence referrer of the image CI writes, never planned"
-    cli: "pending: 515-S15"
-    mcp: "pending: 515-S15"
-    api: "pending: 515-S15"
+    cli: ["ci scan [root]", "ci scan --max-scan-age", "fleet affected --max-scan-age"]
+    mcp: [pacto_fleet_affected.max_scan_age, pacto_fleet_entity]
+    api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
-    docs: "pending: 515-S15"
-    refusals: "pending: 515-S15"
+    docs: [docs/vulnerabilities.md, docs/github-actions.md]
+    refusals: [ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown]
   vex-statement:
-    block_kind: "pending: 515-S15"
-    cli: "pending: 515-S15"
-    mcp: "pending: 515-S15"
-    api: "pending: 515-S15"
+    block_kind: "n/a: a VEX statement is an OpenVEX or CycloneDX VEX document in the contract directory's vex/ folder that pacto publish and pacto ci scan attach as an evidence referrer of the image, never planned as a block"
+    cli: [publish, "ci scan [root]"]
+    mcp: [pacto_fleet_affected, pacto_fleet_entity]
+    api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
-    docs: "pending: 515-S15"
-    refusals: [BlockPublisherNotTrusted]
+    docs: [docs/vulnerabilities.md, docs/contract-reference/publish.md]
+    refusals: "n/a: an untrusted VEX statement is not refused: it counts as untrusted and clears nothing"
   vulnerability-exception:
-    block_kind: "pending: 515-S15"
-    cli: "pending: 515-S15"
-    mcp: "pending: 515-S15"
-    api: "pending: 515-S15"
+    block_kind: "n/a: an exception is a service edit, planned with the service kind (pacto block plan service/<ref> --accept-vulnerability)"
+    cli: ["block plan --accept-vulnerability", "block plan --until", "block plan --reason"]
+    mcp: [pacto_block_plan.accept_vulnerability, pacto_block_publish]
+    api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #600"
-    docs: "pending: 515-S15"
-    refusals: "pending: 515-S15"
+    docs: [docs/vulnerabilities.md]
+    refusals: [ArgumentInvalid, NotPublished, SignerUnverified, DraftNotFound]
   audit-event:
     block_kind: "n/a: an audit event is a record an operation, a publish or a decision writes, never planned"
     cli: ["delivery history", "delivery record get <id-or-ref>", "delivery record verify [<ref>]"]
