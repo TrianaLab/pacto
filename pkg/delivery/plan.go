@@ -119,6 +119,9 @@ type PlanInput struct {
 	// not hold: a resource a service's earlier revision provisioned, and no
 	// later provision changed, still holds its host.
 	Provisioned []fleet.RawProvisioning
+	// Rotated is the revision the Stage runs, whose claim a rotate-secret
+	// names (rotateRefusal); zero for any other type.
+	Rotated Revision
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -487,6 +490,9 @@ func admitRefusal(in PlanInput) string {
 		return why
 	}
 	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
+		return why
+	}
+	if why := rotateRefusal(in); why != "" {
 		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)

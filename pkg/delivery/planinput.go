@@ -84,6 +84,10 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		assembleAutonomy(ctx, src, stage, &in)
 		return in, nil
 	}
+	if spec.Type == TypeRotateSecret && stage.Status.Pointer != "" {
+		_, in.Rotated = src.Revisions(ctx, stage, "", stage.Status.Pointer)
+		return in, nil
+	}
 	if spec.Type == TypeAutonomyRamp {
 		assembleRamp(ctx, src, stage, &in)
 		return in, nil
