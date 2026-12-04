@@ -293,3 +293,21 @@ func TestProvisionKeysDropsOtherClusterStreams(t *testing.T) {
 		t.Fatalf("another cluster's key: %+v", got)
 	}
 }
+
+// TestAutomaticJoinTrust: the hub recorder's key, scoped to the hub's
+// environment streams only; no pin signer, or one that does not parse, is
+// none with the reason.
+func TestAutomaticJoinTrust(t *testing.T) {
+	if tr, why := AutomaticJoinTrust(nil, "hub"); tr != nil || !strings.Contains(why, "names no recorder key") {
+		t.Fatalf("no signer: %+v %q", tr, why)
+	}
+	if tr, why := AutomaticJoinTrust([]byte("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"), "hub"); tr != nil || !strings.Contains(why, "does not parse") {
+		t.Fatalf("bad signer: %+v %q", tr, why)
+	}
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	tr, why := AutomaticJoinTrust([]byte(pubPEM(t, pub)), "eu hub")
+	if why != "" || tr == nil || len(tr.Keys) != 1 || tr.Keys[0].Name != "hub-recorder" || tr.Keys[0].Role != "" ||
+		len(tr.Keys[0].Streams) != 1 || tr.Keys[0].Streams[0] != "environments/eu%20hub/*" {
+		t.Fatalf("trust %+v %q", tr, why)
+	}
+}

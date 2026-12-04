@@ -185,3 +185,48 @@ spec:
 		}
 	}
 }
+
+// TestPatchedSecretReadsOnlyWhatIsCertain: patches under the resource's
+// prefix name the Secret from the composite and add data and stringData
+// keys; a patch set, a transformed or other source name, a whole data map
+// or the namespace leave nothing Pacto can read for certain, and a patch
+// outside the prefix is ignored.
+func TestPatchedSecretReadsOnlyWhatIsCertain(t *testing.T) {
+	p := func(typ, from, to string) map[string]any {
+		m := map[string]any{"fromFieldPath": from, "toFieldPath": to}
+		if typ != "" {
+			m["type"] = typ
+		}
+		return m
+	}
+	f := Found{Rel: "spec.m", Patches: []map[string]any{p("", "metadata.name", "spec.m.metadata.name"), p("", "spec.a", "spec.m.data.a"),
+		p("", "spec.b", "spec.m.stringData.b"), p("", "spec.c", "other.data.c")}}
+	keys, named := patchedSecret(f)
+	if !named || len(keys) != 2 || !keys["a"] || !keys["b"] {
+		t.Fatalf("%v %v", keys, named)
+	}
+	transformed := p("", "metadata.name", "spec.m.metadata.name")
+	transformed["transforms"] = []any{}
+	for name, bad := range map[string]map[string]any{
+		"patch set":   p("PatchSet", "", ""),
+		"combine":     p("CombineFromComposite", "metadata.name", "spec.m.metadata.name"),
+		"other name":  p("", "spec.name", "spec.m.metadata.name"),
+		"transformed": transformed,
+		"namespace":   p("", "spec.ns", "spec.m.metadata.namespace"),
+		"whole data":  p("", "spec.d", "spec.m.data"),
+	} {
+		if keys, named := patchedSecret(Found{Rel: "spec.m", Patches: []map[string]any{bad}}); keys != nil || named {
+			t.Errorf("%s: %v %v", name, keys, named)
+		}
+	}
+}
+
+// TestAllowedRefusesAnUndeclaredComposedSecret: a composed Secret that is
+// not the declared connection Secret is ProducerResourceNotAllowed.
+func TestAllowedRefusesAnUndeclaredComposedSecret(t *testing.T) {
+	f := Found{GVK: GVK{Kind: "Secret"}, File: "c.yaml", Path: "spec.x", Object: map[string]any{"metadata": map[string]any{"name": "s"}}}
+	got := Allowed([]Found{f}, Binding{})
+	if len(got) != 1 || got[0].Code != refusal.ProducerResourceNotAllowed || got[0].Path != "c.yaml:spec.x" {
+		t.Fatalf("%+v", got)
+	}
+}

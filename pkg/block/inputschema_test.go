@@ -84,3 +84,13 @@ func TestEnvironmentKindSpecRow(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterMemberKindSchemaIsItsDocument: the cluster-member row's schema
+// is its own document at revision 1.
+func TestClusterMemberKindSchemaIsItsDocument(t *testing.T) {
+	i := slices.IndexFunc(Kinds(), func(s KindSpec) bool { return s.Kind == KindClusterMember })
+	doc, rev, err := Kinds()[i].Schema(t.Context(), nil, Target{})
+	if err != nil || rev != "1" || string(doc) != string(memberDocument) {
+		t.Fatalf("%q %v", rev, err)
+	}
+}

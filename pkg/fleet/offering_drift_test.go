@@ -589,3 +589,11 @@ func TestUnobservedInferredOfferingLeavesTheList(t *testing.T) {
 		}
 	}
 }
+
+// TestUnobservedOfferingNeedsAContribution: a record no producer
+// contributed is never an unobserved offering.
+func TestUnobservedOfferingNeedsAContribution(t *testing.T) {
+	if (&FleetSnapshot{}).unobservedOffering(&ServiceRecord{}) {
+		t.Fatal("a record with no contribution read unobserved")
+	}
+}

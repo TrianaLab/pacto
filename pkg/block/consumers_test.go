@@ -93,3 +93,21 @@ func TestHistoryUnreadRegistryIsPartial(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// TestHistoryUnresolvedBlockIsRefused: a block that does not resolve has
+// no history.
+func TestHistoryUnresolvedBlockIsRefused(t *testing.T) {
+	k := NewKernel(Options{Registry: pathVersions()})
+	if _, err := k.History(t.Context(), Ref{Repo: "reg.io/acme/paths/gone", Version: "1.0.0", Digest: "sha256:gone"}, Page{}, time.Now()); err == nil {
+		t.Fatal("an unresolved block had a history")
+	}
+}
+
+// TestUseInNamesOnlyServicesInView: a service named after a repository of
+// the view is in it; a place, or a service of another repository, is not.
+func TestUseInNamesOnlyServicesInView(t *testing.T) {
+	in := UseIn(map[string]bool{"reg.io/acme/payments": true})
+	if !in(Use{Service: "payments"}) || in(Use{Service: "orders"}) || in(Use{}) {
+		t.Fatal("UseIn")
+	}
+}
