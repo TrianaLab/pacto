@@ -2096,6 +2096,7 @@
     - integrations/kubernetes/internal/delivery.TestRecorderTrust
     - integrations/kubernetes/internal/delivery.TestPinRemoteRecorderKeyIgnored
     - kind:security-attacks#post_quantum_trust_rule
+    - kind:security-attacks#operator_post_quantum_records
   mutation: open = t.guard(open) dropped from TrustConfig.Verifier; TestTrustRequiresPostQuantum went red (a classical key signed a record under the rule), restored green.
 - id: SEC-C-092
   source: threat-model:A4
@@ -2117,10 +2118,13 @@
   owner: '#600'
   files: [internal/authn/authn.go, pkg/memberlink/member.go, integrations/kubernetes/cmd/main.go]
   status: refuted
-  refuter: Go 1.27 negotiates the hybrid X25519MLKEM768 by default and no Pacto TLS config sets CurvePreferences or a GODEBUG that disables ML-KEM; the dashboard, Evidence Server and HTTP MCP serve plain HTTP behind the operator's ingress, whose hybrid setting docs/post-quantum.md documents. TestTLSKeepsHybridPostQuantumKeyExchange fails any override and checks the negotiated group; TestIssuerClientTrustsTheCABundle checks it on the OIDC client.
+  refuter: Go 1.27 negotiates the hybrid X25519MLKEM768 by default and no Pacto TLS config sets CurvePreferences or a GODEBUG that disables ML-KEM; the dashboard, Evidence Server and HTTP MCP serve plain HTTP behind the operator's ingress, whose hybrid setting docs/post-quantum.md documents. TestTLSKeepsHybridPostQuantumKeyExchange fails any override and checks the negotiated group; TestIssuerClientTrustsTheCABundle checks it on the OIDC client, and a real handshake with the operator's metrics server (served from its own options by controller-runtime), the member link and the registry client checks it on each (P13b); the operator runs no webhook server.
   tests:
     - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
     - internal/authn.TestIssuerClientTrustsTheCABundle
+    - integrations/kubernetes/cmd.TestMetricsServerNegotiatesHybridPostQuantum
+    - pkg/memberlink.TestMemberLinkNegotiatesHybridPostQuantum
+    - pkg/oci.TestRegistryClientNegotiatesHybridPostQuantum
   mutation: CurvePreferences [X25519] added to IssuerClient's tls.Config; TestIssuerClientTrustsTheCABundle went red (negotiated X25519, want X25519MLKEM768), restored green.
 - id: SEC-C-094
   source: security-review
@@ -2162,3 +2166,62 @@
     - chart:tests/registry_test.yaml#installationKeyAlgorithm ml-dsa-65 renders the post-quantum installation key flag
     - kind:security-attacks#post_quantum_trust_rule
   mutation: the check that an envelope's signature algorithm is its trusted key's (Verify) replaced by false; TestSignVerifyMLDSA went red (an ML-DSA signature labelled Ed25519 verified under its own key), restored green.
+- id: SEC-C-096
+  source: threat-model:A4
+  severity: low
+  actor: A4
+  scenario: pacto publish signed a deploy artifact with an ML-DSA --sign-key and proposed it on a Stage fed by a Flux OCIRepository, which verifies ML-DSA only experimentally -> the Stage never recorded the version as published and --propose waited out its timeout with nothing said at plan time.
+  owner: 515-S13
+  files: [internal/app/publish.go, internal/cli/publish.go, pkg/refusal/catalog.go]
+  status: fixed
+  fix: 91d2a295e
+  tests:
+    - internal/app.TestPublishMLDSAKeyForFlux
+    - internal/cli.TestPublishCommandPublish
+    - internal/cli.TestPublishCommandFailures
+  mutation: the Flux branch of fluxSignature made unreachable; TestPublishMLDSAKeyForFlux went red (an ML-DSA key on a Flux Stage published), restored green.
+- id: SEC-C-097
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: An installation that requires post-quantum signatures still accepted a block, a catalog or an offering contribution signed by a classical key or a keyless identity in blocks.publishers, blocks.catalogs, --trust-key or the producer keys, since the requirePostQuantum rule reached only trust config kinds -> a publisher a quantum computer can forge could get a block imported.
+  owner: 515-S14
+  files: [pkg/delivery/trust.go, pkg/block/block.go, internal/app/block_import.go, internal/app/block_catalog.go, internal/app/block_catalogs.go, internal/app/declare_offering.go, internal/app/template.go, internal/cli/block_plan.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
+  status: fixed
+  fix: c18a5029b
+  tests:
+    - pkg/delivery.TestTrustRequiresPostQuantumPublisher
+    - internal/app.TestImportRequiresPostQuantumPublisher
+    - internal/app.TestAcceptOfferingRequiresPostQuantumProducer
+    - internal/app.TestVerifyTemplateRequiresPostQuantum
+    - internal/cli.TestCatalogStartSameAnswerOnEverySurface
+    - pkg/block.TestSettingsSchemaCopyMatchesChart
+    - chart:tests/blocks_test.yaml#blocks.requirePostQuantum renders into the trust list the operator advertises
+  mutation: publisherRule made to answer no rule; TestImportRequiresPostQuantumPublisher went red (a classical publisher imported under --require-post-quantum and blocks.requirePostQuantum), restored green.
+- id: SEC-C-098
+  source: threat-model:A6
+  severity: low
+  actor: A6
+  scenario: The hub's promoter wrote the approved members' hand-off keys without the record trust's requirePostQuantum rule, the provider adapter read no rule from that entry, and the CLI's hub provisioning reader built the hub recorder's trust config with none -> a classical member or hub recorder signature verified where the installation requires ML-DSA records.
+  owner: 515-S14
+  files: [integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/internal/delivery/hubmembers.go, integrations/kubernetes/internal/crossplaneadapter/keys.go, integrations/kubernetes/cmd/delivery/main.go, internal/app/clusterjoin.go]
+  status: fixed
+  fix: bdead2dd8
+  tests:
+    - integrations/kubernetes/internal/delivery.TestMemberRecorderKeyNamesHubStream
+    - integrations/kubernetes/internal/crossplaneadapter.TestAdapterKeepsHandoffPostQuantumRule
+    - internal/app.TestHubProvisioned
+  mutation: the adapter's union of the hand-off entry's rule removed; TestAdapterKeepsHandoffPostQuantumRule went red (a classical member key applied a hand-off), restored green.
+- id: SEC-C-099
+  source: threat-model:A7
+  severity: medium
+  actor: A7
+  scenario: Target snapshots, adoptions statements and member request outcomes were verified key by key through a one-key trust config that dropped the caller's requirePostQuantum rule -> a classical installation key verified a snapshot, an adoptions statement or an outcome under a trust config that requires ML-DSA records. The 511-S9 readers were checked too. Signed placement policies verify through PolicyVerifier and keep its rule, settings and platform map declarations are a person's keyless signature (classical until Sigstore issues post-quantum certificates) and none hard-codes Ed25519.
+  owner: 511-S9
+  files: [pkg/delivery/adoption.go, pkg/delivery/memberrequest.go]
+  status: fixed
+  fix: 414d44d95
+  tests:
+    - pkg/delivery.TestClusterStatementsKeepPostQuantumRule
+    - pkg/delivery.TestRequestOutcomeRoundTrip
+  mutation: the rule dropped again from verifyClusterStatement's one-key trust config; TestClusterStatementsKeepPostQuantumRule went red (a classical key verified a target snapshot), restored green.
