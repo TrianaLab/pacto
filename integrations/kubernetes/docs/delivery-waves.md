@@ -39,9 +39,14 @@ the member advertises in its join block. On a hub it reads the members it
 approved; on a member, the other members of its hub. A member cannot verify
 the hub's records, so a Stage on the hub for the same service and
 environment holds a member's promote with `WavesUnknown`: put the Stages of
-a multi-cluster rollout on member clusters. A client plan
-(`pacto delivery plan`) reads only the cluster it reaches; the promoter's
-plan decides.
+a multi-cluster rollout on member clusters.
+
+A client plan reads the members' Stages with the same reader when it
+knows the hub's detection: `pacto delivery plan --detected`,
+`pacto_delivery_operation_plan` and `POST /api/delivery/plan` place the
+Stage in the same wave as the promoter. A client plan on a member cluster
+reads them as unknown, and the dashboard hides a member cluster from a
+reader who may not see it, so in both cases the waves hold for a person.
 
 The plan lists every wave, its Stages with what each did with the version
 and the wave the Stage is in, on `pacto delivery plan`,

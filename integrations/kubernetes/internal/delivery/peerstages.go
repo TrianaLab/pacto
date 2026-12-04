@@ -8,12 +8,12 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
+
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -45,60 +45,10 @@ func PeerStages(o PeerOptions, peers *Peers) func(context.Context, delivery.Serv
 		if err != nil {
 			return nil, err
 		}
-		return readPeerStages(ctx, ms, o.ClusterID, svc, env, o.Registry)
+		return deliveryrecord.PeerStages(ctx, ms, o.ClusterID, svc, env, func(path string) (*remote.Repository, error) {
+			return ocireferrer.Open(path, o.Registry)
+		}, signing.OpenKey)
 	}
-}
-
-// readPeerStages reads the streams of svc in env that ms list, all but
-// self's, and joins why each one that could not be read gave nothing. A
-// member whose list was cut may record more, so its Stages are unknown.
-func readPeerStages(ctx context.Context, ms []delivery.ClusterJoinState, self string, svc delivery.ServiceRef, env string, opts ocireferrer.Options) ([]delivery.StageObject, error) {
-	var out []delivery.StageObject
-	var errs []error
-	for _, m := range ms {
-		if m.UID == self {
-			continue
-		}
-		name := cmp.Or(m.Name, m.UID)
-		if m.StreamsCut {
-			errs = append(errs, errors.New(name+" lists only part of its Stages"))
-		}
-		for _, js := range m.Streams {
-			if js.Service != svc || !delivery.SameEnvironment(js.Environment, env) || js.Check(m.UID) != nil {
-				continue
-			}
-			st, why := readPeerStream(ctx, m, js.Stream, opts)
-			if st == nil {
-				errs = append(errs, fmt.Errorf("%s on %s: %s", js.Stream, name, why))
-				continue
-			}
-			parts := strings.Split(js.Stream, "/") // Check: uid/namespace/name
-			out = append(out, delivery.StageObject{Metadata: delivery.ObjectMeta{Cluster: m.UID, Namespace: parts[1], Name: parts[2]},
-				Spec: delivery.StageSpec{Service: js.Service, Environment: js.Environment}, Status: *st})
-		}
-	}
-	return out, errors.Join(errs...)
-}
-
-// readPeerStream folds stream of member m under m's recorder key scoped to
-// that stream alone, or says why it gives nothing.
-func readPeerStream(ctx context.Context, m delivery.ClusterJoinState, stream string, opts ocireferrer.Options) (*delivery.StageStatus, string) {
-	if m.RecorderKey == nil {
-		return nil, "no recorder key of it is trusted here"
-	}
-	key := *m.RecorderKey
-	key.Name, key.Role, key.Streams, key.UntilSeq, key.UntilRecord = "member-recorder:"+cmp.Or(m.Name, m.UID), "", []string{stream}, 0, ""
-	verify, err := delivery.TrustConfig{Keys: []delivery.TrustedKey{key}}.Verifier(signing.OpenKey)
-	if err != nil {
-		return nil, "its recorder key cannot verify records: " + err.Error()
-	}
-	repo, err := ocireferrer.Open(m.StreamsRepository, opts)
-	if err != nil {
-		return nil, err.Error()
-	}
-	ctx, cancel := context.WithTimeout(ctx, upstreamReadTimeout)
-	defer cancel()
-	return deliveryrecord.Upstream(ctx, repo, stream, verify, delivery.RecordMark{}, nil)
 }
 
 // approved are the members this hub approved, as of the last join list; none

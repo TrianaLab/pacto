@@ -104,6 +104,10 @@ type Delivery struct {
 	// onto beyond the hub's own Pactos (Service.PlanMembers); nil reads
 	// none.
 	Members func(ctx context.Context, environment string, known map[string]bool) delivery.Members
+	// PeerStages are the Stages of a service in an environment the hub's
+	// members record, read as the promoter reads them for pacto.waves
+	// (Service.PlanPeerStages); nil reads none.
+	PeerStages func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error)
 	// Offerings checks the signatures of the offerings a provision plan
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
@@ -729,13 +733,15 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 	return p.d.Members(ctx, environment, known)
 }
 
-// PeerStages reads none: a client plan reads the Stages of the cluster it
-// reaches, and the promoter's own plan reads those of other member clusters.
-// ponytail: a client planning a later wave of a multi-cluster rollout may
-// predict it proceeds where the promoter waits; read the hub's member
-// streams here (ClusterJoins + deliveryrecord.Upstream) if that matters.
-func (planSources) PeerStages(context.Context, delivery.StageObject) ([]delivery.StageObject, error) {
-	return nil, nil
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Delivery.PeerStages, through the promoter's
+// own reader, so a client never predicts a wave proceeds where the promoter
+// waits; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.d.PeerStages == nil {
+		return nil, nil
+	}
+	return p.d.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {

@@ -595,12 +595,15 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 	}
 	includeK8s, _ := cmd.Flags().GetBool("k8s")
 	detected, _ := cmd.Flags().GetString("detected")
-	return deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(fleetJoins(cmd, d, includeK8s, detected)), d), nil
+	joins := fleetJoins(cmd, d, includeK8s, detected)
+	return deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins), svc.PlanPeerStages(joins), d), nil
 }
 
 // deliveryClientsFor builds each caller's delivery client over their own
-// token with trust, the policy namespace policyNS and the hub's members.
-func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members, d deps) func(dyn dynamic.Interface) *app.Delivery {
+// token with trust, the policy namespace policyNS, the hub's members and
+// the Stages they record.
+func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members,
+	peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error), d deps) func(dyn dynamic.Interface) *app.Delivery {
 	// API discovery is the same for every caller: read once, as the server.
 	var scope delivery.ScopeFunc
 	var infra delivery.InfraFunc
@@ -612,6 +615,6 @@ func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot strin
 	return func(dyn dynamic.Interface) *app.Delivery {
 		return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 			Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, Scope: scope, Infra: infra,
-			ServedVersions: versions, Members: members, TrustedRoot: trustedRoot}).CheckOfferings()
+			ServedVersions: versions, Members: members, PeerStages: peers, TrustedRoot: trustedRoot}).CheckOfferings()
 	}
 }
