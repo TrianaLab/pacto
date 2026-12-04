@@ -735,7 +735,7 @@ block get --detail schema --path does.`,
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
 
   # Plan accepting CVE-2026-0001 in the newest version of reports until a date
-  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
+  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-15 --reason 'not reachable'
 
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
