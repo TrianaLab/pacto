@@ -227,8 +227,18 @@ func TestBlockGetConsumersInTheViewersView(t *testing.T) {
 	for _, q := range []string{"&detail=consumers&path=x", "&detail=history&cursor=" + url.QueryEscape(first.Next), "&detail=code&limit=1"} {
 		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
 	}
-	// History pages by a cursor too; a view read for the block and lost
-	// before its consumers answers unavailable.
+}
+
+// TestBlockGetHistoryPagesAndViewLost: history pages by a cursor too; a
+// view read for the block and lost before its consumers answers
+// unavailable.
+func TestBlockGetHistoryPagesAndViewLost(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{testBlock(t, "reg.io/acme/seen")}}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
+	uses := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+		return []block.Use{{Service: "seen"}}, nil
+	}
 	older := mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: olderBlocks{reg}, Uses: uses})})
 	var h BlockDetail
 	getJSON(t, older+"/api/block/get?ref="+url.QueryEscape(seenRef)+"&detail=history&limit=1", http.StatusOK, &h)

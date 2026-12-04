@@ -521,7 +521,14 @@ func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
 			t.Errorf("%v: %s", args, contentText(res))
 		}
 	}
-	// A view read for the block and lost before its consumers is refused.
+}
+
+// TestBlockGetConsumersViewLostAndHistory: a view read for the block and
+// lost before its consumers is refused; history pages by a cursor too and
+// answers the block's version.
+func TestBlockGetConsumersViewLostAndHistory(t *testing.T) {
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}})
+	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
 	reads := 0
 	once := &BlockMode{Kernel: k, scope: func(context.Context, *mcpsdk.CallToolRequest) (map[string]bool, error) {
 		if reads++; reads > 1 {
@@ -533,7 +540,6 @@ func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
 		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
 		t.Errorf("consumers with a view lost: %s", contentText(res))
 	}
-	// History pages by a cursor too.
 	older := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{Registry: olderBlocks{&fakeBlocks{blocks: []block.Block{pgBlock(t)}}}})}}))
 	if h := blockAnswer(t, blockCall(t, older, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "history", "page_size": 1}))["history"].(map[string]any); h["next"] == nil {
 		t.Fatalf("history page 1: %v", h)

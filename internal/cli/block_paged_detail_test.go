@@ -47,8 +47,7 @@ func pagedDeps(uses []block.Use, usesErr error) deps {
 
 // TestBlockGetPagedDetailText: consumers and history print one row each,
 // a behind revision marked, the hidden uses counted, what was not read and
-// the next page's cursor; a use list that cannot be read is partial; a
-// block that does not resolve and a --path on either detail are refused.
+// the next page's cursor; a use list that cannot be read is partial.
 func TestBlockGetPagedDetailText(t *testing.T) {
 	const ref = "oci://reg.io/acme/offerings/pg:1.0.0@sha256:pg"
 	d := pagedDeps([]block.Use{{Place: "hub", Revision: "0.9.0"}, {Service: "orders", Environment: "production"}, {Hidden: true}}, nil)
@@ -66,6 +65,13 @@ func TestBlockGetPagedDetailText(t *testing.T) {
 	if err != nil || !strings.Contains(out, "partial: what uses reg.io/acme/offerings/pg could not be read: index down") {
 		t.Fatalf("unread uses: %v\n%s", err, out)
 	}
+}
+
+// TestBlockGetPagedDetailRefused: a block that does not resolve and a
+// --path on consumers or history are refused.
+func TestBlockGetPagedDetailRefused(t *testing.T) {
+	const ref = "oci://reg.io/acme/offerings/pg:1.0.0@sha256:pg"
+	d := pagedDeps([]block.Use{{Service: "orders", Environment: "production"}}, nil)
 	for _, detail := range []string{"consumers", "history"} {
 		if _, _, err := runRoot(t, d, nil, "block", "get", "oci://reg.io/acme/offerings/missing:1.0.0@sha256:x", "--detail", detail); err == nil {
 			t.Fatalf("%s of a block that does not resolve read", detail)
