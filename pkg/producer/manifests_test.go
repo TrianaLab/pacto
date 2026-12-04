@@ -52,10 +52,18 @@ func TestManifestsHostedFiles(t *testing.T) {
 	d := Doc{Name: "q", Spec: Spec{Type: TypeHosted, Hosted: &Hosted{Base: "composition", Files: []string{"xrd.yaml", "c.yaml"}}}}
 	files := map[string][]byte{
 		"xrd.yaml": []byte("apiVersion: apiextensions.crossplane.io/v1\nkind: CompositeResourceDefinition\nmetadata: {name: xqueues.acme.io}\n"),
-		"c.yaml":   []byte("apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\nmetadata: {name: queue}\n"),
+		"c.yaml": []byte("apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\n" +
+			"metadata: {name: queue, labels: {tier: small, pacto.trianalab.io/block: other}, annotations: {pacto.trianalab.io/offering: queue}}\n"),
 	}
-	if objs, err := Manifests(d, files, "s"); err != nil || len(objs) != 2 {
+	objs, err := Manifests(d, files, "s")
+	if err != nil || len(objs) != 2 {
 		t.Fatalf("%d objects, %v", len(objs), err)
+	}
+	// A hosted file's own labels and annotations stay; Pacto's are set over them.
+	meta := objs[1]["metadata"].(map[string]any)
+	labels, anns := meta["labels"].(map[string]any), meta["annotations"].(map[string]any)
+	if labels["tier"] != "small" || labels[labelBlock] != "q" || anns["pacto.trianalab.io/offering"] != "queue" || anns[AnnotationSource] != "s" {
+		t.Fatalf("metadata %v", meta)
 	}
 	own := Doc{Name: "q", Spec: Spec{Type: TypeHosted, Hosted: &Hosted{Base: BaseOwn, Files: d.Spec.Hosted.Files}}}
 	if objs, err := Manifests(own, files, "s"); err != nil || len(objs) != 2 {

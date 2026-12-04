@@ -3,6 +3,7 @@ package producer
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -62,10 +63,25 @@ func Manifests(d Doc, files map[string][]byte, source string) ([]map[string]any,
 	}
 	for _, o := range out {
 		meta := o["metadata"].(map[string]any)
-		meta["labels"] = map[string]any{labelManagedBy: "pacto", labelBlock: d.Name, labelBlockVersion: d.Version}
-		meta["annotations"] = map[string]any{AnnotationSource: source}
+		// A hosted file's own labels and annotations stay: a Composition's
+		// labels are what a compositionSelector matches, and an XRD's
+		// pacto.trianalab.io/offering names the offering it backs. Pacto's
+		// own keys are set over them.
+		meta["labels"] = overlay(meta["labels"], map[string]any{labelManagedBy: "pacto", labelBlock: d.Name, labelBlockVersion: d.Version})
+		meta["annotations"] = overlay(meta["annotations"], map[string]any{AnnotationSource: source})
 	}
 	return out, nil
+}
+
+// overlay is the map base holds (none when it is no map) with set's keys
+// over it.
+func overlay(base any, set map[string]any) map[string]any {
+	out := map[string]any{}
+	if m, ok := base.(map[string]any); ok {
+		maps.Copy(out, m)
+	}
+	maps.Copy(out, set)
+	return out
 }
 
 // ManifestsYAML is Manifests as one YAML stream.
