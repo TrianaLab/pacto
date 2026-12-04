@@ -290,6 +290,57 @@ func (r *Reader) Reject(stream, predicate, manifest string) {
 	}
 }
 
+// verifiedListing is what listVerified read: the records it could use,
+// newest first, every one it could not with why, whether the bound cut the
+// listing and whether an unusable record may be usable on a later read.
+type verifiedListing[S any] struct {
+	items           []S
+	unreadable      []string
+	cut, incomplete bool
+}
+
+// listVerified reads the newest limit records of predicate on stream in repo
+// and opens each with open, which returns the record, or why it cannot be used
+// and whether that will never change (reject). A rejected record never takes
+// the bound again; every unusable one is named as "<manifest>: <why>". The
+// usable ones are sorted newest first by at, ties in listing order. A listing
+// or fetch failure is an error: the registry could not be read, which is never
+// the same as no record.
+func listVerified[S any](ctx context.Context, r *Reader, repo *remote.Repository, stream, predicate string, limit int,
+	open func(Fetched) (s S, why string, reject bool), at func(S) string) (verifiedListing[S], error) {
+	fetched, cut, err := r.ListPredicate(ctx, repo, stream, predicate, "", limit)
+	if err != nil {
+		return verifiedListing[S]{}, err
+	}
+	out := verifiedListing[S]{items: []S{}, cut: cut}
+	for _, f := range fetched {
+		s, why, reject := open(f)
+		if why == "" {
+			out.items = append(out.items, s)
+			continue
+		}
+		if reject {
+			r.Reject(stream, predicate, f.Manifest)
+		}
+		out.incomplete = out.incomplete || !reject
+		out.unreadable = append(out.unreadable, f.Manifest+": "+why)
+	}
+	slices.SortStableFunc(out.items, func(a, b S) int { return cmp.Compare(at(b), at(a)) })
+	return out, nil
+}
+
+// newestPer keeps the first record per key of items, which listVerified
+// sorted newest first.
+func newestPer[S any](items []S, key func(S) [3]string) []S {
+	seen := map[[3]string]bool{}
+	return slices.DeleteFunc(items, func(s S) bool {
+		k := key(s)
+		dup := seen[k]
+		seen[k] = true
+		return dup
+	})
+}
+
 // readHeads says what each manifest in descs and each tag in tags names,
 // by manifest digest and in listing order, through what r remembers under
 // key. A vanished or moved tag holds nothing to open and is noted in
