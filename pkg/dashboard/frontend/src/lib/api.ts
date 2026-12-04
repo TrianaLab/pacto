@@ -36,6 +36,8 @@ export class ApiError extends Error {
   closest = '';
   cli = '';
   mcp = '';
+  /** On a removal refused because the block is in use: each place that uses it. */
+  impact: string[] = [];
   constructor(status: number, message: string, code = '', plan?: DeliveryPlan, differs = '') {
     super(message);
     this.status = status;
@@ -503,6 +505,8 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
     err.candidates = errorCandidates(error);
     Object.assign(err, errorRefusal(error));
+    const impact = (error as { impact?: unknown } | null)?.impact;
+    if (Array.isArray(impact)) err.impact = impact.filter((x): x is string => typeof x === 'string');
     throw err;
   }
   return (data ?? null) as T;

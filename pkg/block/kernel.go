@@ -425,8 +425,8 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
 	switch {
 	case removes(c):
-		if r := k.inUse(ctx, spec, c); r != nil {
-			p.Refusals = []refusal.Refusal{*r}
+		if r, uses := k.inUse(ctx, spec, c); r != nil {
+			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
 		}
 	case strayOverlay(c):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
@@ -682,7 +682,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 		return Ref{}, err
 	}
 	if removes(p.Change) {
-		if r := k.inUse(ctx, spec, p.Change); r != nil {
+		if r, _ := k.inUse(ctx, spec, p.Change); r != nil {
 			return Ref{}, r
 		}
 	}

@@ -20,8 +20,8 @@ const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .
 const btn = (scope: Locator, name: string | RegExp) => scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).first();
 const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { const b = await l.innerText(); await fn(); await expect.poll(() => l.innerText(), { timeout: 3000 }).not.toBe(b); };
 const navigates = async (page: Page, fn: () => Promise<unknown>) => { const h = await page.evaluate(() => location.hash); await fn(); await expect.poll(() => page.evaluate(() => location.hash), { timeout: 3000 }).not.toBe(h); };
-// a field of a dialog or form, by its visible label
-const fld = (scope: Locator, label: string | RegExp) => scope.getByLabel(label).first();
+// a field of a dialog or form, by its visible label: the control a person uses (a themed select hides its native one)
+const fld = (scope: Locator, label: string | RegExp) => scope.getByLabel(label).filter({ visible: true }).first();
 const selects = async (s: Locator) => { await expect(s).toBeEnabled({ timeout: 3000 }); const tag = await s.evaluate((x) => x.tagName); if (tag === 'SELECT') { const o = await s.evaluate((x: HTMLSelectElement) => [...x.options].filter((p) => !p.disabled && p.value !== x.value).map((p) => p.value)); expect(o.length, 'the select offers another choice').toBeGreaterThan(0); await s.selectOption(o[0]); await expect(s).toHaveValue(o[0]); } else { const b = await s.innerText(); await s.click(); const lb = await s.getAttribute('aria-controls'); await s.page().locator(lb ? `[id="${lb}"]:visible [role=option]:not([aria-selected=true]):not([aria-disabled=true])` : '[role=option]:visible:not([aria-selected=true]):not([aria-disabled=true])').first().click(); await expect.poll(() => s.innerText()).not.toBe(b); } };
 const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ timeout: 3000 }); await f.fill(v); await expect(f).toHaveValue(v); };
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
@@ -40,9 +40,9 @@ test.describe('UC-DAY2-OP', () => {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
       await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
-      await known('D-08.2', async () => expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 }));
-      await known('D-08.3', async () => expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 }));
-      await known('D-08.4', async () => { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); });
+      await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
+      await expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 });
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); }
       await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
@@ -51,9 +51,12 @@ test.describe('UC-DAY2-OP', () => {
   }
   test('[UC-DAY2-OP] edge: Scale asks for replicas within the contract, a revert time and a reason', async ({ page }) => {
     const d = await day2(page, 'Scale');
-    await known('D-08.5', async () => { const r = fld(d, /^Replicas/); await edits(r, '4'); await expect(r, 'replicas are bounded by the contract').toHaveAttribute('max', /\d+/); });
-    await known('D-08.6', async () => selects(fld(d, /Reverts after/)));
+    const r = fld(d, /^Replicas/);
+    await edits(r, '4');
+    await selects(fld(d, /Reverts after/));
     await edits(fld(d, /^Reason/), 'load test e2e');
+    // the field names the promoter's bounds; the plan judges the value (delivery.AdmitDay2: ParameterOutOfRange)
+    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+/);
   });
   test('[UC-DAY2-OP] edge: Rotate secret offers to restart the consumers that read it', async ({ page }) => {
     const d = await day2(page, 'Rotate secret');
@@ -70,7 +73,7 @@ test.describe('UC-DAY2-OP', () => {
 test.describe('UC-BREAK-GLASS', () => {
   test('[UC-BREAK-GLASS] edge: break-glass asks for a duration and a reason and points at the setting that enables it', async ({ page }) => {
     const d = await day2(page, 'Break-glass');
-    await known('D-08.13', async () => selects(fld(d, /^For/)));
+    await selects(fld(d, /^For/));
     await edits(fld(d, /^Reason/), 'incident e2e');
     { await expect(d).toContainText(/breakGlass\.enabled/, { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
   });
@@ -100,7 +103,8 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
     await expect(view(page)).toContainText(/Infrastructure\s*\d*\s*claims?/);
     { await act(page, /^Delete claim/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
     await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
-    await known('D-10.3', async () => { await btn(dlg(page), 'Cancel').click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); });
+    // the mockup's delDialog dismisses with Close
+    { await btn(dlg(page), /^(Cancel|Close)$/).click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); }
   });
 });
 test.describe('UC-ASK-OWNER', () => {

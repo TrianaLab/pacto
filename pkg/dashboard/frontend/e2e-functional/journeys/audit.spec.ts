@@ -105,22 +105,17 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
-    await known('D-117', async () => {
-      await view(page).getByRole('button', { name: 'Save draft' }).click({ timeout: 3000 });
-      await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
-      await open(page, '#/services/legacy-billing?declare=1&drafts=1');
-      expect(await waiting(), 'the Drafts count goes up').toBe(n0 + 1);
-    });
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await view(page).getByRole('button', { name: 'Save draft' }).click({ timeout: 3000 });
+    await expect(page.locator('#toast'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    // the demo keeps its writes in the page: the view redraws with the new draft, no reload
+    await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
+    // the mockup's Accept loads the draft's plan into Declare this service; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
-    await expect(page.locator('#toast'), 'accepting a draft signs it').toContainText(/Declared legacy-billing/, { timeout: 5000 });
-    await known('D-119', async () => {
-      await open(page, '#/services/legacy-billing?declare=1');
-      const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
-      await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
-      await d.click();
-      await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
-    });
+    await expect(page.locator('#toast'), 'accepting a draft loads its plan').toContainText(/Loaded the plan of draft-\d+/, { timeout: 5000 });
+    const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
+    await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
+    await d.click();
+    await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
   });
 });
 
@@ -207,12 +202,11 @@ test.describe('UC-CONNECT-SOURCE', () => {
 test.describe('UC-VERSION-HISTORY', () => {
   test('[UC-VERSION-HISTORY] happy: the default Compare draws a diff (contracts-03)', async ({ page }) => {
     await open(page, '#/services/payments-service/contract');
-    await known('D-123', async () => {
-      await btn(page, /^Compare/).click({ timeout: 3000 });
-      await settled(page);
-      await expect(view(page).getByRole('heading', { name: /What changed from/ }), 'a compare heading').toBeVisible({ timeout: 4000 });
-      await expect(view(page).locator('.diff, pre.code.diff, [data-diff], .dlt, ins, del').first(), 'and a diff under it').toBeVisible({ timeout: 4000 });
-    });
+    await btn(page, /^Compare/).click({ timeout: 3000 });
+    await settled(page);
+    await expect(view(page).getByRole('heading', { name: /What changed from/ }), 'a compare heading').toBeVisible({ timeout: 4000 });
+    // the mockup's aggDiff: one chip per change under its section
+    await expect(view(page).locator('.vdiff .dchip').first(), 'and a diff under it').toBeVisible({ timeout: 4000 });
   });
 });
 
@@ -285,19 +279,18 @@ test.describe('UC-PUBLISH', () => {
 
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
-  for (const [id, at, act, confirm] of [
-    ['D-133', '#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    ['D-134', '#/services/payments-service', /^Request: remove|^Remove/, /^Request: remove/],
+  for (const [at, act, confirm] of [
+    ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
+    // the mockup's remove request is Delete claim's confirm (delDialog: "Request: remove" on a sensitive claim)
+    ['#/services/payments-service', /^Delete claim/, /^Request: remove/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
       const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
       if (await more.count()) await more.click();
-      await known(id, async () => {
-        await view(page).locator('button, a, [role=menuitem]').filter({ hasText: act }).filter({ visible: true }).first().click({ timeout: 3000 });
-        const d = dialog(page);
-        await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
-      });
+      await view(page).locator('button, a, [role=menuitem]').filter({ hasText: act }).filter({ visible: true }).first().click({ timeout: 3000 });
+      const d = dialog(page);
+      await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
     });
   }
 });
@@ -446,16 +439,14 @@ test.describe('UC-DECLARE', () => {
     const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const hints = (await view(page).innerText()).split('\n').map((t) => t.match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
     expect(hints.length).toBeGreaterThan(0);
-    await known('D-236', async () => {
-      expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
-      expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
-    });
+    expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
+    expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
   });
   test('[UC-DECLARE] edge: the proposal drawing keeps the space after a key (contracts-13)', async ({ page }) => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     const labels = await view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
     expect(labels.some((l) => /dependencies\./.test(l))).toBe(true);
-    await known('D-237', async () => expect(labels.filter((l) => /\b[a-z][\w.-]*\.[\w-]+:[^\s/]/.test(l)), 'a "key: value" label with no space').toEqual([]));
+    expect(labels.filter((l) => /\b[a-z][\w.-]*\.[\w-]+:[^\s/]/.test(l)), 'a "key: value" label with no space').toEqual([]);
   });
 });
 
@@ -467,16 +458,14 @@ test.describe('UC-CHECK-CHANGE', () => {
     const box = (await card.boundingBox())!;
     const labels = await card.locator('svg text').evaluateAll((ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return { t: t.textContent || '', l: r.left, r: r.right }; }));
     expect(labels.length).toBeGreaterThan(0);
-    await known('D-238', async () => {
-      expect(labels.filter((x) => x.l < box.x - 1 || x.r > box.x + box.width + 1).map((x) => x.t.slice(0, 60)), 'labels that spill out of the card').toEqual([]);
-      expect(labels.filter((x) => /\w\.\w+\[[^\]]+\]\./.test(x.t)).map((x) => x.t.slice(0, 60)), 'a raw JSON path as a label').toEqual([]);
-    });
+    expect(labels.filter((x) => x.l < box.x - 1 || x.r > box.x + box.width + 1).map((x) => x.t.slice(0, 60)), 'labels that spill out of the card').toEqual([]);
+    expect(labels.filter((x) => /\w\.\w+\[[^\]]+\]\./.test(x.t)).map((x) => x.t.slice(0, 60)), 'a raw JSON path as a label').toEqual([]);
   });
   test('[UC-CHECK-CHANGE] edge: every consumer chip names its cluster and service (contracts-24)', async ({ page }) => {
     await open(page, '#/services/payments/changes');
     const chips = (await view(page).getByRole('link').filter({ hasText: /^(?!Home$|payments$|Contract diff$|Check another$)/ }).evaluateAll((as) => as.filter((a) => /#\/services\/(?!payments\b)/.test(a.getAttribute('href') || '')).map((a) => (a.textContent || '').replace(/\s+/g, ' ').trim())));
     expect(chips.length).toBeGreaterThan(1);
-    await known('D-239', async () => expect(chips.filter((c) => !/\S \/ \S/.test(c)), 'a consumer chip without "cluster / service"').toEqual([]));
+    expect(chips.filter((c) => !/\S \/ \S/.test(c)), 'a consumer chip without "cluster / service"').toEqual([]);
   });
 });
 
@@ -496,16 +485,14 @@ test.describe('UC-VERSION-HISTORY', () => {
     expect(groups.filter((g) => g[0] > g.at(-1)!), 'a group whose first date is after its last').toEqual([]);
     const win = (await sec.getByText(/^Window \d{4}/).first().innerText()).match(/\d{4}-\d\d-\d\d/g) ?? [];
     expect(win[1], 'the window ends on the newest revision').toBe(ends[0]);
-    await known('D-240', async () => {
-      expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);
-      expect(day(await sec.getByRole('slider', { name: 'End of the range' }).getAttribute('aria-valuetext')), 'the strip ends where the window ends').toBe(win[1]);
-    });
+    expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);
+    expect(day(await sec.getByRole('slider', { name: 'End of the range' }).getAttribute('aria-valuetext')), 'the strip ends where the window ends').toBe(win[1]);
   });
   test('[UC-VERSION-HISTORY] edge: the jump field suggests on an empty focus (contracts-26)', async ({ page }) => {
     await open(page, HIST);
     const j = view(page).locator('input[name=j]').first();
     await j.click();
-    await known('D-241', async () => expect(page.locator('[role=listbox]:visible [role=option]').first(), 'an empty Jump to a version lists versions to pick').toBeVisible({ timeout: 2000 }));
+    await expect(page.locator('[role=listbox]:visible [role=option]').first(), 'an empty Jump to a version lists versions to pick').toBeVisible({ timeout: 2000 });
   });
   test('[UC-VERSION-HISTORY] edge: Enter keeps the typed versions in ?compare= (contracts-27)', async ({ page }) => {
     await open(page, HIST);

@@ -10,14 +10,8 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-02.3 | offerings | A parameter value out of its range is not refused at its field with a code. | UC-OFFER-REQUEST edge |
 | D-04.1 | offerings | The offering's ⋯ menu > Delete offering opens no confirm. | UC-OFFER-AUTHOR edge |
 | D-04.2 | offerings | Delete offering shows no impact (consumers, refusal) before it acts. | UC-OFFER-AUTHOR edge |
-| D-08.2 | services | Scale, Restore and break-glass dialogs have no impact line naming what happens to the consumers. | gaps UC-DAY2-OP happy x5 |
-| D-08.3 | services | Day-2 dialogs do not say who may run the operation (operation policy) and at which level. | gaps UC-DAY2-OP happy x5 |
-| D-08.4 | services | Day-2 dialogs say "does not run this operation yet": Request approval does not plan the operation. No write path. | gaps UC-DAY2-OP happy x5; UC-DAY2-OP edge |
-| D-08.5 | services | Scale has no Replicas field bounded by the contract's replica range. | crawl service*; gaps UC-DAY2-OP edge |
-| D-08.6 | services | Scale has no "Reverts after" select (1h, 4h, 24h). | crawl service*; gaps UC-DAY2-OP edge |
+| D-08.5 | services | Scale's Replicas reads no scaling range from the contract and no namespace quota (the mockup's "From # to #: the contract allows # to #; ResourceQuota ... leaves room for # more pods"): pactoVersion declares no scaling range, so the field is bounded by the promoter's 0 to 1000 only. Needs a contract field or a quota read. | crawl service* |
 | D-08.10 | services | Restore has no Snapshot select. | crawl service*; gaps UC-DAY2-OP edge |
-| D-08.13 | services | Break-glass has no "For" duration select (15 min, 1 hour, 4 hours). | crawl service*; gaps UC-BREAK-GLASS edge |
-| D-10.3 | services | The Delete claim confirm cannot be cancelled (no confirm). | UC-SERVICE-LIFECYCLE edge; gaps |
 | D-14.3 | repositories | The repository page's "Publish and CI runs" list has no pager on the demo: payments-service's repository has fewer than 20 runs and publishes (the server returns at most 10 CI runs), and the fold's summary is no role=button the journey finds. | gaps UC-REPO-BADGE happy |
 | D-14.4 | repositories | The repository page's Badges fold opens closed and reads "Turn badges on": the demo installation opts no service into badges (dashboard.badges), so there is no "Turn badges off" to press. | UC-REPO-BADGE happy; gaps |
 | D-15.2 | security | The security lens has no "N critical advisory affects N services" link to the advisory. | gaps UC-SECURITY-LENS happy |
@@ -86,17 +80,12 @@ the journeys in `journeys/audit.spec.ts`.
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
 | D-115 | sources | Connecting Argo CD stops at a stub; step 3 has no enabled Publish [catalog-20]. | audit UC-CONNECT-SOURCE happy |
 | D-116 | sources | An endpoint outside the allowed hosts is not refused at its field with ParameterOutOfRange [catalog-21]. | audit UC-CONNECT-SOURCE edge |
-| D-117 | services | Save draft on an inferred service does not add a draft the Drafts count shows [contracts-08]. | audit UC-DECLARE happy |
-| D-119 | services | Declare is not enabled for a signed-in person, or does not publish signed [contracts-07]. | audit UC-DECLARE happy |
 | D-120 | offerings | "Accept and sign" on an inferred offering does not end signed [catalog-14]. | audit UC-OFFER-ACCEPT happy |
 | D-121 | golden paths | Publishing from a golden path does not reach a declared service whose Download zip downloads [catalog-16]. | audit UC-GP-CREATE happy |
 | D-122 | golden paths | The created-service result has no `step=done` address and does not survive a reload [catalog-17]. | audit UC-GP-CREATE happy |
-| D-123 | contracts | The default Compare (running against latest) draws no diff [contracts-03]. | audit UC-VERSION-HISTORY happy |
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 | D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
-| D-133 | services | Deprecate service opens no dialog with a Deprecate confirm [contracts-16]. | audit UC-SERVICE-LIFECYCLE edge |
-| D-134 | services | The remove request opens no dialog with a "Request: remove" confirm [contracts-17]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-135 | offerings | Retire offering opens a dialog with Close only, no Retire confirm [catalog-13, catalog-18]. | audit UC-OFFER-AUTHOR edge |
 | D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
@@ -147,12 +136,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-204 | sources | Data sources and each connect flow: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-20, catalog-22, catalog-23, catalog-24] | crawl; asym |
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
 | D-206 | metrics | Metrics, its runs and the cost lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-06, metrics-09, metrics-08] | crawl; asym |
-| D-213 | contracts | A version the Audit log names (audit-log@1.4.0) does not open: its revision page says "Service not found" [contracts-05]. | invariants UC-CONTRACT edge |
-| D-214 | contracts | The dependency filter counts (in range, out of range, unknown, unresolved) add up to 1 of payments-service's 3 dependencies [contracts-20]. | invariants UC-CONTRACT edge |
-| D-215 | contracts | The contract page says "no target observed" where the service page says "Deployment observed" (payments-ledger) [contracts-31]. | invariants UC-CONTRACT edge |
-| D-216 | contracts | The version picker's "running in production" option opens no compare [contracts-04]. | invariants UC-CONTRACT happy |
-| D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
-| D-219 | contracts | An infrastructure claim shows "phase unknown": no provider phase reaches the claim [contracts-30]. | invariants UC-CONTRACT happy |
+| D-219 | contracts | An infrastructure claim shows "phase unknown": no provider in the demo reports a provisioning phase for payments-reconciler's claims (the digest it is pinned to is shown) [contracts-30]. | invariants UC-CONTRACT happy |
 | D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
 | D-222 | metrics | "Is the fleet getting easier to check?" says no coverage record while the tiles show match and completeness [metrics-11]. | invariants UC-METRICS edge |
 | D-223 | metrics | The table view's weekly rows add up to 114 changes where the chart counts 117 [metrics-15]. | invariants UC-METRICS edge |
@@ -160,12 +144,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-229 | metrics | The Showing filter on Metrics sits on its own row under the page title instead of in the header row [metrics-13]. | audit UC-METRICS edge |
 | D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
 | D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
-| D-236 | service | legacy-billing's header shows two buttons that both read "Agent prompt", and its CLI hint `pacto block publish service ... --intent` names MCP `pacto_fleet_explain`, a tool that does not publish [contracts-12]. | audit UC-DECLARE edge |
-| D-237 | service | The proposal drawing on legacy-billing wraps "dependencies.loyalty-service: unknown" into "dependencies.loyalty-service:unknown", dropping the space after the key [contracts-13]. | audit UC-DECLARE edge |
-| D-238 | changes | payments · Changes draws the raw JSON path "openapi.paths[/payments/{id}].methods[GET]..." as a label that spills out of the card to the left [contracts-23]. | audit UC-CHECK-CHANGE edge |
-| D-239 | changes | payments · Changes shows the consumer chip "production / checkout" next to a bare "orders" with no cluster [contracts-24]. | audit UC-CHECK-CHANGE edge |
-| D-240 | contracts | The history strip disagrees with the history: its range grip ends on 2026-11-20 while the window and the newest revision (payments-service 2.1.2) end on 2026-11-26 [contracts-06]. | audit UC-VERSION-HISTORY edge |
-| D-241 | contracts | "Jump to a version, digest, signer or date" offers no suggestion on an empty focus [contracts-26]. | audit UC-VERSION-HISTORY edge |
 | D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
 | D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
 | D-245 | metrics | A deep link to Metrics opens on another scope than a click on Metrics when the sign-in answers late [metrics-10]. | audit UC-METRICS edge |
@@ -177,8 +155,22 @@ Blind-audit findings (2026-12-03) whose journey check runs green against the cur
 now, and the check keeps it so. They are not defects, so they have no row and no `known()` wrapper. `gate.mjs` fails on
 a finding a journey title names that is neither in a row nor here.
 
-- [contracts-09] Accept on a draft declares signed with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-09] Accept loads a draft's plan and Declare signs it with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
 - [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
+- [contracts-03] The default Compare (running against latest) draws its changes as the mockup's chips: audit `[UC-VERSION-HISTORY] happy: the default Compare draws a diff`.
+- [contracts-04] Every option of the version picker is unique and opens a compare: invariants `[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare`.
+- [contracts-05] Every version the Audit log's publishes name opens its revision: invariants `[UC-CONTRACT] edge: every version the Audit log names opens its revision`.
+- [contracts-06] The history strip starts and ends where the window does: audit `[UC-VERSION-HISTORY] edge: revisions are in date order and the strip agrees with the history`.
+- [contracts-07] Declare is enabled for the signed-in person and publishes signed: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-08] Save draft adds a draft the Drafts count shows: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
+- [contracts-12] legacy-billing's header controls read differently, and each MCP tool runs what its CLI command runs: audit `[UC-DECLARE] edge`.
+- [contracts-13] The proposal drawing keeps the space after a key: audit `[UC-DECLARE] edge: the proposal drawing keeps the space after a key`.
+- [contracts-18] Retire counts the consumers it lists, or claims no count when the uses could not be read: invariants `[UC-CONTRACT] edge: Retire refuses with VersionInUse`.
+- [contracts-20] The dependency filter counts add up to the dependencies: invariants `[UC-CONTRACT] edge: the dependency filter counts add up`.
+- [contracts-23] The impact drawing keeps its labels inside the card, with no raw JSON path: audit `[UC-CHECK-CHANGE] edge: the impact drawing keeps its labels inside and readable`.
+- [contracts-24] Every consumer chip names its cluster and service: audit `[UC-CHECK-CHANGE] edge: every consumer chip names its cluster and service`.
+- [contracts-26] The jump field suggests on an empty focus: audit `[UC-VERSION-HISTORY] edge: the jump field suggests on an empty focus`.
+- [contracts-31] The contract page and the service page agree on what is observed: invariants `[UC-CONTRACT] edge: the contract page and the service page agree`.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.

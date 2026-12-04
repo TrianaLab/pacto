@@ -99,12 +99,13 @@ test.describe('UC-FEED', () => {
 // ---- Contracts ----
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: every version the Audit log names opens its revision (contracts-05)', async ({ page }) => {
-    await open(page, '#/audit');
+    // the publishes name each version as name@version
+    await open(page, '#/audit?act=published');
     const named = [...new Set([...(await text(page)).matchAll(/\b([a-z][a-z0-9-]+)@(?:ref-)?(\d+\.\d+\.\d+)/g)].map((m) => `${m[1]}/v/${m[2]}`))].slice(0, 5);
     expect(named.length, 'the Audit log names versions').toBeGreaterThan(0);
     const closed: string[] = [];
     for (const n of named) { await open(page, `#/services/${n}`); const t = await text(page); if (/not found|No service named/i.test(t) || !t.includes(n.split('/v/')[1])) closed.push(n); }
-    await known('D-213', async () => expect(closed, 'Audit log versions that do not open').toEqual([]));
+    expect(closed, 'Audit log versions that do not open').toEqual([]);
   });
   test('[UC-CONTRACT] edge: the dependency filter counts add up to the dependencies (contracts-20)', async ({ page }) => {
     await open(page, '#/services/payments-service/contract');
@@ -113,7 +114,7 @@ test.describe('UC-CONTRACT', () => {
     const total = +(t.match(/^(\d+) ·/)?.[1] ?? NaN);
     const counts = ['in range', 'out of range', 'unknown', 'unresolved'].map((k) => +(t.match(new RegExp(`${k}\\n(\\d+)`))?.[1] ?? NaN));
     expect(total, 'the fold names its dependency count').toBeGreaterThan(0);
-    await known('D-214', async () => expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total));
+    expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
   });
   test('[UC-CONTRACT] edge: the contract page and the service page agree on what is observed (contracts-31)', async ({ page }) => {
     const obs = (t: string, h: string) => (between(t, h, '\n').match(/· ([^·]*?(?:observed|nothing observed))/)?.[1] ?? '').trim();
@@ -124,7 +125,7 @@ test.describe('UC-CONTRACT', () => {
       expect(v, `${s}: the service page says what is observed`).not.toBe('');
       if (c !== v) off.push(`${s}: contract "${c}", service "${v}"`);
     }
-    await known('D-215', async () => expect(off, 'services whose two pages disagree').toEqual([]));
+    expect(off, 'services whose two pages disagree').toEqual([]);
   });
   test('[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare (contracts-04)', async ({ page }) => {
     await open(page, '#/services/payments-service/contract');
@@ -137,25 +138,28 @@ test.describe('UC-CONTRACT', () => {
       const a = view(page).locator('input[name="a"]').first();
       await a.fill(o); await a.press('Enter');
       await expect(page).toHaveURL(/compare=/);
-      if (!(await view(page).getByText(/What changed from/).first().isVisible({ timeout: 3000 }).catch(() => false))) dead.push(o);
+      // isVisible does not wait: the compare draws after the hash changes
+      if (!(await view(page).getByText(/What changed from/).first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) dead.push(o);
     }
-    await known('D-216', async () => expect(dead, 'picker options that open no compare').toEqual([]));
+    expect(dead, 'picker options that open no compare').toEqual([]);
   });
   test('[UC-CONTRACT] edge: Retire refuses with VersionInUse counting the same consumers it lists (contracts-18)', async ({ page }) => {
     await open(page, '#/services/payments-service');
     await view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first().click();
     await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire version/ }).first().click();
+    // the plan is read after the dialog opens: wait for its refusal
+    await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
     const t = await dialog(page).innerText();
-    expect(t, 'Retire refuses with VersionInUse').toContain('VersionInUse');
     const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
-    await known('D-218', async () => expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed));
+    // uses Pacto could not read are unknown: the dialog then claims no count
+    if (/could not be read/.test(t)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);
+    else expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed);
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
     await unfold(page);
-    const all = await text(page);
-    const t = between(all, 'Infrastructure', 'To request another');
-    const claims = +(all.match(/Infrastructure (\d+) claims?/)?.[1] ?? 0);
+    const t = between(await text(page), 'Infrastructure', 'To request another');
+    const claims = await view(page).locator('#svc-infra li').count();
     expect(claims, 'the service has claims').toBeGreaterThan(0);
     expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims);
     await known('D-219', async () => {
