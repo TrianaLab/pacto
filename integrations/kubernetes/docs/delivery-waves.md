@@ -24,6 +24,13 @@ gates:
   a verification time was not recorded, the promote holds for a person to
   accept the unknown, with `WavesUnknown`.
 
+When another Stage of the service in the environment, in the same cluster,
+declares other waves or none, the `pacto.waves` verdict names it with the
+note `WAVES_MISMATCH`: each Stage splits the rollout by its own
+`gates.waves`, so declare the same waves on all of them, or once with a
+`progressive` gate block on the ladder step. The verdict still judges the
+Stage's own waves.
+
 ## Waves across member clusters
 
 The promoter reads the Stages of other member clusters from the signed

@@ -111,7 +111,7 @@ const vulnerabilityNote = " A Stage with gates.vulnerabilities plans pacto.vulne
 // into it.
 const wavesNote = " A Stage with gates.waves plans pacto.waves, and plan.waves lists every wave of the service's Stages in the environment and the current one: " +
 	"WavePending waits until the earlier waves verified the version and their wait passed, WaveFailed (the version failed on an earlier Stage) asks a person to approve the next wave, " +
-	"and WavesUnknown asks a person to accept the unknown." + budgetNote
+	"and WavesUnknown asks a person to accept the unknown; a verdict noted WAVES_MISMATCH names the Stages that declare other waves." + budgetNote
 
 // budgetNote says how an agent reads the error budget gate.
 const budgetNote = " gates.errorBudget plans pacto.errorbudget (plan.errorBudget): ErrorBudgetLow asks a person to approve, ErrorBudgetUnknown to accept the unknown."

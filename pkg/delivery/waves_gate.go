@@ -26,6 +26,10 @@ func wavesGate(in PlanInput, p *Plan) {
 	}
 	v, w := wavesVerdict(in, *g)
 	v.Gate, v.Phase = GateWaves, "pre"
+	if differ := wavesMismatch(in, *g); len(differ) > 0 {
+		v.Citation["note"] = string(refusal.WavesMismatch)
+		v.Message += "; " + strings.Join(differ, ", ") + " declare other waves (" + string(refusal.WavesMismatch) + ")"
+	}
 	p.Verdicts, p.Waves = append(p.Verdicts, v), w
 	switch v.Citation["code"] {
 	case string(refusal.WavePending):
@@ -35,6 +39,25 @@ func wavesGate(in PlanInput, p *Plan) {
 	case string(refusal.WavesUnknown):
 		holdFor(p, AcceptUnknown, GateWaves+" is unknown: "+v.Message, GateWaves+" is unknown: "+v.Message+". Accept the unknown?")
 	}
+}
+
+// wavesMismatch are the Stages of in's service in its environment, in this
+// cluster, whose gates.waves differs from g, the Stage's own, by key. A
+// Stage of another cluster carries no spec, so it is not compared.
+func wavesMismatch(in PlanInput, g WavesGate) []string {
+	var out []string
+	self := StageKey(ObjectMeta{Namespace: in.Namespace, Cluster: in.Cluster}, in.Name)
+	for _, s := range in.Stages {
+		key := StageKey(s.Metadata, s.Metadata.Name)
+		if s.Spec.Service != in.Stage.Service || s.Spec.Environment != in.Stage.Environment || key == self {
+			continue
+		}
+		if w := s.Spec.Gates.Waves; w == nil || w.Waves != g.Waves || w.Wait != g.Wait || !slices.Equal(w.Sizes, g.Sizes) {
+			out = append(out, key)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // wavesGateOf is the waves a progressive gate block declares.

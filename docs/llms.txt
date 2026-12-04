@@ -103,4 +103,4 @@ A refusal carries its code, the input it is about (path), what happened, the clo
 - member: NotForThisCluster, RequestExpired, AmbiguousStage, OutsideAllowlist, NotAllowedHere, MemberRequestNeedsPerson, NotAMember, StageOrMembers, MemberRecorderUnknown, DigestRequired, MemberTakesNoRequests, IssuerNotAccepted, PlacementUnknown, MemberNotPlaced, NoMembers.
 - sign-in: LoginRequired, LoginNotConfigured, BearerRefused, TokenAudienceRequired, SignInLinkNeedsDashboardToken, SignInLinkReadsFleet, IdentityRequired.
 - call: ArgumentInvalid, InterfaceUnavailable, CallFailed, CursorExpired, CursorInvalid, FeedbackRateLimited, FederationCycle, FederationDepthExceeded.
-- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED.
+- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED, WAVES_MISMATCH.

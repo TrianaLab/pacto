@@ -213,3 +213,25 @@ func TestWavesGateReadsPeerStagesOfOtherClusters(t *testing.T) {
 		t.Fatalf("a cluster that cannot name itself cannot place itself: %+v", v)
 	}
 }
+
+// Stages of the service in the environment that declare other waves, or
+// none, are named on the verdict with WAVES_MISMATCH; the verdict itself
+// still judges the Stage's own waves.
+func TestWavesGateNotesStagesThatDeclareOtherWaves(t *testing.T) {
+	g := &WavesGate{Waves: 2, Wait: "10m"}
+	in := wavesIn(t, g, verifiedAt(now), verifiedAt(now))
+	in.Now = now.Add(time.Hour)
+	in.Stages[0].Spec.Gates.Waves, in.Stages[1].Spec.Gates.Waves = &WavesGate{Waves: 2, Wait: "10m"}, &WavesGate{Waves: 2, Wait: "10m"}
+	if v := verdict(t, PlanFor(context.Background(), in), GateWaves); v.Citation["note"] != "" || v.Result != Pass {
+		t.Fatalf("matching waves note nothing: %+v", v)
+	}
+	in.Stages[0].Spec.Gates.Waves = &WavesGate{Waves: 3}
+	in.Stages[1].Spec.Gates.Waves = nil
+	v := verdict(t, PlanFor(context.Background(), in), GateWaves)
+	if v.Citation["note"] != string(refusal.WavesMismatch) || v.Result != Pass || !strings.Contains(v.Message, "prod/payments-a, prod/payments-b declare other waves") {
+		t.Fatalf("differing waves are noted: %+v", v)
+	}
+	if _, ok := refusal.Lookup(refusal.WavesMismatch); !ok {
+		t.Fatal("the note is catalogued")
+	}
+}
