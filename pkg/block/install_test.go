@@ -127,8 +127,14 @@ func TestInstallDetailByLevel(t *testing.T) {
 			}
 		}
 	}
-	if LevelOf(Facts{Profile: "hardened"}) != LevelGovern || LevelOf(Facts{Profile: "observe"}) != LevelGovern {
-		t.Fatal("facts not read whole are no observe level")
+}
+
+// TestLevelOfUnreadFacts: facts not read whole are no observe level.
+func TestLevelOfUnreadFacts(t *testing.T) {
+	for _, profile := range []string{"hardened", "observe"} {
+		if LevelOf(Facts{Profile: profile}) != LevelGovern {
+			t.Fatalf("%s: facts not read whole are no observe level", profile)
+		}
 	}
 }
 
