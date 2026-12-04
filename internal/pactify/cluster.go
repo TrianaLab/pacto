@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -32,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/kubesink"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // ClusterOptions says which namespaces pacto init --cluster reads and where
@@ -900,7 +900,7 @@ func joinAnd(parts []string) string {
 func ascending(versions []string) []string {
 	vs := make([]*semver.Version, 0, len(versions))
 	for _, s := range versions {
-		if v, err := semver.StrictNewVersion(s); err == nil {
+		if v, err := semver.Parse(s, semver.Strict); err == nil {
 			vs = append(vs, v)
 		}
 	}
@@ -949,8 +949,8 @@ func (cl *cluster) provider(svc unstructured.Unstructured) Inferred {
 		if ref == "" {
 			ref, _, _ = unstructured.NestedString(p.Object, "spec", "contractRef", "oci")
 		}
-		f.ref = "oci://" + refRepo(ref)
-		if v, err := semver.StrictNewVersion(version); err == nil {
+		f.ref = "oci://" + contract.OCIRepository(ref)
+		if v, err := semver.Parse(version, semver.Strict); err == nil {
 			f.version = v.String()
 		}
 		switch {

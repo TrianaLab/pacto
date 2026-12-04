@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 )
 
@@ -92,7 +93,6 @@ var (
 	registryPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`)
 	hubURLPattern   = regexp.MustCompile(`^(https|wss)://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
 	chartVerPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
-	digestPattern   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	// dataKey is a Secret or ConfigMap data key.
 	dataKey          = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
 	subdomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
@@ -170,7 +170,7 @@ func checkMemberInstall(o *MemberInstallOptions) error {
 		return fmt.Errorf("chart version %q is not a version", o.ChartVersion)
 	case !strings.HasPrefix(o.Chart, "oci://") || !registryPattern.MatchString(strings.TrimPrefix(o.Chart, "oci://")) || !strings.Contains(o.Chart[len("oci://"):], "/"):
 		return fmt.Errorf("chart %q: name it oci://<registry>/<path>/<chart>", o.Chart)
-	case o.Digest != "" && !digestPattern.MatchString(o.Digest):
+	case o.Digest != "" && !digest.Valid(o.Digest):
 		return fmt.Errorf("digest %q: name it sha256:<64 hex>", o.Digest)
 	}
 	return checkChartDigest(*o)
@@ -182,7 +182,7 @@ func checkChartDigest(o MemberInstallOptions) error {
 	switch {
 	case o.ChartDigest == "":
 		return nil
-	case !digestPattern.MatchString(o.ChartDigest):
+	case !digest.Valid(o.ChartDigest):
 		return fmt.Errorf("chart digest %q: name it sha256:<64 hex>", o.ChartDigest)
 	case o.Engine == InstallArgoCD:
 		return errors.New("a chart digest pins Flux's chart source; Argo CD pulls a Helm chart by version")

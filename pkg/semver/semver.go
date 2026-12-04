@@ -57,3 +57,30 @@ func Compare(a, b string) int {
 		return 0 // both non-semver: equal for ordering; caller tie-breaks
 	}
 }
+
+// Version is a parsed semantic version.
+type Version = semver.Version
+
+// Mode is how [Parse] reads a version.
+type Mode int
+
+const (
+	// Lenient accepts what semver tags look like in the wild: "1.2", "v1.0.0".
+	Lenient Mode = iota
+	// Strict accepts only MAJOR.MINOR.PATCH[-pre][+build], no "v" prefix.
+	Strict
+)
+
+// Parse reads s as a version in mode m.
+func Parse(s string, m Mode) (*Version, error) {
+	if m == Strict {
+		return semver.StrictNewVersion(s)
+	}
+	return semver.NewVersion(s)
+}
+
+// Constraints is a parsed version range.
+type Constraints = semver.Constraints
+
+// NewConstraint parses a version range such as "^1.2.0".
+func NewConstraint(c string) (*Constraints, error) { return semver.NewConstraint(c) }

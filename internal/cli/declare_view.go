@@ -12,15 +12,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// repoOf is the repository of an oci:// reference, without tag or digest.
-func repoOf(ref string) string {
-	ref, _, _ = strings.Cut(contract.TrimOCIScheme(ref), "@")
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		ref = ref[:i]
-	}
-	return ref
-}
-
 // claimHiddenMessage is the one refusal of a claim whose repository holds
 // what the caller may not read: the name alone may collide with a hidden
 // service, so it names none of it.

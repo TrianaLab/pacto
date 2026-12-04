@@ -3,8 +3,6 @@ package delivery
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -71,8 +70,7 @@ func CheckCorrelationID(id string) error {
 }
 
 func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // Revision is one side of a pointer move: the artifact digest and, when it could
@@ -1633,10 +1631,7 @@ func short(d string) string {
 	if d == "" {
 		return "(none)"
 	}
-	if i := strings.IndexByte(d, ':'); i >= 0 && len(d) > i+13 {
-		return d[:i+13]
-	}
-	return d
+	return digest.Short(d)
 }
 
 // StillPasses reports whether an approval given on prev still covers cur:

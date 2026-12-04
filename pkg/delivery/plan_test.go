@@ -296,7 +296,7 @@ func TestPlanOwnerChangeAsksTheTeamThatOwnsItNow(t *testing.T) {
 	snap, _ := Snapshot(context.Background(), nil, nil, []Revision{from, rev(dB, c2, moved)}, now, Members{})
 	p := autonomousPlan(PlanInput{Spec: promote(dA, dB), Stage: stageSpec(), Snapshot: snap, Class: ClassAgent,
 		Status: StageStatus{Pointer: dA, Published: []string{dB}}, From: from, To: rev(dB, c2, moved)})
-	if p.Floor.Decision != Approve || !strings.HasPrefix(p.Question, "sha256:bbbbbbbbbbbb changes who owns payments") ||
+	if p.Floor.Decision != Approve || !strings.HasPrefix(p.Question, "sha256:bbbbbbbbbbbb… changes who owns payments") ||
 		!strings.Contains(p.Question, "never verified here") {
 		t.Fatalf("an owner change on a held plan: %+v", p)
 	}
@@ -474,7 +474,7 @@ func TestPlanFrozenWaitsAndPolicyRaisesTheFloor(t *testing.T) {
 }
 
 func TestShortAndHelpers(t *testing.T) {
-	if short("") != "(none)" || short("abc") != "abc" || short(dA) != "sha256:aaaaaaaaaaaa" {
+	if short("") != "(none)" || short("abc") != "abc" || short(dA) != "sha256:aaaaaaaaaaaa…" {
 		t.Fatal("short")
 	}
 	if !strings.HasPrefix(ownersOrAnyone(nil, false), "any person") || !strings.HasPrefix(ownersOrAnyone(nil, true), "nobody") ||
@@ -934,7 +934,7 @@ func TestPlanEnvironmentGate(t *testing.T) {
 		decision Decision
 		message  string
 	}{
-		{"no environments", bundle("payments", "1.1.0"), Pass, "", "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments"},
+		{"no environments", bundle("payments", "1.1.0"), Pass, "", "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments"},
 		{"no matching environment", envBundle(map[string]string{"dev": "dev.yaml", "staging": "staging.yaml"}, nil, true), Pass, Approve,
 			"version 1.1.0 declares no environment prod for Stage payments-prod (it declares dev, staging)"},
 		{"invalid values", envBundle(map[string]string{"prod": "prod.yaml"}, map[string]string{"prod.yaml": "app:\n  replicas: many\n"}, true), Pass, Approve,
@@ -1397,7 +1397,7 @@ func TestHelmServiceWithoutEnvironments(t *testing.T) {
 	p := valuesPlan(t, bundle("payments", "1.1.0"), chartValues(3))
 	v := verdict(t, p, GateEnvironment)
 	if v.Result != Pass || v.Citation["applicable"] != "false" || v.Citation["appliedValues"] != "values-prod.yaml" || p.Predicted != PredictProceeds ||
-		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments; the applier applies values-prod.yaml (sha256:5e0c)" {
+		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments; the applier applies values-prod.yaml (sha256:5e0c)" {
 		t.Fatalf("not applicable, with the applied clause: %+v %+v", v, p)
 	}
 	if m := verdict(t, p, GateManifests); m.Citation["valuesFile"] != "values-prod.yaml" || m.Citation["valuesDigest"] != "sha256:5e0c" {
@@ -1406,7 +1406,7 @@ func TestHelmServiceWithoutEnvironments(t *testing.T) {
 	ins := passInspection
 	ins.ValuesFile = "overlays/prod"
 	if v := verdict(t, valuesPlan(t, bundle("payments", "1.1.0"), ins), GateEnvironment); v.Result != Pass ||
-		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments; the applier applies overlays/prod" {
+		v.Message != "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments; the applier applies overlays/prod" {
 		t.Fatalf("an overlay is named with no digest: %+v", v)
 	}
 }

@@ -942,7 +942,7 @@ func TestWriteClusterJoinRefuses(t *testing.T) {
 		{noHub, e.repo, "no hub"},
 		{m.record(delivery.JoinApprove), "Not A Repo", "invalid"},
 		{newMember("dddd0000-0000-4000-8000-00000000000d", "x").record(delivery.JoinApprove), e.repo, "reading the snapshot of dddd0000-0000-4000-8000-00000000000d again"},
-		{rotated, e.repo, "ClusterKeyMismatch: the snapshot of " + memberA + " is now signed by sha256:" + m.join().KeyID[:12] + "...; you checked sha256:" + b.join().KeyID[:12]},
+		{rotated, e.repo, "ClusterKeyMismatch: the snapshot of " + memberA + " is now signed by sha256:" + m.join().KeyID[:12] + "…; you checked sha256:" + b.join().KeyID[:12] + "…"},
 		{bareRec, e.repo, "ClusterKeyMismatch: the snapshot of " + bare.Cluster + " now carries no join block"},
 		{m.record(delivery.JoinApprove), e.repo, "signer down"},
 	} {

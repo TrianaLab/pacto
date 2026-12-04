@@ -3,8 +3,6 @@ package contract
 import (
 	"bytes"
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -16,8 +14,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // InferredRecordFile is the bundle file that holds what Pacto completed for a
@@ -170,7 +170,7 @@ func checkSurface(s *InferredSurface) error {
 // validCatalogMatch reports whether m is absent or names an origin, a
 // sha256 digest and an entry.
 func validCatalogMatch(m *InferredCatalogMatch) bool {
-	return m == nil || (m.Origin == "default" || m.Origin == "organization") && inferredDigestRE.MatchString(m.Digest) && m.Entry != ""
+	return m == nil || (m.Origin == "default" || m.Origin == "organization") && digest.Valid(m.Digest) && m.Entry != ""
 }
 
 // checkSurfaceValues is why vals cannot be one surface list whose values ok
@@ -185,7 +185,7 @@ func checkSurfaceValues(ok func(string) bool, vals []SurfaceValue) error {
 			return fmt.Errorf("[%d].value %q is listed twice", i, v.Value)
 		case len(v.Sources) == 0 || slices.ContainsFunc(v.Sources, func(src string) bool { return !validSurfaceSource(src) }):
 			return fmt.Errorf("[%d].sources must name at least one fleet source id", i)
-		case v.Catalog != "" && !inferredDigestRE.MatchString(v.Catalog):
+		case v.Catalog != "" && !digest.Valid(v.Catalog):
 			return fmt.Errorf("[%d].catalog is not a sha256 digest", i)
 		case (v.FirstSeen == "") != (v.LastSeen == ""):
 			return fmt.Errorf("[%d] needs both firstSeen and lastSeen, or neither", i)
@@ -424,8 +424,6 @@ type InferredSourceFile struct {
 	Digest string `json:"digest" yaml:"digest"`
 }
 
-var inferredDigestRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 // ParseInferredRecord decodes a record strictly: an unknown key, another
 // format, a field with no field name or source, a field named twice, a
 // confidence other than likely or possible, a class other than ownerFile or
@@ -506,7 +504,7 @@ func checkInferredInputs(r *InferredRecord) error {
 		seenSource[m.Source] = true
 	}
 	for i, s := range r.Inputs.Sources {
-		if !inferredDigestRE.MatchString(s.Digest) {
+		if !digest.Valid(s.Digest) {
 			return fmt.Errorf("inputs.sources[%d].digest is %q, want sha256:<64 hex>", i, s.Digest)
 		}
 		if !validPath(s.Path) {
@@ -1035,8 +1033,7 @@ func VerifyInferredRecord(fsys fs.FS, rec *InferredRecord) error {
 		if err != nil {
 			return fmt.Errorf("inputs.sources[%d]: %s is not in the bundle", i, s.Path)
 		}
-		sum := sha256.Sum256(data)
-		if got := "sha256:" + hex.EncodeToString(sum[:]); got != s.Digest {
+		if got := digest.Of(data); got != s.Digest {
 			return fmt.Errorf("inputs.sources[%d]: %s has digest %s, the record says %s", i, s.Path, got, s.Digest)
 		}
 	}
@@ -1062,7 +1059,7 @@ func VerifyInferredRecord(fsys fs.FS, rec *InferredRecord) error {
 // record as <repository>@sha256:<64 hex>, or nil.
 func checkCitedAcceptances(list []CitedAcceptance) error {
 	for i, a := range list {
-		if repo, d, ok := strings.Cut(a.Record, "@"); !ok || repo == "" || !inferredDigestRE.MatchString(d) {
+		if repo, d, ok := strings.Cut(a.Record, "@"); !ok || repo == "" || !digest.Valid(d) {
 			return fmt.Errorf("inputs.acceptances[%d].record is %q, want <repository>@sha256:<64 hex>", i, a.Record)
 		}
 	}
@@ -1387,14 +1384,14 @@ func OfferingInferredFrom(producer, service, digest string) string {
 // accepted offering's inferredFrom (offering:<producer>/<service>@sha256:<hex>)
 // names, and whether s is that form. Like the external form it is checked in
 // code, never by widening inferredFromRE.
-func InferredFromOffering(s string) (producer, service, digest string, ok bool) {
+func InferredFromOffering(s string) (producer, service, d string, ok bool) {
 	rest, ok := strings.CutPrefix(s, offeringInferredPrefix)
-	name, digest, at := strings.Cut(rest, "@")
+	name, d, at := strings.Cut(rest, "@")
 	producer, service, slash := strings.Cut(name, "/")
-	if !ok || !at || !slash || !validProducer(producer) || !ValidServiceName(service) || !inferredDigestRE.MatchString(digest) {
+	if !ok || !at || !slash || !validProducer(producer) || !ValidServiceName(service) || !digest.Valid(d) {
 		return "", "", "", false
 	}
-	return producer, service, digest, true
+	return producer, service, d, true
 }
 
 // validInferredFrom reports whether s is a workload (k8s:), an external
@@ -1555,7 +1552,7 @@ func checkBaseline(b *InferredBaseline) error {
 	if b == nil {
 		return nil
 	}
-	if _, err := semver.StrictNewVersion(b.Version); err != nil {
+	if _, err := semver.Parse(b.Version, semver.Strict); err != nil {
 		return fmt.Errorf(".baseline.version %q is not a version", b.Version)
 	}
 	if !pinnedRefRE.MatchString(b.Bundle) || (b.Deploy != "" && !pinnedRefRE.MatchString(b.Deploy)) {

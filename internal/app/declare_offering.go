@@ -15,7 +15,6 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
-	mmsemver "github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
@@ -82,7 +81,7 @@ func (req DeclareRequest) checkOfferingVersion() error {
 	if req.Version == "" {
 		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: pass --version").WithCLI(req.command(""))
 	}
-	if v, err := mmsemver.StrictNewVersion(req.Version); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
+	if v, err := semver.Parse(req.Version, semver.Strict); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
 		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: pass --version MAJOR.MINOR.PATCH").WithCLI(req.command(""))
 	}
 	return nil

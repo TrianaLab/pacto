@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
@@ -376,9 +377,6 @@ func printCandidatesMarkdown(w io.Writer, l delivery.ClusterJoinList) {
 	_, _ = fmt.Fprintln(w)
 }
 
-// keyPattern is a key id as --key takes it.
-var keyPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 // clusterDecision is a decision on its way to a signed record.
 type clusterDecision struct {
 	cmd    *cobra.Command
@@ -411,7 +409,7 @@ func (c *clusterDecision) approveSteps(uid string) (delivery.ClusterJoin, bool, 
 	key, _ := c.cmd.Flags().GetString("key")
 	name, _ := c.cmd.Flags().GetString("name")
 	issuer, _ := c.cmd.Flags().GetString("issuer")
-	if c.dec == delivery.JoinApprove && !keyPattern.MatchString(key) {
+	if c.dec == delivery.JoinApprove && !pdigest.Valid(key) {
 		return delivery.ClusterJoin{}, false, errors.New("--key wants sha256:<64 hex>: the member's snapshotKeyID")
 	}
 	var err error

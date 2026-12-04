@@ -4,15 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"gopkg.in/yaml.v3"
 	"oras.land/oras-go/v2"
@@ -21,12 +18,14 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -108,7 +107,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if registry == "" {
 		return block.Plan{}, catalogDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a catalog is copied into your registry: pass --registry <host/path>")
 	}
-	pack, digest, signedBy, err := pl.readPack(ctx, ref)
+	pack, packDigest, signedBy, err := pl.readPack(ctx, ref)
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
@@ -116,7 +115,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
 	}
 	d := catalogDraft{pack: pack, registry: registry}
-	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: digest, SignedBy: signedBy}
+	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: packDigest, SignedBy: signedBy}
 	var configs []configurationDoc
 	for _, e := range pack.Entries {
 		row, err := pl.planEntry(ctx, e, registry)
@@ -140,8 +139,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	for _, cfg := range configs {
 		_ = enc.Encode(cfg)
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}, d, nil
+	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: digest.Of(buf.Bytes())}, d, nil
 }
 
 // importEntries judges every entry of pack as an import does: its signer
@@ -181,7 +179,7 @@ func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pac
 func (pl catalogPlanner) packRef(ref block.Ref) (block.Ref, error) {
 	if ref.Repo == "" {
 		v := strings.TrimPrefix(pl.s.Version, "v")
-		if _, err := semver.StrictNewVersion(v); err != nil {
+		if _, err := semver.Parse(v, semver.Strict); err != nil {
 			return ref, refusal.New(refusal.ArgumentInvalid, "--start", "this build of Pacto ("+cmp.Or(pl.s.Version, "dev")+") has no catalog of its own: name one with --start catalog:<ref>")
 		}
 		return block.Ref{Repo: defaultCatalogPack, Version: v}, nil

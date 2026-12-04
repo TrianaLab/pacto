@@ -7,10 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // PredicateEnvironmentLadder is the predicate of a person's signed
@@ -52,9 +53,6 @@ type LadderRecord struct {
 	At string `json:"at"`
 }
 
-// proposalDigestPattern is a ProposalDigest.
-var proposalDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 // Check refuses a record a promoter could not use: no cluster, signer or
 // rung, a name that is not a DNS label or is named twice, a declared chain
 // that is not a chain or does not come first, a kept rung with an upstream
@@ -72,9 +70,9 @@ func (l LadderRecord) Check(signedAt time.Time) error {
 		return errors.New("no signer")
 	case len(l.Rungs) == 0:
 		return errors.New("no rung")
-	case !proposalDigestPattern.MatchString(l.ProposalDigest) && (l.ProposalDigest != "" || l.NamespacesDigest == ""):
+	case !digest.Valid(l.ProposalDigest) && (l.ProposalDigest != "" || l.NamespacesDigest == ""):
 		return fmt.Errorf("proposal digest %q is not sha256:<64 hex>", l.ProposalDigest)
-	case l.NamespacesDigest != "" && !proposalDigestPattern.MatchString(l.NamespacesDigest):
+	case l.NamespacesDigest != "" && !digest.Valid(l.NamespacesDigest):
 		return fmt.Errorf("namespaces digest %q is not sha256:<64 hex>", l.NamespacesDigest)
 	}
 	if err := checkRungs(l.Rungs); err != nil {

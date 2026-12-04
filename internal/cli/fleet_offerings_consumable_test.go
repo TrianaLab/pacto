@@ -63,7 +63,7 @@ func TestFleetOfferingsConsumableText(t *testing.T) {
 	ans := consumableAnswer(t)
 	got := textOf(t, func(cmd *cobra.Command) error { return printFleetOfferings(cmd, ans, "consumable", "", "text") })
 	wantLines(t, got,
-		"postgresql  ghcr.io/acme/pg  17.0.0  sha256:4c4c4c4c4c4c...  declared, publisher https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main\n",
+		"postgresql  ghcr.io/acme/pg  17.0.0  sha256:4c4c4c4c4c4c…  declared, publisher https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main\n",
 		"  classes     small, large\n",
 		"  contract    class, engine  (set once, same in every environment)\n",
 		"  tunable     backupRetentionDays 1-35, storageGB 10-500\n",

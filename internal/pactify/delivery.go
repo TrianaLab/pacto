@@ -5,10 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
-
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // delivery plans the Pacto resource that ships inside every version. The
@@ -61,7 +60,7 @@ func (p *planner) deployedTag() string {
 		return ""
 	}
 	_, tag := discover.ImageRepo(p.sc.Workload.Image)
-	v, err := semver.StrictNewVersion(strings.TrimPrefix(tag, "v"))
+	v, err := semver.Parse(strings.TrimPrefix(tag, "v"), semver.Strict)
 	if err != nil {
 		return ""
 	}

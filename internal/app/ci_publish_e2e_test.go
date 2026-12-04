@@ -240,7 +240,7 @@ func TestCIPublishCarriesRegistryDeclarationEndToEnd(t *testing.T) {
 		t.Fatalf("%+v\n%s\n%s", r, raw, rec.Marshal())
 	}
 	_, digest, _ := strings.Cut(declared.Published, "@")
-	rev := digest[:len("sha256:")+12]
+	rev := digest[:len("sha256:")+12] + "…"
 	var text bytes.Buffer
 	ci.Text(&text, &ci.Plan{Rows: []ci.Row{r}})
 	for _, l := range []string{

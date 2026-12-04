@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // orderFor works out what must move before a promote that blocked consumers
@@ -246,11 +246,11 @@ func newerThan(c *contract.Contract, running string) (string, error) {
 	}
 	// Versions compared directly, not through a range: a range never lets a
 	// pre-release through, but 1.9.0-rc.1 is newer than 1.8.0.
-	cur, err := semver.NewVersion(running)
+	cur, err := semver.Parse(running, semver.Lenient)
 	if err != nil {
 		return "", fmt.Errorf("the %s running here has no usable version: %w", c.Service.Name, err)
 	}
-	cand, err := semver.NewVersion(c.Service.Version)
+	cand, err := semver.Parse(c.Service.Version, semver.Lenient)
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("its version cannot be read: %w", err)

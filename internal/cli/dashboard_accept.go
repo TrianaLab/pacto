@@ -88,10 +88,10 @@ func draftTag(ref string) string {
 // so the plan is checked to be of this service before it is shown.
 func revisionRepo(rev *fleet.ContractRevision) string {
 	if ref := cmp.Or(rev.ResolvedRef, rev.RequestedRef); strings.HasPrefix(ref, contract.OCIScheme) {
-		return repoOf(ref)
+		return contract.OCIRepository(ref)
 	}
 	if p := rev.Contract.Publish; p != nil && p.Bundle != "" {
-		return repoOf(p.Bundle)
+		return contract.OCIRepository(p.Bundle)
 	}
 	return ""
 }

@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	key    = fleet.NewServiceKeyDomain("ghcr.io/acme/contracts", "checkout")
-	digest = "sha256:" + strings.Repeat("a", 64)
-	bundle = "ghcr.io/acme/contracts/checkout@" + digest
+	key        = fleet.NewServiceKeyDomain("ghcr.io/acme/contracts", "checkout")
+	testDigest = "sha256:" + strings.Repeat("a", 64)
+	bundle     = "ghcr.io/acme/contracts/checkout@" + testDigest
 )
 
 func entry(t *testing.T) (Entry, string) {
@@ -98,11 +98,11 @@ func validateErr(t *testing.T, mutate func(*Entry, *string, *string), want strin
 }
 
 func TestValidateRefusesForeignHost(t *testing.T) {
-	validateErr(t, func(e *Entry, _, _ *string) { e.Bundle = "evil.example/acme/contracts/checkout@" + digest }, "not the index host ghcr.io")
+	validateErr(t, func(e *Entry, _, _ *string) { e.Bundle = "evil.example/acme/contracts/checkout@" + testDigest }, "not the index host ghcr.io")
 }
 
 func TestValidateRefusesBundleOutsideRoot(t *testing.T) {
-	validateErr(t, func(e *Entry, _, _ *string) { e.Bundle = "ghcr.io/other/checkout@" + digest }, "outside ghcr.io/acme")
+	validateErr(t, func(e *Entry, _, _ *string) { e.Bundle = "ghcr.io/other/checkout@" + testDigest }, "outside ghcr.io/acme")
 	validateErr(t, func(_ *Entry, repo, _ *string) { *repo = "ghcr.io/acme/elsewhere" }, "outside ghcr.io/acme/elsewhere")
 }
 
@@ -149,7 +149,7 @@ func TestReasonCarriesNoEntryContent(t *testing.T) {
 func TestValidateRefusesInferredBundle(t *testing.T) {
 	for _, repo := range []string{"ghcr.io/acme/pacto-inferred/stripe", "ghcr.io/acme/pacto-inferred/my-idp/services"} {
 		e, _ := entry(t)
-		e.Bundle = repo + "@" + digest
+		e.Bundle = repo + "@" + testDigest
 		e.Service = string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), e.Name))
 		tag, _ := Tag(fleet.ServiceKey(e.Service), e.Version)
 		if err := e.Validate("ghcr.io/acme/pacto-index", tag); Reason(err) != "the bundle is an inferred contract" {

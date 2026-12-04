@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"gopkg.in/yaml.v3"
 )
 
@@ -237,7 +237,7 @@ func isCanonicalDate(s string) bool {
 }
 
 func validateSemver(version, field, code string, result *ValidationResult) {
-	if _, err := semver.NewVersion(version); err != nil {
+	if _, err := semver.Parse(version, semver.Lenient); err != nil { // D1: validation stays lenient
 		result.AddError(field, code, fmt.Sprintf("%q is not valid semver: %v", version, err))
 	}
 }

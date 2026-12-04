@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
@@ -150,6 +150,6 @@ func pinned(ref string) bool {
 
 // isVersion says v is a strict semantic version (no leading v).
 func isVersion(v string) bool {
-	_, err := semver.StrictNewVersion(v)
+	_, err := semver.Parse(v, semver.Strict)
 	return err == nil
 }

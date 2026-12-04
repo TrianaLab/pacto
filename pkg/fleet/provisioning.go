@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
 
@@ -126,7 +127,7 @@ func printable(s string) bool {
 // environment) only for an Observed outcome, and an observedAt no more than MaxProvisioningClockSkew
 // after the time it was accepted (now for a record with no accept time).
 func validProvisioning(raw RawProvisioning, now time.Time) bool {
-	if raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
+	if raw.Service == "" || !digest.Valid(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
 		(raw.Kind != provisioningConfiguration && raw.Kind != provisioningDependency) || !evidence.Outcome(raw.Outcome).Valid() {
 		return false
 	}

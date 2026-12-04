@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
 
@@ -47,7 +47,7 @@ func ingestUsage(snap *FleetSnapshot, src Source, raws []RawUsage, now time.Time
 // validUsage applies the ResourceUsage rules to a raw record, as
 // validProvisioning does for ResourceProvisioned.
 func validUsage(raw RawUsage, now time.Time) bool {
-	if raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
+	if raw.Service == "" || !digest.Valid(raw.Digest) || raw.Name == "" || raw.ObservedAt.IsZero() ||
 		!slices.Contains([]string{provisioningConfiguration, provisioningDependency}, raw.Kind) ||
 		!evidence.Outcome(raw.Outcome).Valid() || !printable(raw.Producer) {
 		return false

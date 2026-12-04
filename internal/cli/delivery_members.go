@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -70,7 +71,7 @@ func printMemberPlan(w io.Writer, p delivery.MemberPlan) {
 		if m.Stale {
 			line += "stale, "
 		}
-		line += strings.Join(slices.DeleteFunc([]string{m.State, short(m.Digest), m.Operation}, func(s string) bool { return s == "" }), " ")
+		line += strings.Join(slices.DeleteFunc([]string{m.State, pdigest.Short(m.Digest), m.Operation}, func(s string) bool { return s == "" }), " ")
 		if m.Reason != "" {
 			line += " (" + m.Reason + ")"
 		}
@@ -95,14 +96,6 @@ func printMemberPlan(w io.Writer, p delivery.MemberPlan) {
 	if p.Next != "" {
 		_, _ = fmt.Fprintf(w, "confirm with: %s\n", p.Next)
 	}
-}
-
-// short is a digest as a member line shows it.
-func short(d string) string {
-	if len(d) <= len("sha256:")+12 {
-		return d
-	}
-	return d[:len("sha256:")+12]
 }
 
 // plural is "1 word" or "n words".
@@ -159,7 +152,7 @@ func proposeMembers(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service
 	}
 	return formatResult(cmd, format, out, func() error {
 		for _, r := range out.Requests {
-			_, _ = fmt.Fprintf(w, "requested %s on %s as %s; recorded %s\n", short(req.To), r.Member, mr.user, r.Ref)
+			_, _ = fmt.Fprintf(w, "requested %s on %s as %s; recorded %s\n", pdigest.Short(req.To), r.Member, mr.user, r.Ref)
 			if r.Tag != "" {
 				_, _ = fmt.Fprintf(w, "pushed %s (write-once tag; registry has no Referrers)\n", r.Tag)
 			}

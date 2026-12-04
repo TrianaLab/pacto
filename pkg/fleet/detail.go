@@ -2259,6 +2259,23 @@ func LessRevisionChrono(a, b *ContractRevision) bool {
 	return a.Key < b.Key
 }
 
+// NewestRevision is the last revision of svc in [LessRevisionChrono] order
+// among those keep accepts (every revision of svc when keep is nil); nil when
+// none is left or svc is nil. It is the one "newest" every surface picks: a non-semver
+// version sorts after every semver one, equal versions fall to the key.
+func NewestRevision(snap *FleetSnapshot, svc *ServiceRecord, keep func(*ContractRevision) bool) *ContractRevision {
+	var newest *ContractRevision
+	if svc == nil {
+		return nil
+	}
+	for _, rk := range svc.Revisions {
+		if r := snap.Revisions[rk]; r != nil && (keep == nil || keep(r)) && (newest == nil || LessRevisionChrono(newest, r)) {
+			newest = r
+		}
+	}
+	return newest
+}
+
 // revisionEdges builds the declared, resolved dependency and configuration-reference
 // edges a specific revision declares. Observed edges carry no revision, so only this revision's declared
 // dependencies appear; every edge shares this revision's service as its source, so
@@ -2798,3 +2815,6 @@ func pactoVersionStatus(v string) (current string, unknown bool) {
 	}
 	return "", false
 }
+
+// withContract keeps the revisions that carry a contract.
+func withContract(r *ContractRevision) bool { return r.Contract != nil }

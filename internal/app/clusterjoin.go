@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -373,7 +374,7 @@ func checkApprovable(ctx context.Context, r *remote.Repository, rec delivery.Clu
 }
 
 // shortKey is a key id as messages show it: sha256: and its first 12 hex.
-func shortKey(id string) string { return "sha256:" + id[:min(12, len(id))] + "..." }
+func shortKey(id string) string { return digest.Short(digest.Prefix + id) }
 
 // ClassPolicy is the hub's published identity policy, its approver signers
 // (delivery.identities.signers) among it, read as a join read reads it.

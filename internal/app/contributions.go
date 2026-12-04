@@ -12,18 +12,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -264,7 +265,7 @@ func newestTags(tags []string) ([]serviceTags, int) {
 // contributionVersion is v parsed when it is a version a contribution tag
 // can carry: strict MAJOR.MINOR.PATCH semver with no build metadata.
 func contributionVersion(v string) (*semver.Version, bool) {
-	sv, err := semver.StrictNewVersion(v)
+	sv, err := semver.Parse(v, semver.Strict)
 	return sv, err == nil && sv.Metadata() == ""
 }
 
@@ -336,7 +337,7 @@ func (r *contributionReader) readOne(ctx context.Context, c evidenceingest.Produ
 // renews is the digest a renewal's signed manifest names as the record it
 // repeats, "" when it names none or no digest.
 func renews(ann map[string]string) string {
-	if d := ann[contract.AnnotationRenews]; contract.ValidOCIDigest(d) {
+	if d := ann[contract.AnnotationRenews]; digest.Valid(d) {
 		return d
 	}
 	return ""

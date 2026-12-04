@@ -3,6 +3,8 @@ package delivery
 import (
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // TestEveryStoredReferenceIsADigest walks every GitOps source object Pacto
@@ -41,13 +43,13 @@ func TestEveryStoredReferenceIsADigest(t *testing.T) {
 			checked++
 			ref, has := dig(o.obj, "spec").(map[string]any)["ref"]
 			m, _ := ref.(map[string]any)
-			if has && (len(m) != 1 || !digestPattern.MatchString(stringOf(m["digest"]))) {
+			if has && (len(m) != 1 || !digest.Valid(stringOf(m["digest"]))) {
 				t.Errorf("%s: OCIRepository %v stores ref %v, not one digest", o.from, dig(o.obj, "metadata", "name"), ref)
 			}
 		case "ApplicationSet":
 			checked++
 			rev := stringOf(dig(o.obj, "spec", "template", "spec", "source", "targetRevision"))
-			if !digestPattern.MatchString(rev) && !strings.Contains(strings.Join(argo.Warnings, " "), "by version "+rev) {
+			if !digest.Valid(rev) && !strings.Contains(strings.Join(argo.Warnings, " "), "by version "+rev) {
 				t.Errorf("%s: the ApplicationSet follows %q and no warning names it", o.from, rev)
 			}
 		}

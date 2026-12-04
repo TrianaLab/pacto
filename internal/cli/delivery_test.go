@@ -975,7 +975,7 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		Unknown: []string{"ProvisionTooLarge: 22 changes"},
 	}}})
 	for _, want := range []string{
-		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000...  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000…  class small  stateful (deletionPolicy Orphan)  destructive\n",
 		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
 		"provision: unknown: ProvisionTooLarge: 22 changes\n",
 	} {

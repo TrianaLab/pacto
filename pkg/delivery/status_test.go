@@ -186,7 +186,7 @@ func TestPromoteOffer(t *testing.T) {
 	read := map[string]Described{rowNext: {Version: "1.1.0"}}
 	checkOffer(t, "promote", false, []offerCase{
 		{name: "person", status: cand, caller: rowCaller(ClassHuman), read: read, available: true, reason: "promotes 1.1.0"},
-		{name: "agent, unread version", status: cand, caller: rowCaller(ClassAgent), available: true, reason: "promotes sha256:222222222222"},
+		{name: "agent, unread version", status: cand, caller: rowCaller(ClassAgent), available: true, reason: "promotes sha256:222222222222…"},
 		{name: "break-glass", status: cand, caller: rowCaller(ClassBreakGlass), available: false, reason: "a break-glass caller may not raise a promote"},
 		{name: "controller", status: cand, caller: rowCaller(ClassController), read: read, available: true, reason: "promotes 1.1.0"},
 		{name: "frozen", status: frozen, caller: rowCaller(ClassHuman), read: read, available: true,
@@ -253,9 +253,9 @@ func TestFreezeOffer(t *testing.T) {
 	read := map[string]Described{rowRun: {Version: "1.0.0"}}
 	checkOffer(t, "freeze", true, []offerCase{
 		{name: "person", status: running, caller: rowCaller(ClassHuman), read: read, available: true, reason: "freezes the Stage on 1.0.0"},
-		{name: "unread version", status: running, caller: rowCaller(ClassBreakGlass), available: true, reason: "freezes the Stage on sha256:111111111111"},
+		{name: "unread version", status: running, caller: rowCaller(ClassBreakGlass), available: true, reason: "freezes the Stage on sha256:111111111111…"},
 		{name: "agent", status: running, caller: rowCaller(ClassAgent), available: false, reason: "an agent may not raise a freeze"},
-		{name: "controller", status: running, caller: rowCaller(ClassController), available: true, reason: "freezes the Stage on sha256:111111111111"},
+		{name: "controller", status: running, caller: rowCaller(ClassController), available: true, reason: "freezes the Stage on sha256:111111111111…"},
 	})
 	for name, st := range map[string]StageStatus{"frozen": {Pointer: rowRun, Frozen: true}, "empty": {}} {
 		if o := offerOf(RowOf(rowStage(LevelAdvise, st), RowInput{Caller: rowCaller(ClassHuman), WithService: true}), "freeze"); o != nil {

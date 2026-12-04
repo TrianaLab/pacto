@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -129,17 +130,6 @@ func offeringsAnswer(snap *fleet.FleetSnapshot, res *fleet.EntityList) *fleetOff
 	return out
 }
 
-// newestRevision is s's newest readable revision; nil for none.
-func newestRevision(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) *fleet.ContractRevision {
-	var newest *fleet.ContractRevision
-	for _, rk := range s.Revisions {
-		if r := snap.Revisions[rk]; r != nil && (newest == nil || fleet.LessRevisionChrono(newest, r)) {
-			newest = r
-		}
-	}
-	return newest
-}
-
 // providerFacts are, for the declared offering, its first provider by key
 // with its newest version and when that was read, and the drift of every
 // provider accepted from an inferred offering.
@@ -165,7 +155,7 @@ func providerFacts(snap *fleet.FleetSnapshot, offering string) (string, *time.Ti
 // newestVersion is "<key> <version>" of s's newest revision and when it
 // was read.
 func newestVersion(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) (string, *time.Time) {
-	newest := newestRevision(snap, s)
+	newest := fleet.NewestRevision(snap, s, nil)
 	if newest == nil {
 		return string(s.Key), nil
 	}
@@ -299,7 +289,7 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 		if p.Lifecycle == fleet.LifecycleDeprecated {
 			state += ", deprecated"
 		}
-		_, _ = fmt.Fprintf(w, "%s  %s  %s  %s  %s, publisher %s\n", o.Label, serviceName(p.Service), p.Version, shortDigest(p.Digest), state, p.Publisher)
+		_, _ = fmt.Fprintf(w, "%s  %s  %s  %s  %s, publisher %s\n", o.Label, serviceName(p.Service), p.Version, digest.Short(p.Digest), state, p.Publisher)
 		var contract, tunable, allowed []string
 		for _, x := range p.Parameters {
 			path := x.Path

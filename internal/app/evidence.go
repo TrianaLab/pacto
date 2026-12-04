@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
@@ -415,8 +416,7 @@ func contentID(set evidence.EvidenceSet) string {
 	// ponytail: set is already validated and its payloads are closed structs, so
 	// json.Marshal cannot fail here — dropping the error keeps this branch-free.
 	raw, _ := json.Marshal(set)
-	sum := sha256.Sum256(raw)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(raw)
 }
 
 // defaultEnvelopeID derives a producer-safe default envelope id when the caller

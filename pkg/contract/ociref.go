@@ -114,8 +114,10 @@ const (
 // renewal as the same record. Part of the public contribution format.
 const AnnotationRenews = "run.pacto.contribution.renews"
 
-// ValidOCIDigest reports whether d is a complete sha256 or sha512 digest.
-func ValidOCIDigest(d string) bool { return ociDigestRe.MatchString(d) }
+// ValidOCIRefDigest reports whether d is a complete sha256 or sha512 digest:
+// the digest of a third-party OCI ref. Pacto joins its own records on
+// digest.Valid, sha256 only.
+func ValidOCIRefDigest(d string) bool { return ociDigestRe.MatchString(d) }
 
 // OCIReference represents a parsed OCI artifact reference.
 type OCIReference struct {
@@ -134,6 +136,18 @@ func (r OCIReference) String() string {
 		s += ":" + r.Tag
 	}
 	return s
+}
+
+// Host is the registry host of r, with its port when it has one.
+func (r OCIReference) Host() string { return r.Registry }
+
+// RequireDigest is nil when r is pinned by a sha256 digest, the only pin
+// Pacto trusts to name one artifact.
+func (r OCIReference) RequireDigest() error {
+	if !strings.HasPrefix(r.Digest, "sha256:") {
+		return fmt.Errorf("%s names no sha256 digest", r)
+	}
+	return nil
 }
 
 // ParseOCIReference parses an OCI reference string into its components.
@@ -173,7 +187,7 @@ func ParseOCIReference(s string) (OCIReference, error) {
 	if ref.Tag != "" && !ociTagRe.MatchString(ref.Tag) {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed tag %q", ref.Tag)
 	}
-	if ref.Digest != "" && !ValidOCIDigest(ref.Digest) {
+	if ref.Digest != "" && !ValidOCIRefDigest(ref.Digest) {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed digest %q (want sha256:<64 hex> or sha512:<128 hex>)", ref.Digest)
 	}
 	return ref, nil

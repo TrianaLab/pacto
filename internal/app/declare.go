@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +17,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -1289,7 +1288,6 @@ func signerText(v SignerView) string {
 // baseline bundle, the draft accepted and, only with --pr, the pull
 // request's repository and folder.
 func intentDigest(p *DeclarePlan, raw []byte, accepted []contract.InferredAcceptance, draft string) string {
-	sum := sha256.Sum256(raw)
 	acc := slices.Clone(accepted)
 	slices.SortFunc(acc, func(a, b contract.InferredAcceptance) int { return strings.Compare(a.Field, b.Field) })
 	baseline := ""
@@ -1307,9 +1305,8 @@ func intentDigest(p *DeclarePlan, raw []byte, accepted []contract.InferredAccept
 		Draft      string                        `json:"draft"`
 		PR         string                        `json:"pr,omitempty"`
 		Create     string                        `json:"create,omitempty"`
-	}{p.InferredFrom, p.Service, p.Version, p.BundleRepo, "sha256:" + hex.EncodeToString(sum[:]), acc, baseline, draft, p.pr, p.create})
-	out := sha256.Sum256(intent)
-	return "sha256:" + hex.EncodeToString(out[:])
+	}{p.InferredFrom, p.Service, p.Version, p.BundleRepo, digest.Of(raw), acc, baseline, draft, p.pr, p.create})
+	return digest.Of(intent)
 }
 
 // DeclareResult is what a declare run did: the plan it carried out, whether

@@ -206,13 +206,16 @@ func TestUsageInvalidRecordsDropped(t *testing.T) {
 		usageReport(func(r *RawUsage) {
 			r.Outcome, r.Metrics, r.Cost, r.Provider, r.ExternalRef, r.Environment = "Insufficient", nil, nil, "", "", "Bad Env"
 		}),
+		// D3: fleet joins on sha256 only; evidenceingest refuses sha512, so a
+		// sha512-keyed report would orphan its revision.
+		usageReport(func(r *RawUsage) { r.Digest = "sha512:" + strings.Repeat("a", 128) }),
 	}
 	snap := usageSnap(t, 0, ordersFleet(), append(bad, usageReport()))
 	if len(snap.Usage) != 1 {
 		t.Errorf("usage = %+v", snap.Usage)
 	}
 	for _, l := range snap.Limitations {
-		if l.Code == LimitationSourceRecordInvalid && l.Message == "6 usage records were invalid and dropped" {
+		if l.Code == LimitationSourceRecordInvalid && l.Message == "7 usage records were invalid and dropped" {
 			return
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
@@ -107,7 +108,7 @@ func ingestExtensions(snap *FleetSnapshot, src Source, col *Collection, now time
 // evidence bound, and an observedAt no more than MaxProvisioningClockSkew
 // after the time it was accepted.
 func validExtension(raw RawExtension, now time.Time) bool {
-	if !raw.Verified || raw.Service == "" || !contract.ValidOCIDigest(raw.Digest) || !contract.NamespacedRef(raw.Ref) ||
+	if !raw.Verified || raw.Service == "" || !digest.Valid(raw.Digest) || !contract.NamespacedRef(raw.Ref) ||
 		raw.ObservedAt.IsZero() || !evidence.Outcome(raw.Outcome).Valid() || raw.Producer == "" ||
 		!printable(raw.Producer) || aheadOfAccept(raw.ObservedAt, raw.AcceptedAt, now) {
 		return false

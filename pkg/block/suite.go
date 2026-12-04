@@ -6,10 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	mmsemver "github.com/Masterminds/semver/v3"
-
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -188,7 +187,7 @@ func CheckParams(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 func identityCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	at := b.Ref.String()
-	if _, err := mmsemver.StrictNewVersion(b.Version); err != nil {
+	if _, err := semver.Parse(b.Version, semver.Strict); err != nil {
 		out = append(out, *refusal.New(refusal.ContractInvalid, "service.version", fmt.Sprintf("%s declares version %q, which is no semver version", at, b.Version)))
 	}
 	if trust := k.facts(ctx).Trust; b.Provenance.Signer != "" && trust != nil && !slices.Contains(trust.Signers, b.Provenance.Signer) {

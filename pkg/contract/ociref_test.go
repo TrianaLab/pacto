@@ -1,6 +1,7 @@
 package contract_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -288,9 +289,21 @@ func TestOCIRepository(t *testing.T) {
 		"oci://ghcr.io/acme/app:1.0.0@sha256:ab": "ghcr.io/acme/app",
 		"localhost:5000/acme/app":                "localhost:5000/acme/app",
 		"localhost:5000/acme/app:1.0.0":          "localhost:5000/acme/app",
+		"oci://h:5000/a/b":                       "h:5000/a/b",
+		"h/a/b@sha256:00":                        "h/a/b",
 	} {
 		if got := contract.OCIRepository(ref); got != want {
 			t.Errorf("OCIRepository(%q) = %q, want %q", ref, got, want)
 		}
+	}
+}
+
+func TestOCIReferenceRequireDigestAndHost(t *testing.T) {
+	t.Parallel()
+	pinned, _ := contract.ParseOCIReference("localhost:5000/a/b:1.0.0@sha256:" + strings.Repeat("a", 64))
+	tagged, _ := contract.ParseOCIReference("ghcr.io/a/b:1.0.0")
+	sha512, _ := contract.ParseOCIReference("ghcr.io/a/b@sha512:" + strings.Repeat("a", 128))
+	if pinned.RequireDigest() != nil || tagged.RequireDigest() == nil || sha512.RequireDigest() == nil || pinned.Host() != "localhost:5000" {
+		t.Fatalf("pinned %+v tagged %+v sha512 %+v", pinned, tagged, sha512)
 	}
 }

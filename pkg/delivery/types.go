@@ -1,8 +1,6 @@
 package delivery
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -139,8 +138,7 @@ type OperationType struct {
 // Digest is the sha256 of the descriptor's encoding/json bytes. Records cite it.
 func (t OperationType) Digest() string {
 	b, _ := json.Marshal(t)
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // Deadlines returns the type's approval and execution deadlines, with the

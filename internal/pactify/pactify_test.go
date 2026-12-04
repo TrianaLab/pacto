@@ -524,7 +524,7 @@ func TestApplyFailures(t *testing.T) {
 }
 
 func TestHelpers(t *testing.T) {
-	if refRepo("oci://r.io/a/b:1.0.0") != "r.io/a/b" || refRepo("oci://r.io:5000/a@sha256:x") != "r.io:5000/a" {
+	if contract.OCIRepository("oci://r.io/a/b:1.0.0") != "r.io/a/b" || contract.OCIRepository("oci://r.io:5000/a@sha256:x") != "r.io:5000/a" {
 		t.Error("refRepo")
 	}
 }

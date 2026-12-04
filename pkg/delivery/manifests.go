@@ -6,8 +6,6 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // GateManifests refuses a promote whose deploy artifact reaches outside the
@@ -362,8 +361,7 @@ func (in *ManifestInspection) readChartValues(files []tarFile, target ManifestTa
 			in.Unread = append(in.Unread, target.ValuesFile+" in this version is not valid YAML")
 			return
 		}
-		sum := sha256.Sum256(f.data)
-		in.ValuesFile, in.ValuesDigest, in.Values = target.ValuesFile, "sha256:"+hex.EncodeToString(sum[:]), values
+		in.ValuesFile, in.ValuesDigest, in.Values = target.ValuesFile, digest.Of(f.data), values
 	case target.HelmRelease != "" && target.Environment != "":
 		if _, ok := file(envFile); ok {
 			in.Unread = append(in.Unread, "the chart carries "+envFile+", and HelmRelease "+target.HelmRelease+

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // Text writes the plan as the terminal reads it: the detected values, one
@@ -289,7 +291,7 @@ func rev(ref string) string {
 	if !ok {
 		return ref
 	}
-	return "sha256:" + d[:min(12, len(d))]
+	return digest.Short(digest.Prefix + d)
 }
 
 // cell is s, or "-" for an empty cell.

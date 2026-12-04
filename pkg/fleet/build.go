@@ -25,6 +25,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -247,8 +248,7 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 		// than a partial hash.
 		return "sha256:unavailable"
 	}
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return pdigest.Of(data)
 }
 
 // ContentID is the snapshot's clock-free content identity: SnapshotID's hash
