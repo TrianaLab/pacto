@@ -61,6 +61,8 @@ It writes `recorder.key`, the PKCS#8 private key (mode 0600), and
 the default algorithm stays `ecdsa-p256`, because ML-DSA signatures are 2.4 to
 4.6 KB and not every verifier reads them yet.
 
+### Requiring post-quantum signatures
+
 A trust config can require ML-DSA signatures for some kinds of record with
 `requirePostQuantum`. It lists `record`, `runner`, `template`, `policy` or
 `publisher`, the last for a trust config passed with `--trust-key` on an
@@ -96,6 +98,8 @@ the dashboard alike.
 The delivery policy's signers (`delivery.publishers.policySigners`) are a
 trust config: list `policy` in its `requirePostQuantum` and only an ML-DSA
 policy key verifies the policy.
+
+### Evidence envelopes and the installation key
 
 Evidence envelopes take an ML-DSA key too. Create one with
 `pacto evidence keygen --algorithm ml-dsa-65`: the private key is a PKCS#8
