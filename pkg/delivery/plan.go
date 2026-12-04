@@ -462,7 +462,7 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
-		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
+		return fmt.Sprintf("NotPermitted: %s may not raise %s: ask a person to propose it", ClassPhrase(in.Class), in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
 	case in.Spec.Facet == FacetProvision && in.Spec.Environment == "" && !sameRef(in.Spec.Params.From, in.LastProvisioned):

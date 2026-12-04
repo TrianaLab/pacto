@@ -73,7 +73,7 @@ func (r *OperationReconciler) refusal(ctx context.Context, op *dv1.Operation, st
 	case s.Facet != t.Facet:
 		return fmt.Sprintf(string(refusal.WrongFacet)+": %s changes the %s facet, not %s", s.Type, t.Facet, s.Facet), nil
 	case !delivery.MayRaise(s.Type, op.Status.ActorClass, s.Witnessed):
-		return fmt.Sprintf(string(refusal.NotPermitted)+": a %s actor may not raise %s", op.Status.ActorClass, s.Type), nil
+		return fmt.Sprintf(string(refusal.NotPermitted)+": %s may not raise %s: ask a person to propose it", delivery.ClassPhrase(op.Status.ActorClass), s.Type), nil
 	}
 	if code, why := delivery.AdmitPrincipal(s, op.Status.ActorClass, r.Policy); code != "" {
 		return string(code) + ": " + why, nil

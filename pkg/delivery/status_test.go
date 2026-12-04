@@ -374,7 +374,7 @@ func TestStageStateMatchesBoard(t *testing.T) {
 func TestClassPhrase(t *testing.T) {
 	for c, want := range map[ActorClass]string{ClassHuman: "a person", ClassAgent: "an agent", ClassBreakGlass: "a break-glass caller",
 		ClassController: "a controller", "robot": "a robot caller"} {
-		if got := classPhrase(c); got != want {
+		if got := ClassPhrase(c); got != want {
 			t.Errorf("%s: %q", c, got)
 		}
 	}
