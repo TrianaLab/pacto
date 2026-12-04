@@ -1289,3 +1289,12 @@ describe('agent parity', () => {
     expect(offenders, 'operations a view calls with no agent path in internal/cli/testdata/agent-paths.yaml').toEqual([]);
   });
 });
+
+// Svelte drops the space that opens a block's text ({#if x} · y renders "x· y", M12d): in the port a separator that opens a block
+// is written {' · '}, so the reader always sees "x · y".
+describe('no separator space lost at the start of a block', () => {
+  it('writes {\' · \'} where a block opens with a separator', () => {
+    const bad = files.filter((f) => PORT.test(f.rel) && f.rel.endsWith('.svelte') && /\{(#if [^}]*|:else[^}]*|#each [^}]*)\} · /.test(f.body)).map((f) => f.rel);
+    expect(bad).toEqual([]);
+  });
+});
