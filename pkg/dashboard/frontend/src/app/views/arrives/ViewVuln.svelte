@@ -16,11 +16,13 @@
   import Copyable from '../entity/Copyable.svelte';
   import AsOf from '../entity/AsOf.svelte';
   import CodeBtn from '../entity/CodeBtn.svelte';
+  import AudMini from '../entity/AudMini.svelte';
+  import type { Aud } from '../../data/api/entity.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, q, G } from '../../kit/kit.ts';
   import { vCount, vLine, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, type AffectedItem, type VGate } from '../../data/api/vulns.ts';
   import type { ProductAffected } from '../../../lib/api.ts';
-  let { id, adv, gates }: { id: string; adv: ProductAffected | null; gates: VGate[] | null } = $props();
+  let { id, adv, gates, aud = null }: { id: string; adv: ProductAffected | null; gates: VGate[] | null; aud?: Aud | null } = $props();
   const VLENS = '#/?show=all&lens=security';
   // a drawer address names one drawer: opening or closing one clears the other's key
   const vHref = (o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), { focus: '', do: '', ...o });
@@ -49,7 +51,7 @@
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
     lt: 'Revisions that carry it', rt: `Who depends on them (${cons.length})`,
-    left: S.concat(unk.slice(0, 3)).map((it): FocusNode => ({ label: it.status === 'unknown' ? it.service : `${it.service} ${revOf(it)}`, sub: it.status === 'unknown' ? `${owner(it)} · never safe` : it.status === 'notAffected' ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: grp(it), tone: st(it), muted: it.status === 'notAffected', href: vHref({ focus: 'svc:' + it.service }),
+    left: S.concat(unk.slice(0, 3)).map((it): FocusNode => ({ label: it.status === 'unknown' ? it.service : `${it.service} ${revOf(it)}`, sub: it.status === 'unknown' ? `${owner(it)} · never safe` : it.status === 'notAffected' ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: grp(it), tone: st(it), muted: it.status === 'notAffected', href: vHref({ focus: 'svc:' + it.service }), mark: true,
       edge: it.status === 'unknown' ? { label: `Unknown: ${it.reason ?? 'no evidence'}`, style: 'dot' } : it.status === 'notAffected' ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: st(it) } })),
     right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
   });
@@ -71,8 +73,14 @@
   const vexDoc = (it: AffectedItem) => JSON.stringify({ '@context': 'https://openvex.dev/ns/v0.2.0', statements: [{ vulnerability: { name: id }, products: [{ '@id': `${it.service}@${it.revision.digest || '<image digest>'}` }], status: 'not_affected', justification: 'vulnerable_code_not_in_execute_path', impact_statement: '<the owner\'s reason>' }] }, null, 2);
   const fit = $derived(f.startsWith('svc:') ? L.find((it) => it.service === f.slice(4)) : undefined);
   const owners = $derived(c?.owners.length ?? 0);
-  // the Code view: the same answer pacto fleet affected prints (JSON is YAML), read-only
-  const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [{ name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) }] } : null);
+  // the Code view (the mockup's vCode): the same answer pacto fleet affected prints (JSON is YAML), read-only, beside what
+  // each action writes: the VEX statement, the exception's plan and the gate the Stages declare
+  const code = $derived(adv ? { title: id, ref: 'read-only fleet answer', cmd, mcp: 'pacto_fleet_affected', files: [
+    { name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) },
+    ...(A[0] ? [{ name: 'vex-statement.yaml', kind: 'VexStatement (record a VEX statement)', text: vexDoc(A[0]) }] : []),
+    { name: 'exception.yaml', kind: 'VulnerabilityException (add an exception, a person approves)', text: `# the block plan body (POST /api/block/plan, pacto_block_plan); a person who owns the service signs it\n# ${excCmd}\nkind: service\nname: ${excFor?.service ?? '<service>'}\nacceptVulnerability:\n  id: ${id}\n  until: <date, at most 90 days ahead>\n  reason: <the owner's mitigation>` },
+    ...(G0 ? [{ name: 'gate.yaml', kind: `Stage gate (the way into ${G0.into})`, text: `# the Stages into ${G0.into}: ${G0.rule}\nspec:\n  gates:\n    vulnerabilities:\n      minSeverity: ${G0.min}\n      maxScanAge: ${G0.age}` }] : []),
+  ] } : null);
   const audHref = $derived('#/audit?' + new URLSearchParams({ act: 'sbomAttached,scanAttached,vexAttached', obj: S.map((it) => it.service).join(','), range: '90d' }).toString());
 </script>
 
@@ -98,6 +106,7 @@
   {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {G0.age}</span></h2>
     <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}"><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span>{#if g.code}<span class="mono vg-c">{g.code}</span>{/if}</a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Severity threshold and scan freshness</a></p></section>{/if}
+  {#if aud}<AudMini {aud} ref="vulnerability/{id}" />{/if}
   <Tv n={plural(L.length + cons.length, 'row')}><Table cols={[{ l: 'Service', w: '22%', v: (it) => it.service }, { l: 'Revision', w: '12%', v: (it) => revOf(it) }, { l: 'State', w: '16%', v: (it) => it.status === 'unknown' ? `Unknown (${it.reason})` : it.status === 'notAffected' ? 'not affected (VEX)' : it.status }, { l: 'Where', w: '22%', v: (it) => where(it) }, { l: 'Package', w: '12%', v: (it) => pkgOf(it) || 'Unknown' }, { l: 'Owner', w: '16%', v: (it) => owner(it) }]} rows={L.map((it) => ({ ...it, _muted: it.status === 'notAffected' }))} label="Affected revisions" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '40%', v: (x) => x.name }, { l: 'Owner', w: '30%', v: (x) => x.owner || 'no owner' }, { l: 'Calls', w: '30%', v: (x) => x.via }]} rows={cons} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} />{#if (adv.total ?? 0) > L.length}<p class="more">{plural(adv.total - L.length, 'more revision')} past this page: <span class="mono">{cmd}</span> lists them all.</p>{/if}</Tv>
   <Cli s={cmd} mcp="pacto_fleet_affected" />
   {#if f === 'pkg'}<Drawer title={pkg} closeHref={vHref()} foot={closeFoot}><dl class="kvg"><dt>advisory</dt><dd>{id} · <Sw status={TONE[sev] ?? 'unknown'} word={sev} /></dd>{#if purl}<dt>package</dt><dd><Copyable full={purl} /></dd>{/if}{#if fix}<dt>fixed in</dt><dd>{fix}</dd>{/if}<dt>matched</dt><dd>{line}</dd></dl></Drawer>

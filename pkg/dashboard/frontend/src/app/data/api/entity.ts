@@ -7,6 +7,7 @@
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { AUD_CHAIN } from './ops.ts';
+import { stageFile } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -193,7 +194,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
   const r = s.security?.running?.[0] ?? s.security?.newest;
   if (!r) return null;
   const x = r.security;
-  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
+  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '' };
 }
 
 // obsUrlOf: the evidence URL of the revision's observability readiness claim, when it declares one as an http(s) URL
@@ -313,7 +314,9 @@ export async function loadService(name: string) {
   const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
-  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
+  // the mockup's Code: the contract and the first two Stages that deliver it, as the delivery read reports them
+  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e) => e.service === name).slice(0, 2).map((e) => stageFile(name, e))] };
+  return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -397,7 +400,7 @@ function provOf(r: RevisionDetail['revision']): Prov {
     source: r.provenance?.source ?? '', sig: b?.signature ?? null, ownerRight: b?.ownerRight ? { allowed: b.ownerRight.allowed, message: b.ownerRight.message ?? '' } : null,
     signers: (b?.signers ?? []).map((x) => x.subject), checkedAt: b?.checkedAt ?? '',
     referrers: b && !b.referrersUnavailable ? (b.referrers?.items ?? []).map((x) => ({ type: x.artifactType, digest: x.digest })) : null, referrersWhy: b?.referrersUnavailable ?? (b ? '' : 'Pacto read this revision without its bundle'),
-    sbom: sb ? { format: SBOM_FORMAT[sb.format ?? ''] ?? sb.format ?? 'unknown format', packages: sb.packages, licenses: (sb.licenses ?? []).map((l) => ({ id: l.license, n: l.count })), other: sb.otherLicensed ?? 0 } : null,
+    sbom: sb ? { format: [SBOM_FORMAT[sb.format ?? ''] ?? sb.format ?? 'unknown format', sb.version].filter(Boolean).join(' '), packages: sb.packages, licenses: (sb.licenses ?? []).map((l) => ({ id: l.license, n: l.count })), other: sb.otherLicensed ?? 0 } : null,
   };
 }
 
