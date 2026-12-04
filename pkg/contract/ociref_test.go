@@ -307,3 +307,33 @@ func TestOCIReferenceRequireDigest(t *testing.T) {
 		t.Fatalf("pinned %+v tagged %+v sha512 %+v", pinned, tagged, sha512)
 	}
 }
+
+// TestParseOCIReferenceGrammar pins the repository and registry grammar
+// (OCI distribution): lowercase path components joined by '.', '_', '__' or
+// '-' runs, and a host[:port] registry.
+func TestParseOCIReferenceGrammar(t *testing.T) {
+	t.Parallel()
+	for ref, ok := range map[string]bool{
+		"ghcr.io/acme/svc":              true,
+		"localhost:5000/acme/svc:1.0.0": true,
+		"127.0.0.1:41234/a_b/c__d/e--f": true,
+		"my-registry.example.com/a.b/c": true,
+		"GHCR.io/acme/svc":              true, // host names are case-insensitive
+		"ghcr.io/Acme/svc":              false,
+		"ghcr.io/acme/svc!":             false,
+		"ghcr.io/acme//svc":             false,
+		"ghcr.io/acme/-svc":             false,
+		"ghcr.io/acme/svc-":             false,
+		"ghcr.io/acme/a___b":            false,
+		"ghcr.io/acme/a..b":             false,
+		"ghcr.io/acme/svc/":             false,
+		"ghcr.io:x/acme/svc":            false,
+		"gh_cr.io/acme/svc":             false,
+		"https:/acme/svc":               false,
+		"ghcr.io/acme svc":              false,
+	} {
+		if _, err := contract.ParseOCIReference(ref); (err == nil) != ok {
+			t.Errorf("ParseOCIReference(%q) err = %v, want ok %v", ref, err, ok)
+		}
+	}
+}

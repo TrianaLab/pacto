@@ -32,7 +32,7 @@ func TestPatternsStayShallow(t *testing.T) {
 	res := []*regexp.Regexp{ociTagRe, ociDigestRe, nameSeparatorRE, surfacePortRE, surfaceClientRE,
 		surfaceSourceRE, inferredHostRE, inferredKeyRE, inferredCatalogRE, identitySegmentRE, clusterObjectRE,
 		clusterLabelKeyRE, clusterVersionsRE, coverageReasonRE, depRefKeyRE, depCompatKeyRE,
-		breakExpiresKeyRE, breakExpiresDateRE, inferredFromRE, pinnedRefRE, acceptanceFieldRE, draftTagRE,
+		breakExpiresKeyRE, breakExpiresDateRE, inferredFromRE, ociRepoRe, ociRegistryRe, acceptanceFieldRE, draftTagRE,
 		unknownFieldRe, pathIndexRe}
 	for _, re := range sourceForms {
 		res = append(res, re)

@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
@@ -57,11 +57,6 @@ type Catalog struct {
 	Identity string `json:"identity" yaml:"identity"`
 	Issuer   string `json:"issuer" yaml:"issuer"`
 }
-
-var (
-	// ociRef is host[:port]/path[:tag][@digest], with no scheme.
-	ociRef = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$`)
-)
 
 // ParseTrust reads a trust list (the chart's blocks values, the operator's
 // blocks.yaml, --trust-file): strict, so an unknown key is refused, and
@@ -146,10 +141,17 @@ func (c Catalog) validate() error {
 	if !k8sname.Label(c.Name) {
 		return fmt.Errorf("name %q is not a DNS label", c.Name)
 	}
-	if !ociRef.MatchString(strings.TrimPrefix(c.Ref, "oci://")) {
+	if !trustedRef(c.Ref) {
 		return fmt.Errorf("ref %q is not an OCI reference", c.Ref)
 	}
 	return nil
+}
+
+// trustedRef reports whether ref names a catalog a trust list can hold: an
+// OCI reference with a lowercase registry, pinned by sha256 if pinned at all.
+func trustedRef(ref string) bool {
+	r, err := contract.ParseOCIReference(contract.TrimOCIScheme(ref))
+	return err == nil && r.Registry == strings.ToLower(r.Registry) && (r.Digest == "" || r.RequireDigest() == nil)
 }
 
 // fields refuses an empty, overlong or control-character value.

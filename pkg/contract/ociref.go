@@ -8,10 +8,14 @@ import (
 )
 
 // ociTagRe matches the OCI tag grammar; ociDigestRe matches sha256/sha512
-// digests with the correct hex length.
+// digests with the correct hex length. ociRepoRe is the OCI distribution
+// repository grammar and ociRegistryRe a host[:port], case-insensitive as
+// host names are.
 var (
-	ociTagRe    = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
-	ociDigestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$|^sha512:[0-9a-f]{128}$`)
+	ociRepoRe     = regexp.MustCompile(`^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$`)
+	ociRegistryRe = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*(?::[0-9]+)?$`)
+	ociTagRe      = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
+	ociDigestRe   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$|^sha512:[0-9a-f]{128}$`)
 )
 
 // InferredRepository is the installation repository that holds the inferred
@@ -155,8 +159,9 @@ func (r OCIReference) RequireDigest() error {
 //	registry/repo@sha256:<64 hex>
 //	registry/repo:tag@sha256:<64 hex>
 //
-// Tags must match the OCI tag grammar and digests must be a well-formed
-// sha256/sha512 digest; malformed tags or digests are rejected.
+// The registry must be a host[:port], the repository must match the OCI
+// distribution grammar, tags the OCI tag grammar and digests a well-formed
+// sha256/sha512 digest; anything else is rejected.
 func ParseOCIReference(s string) (OCIReference, error) {
 	if s == "" {
 		return OCIReference{}, fmt.Errorf("empty OCI reference")
@@ -180,6 +185,12 @@ func ParseOCIReference(s string) (OCIReference, error) {
 	}
 	if ref.Repository == "" {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: empty repository")
+	}
+	if !ociRegistryRe.MatchString(ref.Registry) {
+		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed registry %q", ref.Registry)
+	}
+	if !ociRepoRe.MatchString(ref.Repository) {
+		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed repository %q (lowercase letters, digits and '.', '_', '-' separators)", ref.Repository)
 	}
 	if ref.Tag != "" && !ociTagRe.MatchString(ref.Tag) {
 		return OCIReference{}, fmt.Errorf("invalid OCI reference: malformed tag %q", ref.Tag)

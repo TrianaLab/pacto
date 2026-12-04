@@ -1346,8 +1346,6 @@ var (
 	// cluster id, then namespace/kind/name. pkg/contract imports no fleet, so
 	// a fleet test keeps the two in step.
 	inferredFromRE = regexp.MustCompile(`^k8s:([^/\s]+/)?[^/\s]+/[^/\s]+/[^/\s]+$`)
-	// pinnedRefRE is a repository pinned by digest.
-	pinnedRefRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*[a-z0-9]@sha256:[0-9a-f]{64}$`)
 	// acceptanceFieldRE is the record field a range is accepted on.
 	acceptanceFieldRE = regexp.MustCompile(`^dependencies\[[^\[\]]+\]\.compatibility$`)
 	draftTagRE        = regexp.MustCompile(`^draft-[1-9][0-9]*$`)
@@ -1555,10 +1553,17 @@ func checkBaseline(b *InferredBaseline) error {
 	if _, err := semver.Parse(b.Version, semver.Strict); err != nil {
 		return fmt.Errorf(".baseline.version %q is not a version", b.Version)
 	}
-	if !pinnedRefRE.MatchString(b.Bundle) || (b.Deploy != "" && !pinnedRefRE.MatchString(b.Deploy)) {
+	if !pinnedRef(b.Bundle) || (b.Deploy != "" && !pinnedRef(b.Deploy)) {
 		return errors.New(".baseline.bundle and .deploy are <repository>@sha256:<64 hex>")
 	}
 	return nil
+}
+
+// pinnedRef reports whether ref is a repository pinned by a sha256 digest,
+// with no tag: <repository>@sha256:<64 hex>.
+func pinnedRef(ref string) bool {
+	r, err := ParseOCIReference(ref)
+	return err == nil && r.Tag == "" && r.RequireDigest() == nil
 }
 
 // checkDraftRef is why r cannot name the draft a declaration accepted, or nil.
@@ -1568,7 +1573,7 @@ func checkDraftRef(r *InferredDraft) error {
 		return nil
 	case !draftTagRE.MatchString(r.Tag):
 		return fmt.Errorf(".draft.tag is %q, want draft-<n>", r.Tag)
-	case !pinnedRefRE.MatchString(r.Digest):
+	case !pinnedRef(r.Digest):
 		return errors.New(".draft.digest is <repository>@sha256:<64 hex>")
 	case r.Asker.Class == SignerClassHuman:
 		return errors.New(".draft.asker: a draft is never signed by a person")
