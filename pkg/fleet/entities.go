@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
@@ -491,7 +492,8 @@ func (r EntityRef) RateBase() int {
 
 // crossKind holds the owners and domains a filter of the OTHER kind relates to,
 // computed once per answer: the owners with a service in the BusinessDomain
-// filter, and the domains with a service the OwnerKey filter's owner claims. A
+// filter, and the domains with a service the Owner or OwnerKey filter's owner
+// claims (D7: the domains the owner page lists). A
 // golden path is no service of its owner's estate, so it relates neither. Each
 // set is nil when its filter is absent, or the query does not name the kind, or
 // names services too: an every-kind query (the CLI and MCP default, which name
@@ -499,7 +501,10 @@ func (r EntityRef) RateBase() int {
 // service, so a domain query never gains owner rows and an owner query never
 // gains domain rows.
 type crossKind struct {
-	ownersInDomain, domainsOfOwner map[string]bool
+	ownersInDomain map[string]bool
+	// ownerSearch and ownerIdentity are the Owner and OwnerKey filters' matchers,
+	// each carrying the domains its owner claims a service in.
+	ownerSearch, ownerIdentity ownerMatcher
 	// clusterServices and clusterRevisions are the services with a target in
 	// EntityFilter.Cluster and the revisions a target there runs.
 	clusterServices  map[ServiceKey]bool
@@ -519,18 +524,31 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 			}
 		}
 	}
-	if f.OwnerKey != "" && only(KindDomain) {
-		x.domainsOfOwner = map[string]bool{}
-		for _, s := range q.snap.Services {
-			if !s.Template && s.BusinessDomain != "" && q.matchOwnerKey(s, f.OwnerKey) {
-				x.domainsOfOwner[s.BusinessDomain] = true
-			}
+	x.ownerSearch, x.ownerIdentity = ownerSearch(f.Owner), ownerIdentity(f.OwnerKey)
+	if only(KindDomain) {
+		if f.Owner != "" {
+			x.ownerSearch.domains = q.domainsOwned(x.ownerSearch.pred)
+		}
+		if f.OwnerKey != "" {
+			x.ownerIdentity.domains = q.domainsOwned(x.ownerIdentity.pred)
 		}
 	}
 	if f.Cluster != "" {
 		x.clusterServices, x.clusterRevisions = q.clusterMembers(f.Cluster)
 	}
 	return x
+}
+
+// domainsOwned are the business domains of the services whose owner claims
+// satisfy pred. A golden path is no service of its owner's estate.
+func (q *Query) domainsOwned(pred func(contract.Owner) bool) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range q.snap.Services {
+		if !s.Template && s.BusinessDomain != "" && q.ownerClaims(s, pred) {
+			out[s.BusinessDomain] = true
+		}
+	}
+	return out
 }
 
 // entityLimitations are the limitations a filter derives at query time: a
@@ -743,7 +761,7 @@ func validateFilterCombos(f EntityFilter) error {
 		field, value string
 		kinds        []EntityKind
 	}{
-		{"owner", f.Owner, []EntityKind{KindService, KindRevision, KindTarget, KindOwner, KindRepository}},
+		{"owner", f.Owner, []EntityKind{KindService, KindRevision, KindTarget, KindOwner, KindDomain, KindRepository}},
 		{"ownerKey", f.OwnerKey, []EntityKind{KindService, KindRevision, KindTarget, KindOwner, KindDomain, KindRepository}},
 		{"hasNonCompliant", boolValue(f.HasNonCompliant), []EntityKind{KindOwner, KindDomain}},
 		{"sourceKind", f.SourceKind, []EntityKind{KindSource}},
@@ -1060,8 +1078,8 @@ func (q *Query) owners() []string {
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 	return matchScalarFields(r, f) &&
 		q.matchEntityTextOrClass(r, f) &&
-		(f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
-		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&
+		(f.Owner == "" || q.entityOwned(r, x.ownerSearch)) &&
+		(f.OwnerKey == "" || q.entityOwned(r, x.ownerIdentity)) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
@@ -1359,54 +1377,62 @@ func matchEntityText(r EntityRef, text string) bool {
 	return false
 }
 
-// entityOwnedBy reports whether the referenced entity is associated with owner,
-// using the same structured [contract.Owner.MatchesFilter] semantics (a
-// case-insensitive substring over team, DRI and contacts) that attention and the
-// rest of the product layer use - never a bare exact display-string comparison.
-// A service (and the targets that belong to it) is asked through [Query.ownerClaims],
-// so both co-owners of a disputed service can find it; a revision is asked for
-// the claim the owner page reads ([revisionClaim]), so a claim the owner rule
-// refused never matches. A source has no owner and never matches.
-// Every reference here comes from [candidateRefs], so its key maps to a real record.
-func (q *Query) entityOwnedBy(r EntityRef, owner string) bool {
-	switch r.Kind {
-	case KindService:
-		return q.matchOwner(q.snap.Services[ServiceKey(r.Key)], owner)
-	case KindRevision:
-		return revisionClaim(q.snap, q.snap.Revisions[RevisionKey(r.Key)]).MatchesFilter(owner)
-	case KindTarget:
-		return q.matchOwner(q.snap.Services[ServiceKey(r.ParentService)], owner)
-	case KindOwner:
-		// An owner entity carries no contacts, so the search is over the NAME it was
-		// declared under — the label, not the canonical key, whose namespace prefix is
-		// identity rather than anything a reader typed.
-		return strings.Contains(strings.ToLower(ownerEntityRef(r.Key).Label), strings.ToLower(owner))
-	case KindRepository:
-		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return q.matchOwner(s, owner) })
-	default:
-		return false
+// ownerMatcher is one owner question: pred asks a declared owner, entity asks an
+// owner entity's canonical key, and domains are the business domains the
+// question's owner claims a service in (see [crossKind]).
+type ownerMatcher struct {
+	pred    func(contract.Owner) bool
+	entity  func(key string) bool
+	domains map[string]bool
+}
+
+// ownerSearch is free-text owner SEARCH ([contract.Owner.MatchesFilter], a
+// case-insensitive substring over team, DRI and contacts). An owner entity carries
+// no contacts, so it is searched by the NAME it was declared under (the label,
+// not the canonical key, whose namespace prefix is identity rather than anything
+// a reader typed).
+func ownerSearch(owner string) ownerMatcher {
+	lower := strings.ToLower(owner)
+	return ownerMatcher{
+		pred:   func(o contract.Owner) bool { return o.MatchesFilter(owner) },
+		entity: func(key string) bool { return strings.Contains(strings.ToLower(ownerEntityRef(key).Label), lower) },
 	}
 }
 
-// entityOwnedByKey is [Query.entityOwnedBy]'s identity twin: the same walk over the
-// same declarations, asked with [contract.Owner.IsKey] instead of the substring
-// search, so a canonical owner link opens exactly the estate the owner page draws.
-// The two differ ONLY in the predicate; anything else would be a second ownership
-// model. An owner entity IS its key, so it is compared directly.
-func (q *Query) entityOwnedByKey(r EntityRef, key string, x crossKind) bool {
+// ownerIdentity is exact canonical owner IDENTITY ([contract.Owner.IsKey]), so a
+// canonical owner link opens exactly the estate the owner page draws. An owner
+// entity IS its key, so it is compared directly.
+func ownerIdentity(key string) ownerMatcher {
+	return ownerMatcher{
+		pred:   func(o contract.Owner) bool { return o.IsKey(key) },
+		entity: func(k string) bool { return k == key },
+	}
+}
+
+// entityOwned is THE owner walk over an entity reference, shared by the
+// free-text and identity filters, which differ ONLY in the matcher: anything else
+// would be a second ownership model. A service (and the targets that belong to
+// it) is asked through [Query.ownerClaims], so both co-owners of a disputed
+// service can find it; a revision is asked for the claim the owner page reads
+// ([revisionClaim]), so a claim the owner rule refused never matches; a domain is
+// kept when the owner claims a service in it, as the owner page lists it. A source
+// has no owner and never matches. Every reference here comes from
+// [candidateRefs], so its key maps to a real record.
+func (q *Query) entityOwned(r EntityRef, m ownerMatcher) bool {
+	service := func(s *ServiceRecord) bool { return q.ownerClaims(s, m.pred) }
 	switch r.Kind {
 	case KindService:
-		return q.matchOwnerKey(q.snap.Services[ServiceKey(r.Key)], key)
+		return service(q.snap.Services[ServiceKey(r.Key)])
 	case KindRevision:
-		return revisionClaim(q.snap, q.snap.Revisions[RevisionKey(r.Key)]).IsKey(key)
+		return m.pred(revisionClaim(q.snap, q.snap.Revisions[RevisionKey(r.Key)]))
 	case KindTarget:
-		return q.matchOwnerKey(q.snap.Services[ServiceKey(r.ParentService)], key)
+		return service(q.snap.Services[ServiceKey(r.ParentService)])
 	case KindOwner:
-		return r.Key == key
+		return m.entity(r.Key)
 	case KindDomain:
-		return x.domainsOfOwner[r.Key]
+		return m.domains[r.Key]
 	case KindRepository:
-		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return q.matchOwnerKey(s, key) })
+		return q.repositoryOwnedBy(r, service)
 	default:
 		return false
 	}
@@ -1414,7 +1440,7 @@ func (q *Query) entityOwnedByKey(r EntityRef, key string, x crossKind) bool {
 
 // entityFromSource reports whether the referenced entity was contributed by the
 // named source. An owner is derived, not sourced, and never matches. As in
-// [entityOwnedBy], every reference maps to a real record.
+// [Query.entityOwned], every reference maps to a real record.
 func (q *Query) entityFromSource(r EntityRef, source string) bool {
 	switch r.Kind {
 	case KindService:
