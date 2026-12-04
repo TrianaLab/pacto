@@ -268,7 +268,12 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 		entry := sn.Configurations[0]
 		// ponytail: the golden path names its postgresql configuration database,
 		// so the resource is invoices-database-staging.
-		entry.Name, entry.Values = "database", map[string]any{"class": "small"}
+		// The snippet's values hold each required property's default (or its
+		// first allowed value): the agent keeps them and picks class small.
+		if entry.Values == nil {
+			entry.Values = map[string]any{}
+		}
+		entry.Name, entry.Values["class"] = "database", "small"
 		for _, param := range p.Parameters {
 			if param.Required && param.Default != nil && entry.Values[param.Path] == nil {
 				entry.Values[param.Path] = param.Default
