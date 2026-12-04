@@ -205,11 +205,11 @@ func TestProductOverviewAndNeighborhoodHrefs(t *testing.T) {
 // TestProductOverviewFirstRisksHrefs: every first-risk item opens its entity,
 // and an unknown line stays unknown with no item.
 func TestProductOverviewFirstRisksHrefs(t *testing.T) {
-	svc := fleet.EntityRef{Kind: fleet.KindService, Key: "app", Label: "app"}
+	svc := fleet.RiskItem{Kind: fleet.KindService, Key: "app", Code: "UNOWNED_SERVICE"}
 	ov := ToOverview(&fleet.Overview{FirstRisks: fleet.FirstRisks{
 		UndeclaredCalls: fleet.RiskLine{Unknown: fleet.RiskNoTraceSource},
-		OutOfRange:      fleet.RiskLine{Count: 1, Items: []fleet.EntityRef{svc}},
-		Unowned:         fleet.RiskLine{Count: 2, Items: []fleet.EntityRef{svc, svc}},
+		OutOfRange:      fleet.RiskLine{Count: 1, Items: []fleet.RiskItem{svc}},
+		Unowned:         fleet.RiskLine{Count: 2, Items: []fleet.RiskItem{svc, svc}},
 	}})
 	fr := ov.FirstRisks
 	if fr.UndeclaredCalls.Unknown != fleet.RiskNoTraceSource || fr.UndeclaredCalls.Items != nil {
@@ -221,7 +221,7 @@ func TestProductOverviewFirstRisksHrefs(t *testing.T) {
 	}
 	for _, r := range risks {
 		if r.Href != Entity(fleet.KindService, "app") {
-			t.Errorf("first risk %q href %q", r.Label, r.Href)
+			t.Errorf("first risk %q href %q", r.Key, r.Href)
 		}
 	}
 }
