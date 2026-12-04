@@ -1004,12 +1004,13 @@ type EvidenceItem struct {
 // tell "10 of 10" from "10 of 500"; neither is a raw bounded
 // array that silently discards its total.
 type Overview struct {
-	Meta           ProductMeta      `json:"meta"`
-	Summary        OverviewSummary  `json:"summary"`
-	Attention      AttentionPreview `json:"attention"`
-	RecentEvidence EvidencePreview  `json:"recentEvidence"`
-	EntryPoints    []EntryPoint     `json:"entryPoints"`
-	FirstRisks     FirstRisks       `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
+	Meta           ProductMeta       `json:"meta"`
+	Summary        OverviewSummary   `json:"summary"`
+	Attention      AttentionPreview  `json:"attention"`
+	RecentEvidence EvidencePreview   `json:"recentEvidence"`
+	EntryPoints    []EntryPoint      `json:"entryPoints"`
+	FirstRisks     FirstRisks        `json:"firstRisks" doc:"The three risks to read first, each with up to three real items or why Pacto cannot tell"`
+	Security       *OverviewSecurity `json:"security,omitempty" doc:"The open advisories the running revisions carry; absent when no source read vulnerability evidence for a running revision"`
 }
 
 // Overview is the product landing summary, computed once per query (every
@@ -1027,7 +1028,7 @@ func (q *Query) Precompute() {
 // the immutable snapshot. The golden paths and their revisions are counted
 // apart.
 func (q *Query) buildOverview() *Overview {
-	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}}
+	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}, Security: q.overviewSecurity(q.snap.GeneratedAt)}
 	sum := &ov.Summary
 	for _, s := range q.snap.Services {
 		if s.Inferred() {

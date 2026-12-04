@@ -8007,6 +8007,40 @@ export interface components {
             paths?: number;
             unresolved: components["schemas"]["Fleet.OriginCount"];
         };
+        "Fleet.OverviewAdvisory": {
+            id: string;
+            /** Format: int64 */
+            production: number;
+            productionKnown: boolean;
+            /** Format: int64 */
+            services: number;
+            /** @enum {string} */
+            severity: "critical" | "high" | "medium" | "low" | "unknown";
+        };
+        "Fleet.OverviewSecurity": {
+            /** @description The open advisories a running revision carries, critical first, at most 3 */
+            advisories: components["schemas"]["Fleet.OverviewAdvisory"][] | null;
+            /**
+             * Format: int64
+             * @description The open advisories of critical severity
+             */
+            critical: number;
+            /**
+             * Format: int64
+             * @description Running services with vulnerability evidence read
+             */
+            services: number;
+            /**
+             * Format: int64
+             * @description Every open advisory a running revision carries
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Running services whose worst revision reads unknown (no SBOM, no fresh scan): never clean
+             */
+            unknown: number;
+        };
         "Fleet.OverviewSummary": {
             /** Format: int64 */
             ambiguousTargetLinks: number;
@@ -11536,6 +11570,8 @@ export interface components {
             firstRisks: components["schemas"]["ProductFirstRisks"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             recentEvidence: components["schemas"]["ProductEvidencePreview"];
+            /** @description The open advisories the running revisions carry; absent when no source read vulnerability evidence for a running revision */
+            security?: components["schemas"]["Fleet.OverviewSecurity"];
             summary: components["schemas"]["Fleet.OverviewSummary"];
         };
         ProductOwnerDetail: {

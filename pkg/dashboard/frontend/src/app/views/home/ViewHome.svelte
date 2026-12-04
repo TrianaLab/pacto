@@ -111,7 +111,7 @@
     <span class="ph-actions"><a class="btn" href="#/changes">Check a change</a></span>
   </div>
   {#if !fs}<ShowChip teams={extra.teams} />
-  <HomeNow inflight={extra.inflight} now={extra.now} />
+  <HomeNow inflight={extra.inflight} now={extra.now} sec={extra.sec} />
   <!-- the queue beside the map holds Waiting for you on any scope but the fleet's: two lists with one heading and two counts was home-11 -->
   {#if fleet}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
   <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
@@ -166,7 +166,7 @@
   <div class="modebar" id="modebar" hidden={!sec && !Fo} role="status">{#if Fo}{@const c1 = Fo.columns.find((c) => c.hop === -2)?.total ?? 0}{@const c2 = Fo.columns.find((c) => c.hop === 2)?.total ?? 0}{@const hid = Fo.columns.reduce((a, c) => a + c.total - c.n, 0)}<b>Focus: <bdi>{Fo.focus.name}</bdi></b>{#if fi}{' · '}<span style="--fg:var(--c-{fi.severity === 'error' ? 'err' : fi.severity === 'warning' ? 'warn' : 'info'})">{fi.severity === 'error' ? '✕' : fi.severity === 'warning' ? '▲' : 'i'} {attentionCategoryLabel(fi.category)}</span>{/if} · {fmt(Fo.callers)} call it · it calls {fmt(Fo.callees)}{#if Fo.hops > 1}{' · '}one more hop: {fmt(c1)} and {fmt(c2)}{/if}{#if hid}{' · '}{fmt(hid)} not shown{/if}
       <button type="button" class="btn" data-hops aria-pressed={Fo.hops > 1} onclick={() => focusService(Fo.focus.key, { item: fi, hops: Fo.hops > 1 ? 1 : 2 })}>{Fo.hops > 1 ? 'Direct neighbours only' : 'Show one more hop'}</button>
       <button type="button" class="btn" data-open onclick={() => (location.hash = svcLink({ name: Fo.focus.name, external: Fo.focus.external }))}>Open service</button>
-      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}<b>Security.</b> Services coloured by their highest open vulnerability. <span class="sec-k"><span><i class="sk sk-critical"></i>critical 0</span><span><i class="sk sk-high"></i>high 0</span><span><i class="sk sk-medium"></i>medium 0</span><span><i class="sk sk-vex"></i>not affected (VEX) 0</span><span><i class="sk sk-unknown"></i>Unknown: no SBOM {fmt(T?.services ?? 0)}</span></span> Pacto reads no vulnerability source yet, so every service is Unknown, never clean. <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
+      <button type="button" class="chip" data-back aria-pressed="true" onclick={() => exitFocus()}>← Back to whole fleet</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The map does not colour services by vulnerability yet: each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#' + (fs ? '/graph' : '/'), { lens: '' })}>Show everything</a>{/if}</div>
 
   <p class="summary" id="summary">{#each sumParts as [n, w], i (w)}{i ? ' · ' : ''}<b>{fmt(n)}</b> {w}{/each}</p>
 

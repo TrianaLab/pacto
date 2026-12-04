@@ -67,7 +67,9 @@ export let scopeReady: Promise<void> = Promise.resolve();
 
 // loadFrame reads the frame's figures once at boot; a failed read leaves its figure out.
 export async function loadFrame() {
-  const meRead = api.me().catch(() => null);
+  // a first read can fail while the engine starts (the browser demo) or the network blinks: the teams decide Home's whole
+  // layout, so the read is tried again before Home settles on the fleet's (a person with no team, or no answer at all)
+  const meRead = (async () => { for (let i = 0; ; i++) { try { return await api.me(); } catch { if (i === 2) return null; await new Promise((r) => setTimeout(r, 400 * (i + 1))); } } })();
   scopeReady = meRead.then((me) => {
     const mine = (me?.teams ?? []).filter((t) => t.label);
     scope.teams = mine.map((t) => t.label);

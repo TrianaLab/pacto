@@ -42,6 +42,51 @@ test.describe('UC-HOME', () => {
   });
 });
 
+// maintainer preview 2026-12-04: Waiting for you sits left of the map, as in the mockup, whatever order the reads land in:
+// a first /api/me that fails (an engine still starting) or answers late never opens Home on the whole fleet's layout,
+// where the queue moves on top and the map needs a long scroll
+test.describe('UC-HOME layout', () => {
+  for (const [name, wrap] of [['answers late', 'late'], ['fails once', 'fail']] as const) {
+    test(`[UC-HOME] edge: the queue stays left of the map when /api/me ${name}`, async ({ page }) => {
+      await page.addInitScript((mode) => {
+        let n = 0;
+        const iv = setInterval(() => {
+          const s = (window as unknown as { __pactoServe?: ((...a: unknown[]) => Promise<unknown>) & { w?: 1 } }).__pactoServe;
+          if (!s || s.w) return;
+          const w = Object.assign(async (m: string, p: string, ...r: unknown[]) => {
+            if (/^\/api\/me(\?|$)/.test(p) && n++ === 0) { if (mode === 'fail') throw new Error('the engine is starting'); await new Promise((res) => setTimeout(res, 2500)); }
+            return s(m, p, ...r);
+          }, { w: 1 as const });
+          (window as unknown as { __pactoServe: unknown }).__pactoServe = w;
+          clearInterval(iv);
+        }, 2);
+      }, wrap);
+      await open(page, '#/');
+      const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
+      await expect(q).toBeVisible();
+      const [qb, gb] = [await q.boundingBox(), await g.boundingBox()];
+      expect(qb && gb && qb.x + qb.width <= gb.x + 1 && Math.abs(qb.y - gb.y) < 2, 'the queue is left of the map, level with it').toBe(true);
+      await expect(page.locator('#wfy'), 'no Waiting for you above the map').toHaveCount(0);
+    });
+  }
+});
+
+// maintainer preview 2026-12-04: the security issues are reachable from Home: the critical advisory takes the oldest row
+// of Now (the mockup's homeAdv) and leads to its page, and the Security lens says what the evidence holds
+test.describe('UC-SECURITY-LENS from Home', () => {
+  test('[UC-SECURITY-LENS] happy: Home names the critical advisory and opens it', async ({ page }) => {
+    await open(page, '#/');
+    const row = page.locator('#home-now #home-adv');
+    await expect(row).toContainText(/critical advisor(y|ies) affects? \d+ services?, (\d+ in production|production unknown)/);
+    await expect(row.getByRole('link', { name: 'Security lens' })).toHaveAttribute('href', /lens=security/);
+    await row.locator('a[href^="#/vulnerabilities/"]').first().click();
+    await expect(page).toHaveURL(/#\/vulnerabilities\/CVE-/);
+    await open(page, '#/?show=all&lens=security');
+    await expect(page.locator('#modebar')).toContainText(/open advisor/);
+    await expect(page.locator('#modebar')).not.toContainText('reads no vulnerability source');
+  });
+});
+
 test.describe('UC-MAP', () => {
   test('[UC-MAP] happy: the graph draws the fleet and switches between groups, services and names', async ({ page }) => {
     await open(page, '#/graph');

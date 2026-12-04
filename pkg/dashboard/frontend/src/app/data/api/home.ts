@@ -1,6 +1,6 @@
 // Home's data (#600, phase M4): the getters the mockup's Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
-import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList } from '../../../lib/api.ts';
+import { api, type ApiError, type FeedAnswer, type FeedEvent, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
@@ -74,6 +74,8 @@ export type HomeExtra = {
   blocks?: { t: string; built: number; found: number }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
   installations?: { name: string; ok: boolean; total: number; asOf: string; doms: [string, number][] }[] | null;
+  // the open advisories the running revisions carry (the overview's security section); null when no source reads evidence
+  sec?: NonNullable<ProductOverview['security']> | null;
 };
 
 // readBlocks counts what Build draws (its own reads, loaded with Build's chunk): environments, ladders, gates, offerings
@@ -119,7 +121,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const who = frame.user?.email;
   const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
   const fleetWide = SCOPE.get() === 'fleet';
-  const [inf, stats, feed, ext, owners, cl, aud, blocks, st] = await Promise.all([
+  const [inf, stats, feed, ext, owners, cl, aud, blocks, st, ov] = await Promise.all([
     // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
     soft(api.deliveryInflight(sq)),
     soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
@@ -130,6 +132,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     who ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
     fleetWide ? soft(readBlocks()) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
+    soft(cached('home:overview', () => api.fleetOverview())),
   ]);
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
@@ -144,6 +147,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
     blocks,
+    sec: ov?.security ?? null,
     installations: st && (st.installations ?? []).map((g) => ({ name: g.name, ok: !g.error && g.completeness !== 'unknown', total: g.total, asOf: g.asOf ?? '', doms: (g.domains ?? []).map((d) => [d.domain, (d.services ?? []).length] as [string, number]) })),
   };
 }
