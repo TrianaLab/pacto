@@ -507,8 +507,21 @@ member_provisioning() {
 # member_namespace — the platform team creates the environment's namespace
 # in the member: Pacto places payments there by the environment's name, a
 # default placement that creates no namespace a person did not confirm.
+# With it the platform team lets the member's promoter keep the hub's trusted
+# root there (the Role delivery.publishers.trustedRootNamespaces renders on an
+# installation whose namespaces exist when it installs): the pointers it
+# creates verify against that copy.
 member_namespace() {
   vc create namespace "$ENV" --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "creating namespace $ENV in the member failed"
+  vc -n "$ENV" create role pacto-operator-delivery-trusted-root --verb=get,patch,delete --resource=secrets --resource-name=pacto-trusted-root \
+    --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "granting the member's promoter the trusted root in $ENV failed"
+  vc -n "$ENV" create role pacto-operator-delivery-trusted-root-create --verb=create --resource=secrets --dry-run=client -o yaml | vc apply -f - >/dev/null \
+    || fail "granting the member's promoter the trusted root in $ENV failed"
+  local r
+  for r in pacto-operator-delivery-trusted-root pacto-operator-delivery-trusted-root-create; do
+    vc -n "$ENV" create rolebinding "$r" --role="$r" --serviceaccount=pacto-delivery:pacto-operator-delivery --dry-run=client -o yaml | vc apply -f - >/dev/null \
+      || fail "binding the member's promoter to $r in $ENV failed"
+  done
 }
 # member_platform — what the platform team adds in the member, as on the hub:
 # the copied offerings' Configurations, the ClusterIssuer e2e-ca and the
