@@ -253,7 +253,7 @@ func runPromoter(args []string) error {
 	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
-	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(publish.NewClient(keychain, insecure...)))
+	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient(), hostedFiles(keychain, insecure))
 	pinSigner, err := readOptional(*pinSignerConfig)
 	if err != nil {
 		return fmt.Errorf("--pin-signer-config: %w", err)
@@ -959,7 +959,8 @@ func upstreamTrustConfig(file string) (*core.TrustConfig, error) {
 // hostedFiles reads a producer artifact by digest for the producer
 // inventory: content addressed, so the bytes are the ones the offering's
 // signed producers file pins; any other artifact type is an error.
-func hostedFiles(reg *publish.Client) delivery.HostedFiles {
+func hostedFiles(keychain authn.Keychain, insecure []string) delivery.HostedFiles {
+	reg := publish.NewClient(keychain, insecure...)
 	return func(ctx context.Context, repo, digest string) (map[string][]byte, error) {
 		mt, files, err := reg.Files(ctx, repo, digest, producer.MaxBytes+producer.MaxHostedBytes)
 		if err == nil && mt != producer.MediaType {
