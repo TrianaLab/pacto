@@ -5026,7 +5026,7 @@ export interface components {
              */
             providersTotal: number;
             /** @description More providers may be consumed than providers lists */
-            providersTruncated: boolean;
+            providersTruncated?: boolean;
         };
         "Fleet.ConsumableProvider": {
             /**
@@ -5042,7 +5042,7 @@ export interface components {
              */
             classesTotal: number;
             /** @description The class property allows more classes than classes lists */
-            classesTruncated: boolean;
+            classesTruncated?: boolean;
             /** @description The bundle digest acceptance covers; run pacto lock to pin it */
             digest: string;
             /** @description The interfaces of the revision that declare guarantees; empty when it declares none */
@@ -5053,23 +5053,20 @@ export interface components {
             parameters: components["schemas"]["Fleet.OfferingParameter"][] | null;
             /** Format: int64 */
             parametersTotal: number;
-            parametersTruncated: boolean;
+            parametersTruncated?: boolean;
             /** @description Who accepted it: the declaring person or the verified signer */
             publisher: string;
-            /** @description The newest revision of the provider, the one acceptance judged and the snippet pins */
-            revision: components["schemas"]["Fleet.EntityRef"];
             /** @description The schema files the parameters come from, in the bundle that declares each */
             schemaPaths: string[] | null;
-            service: components["schemas"]["Fleet.EntityRef"];
             snippet: components["schemas"]["Fleet.ConsumableSnippet"];
             version: string;
         };
         "Fleet.ConsumableSnippet": {
             compatibility?: string;
-            configuration: boolean;
-            dependency: boolean;
+            configuration?: boolean;
+            dependency?: boolean;
             exposeUI?: components["schemas"]["Fleet.ConsumeUIExposure"];
-            policy: boolean;
+            policy?: boolean;
             ref: string;
             yaml: string;
         };
@@ -7292,9 +7289,9 @@ export interface components {
             /** @description The field's path in dot notation */
             path: string;
             pattern?: string;
-            required: boolean;
+            required?: boolean;
             /** @description The field is writeOnly, holds a writeOnly field or sits under a writeOnly object */
-            sensitive: boolean;
+            sensitive?: boolean;
             /**
              * @description contract: set once, the same in every environment; tunable: may change per environment within the bounds
              * @enum {string}

@@ -210,6 +210,16 @@ func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuer
 	addTool(server, tool, budgeted(tool.Name, linkHrefs(tool.Name, hrefPrefix(opts), viewed(src, opts.View, h)), append(spec, budgetSpec[A]{})[0]))
 }
 
+// entitiesSpec pages pacto_fleet_entities; pacto_fleet_entity answers one
+// of its rows whole.
+func entitiesSpec() budgetSpec[fleetEntitiesArgs] {
+	spec := pagedSpec[fleetEntitiesArgs]()
+	spec.detail = func(item map[string]any) *restCall {
+		return &restCall{Tool: "pacto_fleet_entity", Arguments: map[string]any{"kind": item["kind"], "key": item["key"], "detail": detailFull}}
+	}
+	return spec
+}
+
 // hrefPrefix is the dashboard base every href is prefixed with, empty without
 // a dashboard URL.
 func hrefPrefix(opts FleetOptions) string {
@@ -234,7 +244,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	})
 	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
 		return fleetEntitiesHandler(q, link, opts.InstallationConfig, opts.Runs)
-	}, pagedSpec[fleetEntitiesArgs]())
+	}, entitiesSpec())
 	addFleetTool(server, fleetEntityTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntityArgs, any] {
 		return fleetEntityHandler(q, link, opts.Reached, served)
 	})

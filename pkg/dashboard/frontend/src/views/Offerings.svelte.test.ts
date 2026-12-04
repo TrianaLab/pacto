@@ -262,7 +262,7 @@ describe('FleetOfferingsView', () => {
     ...offeringRef(name, total, 0), consumable: { providers, providersTotal: total, providersTruncated: total > providers.length },
   });
   const provider = (version: string, classes: string[], params: [string, string][], publisher = 'https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main') => ({
-    service: { kind: 'service', key: 'ghcr.io%2Facme/pg', label: 'pg' }, version, classes, publisher, acceptance: 'publisher', digest: 'sha256:4c1e5a', lifecycle: 'supported',
+    snippet: { ref: 'ghcr.io/acme/pg', yaml: '' }, version, classes, publisher, acceptance: 'publisher', digest: 'sha256:4c1e5a', lifecycle: 'supported',
     parameters: params.map(([path, tier]) => ({ configuration: 'provisioning', path, tier, required: true, sensitive: false })),
     parametersTotal: params.length, parametersTruncated: false, guarantees: [], schemaPaths: [],
   });

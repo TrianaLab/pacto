@@ -14,18 +14,21 @@ import (
 )
 
 // ConsumableOffering is what an offering row of a consumable list carries:
-// the providers a caller may consume, newest judged revision first.
+// the providers a caller may consume, newest judged revision first. A false
+// boolean is left off the wire, as every row keeps within its budget.
 type ConsumableOffering struct {
 	Providers          []ConsumableProvider `json:"providers" doc:"The providers of this offering a caller may consume, at most 10, by service key"`
 	ProvidersTotal     int                  `json:"providersTotal" doc:"How many providers of this offering a caller may consume"`
-	ProvidersTruncated bool                 `json:"providersTruncated" doc:"More providers may be consumed than providers lists"`
+	ProvidersTruncated bool                 `json:"providersTruncated,omitempty" doc:"More providers may be consumed than providers lists"`
 }
 
 // ConsumableProvider is one provider a caller may consume, judged at its
-// newest revision: who accepted it and how to reference it.
+// newest revision: who accepted it and how to reference it. Service and
+// Revision stay in Go for the CLI and the create path but are left off the
+// wire, to keep the list within its budget: pacto_fleet_entity names both.
 type ConsumableProvider struct {
-	Service    EntityRef `json:"service"`
-	Revision   EntityRef `json:"revision" doc:"The newest revision of the provider, the one acceptance judged and the snippet pins"`
+	Service    EntityRef `json:"-"`
+	Revision   EntityRef `json:"-"`
 	Version    string    `json:"version"`
 	Digest     string    `json:"digest" doc:"The bundle digest acceptance covers; run pacto lock to pin it"`
 	Acceptance string    `json:"acceptance" enum:"declaration,publisher" doc:"How the revision is accepted: a person's verified declaration the installation signer policy allows, or a verified signer an installation publisher rule, pin, policy or the release signer covers"`
@@ -37,10 +40,10 @@ type ConsumableProvider struct {
 	// in schema order; empty when no schema declares one.
 	Classes             []string              `json:"classes" doc:"The classes the offering provisions: the enum of the class property of a required configuration, at most 50"`
 	ClassesTotal        int                   `json:"classesTotal" doc:"How many classes the class property allows"`
-	ClassesTruncated    bool                  `json:"classesTruncated" doc:"The class property allows more classes than classes lists"`
+	ClassesTruncated    bool                  `json:"classesTruncated,omitempty" doc:"The class property allows more classes than classes lists"`
 	Parameters          []OfferingParameter   `json:"parameters" doc:"The fields of the required configurations' closed schemas, at most 50, by configuration then path"`
 	ParametersTotal     int                   `json:"parametersTotal"`
-	ParametersTruncated bool                  `json:"parametersTruncated"`
+	ParametersTruncated bool                  `json:"parametersTruncated,omitempty"`
 	SchemaPaths         []string              `json:"schemaPaths" doc:"The schema files the parameters come from, in the bundle that declares each"`
 	Guarantees          []ConsumableGuarantee `json:"guarantees" doc:"The interfaces of the revision that declare guarantees; empty when it declares none"`
 }
@@ -52,9 +55,9 @@ type ConsumableProvider struct {
 type ConsumableSnippet struct {
 	Ref           string             `json:"ref"`
 	Compatibility string             `json:"compatibility,omitempty"`
-	Dependency    bool               `json:"dependency"`
-	Configuration bool               `json:"configuration"`
-	Policy        bool               `json:"policy"`
+	Dependency    bool               `json:"dependency,omitempty"`
+	Configuration bool               `json:"configuration,omitempty"`
+	Policy        bool               `json:"policy,omitempty"`
 	Entries       ConsumeEntries     `json:"-"`
 	YAML          string             `json:"yaml"`
 	ExposeUI      *ConsumeUIExposure `json:"exposeUI,omitempty"`
@@ -67,7 +70,7 @@ type OfferingParameter struct {
 	Path             string   `json:"path" doc:"The field's path in dot notation"`
 	Type             string   `json:"type,omitempty"`
 	Tier             string   `json:"tier" enum:"contract,tunable" doc:"contract: set once, the same in every environment; tunable: may change per environment within the bounds"`
-	Required         bool     `json:"required"`
+	Required         bool     `json:"required,omitempty"`
 	Enum             []any    `json:"enum,omitempty" doc:"The allowed values, at most 50"`
 	EnumTotal        int      `json:"enumTotal,omitempty" doc:"How many values the schema allows"`
 	Minimum          *float64 `json:"minimum,omitempty"`
@@ -78,7 +81,7 @@ type OfferingParameter struct {
 	MaxLength        *int     `json:"maxLength,omitempty"`
 	Pattern          string   `json:"pattern,omitempty"`
 	Default          any      `json:"default,omitempty"`
-	Sensitive        bool     `json:"sensitive" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	Sensitive        bool     `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
 	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`

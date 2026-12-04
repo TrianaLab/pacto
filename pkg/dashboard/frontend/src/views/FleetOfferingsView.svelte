@@ -101,7 +101,8 @@
   // Consumable and inferred exclude each other: checking one clears the other.
   const INFERRED_ON = { inferred: true, failed: false, lifecycle: '', consumable: false };
   const CONSUMABLE_ON = { consumable: true, inferred: false };
-  // The consumable row's muted line: the first provider's name and version, classes and
+  // The consumable row's muted line: the first provider's name (its repository's last
+  // segment, as the slim row names no service) and version, classes and
   // tunable fields (a cut list says how many more), then how many more providers you may
   // consume; the title adds the publisher and the asOf. `count` replaces the provider
   // count, so a provider left out never reads as one you may consume.
@@ -113,7 +114,7 @@
     const moreClasses = p.classesTruncated ? (p.classesTotal ?? 0) - (p.classes?.length ?? 0) : 0;
     const more = (c.providersTotal ?? 0) - 1;
     const line = [
-      [p.service?.label, p.version].filter(Boolean).join(' '),
+      [p.snippet?.ref?.split('/').pop(), p.version].filter(Boolean).join(' '),
       p.classes?.length ? `classes ${p.classes.join(', ')}${moreClasses > 0 ? ` +${formatCount(moreClasses)} more` : ''}` : '',
       tunable.length ? `tunable ${tunable.join(', ')}` : '',
       moreFields > 0 ? `+${plural(moreFields, 'more field', 'more fields')}` : '',

@@ -166,9 +166,11 @@ providers in your view whose newest revision is accepted:
 - `classes`: the enum of the `class` property;
 - `guarantees`: the interfaces that declare guarantees;
 - `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
-  `pacto validate` accepts once every field its comments ask for has a value.
+  `pacto validate` accepts once its commented fields have values.
 
-Acceptance covers the listed digest; run pacto lock to pin it.
+`pacto_fleet_entity` adds their service and revision.
+
+Run pacto lock to pin the accepted digest.
 
 A provider is left out, first reason wins, when it is `observed-only`,
 `sunset`, `not-published`, `nothing-to-consume`, `not-accepted`,

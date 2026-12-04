@@ -34,9 +34,11 @@ func withDetail(t *mcpsdk.Tool) {
 }
 
 // budgetSpec says how budgeted pages one list tool: page is the same call
-// at page size n. The zero spec is a tool that answers no list.
+// at page size n; detail, when set, is the call that answers one item of
+// the page whole. The zero spec is a tool that answers no list.
 type budgetSpec[A any] struct {
-	page func(a A, n int) A
+	page   func(a A, n int) A
+	detail func(item map[string]any) *restCall
 }
 
 // pagedSpec is the spec of a list tool whose arguments embed pageArgs.
@@ -101,8 +103,9 @@ func callArgs(req *mcpsdk.CallToolRequest) map[string]any {
 // largest parts first (fitAnswer; meta's own fields and a list's page are
 // kept) and a list is read again at a page size that fits; capped then says
 // how large the answer was, what it left out and the call that returns
-// more: a list's next page by cursor, or detail full. No answer is cut
-// without capped saying so; an answer that cannot fit says so too.
+// more: a list's next page by cursor, else the detail tool of the one item
+// it trimmed, else detail full. No answer is cut without capped saying so;
+// an answer that cannot fit says so too.
 func budgeted[A any](name string, h mcpsdk.ToolHandlerFor[A, any], spec budgetSpec[A]) mcpsdk.ToolHandlerFor[A, any] {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
 		res, out, err := h(ctx, req, a)
@@ -127,17 +130,32 @@ func budgeted[A any](name string, h mcpsdk.ToolHandlerFor[A, any], spec budgetSp
 			page, _, _ = pageOf(res)
 		}
 		res, c.Omitted = fitAnswer(res, limit, page)
-		switch {
-		case page != "":
+		if page != "" {
 			res, c.Omitted, c.Rest = fitPage(ctx, req, a, h, spec, limit, res, c.Omitted)
-		case args["detail"] != detailFull:
-			c.Rest = rest(args, map[string]any{"detail": detailFull})
 		}
-		if c.Rest != nil {
+		if c.Rest == nil {
+			c.Rest = restAfter(spec, args, res, page, c.Omitted)
+		}
+		if c.Rest != nil && c.Rest.Tool == "" {
 			c.Rest.Tool = name
 		}
 		return withKey(res, "capped", c), out, nil
 	}
+}
+
+// restAfter is the call that returns what an answer with no next page left
+// out: the detail tool of the one list item it trimmed inside, else the same
+// call with detail full; none once the call is full.
+func restAfter[A any](spec budgetSpec[A], args map[string]any, res *mcpsdk.CallToolResult, page string, omitted map[string]int) *restCall {
+	if spec.detail != nil {
+		if item := trimmedItem(res, page, omitted); item != nil {
+			return spec.detail(item)
+		}
+	}
+	if args["detail"] != detailFull {
+		return rest(args, map[string]any{"detail": detailFull})
+	}
+	return nil
 }
 
 // fitPage reads a list again at the page size its fitted answer says fits
@@ -288,11 +306,109 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 			textSize -= p.size - 2
 		}
 	}
+	fitItem(m[page], page+"[]", envelope, &textSize, limit, omitted)
 	if len(omitted) == 0 {
 		return res, nil
 	}
 	r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
 	return r, omitted
+}
+
+// pageItemOrder is the order fitItem leaves out the fields of the one item
+// of a list page that still does not fit: these names first, in this order,
+// wherever they sit in the item, then every other field holding an array
+// or an object, deepest first and largest first at one depth. The item's
+// scalars (its kind and key among them) and its limitations always answer,
+// and capped.rest names the detail tool that answers the item whole.
+var pageItemOrder = []string{"guarantees", "schemaPaths", "allowed", "enum", "exposeUI", "parameters", "classes"}
+
+// fitItem leaves out fields inside the one item of page, a list's page
+// array whose items sit at path, in pageItemOrder until the answer fits
+// within limit with room for capped: fixed is the answer's size outside its
+// text, *textSize its text's size, both counted twice on the wire. omitted
+// names each path (array items as []) with the items or keys it held, summed
+// over the items of an array. A page of more items is left as it is.
+func fitItem(page any, path string, fixed int, textSize *int, limit int, omitted map[string]int) {
+	items, _ := page.([]any)
+	if len(items) != 1 {
+		return
+	}
+	var parts []answerPart
+	itemParts(items[0], path, &parts)
+	parts = slices.DeleteFunc(parts, func(p answerPart) bool { return strings.HasSuffix(p.path, "limitations") })
+	rank := func(p answerPart) int {
+		if i := slices.Index(pageItemOrder, p.path[strings.LastIndex(p.path, ".")+1:]); i >= 0 {
+			return i
+		}
+		return len(pageItemOrder)
+	}
+	slices.SortStableFunc(parts, func(x, y answerPart) int {
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(strings.Count(y.path, "."), strings.Count(x.path, ".")),
+			cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
+	})
+	for _, p := range parts {
+		if fixed+2*(*textSize)+cappedReserve(omitted) <= limit {
+			return
+		}
+		// A part inside one already left out, or one whose fields were left
+		// out already, costs what it holds now.
+		if emptiedAbove(strings.ReplaceAll(p.path, "[]", ""), stripItems(omitted)) {
+			continue
+		}
+		*textSize -= sizeOf(p.value, "", nil) - 2
+		omitted[p.path] += p.empty()
+	}
+}
+
+// stripItems is omitted with [] taken out of its paths, so emptiedAbove
+// reads an array item's fields as inside the array.
+func stripItems(omitted map[string]int) map[string]int {
+	out := make(map[string]int, len(omitted))
+	for p, n := range omitted {
+		out[strings.ReplaceAll(p, "[]", "")] = n
+	}
+	return out
+}
+
+// itemParts appends to parts every object field under v, at any depth and
+// inside arrays too, that holds an array or an object.
+func itemParts(v any, path string, parts *[]answerPart) {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, child := range v {
+			p := path + "." + k
+			switch c := child.(type) {
+			case map[string]any:
+				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, empty: func() int { v[k] = map[string]any{}; return len(c) }})
+			case []any:
+				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, isArray: true, empty: func() int { v[k] = []any{}; return len(c) }})
+			}
+			itemParts(child, p, parts)
+		}
+	case []any:
+		for _, c := range v {
+			itemParts(c, path+"[]", parts)
+		}
+	}
+}
+
+// trimmedItem is the one item of res's page when fitItem left out fields
+// inside it; nil otherwise.
+func trimmedItem(res *mcpsdk.CallToolResult, page string, omitted map[string]int) map[string]any {
+	trimmed := false
+	for p := range omitted {
+		trimmed = trimmed || strings.HasPrefix(p, page+"[].")
+	}
+	m, ok := decodeAnswer(res)
+	if !trimmed || !ok {
+		return nil
+	}
+	items, _ := m[page].([]any)
+	if len(items) != 1 {
+		return nil
+	}
+	item, _ := items[0].(map[string]any)
+	return item
 }
 
 // mostlyInside reports whether one part inside p holds more than half of it.
@@ -319,6 +435,7 @@ type answerPart struct {
 	path    string
 	size    int
 	isArray bool
+	value   any
 	empty   func() int
 }
 
