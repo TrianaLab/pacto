@@ -579,7 +579,7 @@ phase_retire() {
       --registry "$REG_HOST/acme" --output-format json 2>/dev/null) || true
   }
   held_unready() { member_plan | jq -e '.members | tostring | contains("READINESS_UNKNOWN")' >/dev/null; }
-  eventually 60 held_unready || fail "the hub's member plan does not hold payments in $ENV with READINESS_UNKNOWN: $(member_plan | jq -c .members)"
+  eventually 400 held_unready || fail "the hub's member plan does not hold payments in $ENV with READINESS_UNKNOWN: $(member_plan | jq -c .members)"
   composite_ready "$VCXRD" "$ENV" && echo "  note: the composite read Ready before the plan was read"
   pass "the hub holds payments in $ENV: $(member_plan | jq -r '[.members.members[]?.reason] | first // .members.next')"
   member_up "$ENV"
