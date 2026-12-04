@@ -109,6 +109,9 @@ infra "download Flux $FLUX_VERSION" curl -fsSL --max-time 60 -o "$FLUX_MANIFEST"
   "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
 kubectl apply --server-side -f "$FLUX_MANIFEST" >/dev/null
 kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
+# A served ImageUpdateAutomation means Flux owns promotion and Pacto only
+# gates: payments is promoted by Pacto here, as delivery.sh sets up.
+infra "drop Flux image automation" kubectl delete crd imageupdateautomations.image.toolkit.fluxcd.io --ignore-not-found >/dev/null
 infra "roll out Flux's source-controller" kubectl -n flux-system rollout status deploy/source-controller --timeout=240s
 infra "roll out Flux's kustomize-controller" kubectl -n flux-system rollout status deploy/kustomize-controller --timeout=240s
 kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
