@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +115,41 @@ func TestDemoAuditNamesNoMadeUpVersion(t *testing.T) {
 		if e.Actor == "" || e.Action == "" {
 			t.Errorf("%s %s: an event with no actor or action", e.Repository, e.Digest)
 		}
+	}
+}
+
+// TestDemoAuditRevisionsInDateOrder: every object's later revision is published
+// after its earlier one, so a revision timeline reads in date order
+// (catalog-11).
+func TestDemoAuditRevisionsInDateOrder(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"})
+	p, err := rd.Read(auditlog.Filter{Actions: []string{"published"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := map[string]time.Time{}
+	for _, e := range p.Events {
+		for _, v := range e.Tags {
+			at[e.Registry+"/"+e.Repository+"@"+v] = e.Time
+		}
+	}
+	checked := 0
+	for k, tm := range at {
+		var r int
+		repo, ver, _ := strings.Cut(k, "@")
+		if _, err := fmt.Sscanf(ver, "1.%d.0", &r); err != nil || r == 0 {
+			continue
+		}
+		prev, ok := at[fmt.Sprintf("%s@1.%d.0", repo, r-1)]
+		if !ok {
+			continue
+		}
+		checked++
+		if !prev.Before(tm) {
+			t.Errorf("%s published %s, not after 1.%d.0 at %s", k, tm, r-1, prev)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no revision pair checked")
 	}
 }

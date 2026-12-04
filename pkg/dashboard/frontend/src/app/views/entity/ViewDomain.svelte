@@ -12,7 +12,7 @@
   let { m }: { m: DomainModel } = $props();
   const err = $derived(m.services.filter((s) => s.state === 'err'));
   const warn = $derived(m.services.filter((s) => s.state === 'warn').length);
-  const dn = (x: { name: string; n: number }) => ({ label: x.name, sub: `${x.n} dependencies`, tone: 'none', ent: 'dom:' + x.name, href: detailHref('dom', x.name), edge: { label: `${x.n} calls` } });
+  const dn = (x: { name: string; n: number }) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: 'none', ent: 'dom:' + x.name, href: detailHref('dom', x.name), edge: { label: plural(x.n, 'call') } });
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${err.length} ▲ ${warn}`, tone: err.length ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: m.calledBy.map(dn), right: m.calls.map(dn) });
 </script>
 

@@ -87,9 +87,9 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 type SrcData = Awaited<ReturnType<typeof import('../../data/api/ops.ts').readSources>>;
 type Caps = import('../../../lib/generated/schema').components['schemas']['CapabilitiesOutputBody'];
 // One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
-export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string };
-// A node of the map is a kind; arrives names the story that brings a kind no read answers yet.
-export type SrcKind = { id: string; t: string; g: string; I: SrcInst[]; arrives?: string };
+export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string };
+// A node of the map is a kind with its instances.
+export type SrcKind = { id: string; t: string; g: string; I: SrcInst[] };
 // The mockup's SRC_GROUPS: each role and the kinds it holds.
 export const SRC_GROUPS: [gid: string, title: string, ids: string[]][] = [['clu', 'Clusters', ['k8s']], ['reg', 'Registry', ['oci']], ['ci', 'CI', ['ci']], ['dlv', 'Delivery', ['flux', 'argocd']], ['por', 'Portals', ['backstage']], ['prv', 'Provisioning', ['crossplane']], ['inv', 'Inventory', ['tfstate', 'cloud']], ['obs', 'Observability', ['traces', 'opencost']], ['ins', 'Pacto installations', ['pacto']]];
 // Which snapshot source kinds each node reads.
@@ -104,14 +104,20 @@ export function srcModel(d: SrcData): SrcKind[] {
     const id = KIND_OF[s.kind];
     if (id) add(id, { n: s.id, ep: s.ref || s.kind, scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync });
   }
-  for (const a of caps?.installation?.delivery?.appliers ?? []) add(a.manager, { n: a.manager, ep: '', scope: [a.source || ''], st: 'ok', prov: `${a.mode}, ${a.provenance}` });
+  // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
+  // (catalog-26)
+  const where = (id: string) => {
+    const c = [...new Set((d.providers.providers ?? []).filter((p) => p.name.toLowerCase() === id && p.cluster).map((p) => `cluster ${p.cluster}`))];
+    return c.length ? c : ['the clusters Pacto reads'];
+  };
+  for (const a of caps?.installation?.delivery?.appliers ?? []) add(a.manager, { n: a.manager, ep: '', scope: where(a.manager), why: a.source || undefined, st: 'ok', prov: `${a.mode}, ${a.provenance}` });
   const pv = caps?.installation?.provisioning;
-  if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: [pv.source || ''], st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
+  if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: where(pv.engine), why: pv.source || undefined, st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
   for (const s of d.sources) {
     const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
     if (id) add(id, { n: s.type, ep: s.cluster ? `cluster ${s.cluster}` : '', scope: [s.reason || ''], st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
   }
-  return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [], ...(id === 'opencost' ? { arrives: '515-S14' } : {}) }));
+  return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [] }));
 }
 // The mockup's srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
@@ -146,14 +152,54 @@ export function sourceCode(s: SourceState) {
 
 
 // ── Connect a data source ──
-// The mockup's SRC_FORM: one typed field set per kind, [field, label, example, what it sets]. Examples are placeholders,
-// never values: the reader types every value.
-export const SRC_FORM: Record<string, [f: string, label: string, example: string, sets: string][]> = { oci: [['prefix', 'Repository prefix', 'platform/', 'spec.repositories: where Pacto writes and reads']], ci: [['cip', 'System', 'GitHub Actions', 'spec.system'], ['sub', 'Trusted publisher identity', 'repo:<org>/*:ref:refs/heads/main', 'spec.trustedPublisher.subject: who may sign'], ['iss', 'OIDC issuer', 'https://token.actions.githubusercontent.com', 'spec.trustedPublisher.issuer']], backstage: [['filter', 'Catalog filter', 'kind=component', 'spec.filter']], crossplane: [['ns', 'Namespace', 'crossplane-system', 'spec.namespace on each cluster']], tfstate: [['prefix', 'State key prefix', 'prod/', 'spec.keyPrefix']], cloud: [['regions', 'Regions', 'eu-west-1, us-east-1', 'spec.regions']], traces: [['ds', 'Data source', 'tempo', 'spec.datasource']], pacto: [['inst', 'Installation identity', 'read from the endpoint', 'spec.installation: checked before publishing']] };
-// The mockup's endpoint rule: a URL Pacto can read, an account or a namespace name; anything else is refused with its code.
-export function connectCheck(ep: string): { code: string; msg: string } | null {
-  if (!ep.trim()) return { code: 'ParameterRequired', msg: 'Type the endpoint Pacto reads it from.' };
-  return /^(https:\/\/|oci:\/\/|s3:\/\/|gs:\/\/|aws:|[a-z0-9-]+$)/.test(ep) ? null : { code: 'ParameterOutOfRange', msg: 'Use https://, oci://, s3://, aws:<account> or a namespace name.' };
+// The source block each Connect kind publishes (pkg/block/schema/source): its type, the field the Endpoint fills, the scope
+// it reads (a joined member, a member cluster, or a cluster and namespace an applier deploys to), whether it can read a
+// token from a Secret (required: it must), and its other fields [field, label, example, values key, choices]. Examples
+// are placeholders, never values: the reader types every value.
+export type SrcDoc = { type: string; ep?: 'url' | 'ref' | 'issuer'; scope?: 'member' | 'cluster' | 'ns'; token?: boolean | 'required'; f: [f: string, label: string, example: string, key: string, opts?: string[]][] };
+export const SRC_DOC: Record<string, SrcDoc> = {
+  k8s: { type: 'kubernetes', scope: 'member', f: [] },
+  oci: { type: 'registry', ep: 'ref', f: [] },
+  ci: { type: 'ci', ep: 'issuer', f: [['identity', 'Trusted publisher identity', 'repo:<org>/*:ref:refs/heads/main', 'identity']] },
+  argocd: { type: 'argocd', ep: 'url', scope: 'ns', token: true, f: [['project', 'Project', 'default', 'project']] },
+  flux: { type: 'flux', scope: 'ns', f: [] },
+  backstage: { type: 'backstage', ep: 'url', token: true, f: [] },
+  crossplane: { type: 'crossplane', scope: 'cluster', f: [] },
+  tfstate: { type: 'terraform-state', ep: 'url', token: true, f: [] },
+  cloud: { type: 'cloud-inventory', f: [['provider', 'Provider', 'aws', 'provider', ['aws', 'gcp', 'azure']], ['account', 'Account', '123456789012', 'account']] },
+  traces: { type: 'grafana', ep: 'url', token: true, f: [['datasource', 'Data source', 'tempo', 'datasource']] },
+  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'Clusters it prices', 'cluster-a, cluster-b', 'clusters']] },
+  pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
+};
+const EP_HINT = { url: 'an https:// URL', issuer: 'an https:// URL', ref: 'a registry and path, such as ghcr.io/acme' } as const;
+// The endpoint rule the source schema states: an https URL, or a registry host and path; anything else is refused with
+// its code before Pacto plans it. Whether the host is allowed is the server's check (HostNotAllowed).
+export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: string; msg: string } | null {
+  if (!key) return null;
+  if (!ep.trim()) return { code: 'ParameterRequired', msg: `Type the endpoint Pacto reads it from: ${EP_HINT[key]}.` };
+  const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : /^https:\/\/[^\s/]+/.test(ep);
+  return ok ? null : { code: 'ParameterOutOfRange', msg: `Use ${EP_HINT[key]}.` };
 }
+// The source document the Connect form describes, from its address: what POST /api/block/plan checks as the values of
+// a source block. Empty fields stay out, so the server names each one missing.
+export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record<string, unknown> {
+  const d = SRC_DOC[kind];
+  if (!d) return {};
+  const doc: Record<string, unknown> = { type: d.type };
+  const set = (k: string, v: string | null | undefined) => { if (v?.trim()) doc[k] = v.trim(); };
+  if (d.ep) set(d.ep, d.ep === 'ref' ? (p.get('ep') ?? '').replace(/^oci:\/\//, '') : p.get('ep'));
+  if (d.scope === 'member') set('member', p.get('scl') || member);
+  if (d.scope === 'cluster' || d.scope === 'ns') set('cluster', p.get('scl') || member);
+  if (d.scope === 'ns') set('namespace', p.get('sns') || '*');
+  for (const [f, , , k] of d.f) set(k, p.get(f));
+  // a list field (clusters) is typed comma separated
+  if (typeof doc.clusters === 'string') doc.clusters = doc.clusters.split(',').map((x) => x.trim()).filter(Boolean);
+  const [name, key] = (p.get('secret') ?? '').split('/');
+  if (d.token && (d.token === 'required' || p.get('as') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
+  return doc;
+}
+// The instance's name: the one typed, else the kind's type (a slug Pacto checks).
+export const sourceName = (kind: string, p: URLSearchParams) => (p.get('name') || SRC_DOC[kind]?.type || kind).trim();
 // The mockup's SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
 // source reads yet, with the cluster it was found in.
 const FOUND_KIND: [RegExp, string][] = [[/argo/i, 'argocd'], [/flux/i, 'flux'], [/backstage/i, 'backstage'], [/crossplane/i, 'crossplane'], [/terraform|tfstate/i, 'tfstate'], [/tempo|jaeger|otel|opentelemetry|zipkin/i, 'traces']];

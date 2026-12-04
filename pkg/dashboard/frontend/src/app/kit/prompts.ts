@@ -139,7 +139,9 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   const seg = pathOf().split('/').filter(Boolean).map(decodeURIComponent); const r = routeEntity();
   const host = b.closest('.dcard, .banner, .empty, .drawer, .fold, figure, .card, section, li') || b.parentElement;
   const ctxT = (host?.textContent || '').replace(/\s+/g, ' ').replace(label, '').trim().slice(0, 240);
-  const name = r ? r.n : seg[1] || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
+  // on a list page a card's button names the card's item, never the page (catalog-38)
+  const card = host?.matches('.dcard') ? (host.querySelector('h3')?.textContent || '').trim().split(/\s+/)[0] : '';
+  const name = r ? r.n : seg[1] || card || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
   const person = /^(Approve|Confirm|Sign as|Accept and sign|Accept as golden path|Break glass|Delete)/i.test(label);
   const readOnly = /^(Open|View|See|Show|Details|Compare|Why|Code|Find|List)\b/i.test(label); const bk = ({ service: 'service', offering: 'offering', 'golden path': 'golden-path' } as Record<string, string>)[kind] || kind;
   // a person's action is always a decision to prepare (prepare_decision); a write never maps to a read tool

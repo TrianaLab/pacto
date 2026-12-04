@@ -7,7 +7,10 @@ const declare = vi.fn();
 const declareAccept = vi.fn();
 const entities = vi.fn();
 const blockCheck = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockGet: async () => ({ setup: [] }) } }));
+const blockPlan = vi.fn();
+const blockPublish = vi.fn();
+const detailRead = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
@@ -26,7 +29,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck]) f.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead]) f.mockReset(); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
@@ -57,7 +60,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.gpcards .tkids')?.textContent).toBe('no services yet');
   });
 
-  it('picks an offering for a service, renders its choices as controls and says the later steps arrive with the platform builder', () => {
+  it('picks an offering for a service, renders its choices as controls and walks every later step to the service\'s evidence', async () => {
     entities.mockResolvedValue({ entities: [] });
     show('#/offerings/postgresql/create?step=0&svc=gifts', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
@@ -70,8 +73,19 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
     expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
     unmount(app!); app = undefined;
-    show('#/offerings/postgresql/create?step=3', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('[data-arrives]')?.textContent).toContain("arrives with the platform builder's plan");
+    show('#/offerings/postgresql/create?step=3&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('[data-arrives]')).toBeNull();
+    expect(document.querySelector('.ci-impact')?.textContent).toContain('gifts\'s owners');
+    expect(document.querySelector('[data-cinext]')?.textContent).toBe('Review the request');
+    unmount(app!); app = undefined;
+    show('#/offerings/postgresql/create?step=4&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    expect(document.querySelector('[data-cinext]')?.textContent).toBe('I published it');
+    unmount(app!); app = undefined;
+    detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'gifts', status: 'Compliant' } }] } } });
+    show('#/offerings/postgresql/create?step=6&svc=gifts', { catalog: cat, off: cat.offerings[0] });
+    await settle();
+    expect(document.querySelector('.ci-body .gate')?.textContent).toContain('gifts with postgresql is compliant');
+    expect([...document.querySelectorAll('.actions a')].map((a) => a.textContent)).toContain('Open gifts');
     unmount(app!); app = undefined;
     show('#/offerings/nope/create?step=1', { catalog: cat, off: null });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering named nope');
@@ -159,6 +173,31 @@ describe('the catalog pages', () => {
     expect(planPreview(held, { size: 'medium' })).toContain('      size: "medium"\n');
   });
 
+  it('picks the environments the service declares and gives each its own values, checked and written to its file (D-94, catalog-02)', async () => {
+    entities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'service' ? [{ key: 'svc:ledger', label: 'ledger' }] : [] }));
+    detailRead.mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { currentRevision: { key: 'rev:ledger' } } } : { entity: { kind: 'revision' }, revision: { environments: { items: [{ name: 'staging', file: 'env/staging.yaml' }, { name: 'production', file: 'env/production.yaml' }] } } }));
+    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
+    // a service no earlier test read (the environments read is cached per name)
+    show('#/offerings/postgresql/create?step=1&svc=ledger&env=staging', { catalog: cat, off: pg });
+    await settle(); await settle();
+    expect(document.querySelector('.ci-envs .lbx-btn')?.textContent).toContain('Environments: staging');
+    expect([...document.querySelectorAll('.ci-envs [role="option"]')].map((o) => o.textContent)).toEqual(['Every environment (2)', 'stagingOnly this', 'productionOnly this']);
+    const st = document.querySelector<HTMLInputElement>('[name="e.staging.storageGi"]')!;
+    expect(st.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Values in staging');
+    expect(document.querySelector<HTMLSelectElement>('[name="e.staging.highAvailability"]')?.disabled).toBe(true);
+    st.value = '50'; st.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(location.hash).toContain('e.staging.storageGi=50');
+    await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(blockCheck).toHaveBeenCalledWith(expect.objectContaining({ ref: 'oci://r/postgresql:17.0.1', environments: { staging: expect.objectContaining({ storageGi: 50 }) } }));
+    unmount(app!); app = undefined;
+    show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
+    await settle(); await settle();
+    const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
+    expect(yaml).toContain('# env/staging.yaml, the values file of environments[staging]\npostgresql:\n  storageGi: 50\n');
+    expect(yaml).not.toContain('production');
+    expect(yaml.split('environments[staging]')[1]).not.toContain('highAvailability');
+  });
+
   // secretsNeverInCode (C0 F18): a writeOnly value renders as the Secret reference the server writes, never as a value a
   // person typed, in every YAML the page shows
   it('secretsNeverInCode: a sensitive parameter keeps its Secret reference in the previewed contract', () => {
@@ -182,6 +221,21 @@ describe('the catalog pages', () => {
     expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'prod', repository: undefined, intentDigest: undefined });
     expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i', revision: 'r1' }));
     expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
+  });
+
+  it('downloads the zip before a name is typed, as the placeholder service, and writes nothing (catalog-16)', async () => {
+    plan.mockResolvedValue({ plan: { service: 'my-service', contract: { text: 'x' }, files: [{ path: 'pacto.yaml', content: 'x' }] }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
+    const url = vi.fn(() => 'blob:x');
+    Object.assign(URL, { createObjectURL: url });
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show('#/golden-paths/http-service/create', { gp });
+    [...document.querySelectorAll<HTMLButtonElement>('.actions button')].find((b) => b.textContent === 'Download zip')!.click();
+    await settle();
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ name: 'my-service', namespace: 'my-service' }));
+    expect(url).toHaveBeenCalled();
+    expect(clicked).toHaveBeenCalled();
+    expect(accept).not.toHaveBeenCalled();
+    clicked.mockRestore();
   });
 
   it('shows every refusal with its code and writes nothing', async () => {
@@ -232,7 +286,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
   });
 
-  it('opens Delete with what uses the offering and hands over the command: deleting from the page arrives with the platform builder', () => {
+  it('opens Delete with what uses the offering, plans it through the kernel and publishes the plan reviewed; a refusal shows its code', async () => {
     show('#/offerings/postgresql', { page: page() });
     document.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     flushSync();
@@ -259,6 +313,15 @@ describe('the catalog pages', () => {
     document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
     await settle();
     expect(document.querySelector('.drawer .callout.warn b')?.textContent).toBe('OwnerRequired');
+  });
+
+  it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', () => {
+    const inferred = { n: 'springboot-service', key: 'template:default/springboot-service', v: '', prov: 'inferred' as const, pub: 'Backstage (backstage.acme.example)', sig: 'signature Unknown', created: 0, url: 'https://backstage.acme.example/t', acceptable: true };
+    show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
+    expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
+    expect(document.querySelector('.ph .asof')?.textContent).toBe('inferred from Backstage (backstage.acme.example)');
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage']);
+    expect(document.body.textContent).not.toContain('No golden path named');
   });
 
   it('draws a golden path page: what it starts from, what it created, how a developer uses it, Retire and Delete beside its actions', () => {

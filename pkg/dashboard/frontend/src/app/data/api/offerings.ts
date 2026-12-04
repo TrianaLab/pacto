@@ -4,7 +4,7 @@
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
 import { AUD_CHAIN } from './ops.ts';
-import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type ServiceEntityDetail } from '../../../lib/api.ts';
+import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { stateOf } from './entity.ts';
@@ -103,15 +103,18 @@ export function configsOf(o: Pick<Off, 'tune' | 'snippet'>): { name: string; ref
   return cfgs.map((c) => ({ name: c.name, ref: c.ref ?? '', tune: o.tune.filter((t) => !t.p?.configuration || t.p.configuration === c.configuration) }));
 }
 
-// What POST /api/block/check answers for values set once on the block ref pins.
-export const checkValues = (ref: string, values: Record<string, unknown>): Promise<Refusal[]> =>
-  api.blockCheck({ ref, values }).then((c) => (c.refusals ?? []).map((r) => ({ code: r.code, path: r.path, message: r.message })));
+// What POST /api/block/check answers for values set once on the block ref pins, and per environment when given.
+export const checkValues = (ref: string, values: Record<string, unknown>, environments?: Record<string, Record<string, unknown>>): Promise<Refusal[]> =>
+  api.blockCheck({ ref, values, ...(environments ? { environments } : {}) }).then((c) => (c.refusals ?? []).map((r) => ({ code: r.code, path: r.path, message: r.message })));
 
 // The contract change a request makes, previewed from the server's snippet: its text up to the configurations block, then
 // each configuration entry with the server's values skeleton and the chosen values set at their paths. Pacto writes
 // nothing from it; the block plan (510-S10) is what checks and publishes a request.
 // ponytail: scalar values only (the request form sets scalars); a list or object parameter keeps the server's skeleton.
-export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>): string {
+// envs: the environments that get their own values, each written to the values file its environments[] entry names,
+// keyed by configuration name as that file is.
+export type EnvValues = { name: string; file: string; values: Record<string, Record<string, unknown>> };
+export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>, envs: EnvValues[] = []): string {
   const sn = o.snippet; if (!sn) return '';
   const cfgs = sn.entries?.configurations ?? [];
   const at = sn.yaml.search(/^(# values and configuration.*\n)?configurations:/m);
@@ -119,6 +122,7 @@ export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
   if (!cfgs.length) return head;
   const scalar = (t: Tune, v: string): unknown => (t.p?.type === 'boolean' ? v === 'true' : t.p?.type === 'integer' || t.p?.type === 'number' || t.kind === 'range' ? Number(v) : v);
   const lines = [...head.trimEnd().split('\n').filter(Boolean), '# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference', 'configurations:'];
+  const emit = (m: Record<string, unknown>, ind: string) => { for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && !Array.isArray(v)) { lines.push(`${ind}${k}:`); emit(v as Record<string, unknown>, ind + '  '); } else lines.push(`${ind}${k}: ${JSON.stringify(v)}`); } };
   for (const c of cfgs) {
     const values: Record<string, unknown> = JSON.parse(JSON.stringify(c.values ?? {})); // a copy (the page hands in a state proxy, which structuredClone refuses)
     for (const t of o.tune) {
@@ -129,9 +133,9 @@ export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
       m[ks.at(-1)!] = scalar(t, v);
     }
     lines.push(`  - name: ${c.name}`, ...(c.ref ? [`    ref: ${c.ref}`] : []), ...(c.configuration ? [`    configuration: ${c.configuration}`] : []), `    required: ${c.required}`);
-    const emit = (m: Record<string, unknown>, ind: string) => { for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && !Array.isArray(v)) { lines.push(`${ind}${k}:`); emit(v as Record<string, unknown>, ind + '  '); } else lines.push(`${ind}${k}: ${JSON.stringify(v)}`); } };
     if (Object.keys(values).length) { lines.push('    values:'); emit(values, '      '); }
   }
+  for (const e of envs) if (Object.keys(e.values).length) { lines.push(`# ${e.file}, the values file of environments[${e.name}]`); emit(e.values, ''); }
   return lines.join('\n') + '\n';
 }
 
@@ -220,6 +224,21 @@ export function catalog(): Promise<Catalog> {
   });
 }
 
+// The environments a service's current revision declares, each with the values file it names; null when Pacto could not
+// read them (unknown, never none).
+// ponytail: the first page of environments, every one of them: where an offering is available arrives with 515-S13.
+export type SvcEnv = { name: string; file: string };
+export function serviceEnvs(name: string): Promise<SvcEnv[] | null> {
+  return cached(`offerings:envs:${name}`, async () => {
+    const key = await keyOf('service', name, { template: 'exclude' });
+    const d = key ? await api.fleetEntityDetail('service', key) : null;
+    const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
+    const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
+    if (r?.entity.kind !== 'revision') return null;
+    return ((r as RevisionEntityDetail).revision.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file }));
+  }).catch(() => null);
+}
+
 // A name in the address resolves to its key: a segment with ':' is a key, otherwise an exact name.
 async function keyOf(kind: 'offering' | 'service', name: string, extra: Record<string, unknown> = {}): Promise<string | null> {
   if (name.includes(':')) return name;
@@ -302,10 +321,14 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
 }
 
 // A golden path's own page: its detail and contract (goldenPath) with its Audit log, or null when none has the name.
+// An inferred golden path (a portal's template) has no detail: its page is its catalog card (catalog-19).
 export type GoldenPathPage = GoldenPath & { audit: AuditPage | null };
-export async function goldenPathPage(name: string): Promise<GoldenPathPage | null> {
+export type InferredGoldenPath = { inferred: Gp; audit: AuditPage | null };
+export async function goldenPathPage(name: string): Promise<GoldenPathPage | InferredGoldenPath | null> {
   const [g, audit] = await Promise.all([goldenPath(name), auditOf([name])]);
-  return g ? { ...g, audit } : null;
+  if (g) return { ...g, audit };
+  const inferred = (await catalog().catch(() => null))?.golden.find((x) => x.prov === 'inferred' && x.n === name);
+  return inferred ? { inferred, audit } : null;
 }
 
 // A fleet answer's status as the mockup's state word: only Compliant is fine, a contradiction is a problem and anything

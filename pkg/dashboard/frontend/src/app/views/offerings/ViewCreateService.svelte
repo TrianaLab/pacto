@@ -14,7 +14,7 @@
   import { gpDel } from './del.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import { withQ } from '../../kit/kit.ts';
+  import { withQ, pathOf } from '../../kit/kit.ts';
   import { toast, type CodeSpec } from '../../ui.svelte.ts';
   import { scope } from '../../kit/scope.ts';
   import { api, type CreateServiceAnswer, type CreateServiceAcceptAnswer } from '../../../lib/api.ts';
@@ -49,11 +49,11 @@
     : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
 
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: svc.trim() || 'my-service', goal: `Create a new service from the golden path ${gp!.d.entity.label} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [`golden path ${gp!.d.entity.label} ${ver}, ${sig}`, ...(t.requirements.items ?? []).map((r) => `requests ${r.offering}`)], steps: ['Ask for the service name and the owning team.', 'Run the command with the golden path reference.', 'A person publishes the first contract; CI publishes every change after it.'] }) : null);
-  const inputs = () => ({ path: gp!.d.entity.key, name: svc.trim(), owner: owner.trim() || undefined, namespace: namespace.trim(), repository: repository.trim() || undefined, language: language || undefined });
+  const inputs = (name = svc.trim(), ns = namespace.trim()) => ({ path: gp!.d.entity.key, name, owner: owner.trim() || undefined, namespace: ns, repository: repository.trim() || undefined, language: language || undefined });
   const keep = (intent: string) => `pacto-create:${intent}`;
 
-  async function ask(intentDigest?: string) {
-    plan = await api.fleetCreateService({ ...inputs(), intentDigest });
+  async function ask(intentDigest?: string, over?: { name: string; ns: string }) {
+    plan = await api.fleetCreateService({ ...inputs(over?.name, over?.ns), intentDigest });
     return plan;
   }
   async function write(mode: 'sign' | 'draft', p: CreateServiceAnswer) {
@@ -61,7 +61,13 @@
     if (out.refusal?.code === 'PlanStale' && out.plan) { plan = out.plan; error = 'The plan changed since you read it. Read it and publish again'; return; }
     if (out.refusal || out.refusals?.length) { plan = { ...p, refusal: out.refusal, refusals: out.refusals }; return; }
     done = out;
+    // the result has its own address (step=done), so a reload or a shared link still shows what was written
+    location.hash = withQ(pathOf(), { step: 'done', svc: p.plan?.service ?? svc.trim(), ref: out.published || '', draft: out.draft ? '1' : '', signed: '' });
   }
+  // the result read back from the address after a reload: what was written, without the plan's files
+  const fromQ = $derived<CreateServiceAcceptAnswer | null>(route.query.get('step') === 'done' ? { published: route.query.get('ref') || undefined, draft: route.query.get('draft') === '1' } as CreateServiceAcceptAnswer : null);
+  const res = $derived(done ?? fromQ);
+  const resSvc = $derived(plan?.plan?.service ?? (svc.trim() || route.query.get('svc') || ''));
   async function run(f: () => Promise<void>) {
     if (busy) return;
     busy = true;
@@ -102,14 +108,18 @@
     }));
   });
 
-  // Download zip: the files the plan generates, without publishing anything.
+  // Download zip: the files the plan generates, without publishing anything. It writes nothing, so an empty name
+  // downloads as the placeholder's service (catalog-16), and an empty namespace takes the name.
   const download = () => run(async () => {
-    if (field.field) { error = field.message; return; }
-    const files = done?.files?.length ? done.files : (await ask()).plan?.files ?? [];
+    const n = svc.trim() || 'my-service';
+    const ns = namespace.trim() || n;
+    const f = createFieldError(n, owner.trim(), ns);
+    if (f.field) { error = f.message; return; }
+    const files = done?.files?.length ? done.files : (await ask(undefined, { name: n, ns })).plan?.files ?? [];
     if (!files.length) { toast('Pacto returned no files for this plan'); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([zip(files) as BlobPart], { type: 'application/zip' }));
-    a.download = `${svc.trim()}.zip`;
+    a.download = `${n}.zip`;
     a.click();
     toast('Downloaded the generated repository as a zip');
   });
@@ -117,13 +127,13 @@
 
 {#if !gp || !t}
   <Crumb parts={crumbs} />
-  <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span><a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
-{:else if done}
+  <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
+{:else if res}
   <Crumb parts={crumbs} />
   <PageHeader title="Create a service" {code}>{#snippet actions()}<DelActions items={del} />{/snippet}</PageHeader>
   <BuiltBy />
-  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {plan?.plan?.service ?? svc} 0.1.0 {done.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if done.published}its contract is in <span class="mono">{done.published}</span>{done.signed ? ', signed by you' : ''}{:else if done.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if done.appearsWithin}{' '}The fleet shows it within {done.appearsWithin}.{/if}</p><div class="actions">{#if done.acceptUrl}<a class="btn primary" href={done.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {plan?.plan?.service ?? svc}</a>{/if}{#if done.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
-  <Cli s={done.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
+  <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {resSvc} 0.1.0 {res.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if res.published}its contract is in <span class="mono">{res.published}</span>{res.signed ? ', signed by you' : ''}{:else if res.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if res.appearsWithin}{' '}The fleet shows it within {res.appearsWithin}.{/if}</p><div class="actions">{#if res.acceptUrl}<a class="btn primary" href={res.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {resSvc}</a>{/if}{#if res.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
+  <Cli s={res.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
 {:else}
   <Crumb parts={crumbs} />
   <PageHeader title="Create a service" {code}>{#snippet actions()}<DelActions items={del} />{/snippet}</PageHeader>

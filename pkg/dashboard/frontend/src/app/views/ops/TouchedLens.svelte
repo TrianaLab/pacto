@@ -1,0 +1,33 @@
+<script lang="ts">
+  // The mockup's touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
+  // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
+  // that fails is unknown, never "nothing touched"; a partial page says a missing object is unknown.
+  import { untrack } from 'svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import { api, type BlockList } from '../../../lib/api.ts';
+  import { fmt, plural, withQ, pathOf } from '../../kit/kit.ts';
+  import type { Route } from '../../router.ts';
+
+  let { route }: { route: Route } = $props();
+  const REL: [string, string, string][] = [['managed', 'Managed', 'Pacto created it and writes its labels'], ['adopted', 'Adopted', 'Pacto took ownership; labels written at adoption'], ['wrapped', 'Wrapped', 'rendered through a Composition; labels written when Pacto takes ownership'], ['observed', 'Observed', 'Pacto only reads it; never written']];
+  let page = $state<BlockList | null | undefined>(undefined);
+  let err = $state('');
+  $effect(() => { api.blockList({ touched: true }).then((p) => (page = p), (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; }); });
+  const rel = $derived(route.query.get('rel') || '');
+  let qv = $state(untrack(() => route.query.get('q') || ''));
+  const O = $derived((page?.objects ?? []).map((o) => ({ rel: o.relation, kind: o.gvk.kind, name: o.name, where: [o.namespace, o.environment].filter(Boolean).join(' · '), via: o.block || o.service || '' })));
+  const n = $derived(Object.fromEntries(REL.map(([k]) => [k, O.filter((o) => o.rel === k).length])));
+  const shown = $derived(O.filter((o) => (!rel || o.rel === rel) && (!qv.trim() || `${o.kind} ${o.name} ${o.where} ${o.via}`.toLowerCase().includes(qv.trim().toLowerCase()))));
+</script>
+
+{#if page === undefined}<p class="more" role="status">Pacto is reading the objects it touches…</p>
+{:else if page === null}<div class="empty" role="status"><b>What Pacto touches is unknown</b>Pacto could not read it: {err}.</div>
+{:else}
+  <Fig question="How does Pacto relate to each object?" answer="Pacto writes labels only on what it manages or owns." key={false}>
+    <div class="tb-bar" role="img" aria-label={REL.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{#each REL as [k, l] (k)}<span class="tb-s r-{k}" style="flex:{Math.max(n[k], O.length / 60)}" title="{l}: {fmt(n[k])}"></span>{/each}</div>
+    <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><a href={withQ(pathOf(), { rel: rel === k ? '' : k })} data-tbrel={k} aria-current={rel === k ? 'true' : undefined}><b>{fmt(n[k])}</b> {l}<span class="more">{why}</span></a></li>{/each}</ul>
+  </Fig>
+  {#if page.partial}<p class="more" data-partial="1">{page.partial}: an object missing here is unknown.</p>{/if}
+  <section class="sec" aria-labelledby="tb-h"><h2 class="h4" id="tb-h">Find an object</h2><label class="fld tb-q"><span>Search by kind, name, cluster or block</span><input type="search" data-tbq="1" bind:value={qv} autocomplete="off" spellcheck="false" aria-describedby="tb-n"></label><p class="more" id="tb-n" role="status">{plural(shown.length, 'object')}{qv.trim() ? ` match "${qv.trim()}"` : ''}{rel ? `, ${rel} only` : ''}</p>
+    <div id="tb-res">{#each REL.filter(([k]) => shown.some((o) => o.rel === k)) as [k, l] (k)}{@const L = shown.filter((o) => o.rel === k)}<section class="tb-g r-{k}" aria-labelledby="tbg-{k}"><h3 class="h4" id="tbg-{k}">{l} <span class="more">{fmt(L.length)}</span></h3><ul class="pe-chips">{#each L.slice(0, 30) as o, i (i)}<li class="pe-chip tb-o" title={o.via}><span><span class="mono">{o.kind}/{o.name}</span> <span class="more">{o.where}</span></span></li>{/each}</ul>{#if L.length > 30}<p class="more">{fmt(L.length - 30)} more; narrow the search</p>{/if}</section>{:else}<p class="more">{O.length ? 'No object matches.' : 'Pacto touches no object yet.'}</p>{/each}</div></section>
+{/if}
