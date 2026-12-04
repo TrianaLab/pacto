@@ -24,6 +24,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -324,11 +325,11 @@ func mcpRemote(cmd *cobra.Command, d deps, s *mcpServe) error {
 	}
 	creds, _ := cmd.Flags().GetStringArray("auth")
 	writes, _ := cmd.Flags().GetBool("allow-writes")
-	if !isLoopback(s.host) && (len(creds) > 0 || writes) {
+	if !netguard.IsLoopback(s.host) && (len(creds) > 0 || writes) {
 		return errServiceCredsBeyondLoopback
 	}
 	if s.issuer == "" {
-		if !isLoopback(s.host) {
+		if !netguard.IsLoopback(s.host) {
 			return errAuthBeyondLoopback
 		}
 		// Loopback is reachable by every local process: only the one that

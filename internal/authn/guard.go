@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -183,19 +184,6 @@ func isMutating(m string) bool {
 	return m == http.MethodPost || m == http.MethodPut || m == http.MethodPatch || m == http.MethodDelete
 }
 
-// loopback reports whether a Host header names this machine, which a DNS
-// rebinding page cannot fake.
-func loopback(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(strings.Trim(host, "[]"))
-	return ip != nil && ip.IsLoopback()
-}
-
 // hostAllowed reports whether a Host header names something a DNS rebinding
 // page cannot own: this machine, an IP address, a single-label or
 // cluster-internal name (.svc, .cluster.local) or one of extra. A rebinding
@@ -206,7 +194,7 @@ func hostAllowed(host string, extra []string) bool {
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	switch {
-	case loopback(host), net.ParseIP(strings.Trim(host, "[]")) != nil, !strings.Contains(host, "."),
+	case netguard.IsLoopback(host), net.ParseIP(strings.Trim(host, "[]")) != nil, !strings.Contains(host, "."),
 		strings.HasSuffix(host, ".svc"), strings.HasSuffix(host, ".cluster.local"):
 		return true
 	}
@@ -230,7 +218,7 @@ func (d *Dashboard) Middleware(next http.Handler) http.Handler {
 			Refused(r.Context(), r, "open dashboard refused a request", "reason", "host not allowed", "host", r.Host)
 			http.Error(w, "this dashboard answers only on the names it serves: add "+r.Host+" to --allowed-hosts", http.StatusForbidden)
 			ok = false
-		case d.Local() && !loopback(r.Host):
+		case d.Local() && !netguard.IsLoopback(r.Host):
 			Refused(r.Context(), r, "local dashboard refused a request", "reason", "not a loopback host", "host", r.Host)
 			http.Error(w, "a local dashboard answers only on a loopback address", http.StatusForbidden)
 			ok = false

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // ponytail: 500 per page, 10s and 16 MiB are fixed; add flags when a catalog
@@ -48,19 +48,13 @@ func CheckTokenURL(kind, u, token string) error {
 		host += ":80" // CheckEndpoint wants an explicit port; plain http defaults to 80
 	}
 	in := inCluster()
-	if token == "" || p.Scheme == "https" || loopback(p.Hostname()) || in && detect.CheckEndpoint("http://"+host) == nil {
+	if token == "" || p.Scheme == "https" || netguard.IsLoopback(p.Hostname()) || in && detect.CheckEndpoint("http://"+host) == nil {
 		return nil
 	}
 	if in {
 		return fmt.Errorf("%s source http://%s: a reader token travels only over https; use https or the in-cluster Service name http://<service>.<namespace>.svc:<port>", kind, p.Hostname())
 	}
 	return fmt.Errorf("%s source http://%s: a reader token travels only over https; use https or run inside the cluster", kind, p.Hostname())
-}
-
-// loopback reports whether host is this machine.
-func loopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // BackstageSource reads the Components of a Backstage catalog through its

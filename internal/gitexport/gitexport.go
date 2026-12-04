@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/mdsafe"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
@@ -186,8 +186,7 @@ func plainHTTP(u *url.URL) *Error {
 	if u.Scheme != "http" {
 		return nil
 	}
-	h := u.Hostname()
-	if ip := net.ParseIP(h); h == "localhost" || (ip != nil && ip.IsLoopback()) {
+	if netguard.IsLoopback(u.Hostname()) {
 		return nil
 	}
 	return failed("plain HTTP would send your token in clear: use https://%s", strings.TrimPrefix(u.String(), "http://"))

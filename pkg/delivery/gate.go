@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -235,7 +234,7 @@ func checkProviderURL(c ProviderConfig) error {
 	switch {
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 		return fmt.Errorf("gate provider %q: url %q must be http(s)://host", c.Name, where(c.URL))
-	case u.Scheme == "http" && !c.AllowPlainHTTP && !loopback(u.Hostname()):
+	case u.Scheme == "http" && !c.AllowPlainHTTP && !netguard.IsLoopback(u.Hostname()):
 		// A verdict lands in a signed record: whoever can forge the answer
 		// in transit could get a Pass signed.
 		return fmt.Errorf("gate provider %q: url %q is plain http, so anyone on the network path could forge its verdicts: use https (http is allowed only on loopback, or with allowPlainHTTP on a test cluster)", c.Name, where(c.URL))
@@ -279,12 +278,6 @@ func providerClient(client *http.Client, c ProviderConfig) (*http.Client, error)
 	guarded := *client
 	guarded.Transport = netguard.Transport(direct, errInternalProvider, nil)
 	return &guarded, nil
-}
-
-// loopback reports whether host is this machine.
-func loopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // RunChecks runs a Stage's verify checks at once, so they take as long as

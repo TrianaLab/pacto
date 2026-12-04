@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // ServeStatic starts a local HTTP server that serves the given in-memory static
@@ -62,11 +64,7 @@ func ServeStaticOnListener(ctx context.Context, files map[string][]byte, ln net.
 // the Try-it proxy to the --target the person named.
 func loopbackOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if ip := net.ParseIP(strings.Trim(host, "[]")); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		if !netguard.IsLoopback(r.Host) {
 			http.Error(w, "this server answers only on a loopback address", http.StatusForbidden)
 			return
 		}

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -22,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -33,15 +33,6 @@ func splitList(in []string) []string {
 		out = append(out, strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })...)
 	}
 	return out
-}
-
-// isLoopback reports whether the dashboard binds only this machine.
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // errOpenNeedsAllowAnonymous stops a dashboard that would show the whole fleet
@@ -113,7 +104,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 		id.auth = authn.NewShared(o, t).AcceptBearer(review).WithSigner(id.signing.login())
 		home := newHomeCluster(cluster, d)
 		id.viewer, id.homeUID = clusterViewer(entries, home, d, mode, namespaces, members), home.UID
-	case isLoopback(host):
+	case netguard.IsLoopback(host):
 		id.auth = authn.NewLocal()
 	case v.GetBool("dashboard.allow-anonymous"):
 		id.auth = authn.NewOpen(splitList(v.GetStringSlice("dashboard.allowed-hosts"))...)
