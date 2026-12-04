@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -200,14 +201,12 @@ func (p *TargetPublisher) argoVerdict(ctx context.Context, a *core.Adoption, u u
 // renderErrors says whether u holds a ComparisonError condition, and whether
 // one is the plugin's BLOCKED. The condition text never leaves this function.
 func renderErrors(u unstructured.Unstructured) (failed, blocked bool) {
-	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		if t, _ := m["type"].(string); t != "ComparisonError" {
+	for _, c := range ucond.List(u.Object) {
+		if c.Type != "ComparisonError" {
 			continue
 		}
 		failed = true
-		if msg, _ := m["message"].(string); strings.Contains(msg, blockedMessage) {
+		if strings.Contains(c.Message, blockedMessage) {
 			blocked = true
 		}
 	}

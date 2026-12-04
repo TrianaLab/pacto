@@ -19,6 +19,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
 
@@ -140,13 +141,13 @@ func Phase(observed *unstructured.Unstructured) evidence.ProvisionPhase {
 	if observed.GetDeletionTimestamp() != nil {
 		return evidence.PhaseDeleting
 	}
-	conds := conditions(observed)
+	conds := ucond.ByType(observed.Object)
 	ready, hasReady := conds["Ready"]
 	synced, hasSynced := conds["Synced"]
 	switch {
-	case synced.status == conditionFalse && synced.current:
+	case synced.Status == conditionFalse && synced.Current:
 		return evidence.PhaseFailed
-	case ready.status == "True" && ready.current && (!hasSynced || synced.current):
+	case ready.Status == "True" && ready.Current && (!hasSynced || synced.Current):
 		return evidence.PhaseReady
 	case !hasReady && !hasSynced:
 		return evidence.PhaseRequested
@@ -187,48 +188,24 @@ func reportReason(observed *unstructured.Unstructured, unreadExpiry string) stri
 // that is merely being created carries no reason the fleet would raise as
 // PROVISIONING_NOT_READY.
 func readyReason(observed *unstructured.Unstructured) string {
-	conds := conditions(observed)
+	conds := ucond.ByType(observed.Object)
 	ready := conds["Ready"]
-	if ready.status != conditionFalse {
+	if ready.Status != conditionFalse {
 		return ""
 	}
 	for _, t := range slices.Sorted(maps.Keys(conds)) {
-		if c := conds[t]; t != "Ready" && t != "Synced" && c.status == conditionFalse && c.message != "" {
-			if c.reason != "" {
-				return evidence.BoundProvisionReason(c.reason + ": " + c.message)
+		if c := conds[t]; t != "Ready" && t != "Synced" && c.Status == conditionFalse && c.Message != "" {
+			if c.Reason != "" {
+				return evidence.BoundProvisionReason(c.Reason + ": " + c.Message)
 			}
-			return evidence.BoundProvisionReason(c.message)
+			return evidence.BoundProvisionReason(c.Message)
 		}
 	}
-	if conds["Synced"].status != conditionFalse {
+	if conds["Synced"].Status != conditionFalse {
 		return ""
 	}
-	return evidence.BoundProvisionReason(ready.message)
+	return evidence.BoundProvisionReason(ready.Message)
 }
 
 // conditionFalse is the status of a condition that does not hold.
 const conditionFalse = "False"
-
-// condition is one status condition: its status and message, and whether it
-// speaks of the object's current generation (it names none, or one not
-// behind).
-type condition struct {
-	status, reason, message string
-	current                 bool
-}
-
-// conditions are observed's status conditions by type.
-func conditions(observed *unstructured.Unstructured) map[string]condition {
-	list, _, _ := unstructured.NestedSlice(observed.Object, "status", "conditions")
-	out := map[string]condition{}
-	for _, c := range list {
-		m, _ := c.(map[string]any)
-		t, _ := m["type"].(string)
-		s, _ := m["status"].(string)
-		msg, _ := m["message"].(string)
-		why, _ := m["reason"].(string)
-		gen, has, _ := unstructured.NestedInt64(m, "observedGeneration")
-		out[t] = condition{status: s, reason: why, message: msg, current: !has || gen >= observed.GetGeneration()}
-	}
-	return out
-}

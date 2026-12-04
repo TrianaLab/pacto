@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
@@ -58,16 +59,11 @@ func installedProducer(u unstructured.Unstructured) block.InstalledProducer {
 		_, digest = contract.SplitOCIDigest(pkg)
 	}
 	health := "unknown"
-	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
-	for _, c := range conds {
-		if m, _ := c.(map[string]any); m["type"] == "Healthy" {
-			switch m["status"] {
-			case "True":
-				health = "healthy"
-			case "False":
-				health = "unhealthy"
-			}
-		}
+	switch ucond.ByType(u.Object)["Healthy"].Status {
+	case "True":
+		health = "healthy"
+	case "False":
+		health = "unhealthy"
 	}
 	return block.InstalledProducer{Name: u.GetName(), Package: pkg, Digest: digest, Health: health}
 }
