@@ -234,7 +234,8 @@ async function crawlRoute(ctx, r, vp) {
         dirty = true; await p.waitForTimeout(450);
         const fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
-        const failToast = fx.toast && FAIL_TOAST.test(fx.toast) ? fx.toast : '';
+        // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
+        const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
         const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
         rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
         if (failToast) rec.toast = failToast;
