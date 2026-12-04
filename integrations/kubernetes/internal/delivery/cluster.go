@@ -87,6 +87,10 @@ type Cluster struct {
 	// promoter trusts no upstream key: such a Stage is not Ready and offers
 	// nothing.
 	Upstream func(ctx context.Context, r delivery.RemoteStage, seen delivery.RecordMark, acked []string) (*delivery.StageStatus, string)
+	// PeerStages reads the Stages of a service in an environment that
+	// other member clusters record, for pacto.waves (PeerStages); nil reads
+	// none.
+	PeerStages func(ctx context.Context, svc delivery.ServiceRef, env string) ([]delivery.StageObject, error)
 	// Members reads what a promote in an environment projects onto beyond
 	// this cluster's own Pactos: the clusters that joined it (PeerMembers).
 	// Nil reads none.

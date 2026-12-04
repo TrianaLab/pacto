@@ -139,6 +139,13 @@ type PlanInput struct {
 	// its upstream Stage verified.
 	Stages    []StageObject
 	StagesErr error
+	// PeerStages are the Stages of the same service and environment that
+	// other member clusters record, read from their signed streams (the
+	// remote view UpstreamFromRecords builds), and PeerStagesErr why some
+	// could not be read. Only pacto.waves reads them: they deliver nothing
+	// this cluster moves, so they stay out of Stages.
+	PeerStages    []StageObject
+	PeerStagesErr error
 	// Misplaced are the Pactos whose environment label no Stage declares
 	// (EnvironmentPactos): they count everywhere, and while one of them is a
 	// consumer of the service the impact gate cannot clear the change until

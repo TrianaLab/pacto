@@ -729,6 +729,15 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 	return p.d.Members(ctx, environment, known)
 }
 
+// PeerStages reads none: a client plan reads the Stages of the cluster it
+// reaches, and the promoter's own plan reads those of other member clusters.
+// ponytail: a client planning a later wave of a multi-cluster rollout may
+// predict it proceeds where the promoter waits; read the hub's member
+// streams here (ClusterJoins + deliveryrecord.Upstream) if that matters.
+func (planSources) PeerStages(context.Context, delivery.StageObject) ([]delivery.StageObject, error) {
+	return nil, nil
+}
+
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
 	return p.d.Stages(ctx, "")
 }

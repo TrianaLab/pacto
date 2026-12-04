@@ -66,6 +66,10 @@ type PlanSources interface {
 	// environment from the named source ("" for the default order), with
 	// the reader's own sources: one that reads none answers it unknown.
 	ErrorBudget(ctx context.Context, stage StageObject, source string) ErrorBudget
+	// PeerStages are the Stages of the Stage's service in its environment
+	// that other member clusters record, read from their signed streams
+	// (PlanInput.PeerStages); none, nil error, where no member is read.
+	PeerStages(ctx context.Context, stage StageObject) ([]StageObject, error)
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -114,6 +118,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	if spec.Type == TypePromote {
 		promoteReads(ctx, src, stage, &in)
 		in.Place = src.Place(ctx)
+		in.PeerStages, in.PeerStagesErr = src.PeerStages(ctx, stage)
 	}
 	pactos, listErr := src.Pactos(ctx)
 	in.Stages, in.StagesErr = src.Stages(ctx)

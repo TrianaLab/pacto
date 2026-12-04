@@ -181,3 +181,35 @@ func TestWaveCodesAreCatalogCodes(t *testing.T) {
 		}
 	}
 }
+
+// Stages other member clusters record join the waves, every Stage keyed by
+// its cluster so each cluster splits them alike: here this cluster (home)
+// sorts after c1, whose Stage has not verified, so it waits; a peer read
+// that failed, or an unknown home cluster, holds for a person.
+func TestWavesGateReadsPeerStagesOfOtherClusters(t *testing.T) {
+	in := wavesIn(t, &WavesGate{Waves: 3}, verifiedAt(now), verifiedAt(now))
+	in.Stages = nil
+	in.Place.Cluster = "home"
+	in.PeerStages = []StageObject{
+		{Metadata: ObjectMeta{Cluster: "c1", Namespace: "prod", Name: "payments"}, Spec: in.Stage},
+		{Metadata: ObjectMeta{Cluster: "zz", Namespace: "prod", Name: "payments"}, Spec: in.Stage, Status: verifiedAt(now)},
+	}
+	p := PlanFor(context.Background(), in)
+	if v := verdict(t, p, GateWaves); v.Citation["code"] != string(refusal.WavePending) || p.Waves.Current != 2 ||
+		!reflect.DeepEqual(p.Waves.Waves[0].Stages, []WaveTarget{{"c1/prod/payments", WaveStatePending}}) ||
+		!reflect.DeepEqual(p.Waves.Waves[1].Stages, []WaveTarget{{"home/prod/payments-c", WaveStatePending}}) {
+		t.Fatalf("a peer of an earlier wave holds this one: %+v %+v", v, p.Waves)
+	}
+	in.PeerStages[0].Status = verifiedAt(now)
+	if v := verdict(t, PlanFor(context.Background(), in), GateWaves); v.Result != Pass {
+		t.Fatalf("once the peers of earlier waves verified, the wave goes: %+v", v)
+	}
+	in.PeerStagesErr = errors.New("c1/prod/payments: the stream is not whole")
+	if v := verdict(t, PlanFor(context.Background(), in), GateWaves); v.Citation["code"] != string(refusal.WavesUnknown) || !strings.Contains(v.Message, "other clusters") {
+		t.Fatalf("an unread peer is unknown: %+v", v)
+	}
+	in.PeerStagesErr, in.Place.Cluster = nil, ""
+	if v := verdict(t, PlanFor(context.Background(), in), GateWaves); v.Citation["code"] != string(refusal.WavesUnknown) || !strings.Contains(v.Message, "uid is unknown") {
+		t.Fatalf("a cluster that cannot name itself cannot place itself: %+v", v)
+	}
+}

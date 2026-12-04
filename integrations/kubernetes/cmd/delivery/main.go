@@ -265,6 +265,8 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
+	cluster.PeerStages = delivery.PeerStages(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
+		keychain, insecure, pinSigner), peers)
 	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
 		mgr.GetClient(), keychain, insecure, pinSigner)); err != nil {
 		return err

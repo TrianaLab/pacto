@@ -18,6 +18,7 @@ type fakeSources struct {
 	why       string
 	upErr     error
 	stages    []StageObject
+	peers     []StageObject // what PeerStages answers
 	described []string
 	// inspection is what Manifests answers; inspected counts its calls.
 	inspection ManifestInspection
@@ -89,6 +90,9 @@ func (f *fakeSources) Members(_ context.Context, env string, known map[string]bo
 	return f.members
 }
 
+func (f *fakeSources) PeerStages(context.Context, StageObject) ([]StageObject, error) {
+	return f.peers, nil
+}
 func (f *fakeSources) Namespace(context.Context, string) NamespaceView {
 	return f.namespace
 }
@@ -120,9 +124,9 @@ func (f *fakeSources) Describe(_ context.Context, _ StageObject, d string) Revis
 func TestAssemblePlanInput(t *testing.T) {
 	stage := StageObject{Metadata: ObjectMeta{Namespace: "prod", Name: "payments"}, Spec: stageSpec(), Status: StageStatus{Pointer: dA}}
 	src := &fakeSources{from: rev(dA, c1, bundle("payments", "1.0.0")), to: rev(dB, c2, bundle("payments", "1.1.0")),
-		upstream: &StageStatus{Offered: []string{dB}}, why: "", stages: []StageObject{stage}}
+		upstream: &StageStatus{Offered: []string{dB}}, why: "", stages: []StageObject{stage}, peers: []StageObject{{Metadata: ObjectMeta{Cluster: "c2"}}}}
 	in, err := AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false)
-	if err != nil || in.To.Bundle == nil || in.Upstream == nil || len(in.Stages) != 1 || in.Snapshot == nil || in.Class != ClassAgent || in.Status.Pointer != dA {
+	if err != nil || in.To.Bundle == nil || in.Upstream == nil || len(in.Stages) != 1 || len(in.PeerStages) != 1 || in.Snapshot == nil || in.Class != ClassAgent || in.Status.Pointer != dA {
 		t.Fatalf("promote input: %v %+v", err, in)
 	}
 	if src.membersEnv != stage.Spec.Environment || !src.membersKnown[stage.Spec.Environment] || len(src.membersKnown) != 1 {

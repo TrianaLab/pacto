@@ -199,6 +199,15 @@ func (p planSources) ErrorBudget(ctx context.Context, stage delivery.StageObject
 	return p.c.Budgets.Read(ctx, stage.Spec.Service.Name, stage.Spec.Environment, source, time.Now())
 }
 
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Cluster.PeerStages; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.c.PeerStages == nil {
+		return nil, nil
+	}
+	return p.c.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
+}
+
 // Provisioned reads the provisioning reports with Cluster.Provisioned;
 // with none configured they are unread, never an empty complete answer.
 func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, string) {

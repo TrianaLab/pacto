@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -60,12 +61,18 @@ func wavesVerdict(in PlanInput, g WavesGate) (Verdict, *WavePlan) {
 	if in.StagesErr != nil {
 		return waveVerdict(nil, Unknown, refusal.WavesUnknown, "the Stages of "+in.Stage.Service.Name+" in "+in.Stage.Environment+" could not be listed: "+in.StagesErr.Error()), nil
 	}
-	targets := waveTargets(in)
+	if in.PeerStagesErr != nil {
+		return waveVerdict(nil, Unknown, refusal.WavesUnknown, "the Stages of "+in.Stage.Service.Name+" in "+in.Stage.Environment+" in other clusters could not all be read: "+in.PeerStagesErr.Error()), nil
+	}
+	targets, self, err := waveTargets(in)
+	if err != nil {
+		return waveVerdict(nil, Unknown, refusal.WavesUnknown, err.Error()), nil
+	}
 	cuts, err := waveCuts(g, len(targets))
 	if err != nil {
 		return waveVerdict(nil, Unknown, refusal.WavesUnknown, err.Error()), nil
 	}
-	plan := splitWaves(in, targets, cuts)
+	plan := splitWaves(in, targets, self, cuts)
 	if plan.Current == 1 {
 		return waveVerdict(plan, Pass, "", fmt.Sprintf("wave 1 of %d goes first", len(plan.Waves))), plan
 	}
@@ -143,18 +150,42 @@ const (
 )
 
 // waveTargets are the Stages that deliver in's service to its environment,
-// the Stage itself included as in reads it, by StageKey.
-func waveTargets(in PlanInput) []StageObject {
-	self := StageObject{Metadata: ObjectMeta{Name: in.Name, Namespace: in.Namespace, Cluster: in.Cluster}, Spec: in.Stage, Status: in.Status}
-	key := func(s StageObject) string { return StageKey(s.Metadata, s.Metadata.Name) }
-	out := []StageObject{self}
+// the Stage itself included as in reads it, by StageKey, and the Stage's own
+// key. Once Stages of other member clusters are read (PeerStages), every
+// Stage carries its cluster, so each cluster orders the same Stages the
+// same way; a cluster that cannot tell its own uid cannot place itself.
+func waveTargets(in PlanInput) ([]StageObject, string, error) {
+	home := ""
+	if len(in.PeerStages) > 0 {
+		if home = cmp.Or(in.Cluster, in.Place.Cluster); home == "" {
+			return nil, "", errors.New("this cluster's uid is unknown, so its Stages cannot be placed among those of other clusters")
+		}
+	}
+	key := func(s StageObject) string {
+		m := s.Metadata
+		m.Cluster = cmp.Or(m.Cluster, home)
+		return StageKey(m, m.Name)
+	}
+	self := StageObject{Metadata: ObjectMeta{Name: in.Name, Namespace: in.Namespace, Cluster: cmp.Or(in.Cluster, home)}, Spec: in.Stage, Status: in.Status}
+	out, seen := []StageObject{self}, map[string]bool{key(self): true}
+	add := func(s StageObject) {
+		s.Metadata.Cluster = cmp.Or(s.Metadata.Cluster, home)
+		if k := key(s); !seen[k] {
+			seen[k], out = true, append(out, s)
+		}
+	}
 	for _, s := range in.Stages {
-		if s.Spec.Service == in.Stage.Service && s.Spec.Environment == in.Stage.Environment && key(s) != key(self) {
-			out = append(out, s)
+		if s.Spec.Service == in.Stage.Service && s.Spec.Environment == in.Stage.Environment {
+			add(s)
+		}
+	}
+	for _, s := range in.PeerStages {
+		if s.Spec.Service == in.Stage.Service && SameEnvironment(s.Spec.Environment, in.Stage.Environment) {
+			add(s)
 		}
 	}
 	slices.SortFunc(out, func(a, b StageObject) int { return cmp.Compare(key(a), key(b)) })
-	return out
+	return out, key(self), nil
 }
 
 // waveCuts are the number of targets the waves up to each one cover, one
@@ -200,10 +231,10 @@ func waveSize(size string, total int) (int, error) {
 }
 
 // splitWaves places targets into the waves cuts end at, dropping a wave
-// that holds none, with each Stage's state for in's version.
-func splitWaves(in PlanInput, targets []StageObject, cuts []int) *WavePlan {
+// that holds none, with each Stage's state for in's version; self is the
+// Stage's own key.
+func splitWaves(in PlanInput, targets []StageObject, self string, cuts []int) *WavePlan {
 	plan, start := &WavePlan{Waves: []Wave{}}, 0
-	self := StageKey(ObjectMeta{Namespace: in.Namespace, Cluster: in.Cluster}, in.Name)
 	for _, end := range cuts {
 		if end == start {
 			continue

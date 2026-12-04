@@ -1,8 +1,8 @@
 # Delivery reference: waves
 
 A Stage that sets `gates.waves` ships a version in waves across the Stages
-that deliver the same service to the same environment in its cluster, in
-every namespace. Pacto orders those Stages by cluster,
+that deliver the same service to the same environment, in every namespace
+and in every member cluster. Pacto orders those Stages by cluster,
 namespace and name and splits them into `waves` waves. `sizes` lists how
 many Stages the waves up to each one cover, for every wave but the last: a
 count such as `"1"` or a percentage such as `"25%"`. Without `sizes` the
@@ -20,9 +20,21 @@ gates:
   the promote waits with `WavePending` and moves on its own once they have.
 - A version that failed on a Stage of an earlier wave holds the promote for
   a person to approve the next wave, with `WaveFailed`.
-- When Pacto cannot list the Stages, or a verification time was not
-  recorded, the promote holds for a person to accept the unknown, with
-  `WavesUnknown`.
+- When Pacto cannot list the Stages, cannot read one in another cluster, or
+  a verification time was not recorded, the promote holds for a person to
+  accept the unknown, with `WavesUnknown`.
+
+## Waves across member clusters
+
+The promoter reads the Stages of other member clusters from the signed
+records each one writes (`status.stream`), verified with the recorder key
+the member advertises in its join block. On a hub it reads the members it
+approved; on a member, the other members of its hub. A member cannot verify
+the hub's records, so a Stage on the hub for the same service and
+environment holds a member's promote with `WavesUnknown`: put the Stages of
+a multi-cluster rollout on member clusters. A client plan
+(`pacto delivery plan`) reads only the cluster it reaches; the promoter's
+plan decides.
 
 The plan lists every wave, its Stages with what each did with the version
 and the wave the Stage is in, on `pacto delivery plan`,
