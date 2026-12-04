@@ -160,7 +160,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-162 | layout | Text is drawn under another region (the map over the inspector, cards over cards). [build-11, home-17] | crawl layout:covered |
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |
-| D-164 | delivery | A decision link names a hashed id that changes on every boot of the engine: opened fresh, the page says "No decision <id>". [home-04, delivery-01] | crawl link targets |
 | D-165 | catalog | A link opens a page that says the entity is not found (a domain named after a registry path, "Domain unknown", pacto-dashboard, k8s-production-mesh, a cluster named prod). [catalog-36, build-18] | crawl link targets |
 | D-167 | errors | A page error (a Svelte each_key_duplicate) while the route draws. [contracts-34] | crawl route:pageerror |
 | D-168 | navigation | A link points at the page it is on where the mockup navigates. [delivery-03, metrics-06] | crawl |
