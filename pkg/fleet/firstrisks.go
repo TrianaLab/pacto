@@ -91,10 +91,11 @@ func riskLine(refs []EntityRef) RiskLine {
 }
 
 // callsObservable reports whether any source read can see a runtime call: one
-// reported a call, a detected row reads observed calls, or a trace, mesh or
-// Mira source is not unavailable. The OTLP receiver runs in every cluster and
-// reads partial with nothing exporting to it, so it counts only through its
-// row, which it adds once something was sent or a Collector is detected.
+// reported a call, a detected row reads observed calls, or a trace or Mira
+// source is not unavailable. The OTLP receiver and the mesh source run in
+// every cluster and read available or partial with nothing to observe, so
+// each counts only through its rows: the receiver's once something was sent
+// or a Collector is detected, the mesh source's once a mesh is.
 // ponytail: a node agent that saw no call reads as no source; a capability
 // flag on the kubernetes source would tell it apart.
 func (q *Query) callsObservable() bool {
@@ -107,7 +108,7 @@ func (q *Query) callsObservable() bool {
 		}
 	}
 	return slices.ContainsFunc(q.snap.Sources, func(st SourceState) bool {
-		return st.Status != SourceUnavailable && slices.Contains([]string{SourceKindTraces, SourceKindMesh, SourceKindMira}, st.Kind)
+		return st.Status != SourceUnavailable && slices.Contains([]string{SourceKindTraces, SourceKindMira}, st.Kind)
 	})
 }
 

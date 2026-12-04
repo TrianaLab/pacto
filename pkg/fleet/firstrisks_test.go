@@ -80,6 +80,11 @@ func TestFirstRisksUnknownWithoutSource(t *testing.T) {
 	if fr := riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "team-a")}, idle).Overview().FirstRisks; !reflect.DeepEqual(fr.UndeclaredCalls, RiskLine{Unknown: RiskNoTraceSource}) {
 		t.Errorf("with an idle receiver: %+v", fr.UndeclaredCalls)
 	}
+	// Nor is a mesh source that found no mesh.
+	noMesh := NewMemorySource("k8s-mesh", SourceKindMesh, &Collection{Advisory: true, State: &SourceState{Status: SourceAvailable}})
+	if fr := riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "team-a")}, noMesh).Overview().FirstRisks; !reflect.DeepEqual(fr.UndeclaredCalls, RiskLine{Unknown: RiskNoTraceSource}) {
+		t.Errorf("with no mesh: %+v", fr.UndeclaredCalls)
+	}
 	// A detected provider that reads observed calls makes zero real too.
 	mesh := NewMemorySource("mesh", "observation", &Collection{Providers: []Provider{{ID: ProviderIstio, Name: "Istio", UsedFor: []string{UseObservedEdges}, Status: SourceAvailable}}})
 	if fr := riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "team-a")}, mesh).Overview().FirstRisks; !reflect.DeepEqual(fr.UndeclaredCalls, RiskLine{}) {
