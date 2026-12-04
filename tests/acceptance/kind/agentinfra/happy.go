@@ -393,8 +393,9 @@ func (h *agentRun) agentClass(ctx context.Context, op string) error {
 
 // provision reads the plan of the provision the promoter raised for the
 // running revision, follows it by subscription after a person approves it,
-// and reads the resource Ready, signed and the only change in the
-// inventory besides what it composes.
+// and reads the database resource Ready and signed, and the planned
+// resources (database and backups) and what they compose the only change
+// in the inventory.
 func (h *agentRun) provision(ctx context.Context) error {
 	op, err := h.raisedProvision(ctx, h.c.contract)
 	if err != nil {
@@ -405,10 +406,10 @@ func (h *agentRun) provision(ctx context.Context) error {
 		"reason": "invoices gets its postgresql database", "on_behalf_of": h.c.onBehalfOf}, &plan); err != nil {
 		return err
 	}
-	if plan.Provision == nil || len(plan.Provision.Changes) != 1 {
-		return fmt.Errorf("the provision plan holds no single change: %+v", plan.Provision)
+	ch, err := database(plan)
+	if err != nil {
+		return err
 	}
-	ch := plan.Provision.Changes[0]
 	if err := createOnly(plan); err != nil {
 		return err
 	}
@@ -436,19 +437,44 @@ func (h *agentRun) provision(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	for _, other := range plan.Provision.Changes {
+		if other == ch {
+			continue
+		}
+		keys, err := h.xrOf(ctx, other)
+		if err != nil {
+			return err
+		}
+		xrKeys = append(xrKeys, keys...)
+	}
 	if err := h.onlyChanged(ctx, xrKeys); err != nil {
 		return err
 	}
 	return h.reported(ctx)
 }
 
-// createOnly holds when plan's one change creates the resource, pinned to
-// the offering digest and kept on delete (Orphan, #452 D6), and
+// database is the provision plan's change of the database configuration,
+// the subject the happy case reads Ready and signed; the golden path's
+// other configurations (backups) are planned beside it.
+func database(plan planAnswer) (provisionChange, error) {
+	if plan.Provision != nil {
+		for _, ch := range plan.Provision.Changes {
+			if ch.Configuration == "database" {
+				return ch, nil
+			}
+		}
+	}
+	return provisionChange{}, fmt.Errorf("the provision plan holds no change of the database configuration: %+v", plan.Provision)
+}
+
+// createOnly holds when every change of plan creates its resource, pinned
+// to its offering digest and kept on delete (Orphan, #452 D6), and
 // pacto.destructive did not fail.
 func createOnly(plan planAnswer) error {
-	ch := plan.Provision.Changes[0]
-	if ch.Action != "create" || ch.OfferingDigest == "" || ch.Destructive || ch.DeletionPolicy != "Orphan" {
-		return fmt.Errorf("the provision plan's change is not a create pinned to the offering digest, kept on delete (Orphan): %+v", ch)
+	for _, ch := range plan.Provision.Changes {
+		if ch.Action != "create" || ch.OfferingDigest == "" || ch.Destructive || ch.DeletionPolicy != "Orphan" {
+			return fmt.Errorf("the provision plan's change is not a create pinned to the offering digest, kept on delete (Orphan): %+v", ch)
+		}
 	}
 	for _, v := range plan.Verdicts {
 		if v.Gate == "pacto.destructive" && v.Result == "Fail" {
@@ -585,6 +611,45 @@ func (h *agentRun) xrReady(ctx context.Context, resource, ns, name string) ([]st
 		return nil, fmt.Errorf("the XR %s/%s carries deletion-policy %q, want Orphan", ns, name, p)
 	}
 	return append(composed(raw, ns), x.key()), nil
+}
+
+// xrOf waits for the XR of a planned change other than the subject to
+// exist, looked up among the inventoried kinds when the plan names no kind,
+// and answers the inventory keys of it and what it composes. It does not
+// wait for Ready: only the subject is read Ready.
+func (h *agentRun) xrOf(ctx context.Context, ch provisionChange) ([]string, error) {
+	kinds := strings.Join(h.kinds, ",")
+	if ch.Kind != "" {
+		kinds = ch.Kind
+	}
+	var keys []string
+	err := waitFor(ctx, clusterWait, 10*time.Second, func() (bool, error) {
+		out, err := kubectl(ctx, "get", kinds, "-n", ch.Namespace, "--field-selector", "metadata.name="+ch.Name, "-o", "json")
+		if err != nil {
+			return false, err
+		}
+		var l struct {
+			Items []json.RawMessage `json:"items"`
+		}
+		if err := json.Unmarshal(out, &l); err != nil {
+			return false, err
+		}
+		for _, raw := range l.Items {
+			var x object
+			if err := json.Unmarshal(raw, &x); err != nil {
+				return false, err
+			}
+			if x.Metadata.Namespace == ch.Namespace && x.Metadata.Name == ch.Name {
+				keys = append(composed(raw, ch.Namespace), x.key())
+				return true, nil
+			}
+		}
+		return false, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("the planned %s resource %s/%s never appeared among %s: %w", ch.Configuration, ch.Namespace, ch.Name, kinds, err)
+	}
+	return keys, nil
 }
 
 // onlyChanged holds when the inventory changed only at keys.
