@@ -323,7 +323,7 @@ func OpenRequestOutcome(bundle []byte, trust *TrustConfig, uid string, open func
 		if k.Role != "" || !scopedTo(k.Streams, uid, stream) {
 			continue
 		}
-		verify, verr := TrustConfig{Keys: []TrustedKey{k}}.Verifier(open)
+		verify, verr := TrustConfig{Keys: []TrustedKey{k}, RequirePostQuantum: trust.RequirePostQuantum}.Verifier(open)
 		if verr == nil {
 			verr = verify(stream, 0, bundle)
 		}

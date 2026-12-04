@@ -391,7 +391,7 @@ func verifyClusterStatement(bundle []byte, what, cluster string, trust *TrustCon
 	err := fmt.Errorf("no trusted key may sign %s of cluster %q", what, cluster)
 	for i, keys := range [][]TrustedKey{scoped, unscoped} {
 		for _, k := range keys {
-			verify, verr := TrustConfig{Keys: []TrustedKey{k}}.Verifier(open)
+			verify, verr := TrustConfig{Keys: []TrustedKey{k}, RequirePostQuantum: trust.RequirePostQuantum}.Verifier(open)
 			if verr == nil {
 				verr = verify(stream, 0, bundle)
 			}

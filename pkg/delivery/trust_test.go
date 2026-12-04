@@ -443,3 +443,16 @@ func TestTrustRequiresPostQuantumPublisher(t *testing.T) {
 		t.Error("an ML-DSA publisher key, or a record key the rule does not list, was refused")
 	}
 }
+
+// TestClusterStatementsKeepPostQuantumRule: a target snapshot, and the
+// adoptions statement read the same way, is verified key by key, and each
+// key keeps the trust config's requirePostQuantum rule (sec-c P13b).
+func TestClusterStatementsKeepPostQuantumRule(t *testing.T) {
+	ed, _ := pqKeys(t)
+	ed.Streams = []string{"c1/*/*"}
+	trust := &TrustConfig{Keys: []TrustedKey{ed}, RequirePostQuantum: []string{KindRecord}}
+	open := func(TrustedKey) (func([]byte) error, error) { return func([]byte) error { return nil }, nil }
+	if _, err := verifyClusterStatement(nil, "target snapshots", "c1", trust, open); !pqRefused(errors.Unwrap(err)) {
+		t.Errorf("a classical key verified a target snapshot under the rule: %v", err)
+	}
+}
