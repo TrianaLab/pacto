@@ -11,6 +11,8 @@
 #   model_only    values the model names that no surface carries, each with
 #                 "n/a: <reason>" or "pending: <story>"
 #   surface_only  values the surfaces carry beyond the model, with the reason
+#   refused       old spellings a home still admits only to refuse them with
+#                 the new one, each with the reason; not values of the enum
 #   homes         one cell per surface, like testdata/kind_inventory.yaml:
 #                 the names of the home, "n/a: <reason>" or "pending: <story>"
 #     core        the Go constants (modelEnumCore in model_parity_test.go)
@@ -33,7 +35,7 @@ enums:
       cli: "n/a: pacto block get --detail install prints block.InstallDetail, the type the api home is generated from"
       mcp: "n/a: pacto_block_get {detail: install} answers block.InstallDetail, the type the api home is generated from"
       api: [Block.InstallDetail.level]
-      chart: "n/a: the chart's profile (default, hardened, platform) decides the level; block.LevelOf maps it"
+      chart: "n/a: the chart's profile is the settings kind's level (settings-level's chart home); block.LevelOf maps it to the installation level"
       dashboard: "pending: #600"
       docs: [docs/producers.md]
   renders-on:
@@ -64,8 +66,8 @@ enums:
     model_only:
       claim: "n/a: a claim is a contract edit of a service (configurations[]), planned with the service kind"
       skeleton: "n/a: a skeleton is the language part a golden path bundle ships; it is planned with the golden path (kind_inventory.yaml)"
-      vex-statement: "pending: 515-S15"
-      vulnerability-exception: "pending: 515-S15"
+      vex-statement: "n/a: a VEX statement is an OpenVEX or CycloneDX VEX document in the contract directory's vex/ folder that pacto publish attaches as an evidence referrer (515-S15), never planned as a block"
+      vulnerability-exception: "n/a: an exception is a service edit, pacto block plan service/<ref> --accept-vulnerability (pacto_block_plan accept_vulnerability), planned with the service kind (515-S15)"
     surface_only:
       environment-offering: "the model's environment targets an offering with capability cluster; the kernel plans that offering as its own kind"
       adoption: "the model treats adopting what runs as a start (BB 1.1); the kernel plans the change as its own kind (511-S9)"
@@ -92,14 +94,7 @@ enums:
       docs: [docs/cli-reference.md]
   operation-type:
     model: kinds.operation.types
-    values: [restart, scale-override, rotate-secret, pause, resume, restore, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision]
-    model_only:
-      restart: "pending: 511-S9"
-      scale-override: "pending: 511-S9"
-      rotate-secret: "pending: 511-S9"
-      pause: "pending: 511-S9"
-      resume: "pending: 511-S9"
-      break-glass: "pending: 511-S9"
+    values: [restart, scale-override, rotate-secret, pause, resume, restore, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release, unplanned-change]
     surface_only:
       promote: "the promote journey's operation; the model's operation kind lists the day-2 verbs"
       override: "a person overriding a holding gate, part of the promote journey"
@@ -110,6 +105,9 @@ enums:
       trust: "confirming a CI identity, part of the promote journey"
       autonomy-ramp: "the service-wide raise of the autonomy ladder, part of the promote journey"
       provision: "the provisioning journey's operation; the model's offering and claim kinds own it"
+      adopt: "taking over what another applier runs (the model's adoption kind, 511-S9 declarative adoption), raised as an operation"
+      release: "handing a workload back to its applier, the reverse of adopt (511-S9)"
+      unplanned-change: "a change made outside Pacto that the promoter records (511-S9 day-2), never raised by a caller"
     homes:
       core: [delivery.Types]
       cli: ["delivery plan --type", "delivery propose --type"]
@@ -140,28 +138,70 @@ enums:
   settings-level:
     model: kinds.settings.relations.level.to
     values: [observe, govern, platform]
-    model_only: {observe: "pending: 511-S9", govern: "pending: 511-S9", platform: "pending: 511-S9"}
-    homes: {core: "pending: 511-S9", cli: "pending: 511-S9", mcp: "pending: 511-S9", api: "pending: 511-S9", chart: "pending: 511-S9", dashboard: "pending: #600", docs: "pending: 511-S9"}
+    refused:
+      default: "the name of govern before 511-S9; the chart refuses it with the new spelling"
+      hardened: "the name before 511-S9 of scope namespace; the chart refuses it with the new spelling"
+      idp: "the name of platform before 511-S9; the chart refuses it with the new spelling"
+    homes:
+      core: [block.Profiles]
+      cli: "n/a: the level is the settings document's profile, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the level is the settings document's profile, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the level is the settings document's profile, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: [profile]
+      dashboard: "pending: #600"
+      docs: [integrations/kubernetes/docs/profiles.md]
   settings-scope:
     model: kinds.settings.relations.scope.to
     values: [cluster, namespace]
-    model_only: {cluster: "pending: 511-S9", namespace: "pending: 511-S9"}
-    homes: {core: "pending: 511-S9", cli: "pending: 511-S9", mcp: "pending: 511-S9", api: "pending: 511-S9", chart: "pending: 511-S9", dashboard: "pending: #600", docs: "pending: 511-S9"}
+    homes:
+      core: "n/a: the chart's templates read the scope; no Go code branches on it beyond detection's namespace guard"
+      cli: "n/a: the scope is the settings document's scope, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the scope is the settings document's scope, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the scope is the settings document's scope, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: [scope]
+      dashboard: "pending: #600"
+      docs: [integrations/kubernetes/docs/profiles.md]
   vulnerability-threshold:
     model: kinds.settings.relations.vulnerability_threshold.to
-    values: [critical, high, medium]
-    model_only: {critical: "pending: 515-S15", high: "pending: 515-S15", medium: "pending: 515-S15"}
-    homes: {core: "pending: 515-S15", cli: "pending: 515-S15", mcp: "pending: 515-S15", api: "pending: 515-S15", chart: "pending: 515-S15", dashboard: "pending: #600", docs: "pending: 515-S15"}
+    values: [critical, high, medium, low]
+    surface_only:
+      low: "515-S15 put the threshold on each Stage (gates.vulnerabilities.minSeverity), whose enum also admits low; the model's installation setting vulnerabilities.severityThreshold has no implementation (C2 finding for the maintainer)"
+    homes:
+      core: [vuln.SeverityCritical, vuln.SeverityHigh, vuln.SeverityMedium, vuln.SeverityLow]
+      cli: "n/a: the threshold is a Stage's spec.gates.vulnerabilities.minSeverity, written in the Stage's YAML; pacto delivery plan cites it in the pacto.vulnerabilities verdict"
+      mcp: "n/a: the threshold is a Stage's spec.gates.vulnerabilities.minSeverity; pacto_delivery_operation_plan cites it in the pacto.vulnerabilities verdict"
+      api: "n/a: the threshold is a Stage's spec.gates.vulnerabilities.minSeverity; POST /api/delivery/plan cites it in the pacto.vulnerabilities verdict"
+      chart: "n/a: 515-S15 put the threshold on each Stage, not in the installation settings"
+      dashboard: "pending: #600"
+      docs: [docs/vulnerabilities.md]
   scan-freshness:
     model: kinds.settings.relations.scan_freshness.to
     values: [1d, 3d, 7d, 14d, 30d]
-    model_only: {1d: "pending: 515-S15", 3d: "pending: 515-S15", 7d: "pending: 515-S15", 14d: "pending: 515-S15", 30d: "pending: 515-S15"}
-    homes: {core: "pending: 515-S15", cli: "pending: 515-S15", mcp: "pending: 515-S15", api: "pending: 515-S15", chart: "pending: 515-S15", dashboard: "pending: #600", docs: "pending: 515-S15"}
+    model_only:
+      1d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list (C2 finding for the maintainer)"
+      3d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
+      7d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
+      14d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
+      30d: "n/a: 515-S15 takes the scan age as a Go duration (default 168h), not a closed list"
+    homes:
+      core: "n/a: vuln.DefaultMaxScanAge and a parsed time.Duration, no closed list"
+      cli: "n/a: pacto fleet affected --max-scan-age takes a duration"
+      mcp: "n/a: pacto_fleet_affected.max_scan_age takes a duration"
+      api: "n/a: GET /api/fleet/affected?maxScanAge takes a duration"
+      chart: "n/a: 515-S15 put the scan age on each Stage (gates.vulnerabilities.maxScanAge), not in the installation settings"
+      dashboard: "pending: #600"
+      docs: "n/a: docs/vulnerabilities.md documents maxScanAge as a duration"
   vex-status:
     model: kinds.vex-statement.schema_source
     values: [notAffected, affected, fixed, underInvestigation]
-    model_only: {notAffected: "pending: 515-S15", affected: "pending: 515-S15", fixed: "pending: 515-S15", underInvestigation: "pending: 515-S15"}
-    homes: {core: "pending: 515-S15", cli: "pending: 515-S15", mcp: "pending: 515-S15", api: "pending: 515-S15", chart: "n/a: a VEX statement's field, never a chart value", dashboard: "pending: #600", docs: "pending: 515-S15"}
+    homes:
+      core: [vuln.VEXNotAffected, vuln.VEXAffected, vuln.VEXFixed, vuln.VEXUnderInvestigation]
+      cli: "n/a: a VEX statement is a document in the contract directory's vex/ folder; pacto fleet affected prints vuln.VEXStatus, the type the api home is generated from"
+      mcp: "n/a: pacto_fleet_affected answers fleet.AffectedVEX, the type the api home is generated from"
+      api: [Fleet.AffectedVEX.status]
+      chart: "n/a: a VEX statement's field, never a chart value"
+      dashboard: "pending: #600"
+      docs: [docs/vulnerabilities.md]
 
 # distinct: surface enums that share values with a model enum but name
 # another concept, each with why.
@@ -169,6 +209,9 @@ distinct:
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
   "api Delivery.Offer.action": "the actions a Stage offers its caller (promote, unfreeze, freeze, undo); each plans an operation of that type, and undo plans the one that reverses the last"
+  "api Fleet.AffectedItem.severity": "a finding's severity band (critical, high, medium, low, unknown), not the settings threshold a gate compares it with"
+  "api Fleet.AffectedItem.status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
+  "api GET /api/fleet/affected?status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
   "api Fleet.CompletenessSection.section": "contract sections (runtime, readiness, ...), not gate types"
   "api Fleet.EntityRef.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "api Fleet.SectionCount.section": "contract sections (runtime, readiness, ...), not gate types"

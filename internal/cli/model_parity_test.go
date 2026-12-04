@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // parityEnum is one enum of testdata/model_parity.yaml.
@@ -26,6 +27,7 @@ type parityEnum struct {
 	Values      []string                 `yaml:"values"`
 	ModelOnly   map[string]string        `yaml:"model_only"`
 	SurfaceOnly map[string]string        `yaml:"surface_only"`
+	Refused     map[string]string        `yaml:"refused"`
 	Homes       map[string]inventoryCell `yaml:"homes"`
 }
 
@@ -95,12 +97,15 @@ func modelEnumCore() map[string][]string {
 		types = append(types, strings.TrimPrefix(o.ID, "delivery.pacto.trianalab.io/"))
 	}
 	return map[string][]string{
-		"installation-level": {block.LevelObserve, block.LevelGovern, block.LevelPlatform},
-		"renders-on":         {producer.RendersOnWorkload, producer.RendersOnControlPlane},
-		"source-type":        block.SourceTypes(),
-		"block-kind":         kinds,
-		"block-action":       {string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)},
-		"operation-type":     types,
+		"installation-level":      {block.LevelObserve, block.LevelGovern, block.LevelPlatform},
+		"renders-on":              {producer.RendersOnWorkload, producer.RendersOnControlPlane},
+		"source-type":             block.SourceTypes(),
+		"block-kind":              kinds,
+		"block-action":            {string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)},
+		"operation-type":          types,
+		"settings-level":          block.Profiles,
+		"vulnerability-threshold": {string(vuln.SeverityCritical), string(vuln.SeverityHigh), string(vuln.SeverityMedium), string(vuln.SeverityLow)},
+		"vex-status":              {string(vuln.VEXNotAffected), string(vuln.VEXAffected), string(vuln.VEXFixed), string(vuln.VEXUnderInvestigation)},
 	}
 }
 
@@ -220,7 +225,7 @@ func parityProblems(doc parityDoc, s modelSurfaces) []string {
 			default:
 				for _, n := range c.Names {
 					homes[surface+" "+n] = true
-					if p := parityHome(surface, n, id, e.carried(), s); p != "" {
+					if p := parityHome(surface, n, id, e.carried(), e.Refused, s); p != "" {
 						out = append(out, id+" "+surface+" "+n+": "+p)
 					}
 				}
@@ -248,12 +253,17 @@ func valueNoteProblems(id string, e parityEnum) []string {
 			out = append(out, id+" surface_only "+v+": not one of its values, or no reason")
 		}
 	}
+	for v, why := range e.Refused {
+		if slices.Contains(e.Values, v) || strings.TrimSpace(why) == "" {
+			out = append(out, id+" refused "+v+": one of its values, or no reason")
+		}
+	}
 	return out
 }
 
 // parityHome is why the home name of surface does not carry exactly want,
 // "" when it does.
-func parityHome(surface, name, id string, want []string, s modelSurfaces) string {
+func parityHome(surface, name, id string, want []string, refused map[string]string, s modelSurfaces) string {
 	switch surface {
 	case "core":
 		got, ok := s.core[id]
@@ -266,7 +276,7 @@ func parityHome(surface, name, id string, want []string, s modelSurfaces) string
 		if !ok {
 			return "no enum there"
 		}
-		return sameSet(got, want)
+		return sameSet(slices.DeleteFunc(slices.Clone(got), func(v string) bool { _, old := refused[v]; return old }), want)
 	case "cli":
 		usage, ok := s.usage[name]
 		if !ok {
