@@ -248,22 +248,36 @@ const (
 
 // renderFull is the full comment: marker, verdict, badges, sentence, one
 // section group per shown row, then the links line.
+//
+// A change that revises golden paths leads with their sections; a service
+// it also changes follows under its own verdict, so a breaking change is
+// never hidden behind a golden path's comment.
 func renderFull(p *Plan, o CommentOptions, v string, n int, shown []Row) string {
+	var bs []block
+	marker, tail := CommentMarker+"\n", ""
 	if len(p.GoldenPaths) > 0 {
-		return renderGoldenPaths(p, o)
+		bs, tail = goldenSections(p, o), goldenLink(o)
+		shown = slices.DeleteFunc(slices.Clone(shown), func(r Row) bool {
+			return slices.ContainsFunc(p.GoldenPaths, func(g GoldenPathChange) bool { return g.Name == r.Service })
+		})
+		if len(shown) == 0 {
+			return assemble(bs, "\n"+goldenLinks(p, o)+"\n")
+		}
+		marker = "\n"
 	}
-	bs := []block{{text: CommentMarker + "\n## " + heading(p, v, n) + "\n\n" + badges(p, v, shown) + "\n\n" + sentence(p, v, n) + "\n"}}
-	level := "###"
-	if len(shown) > 1 {
+	bs = append(bs, block{text: marker + "## " + heading(p, v, n) + "\n\n" + badges(p, v, shown) + "\n\n" + sentence(p, v, n) + "\n"})
+	// Beside golden paths a lone service is named too.
+	named, level := len(shown) > 1 || len(p.GoldenPaths) > 0, "###"
+	if named {
 		level = "####"
 	}
 	for _, r := range shown {
-		if len(shown) > 1 {
+		if named {
 			bs = append(bs, block{text: "\n### " + mdCode(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r)) + "\n"})
 		}
 		bs = append(bs, rowBlocks(p, o, r, level)...)
 	}
-	return assemble(bs, "\n"+links(p, o, shown)+"\n")
+	return assemble(bs, "\n"+tail+links(p, o, shown)+"\n")
 }
 
 // assemble joins the blocks and tail within MaxCommentBody: it drops the
