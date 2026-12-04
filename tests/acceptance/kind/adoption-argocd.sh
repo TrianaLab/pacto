@@ -304,12 +304,13 @@ adoptions() {
 }
 stated() { adoptions | jq -c --arg n "$APP_NS" '[.adoptions[]? | select(.object.kind == "Application" and .object.namespace == $n and .object.name == "payments")][0] // {}'; }
 BEFORE_GATE="$(app_spec "$APP_NS" payments)"
+# The plan names the declaration to commit; once committed it reads unchanged.
+out="$(block_plan adoption/payments -n "$APP_NS" --step gate || true)"
+grep -qF "pacto.trianalab.io/gate" <<<"$out" || fail "pacto block plan adoption/payments --step gate names no gate declaration: $out"
 kubectl -n "$APP_NS" annotate application payments pacto.trianalab.io/gate=impact --overwrite >/dev/null
 republish
 gated() { stated | jq -e '.step == "gate" and (.gate // "" | IN("clear", "blocked", "unverified"))' >/dev/null; }
 eventually 60 gated || fail "the adoptions statement does not list payments at the gate with a verdict: $(stated)"
-out="$(block_plan adoption/payments -n "$APP_NS" --step gate || true)"
-grep -qF "pacto.trianalab.io/gate" <<<"$out" || fail "pacto block plan adoption/payments --step gate names no gate declaration: $out"
 pass "gate: the signed statement lists payments at the gate, verdict $(stated | jq -r .gate)"
 
 section "LEG oci_plan: pacto.trianalab.io/delivery: oci raises one adopt that waits for a person"
