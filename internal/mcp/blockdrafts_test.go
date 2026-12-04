@@ -13,13 +13,14 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // draftStore is a drafts repository on an in-process registry; fail, when
 // set, fails every request it holds for.
-func draftStore(t *testing.T, fail func(*http.Request) bool) *blockdraft.Store {
+func draftStore(t *testing.T, fail func(*http.Request) bool) *draftstore.Store {
 	t.Helper()
 	h := testutil.NewReferrersRegistry(testutil.ReferrersOptions{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +31,7 @@ func draftStore(t *testing.T, fail func(*http.Request) bool) *blockdraft.Store {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := blockdraft.Open(strings.TrimPrefix(srv.URL, "http://")+"/acme", nil, nil)
+	s, err := draftstore.Open(strings.TrimPrefix(srv.URL, "http://")+"/acme", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +40,7 @@ func draftStore(t *testing.T, fail func(*http.Request) bool) *blockdraft.Store {
 
 // draftServer is an HTTP draft server whose callers see orders and pg, its
 // drafts stored in st; viewErr, when set, fails every view.
-func draftServer(t *testing.T, st *blockdraft.Store, viewErr *error) *BlockMode {
+func draftServer(t *testing.T, st *draftstore.Store, viewErr *error) *BlockMode {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 		"orders@1": {ResolvedRef: "oci://reg.io/acme/orders:1.0.0@sha256:o"}, "pg@1": {ResolvedRef: pgRef}}})

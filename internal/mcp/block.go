@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -40,7 +41,7 @@ type BlockMode struct {
 	// Pending, on a draft server, stores every draft plan as a pending
 	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
 	// pacto_block_withdraw; nil stores nothing.
-	Pending *blockdraft.Store
+	Pending *draftstore.Store
 	// view, when set, is the caller's view of the fleet.
 	view func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error)
 	// scope, when set, is the bundle repositories the caller's view of the

@@ -13,7 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -33,9 +33,9 @@ func composedModes(t *testing.T, writes bool) Modes {
 
 // unreachableDrafts is a drafts store no call reaches: opening one dials
 // nothing, so a server registers its tools.
-func unreachableDrafts(t *testing.T) *blockdraft.Store {
+func unreachableDrafts(t *testing.T) *draftstore.Store {
 	t.Helper()
-	s, err := blockdraft.Open("reg.invalid/acme", nil, nil)
+	s, err := draftstore.Open("reg.invalid/acme", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
