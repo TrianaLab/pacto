@@ -132,7 +132,10 @@ new plan.
 
 `pacto block plan cluster-member/<name> --action delete` refuses with
 `EnvironmentInUse` while an environment is placed on the member, and names
-each one. A person then removes the member with `pacto cluster remove <uid>`.
+each one: the environments the member runs and each placement published
+under `--registry` whose target is the member. Without a registry to read
+the placements from, the plan refuses too. A person then removes the member
+with `pacto cluster remove <uid>`.
 
 ## What Pacto labels
 
