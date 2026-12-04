@@ -757,7 +757,7 @@ jobs:
       matrix:
         # Longest first, as in ci-e2e-kind. A leg naming several phases runs the
         # setup once and then each phase, one at a time, on that one cluster.
-        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities]
+        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities waves]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
