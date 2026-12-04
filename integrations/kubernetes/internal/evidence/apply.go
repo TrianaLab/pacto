@@ -133,6 +133,7 @@ func deploymentAC(cfg Config, managedSecret, managedSum string) runtime.ApplyCon
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(SelectorLabels())).
 			WithTemplate(template.
 				WithSpec(corev1ac.PodSpec().
+					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
 					WithSecurityContext(
 						corev1ac.PodSecurityContext().
 							WithRunAsNonRoot(true).

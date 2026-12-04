@@ -29,6 +29,10 @@ type Config struct {
 	// Not user-configurable.
 	Image string
 
+	// ImagePullSecrets names the Secrets the dashboard pulls Image with: the
+	// operator's own, in the operator namespace.
+	ImagePullSecrets []string
+
 	// Namespace is the Kubernetes namespace where the dashboard resources are deployed.
 	// Always set to the operator's own namespace.
 	Namespace string

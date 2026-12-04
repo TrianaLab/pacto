@@ -19,16 +19,16 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --node-agent-namespace=pacto-node-agent
 
-  - it: hands the controller's imagePullSecrets to the node agent
+  - it: hands the controller's imagePullSecrets to every managed workload, the node agent off too
     template: templates/deployment.yaml
     set:
-      nodeAgent.enabled: true
+      nodeAgent.enabled: false
       imagePullSecrets:
         - name: regcred
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --node-agent-image-pull-secret=regcred
+          content: --image-pull-secret=regcred
 
   - it: passes the node agent flags with defaults when enabled
     template: templates/deployment.yaml

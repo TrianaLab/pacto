@@ -361,6 +361,7 @@ func (a *Adapter) deploymentAC(cfg Config, trustSum string) *appsv1ac.Deployment
 			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(labels).
 				WithAnnotations(map[string]string{checksumRecordsTrust: trustSum}).
 				WithSpec(corev1ac.PodSpec().WithServiceAccountName(a.Name()).
+					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
 					WithSecurityContext(corev1ac.PodSecurityContext().WithRunAsNonRoot(true).WithRunAsUser(65532).
 						WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault))).
 					WithContainers(container).WithVolumes(volumes...))))

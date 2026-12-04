@@ -131,6 +131,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-idp-namespace-guard` | `string` |  | chart value | Profile platform: what the chart decided about the namespace guard (on, off, adapter-disabled, crossplane-namespace-unset or hardened); advertised in the detected ConfigMap, never acted on. |
 | `-idp-namespace-guard-binding` | `string` |  | chart value | Profile platform: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name while --idp-namespace-guard is on so Detected providers shows on only when the cluster refuses. |
 | `-idp-recorder` | `string` |  | chart value | Profile platform: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on. |
+| `-image-pull-secret` | `value` |  | chart value | Secret the managed workloads (dashboard, Evidence Server, provider adapter, producer installer and node agent) pull their images with (repeatable). It must exist in each workload's namespace. |
 | `-installation-key-algorithm` | `string` | `ed25519` | chart value | Algorithm of the installation key the operator creates: ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87. ml-dsa-* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start. |
 | `-interface-name-match-discovery` | `bool` |  | chart value | Enable resolving an unbound interface's Service port by matching a Service port whose name equals the interface name (positive availability assist only; never produces an absent or error result). |
 | `-kernel-evidence-namespace` | `string` |  | chart value | Namespace the node agent publishes NodeRuntimeObservation objects and heartbeat Leases to. Empty uses --node-agent-namespace. |
@@ -150,7 +151,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-node-agent-cpu-limit` | `string` |  | chart value | CPU limit for the node agent container. Empty uses the built-in default. |
 | `-node-agent-cpu-request` | `string` |  | chart value | CPU request for the node agent container. Empty uses the built-in default. |
 | `-node-agent-image` | `string` |  | chart value | Image the node agent runs pacto agent from. Empty uses the dashboard image this binary was built with, the runtime image the Evidence Server runs too. |
-| `-node-agent-image-pull-secret` | `value` |  | chart value | Secret the node agent's ServiceAccount pulls its image with (repeatable). |
+| `-node-agent-image-pull-secret` | `value` |  | no | Deprecated: use --image-pull-secret, which it adds to. |
 | `-node-agent-memory-limit` | `string` |  | chart value | Memory limit for the node agent container. Empty uses the built-in default. |
 | `-node-agent-memory-request` | `string` |  | chart value | Memory request for the node agent container. Empty uses the built-in default. |
 | `-node-agent-namespace` | `string` | `pacto-node-agent` | always on | Dedicated namespace the node agent runs and publishes in. The operator labels it privileged for Pod Security, so it must not be the operator namespace. |

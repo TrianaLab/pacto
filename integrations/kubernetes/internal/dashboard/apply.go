@@ -446,6 +446,7 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 				WithLabels(Labels()).
 				WithSpec(corev1ac.PodSpec().
 					WithServiceAccountName(Name).
+					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
 					WithSecurityContext(
 						corev1ac.PodSecurityContext().
 							WithRunAsNonRoot(true).

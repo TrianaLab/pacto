@@ -178,7 +178,7 @@ type options struct {
 	enableNodeAgent          bool
 	nodeAgentNamespace       string
 	nodeAgentImage           string
-	nodeAgentPullSecrets     []string
+	imagePullSecrets         []string
 	nodeAgentPublishInterval time.Duration
 	nodeAgentResources       component.Resources
 
@@ -536,12 +536,14 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.nodeAgentImage, "node-agent-image", "",
 		"Image the node agent runs pacto agent from. Empty uses the dashboard image this binary was built "+
 			"with, the runtime image the Evidence Server runs too.")
-	fs.Func("node-agent-image-pull-secret",
-		"Secret the node agent's ServiceAccount pulls its image with (repeatable).",
-		func(v string) error {
-			o.nodeAgentPullSecrets = append(o.nodeAgentPullSecrets, v)
-			return nil
-		})
+	pullSecret := func(v string) error {
+		o.imagePullSecrets = append(o.imagePullSecrets, v)
+		return nil
+	}
+	fs.Func("image-pull-secret",
+		"Secret the managed workloads (dashboard, Evidence Server, provider adapter, producer installer and node agent) "+
+			"pull their images with (repeatable). It must exist in each workload's namespace.", pullSecret)
+	fs.Func("node-agent-image-pull-secret", "Deprecated: use --image-pull-secret, which it adds to.", pullSecret)
 	fs.DurationVar(&o.nodeAgentPublishInterval, "node-agent-publish-interval", 30*time.Second,
 		"How often each node agent publishes its node's NodeRuntimeObservation.")
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
@@ -1091,6 +1093,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	dashCfg := dashboard.Config{
 		Enabled:               o.enableDashboard,
 		Image:                 dashboardImage,
+		ImagePullSecrets:      o.imagePullSecrets,
 		Namespace:             namespace,
 		WatchNamespaces:       o.namespaces,
 		OCISecrets:            parsedOCISecrets,
@@ -1161,6 +1164,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		Enabled:            o.enableEvidence,
 		Auto:               gate != nil,
 		Image:              dashboardImage, // the runtime image runs `pacto evidence serve`
+		ImagePullSecrets:   o.imagePullSecrets,
 		Namespace:          namespace,
 		Subjects:           o.evidenceSubjects,
 		SubjectPrefixes:    o.evidenceSubjectPrefixes,
@@ -1524,7 +1528,7 @@ func addNodeAgent(mgr ctrl.Manager, o *options, namespace string) error {
 		OperatorNamespace: namespace,
 		PublishInterval:   o.nodeAgentPublishInterval,
 		Resources:         o.nodeAgentResources,
-		ImagePullSecrets:  o.nodeAgentPullSecrets,
+		ImagePullSecrets:  o.imagePullSecrets,
 	}
 	if err := nodeAgentCfg.Validate(); err != nil {
 		return fmt.Errorf("invalid node agent configuration: %w", err)

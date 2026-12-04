@@ -21,9 +21,10 @@ import (
 // chartlessFlags are the operator flags the chart deliberately never renders, each with the reason.
 // An entry ending in "*" matches every flag with that prefix.
 var chartlessFlags = map[string]string{
-	"version":         "prints version information and exits",
-	"enable-http2":    "kept off on purpose: HTTP/2 rapid-reset hardening",
-	"watch-namespace": "deprecated alias of --watch-namespaces",
+	"version":                      "prints version information and exits",
+	"enable-http2":                 "kept off on purpose: HTTP/2 rapid-reset hardening",
+	"watch-namespace":              "deprecated alias of --watch-namespaces",
+	"node-agent-image-pull-secret": "deprecated alias of --image-pull-secret",
 	"metrics-cert-path": "the chart serves controller-runtime's self-signed metrics certificate; " +
 		"mounting one needs a Secret volume the chart does not render",
 	"metrics-cert-name": "only meaningful with --metrics-cert-path, which the chart does not render",

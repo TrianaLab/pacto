@@ -345,6 +345,10 @@ Controller arguments derived from values
 {{- with include "pacto-operator.workloadIdentity" . }}
 - --workload-identity={{ . }}
 {{- end }}
+{{- /* The managed workloads (dashboard, Evidence Server, adapter, installer, node agent) pull with the controller's own pull secrets. */}}
+{{- range include "pacto-operator.imagePullSecrets.list" (dict "ctx" . "values" .Values) | fromYamlArray }}
+- --image-pull-secret={{ .name }}
+{{- end }}
 {{- /* Always passed: a disabled agent is pruned from its namespace, and kernel evidence defaults to it. */}}
 - --node-agent-namespace={{ include "pacto-operator.nodeAgentNamespace" . }}
 {{- with .Values.nodeAgent }}
@@ -352,9 +356,6 @@ Controller arguments derived from values
 - --enable-node-agent
 {{- with .image }}
 - --node-agent-image={{ . }}
-{{- end }}
-{{- range include "pacto-operator.imagePullSecrets.list" (dict "ctx" $ "values" $.Values) | fromYamlArray }}
-- --node-agent-image-pull-secret={{ .name }}
 {{- end }}
 {{- if .publishInterval }}
 - --node-agent-publish-interval={{ .publishInterval }}

@@ -213,6 +213,7 @@ func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(component.SelectorLabels(InstallerComponent, i.Name()))).
 			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(labels).
 				WithSpec(corev1ac.PodSpec().WithServiceAccountName(i.Name()).
+					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
 					WithSecurityContext(corev1ac.PodSecurityContext().WithRunAsNonRoot(true).WithRunAsUser(65532).
 						WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault))).
 					WithContainers(container).WithVolumes(volumes...))))
