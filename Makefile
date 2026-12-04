@@ -272,14 +272,15 @@ test-browser-mockup:
 
 # The M12b end-to-end checks (#600, pkg/dashboard/frontend/e2e-functional): the use-case coverage gate, the
 # control-effect crawler over every parity route at 1440 and 390, and the journey specs (one happy and one edge
-# path per use case, plus the CLI/MCP parity journeys). FN_LEG picks gate, crawl, journeys or all; FN_SHARD=i/n
+# path per use case, plus the CLI/MCP parity journeys). M12c adds the copy lint, layout, console and link checks to the
+# crawler, the extra flow routes of e2e-functional/extra-routes.yaml and the audit journeys. FN_LEG picks gate, crawl, journeys or all; FN_SHARD=i/n
 # slices crawl and journeys. The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
 FN_PORT ?= 8026
 FN_LEG ?= all
 FN_SHARD ?= 1/1
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
-	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/gate.mjs)
+	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
 	$(if $(filter crawl journeys all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)

@@ -369,11 +369,21 @@ func (embedBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { ret
 // tab through demoBlocks: a plan is the kernel's, under the demo registry
 // when the change names none, and a publish answers the planner's refusal,
 // since the tab signs nothing.
-type demoBlockWriter struct{ k *block.Kernel }
+// A person signs with the tab's simulated login (demoSigningFor): the plan's
+// ticket is its intent and the publish answers the version it would write.
+type demoBlockWriter struct {
+	k   *block.Kernel
+	who func(*http.Request) string
+}
+
+func (w demoBlockWriter) person(r *http.Request) bool { return w.who != nil && person(w.who(r)) }
 
 func (w demoBlockWriter) Plan(r *http.Request, _ *dashboard.DeclareWorkload, c block.Change) (block.Plan, string, error) {
 	c.Registry = cmp.Or(c.Registry, demoDeclareRegistry)
 	p, err := w.k.PlanChange(reqContext(r), c)
+	if err == nil && w.person(r) {
+		return p, p.IntentDigest, nil
+	}
 	return p, "", err
 }
 
@@ -395,6 +405,9 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	}
 	if now.IntentDigest != p.IntentDigest {
 		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
+	}
+	if w.person(r) {
+		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
 	}
 	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
 	return ref, true, err

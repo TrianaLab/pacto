@@ -93,6 +93,33 @@ func demoSigning() dashboard.DeclareSigning {
 	return dashboard.DeclareSigning{Mode: "none", Reason: demoNoSignIn}
 }
 
+// demoSigningFor is how who signs here: a person with the tab's simulated
+// fresh login, as a claim does (boot.js signs the ported dashboard in as a
+// person); an agent signs nothing.
+func demoSigningFor(who string) dashboard.DeclareSigning {
+	if person(who) {
+		return dashboard.DeclareSigning{Mode: "fresh-login", Identity: who}
+	}
+	return demoSigning()
+}
+
+// demoPersonSigner is the signer of a version who signs through the
+// simulated login.
+func demoPersonSigner(who string) dashboard.DeclareSigner {
+	return dashboard.DeclareSigner{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman, Source: "login"}
+}
+
+// signFor marks ans as signed by who's simulated login when who is a person:
+// the ticket is the intent and the login is live for that intent.
+// ponytail: the tab trusts its own simulated sign-in, as planClaim does.
+func signFor(ans *dashboard.DeclareAnswer, who, intent string) {
+	if !person(who) || ans.Plan == nil {
+		return
+	}
+	ans.Signing, ans.Plan.Signer = demoSigningFor(who), demoPersonSigner(who)
+	ans.SignTicket, ans.SignedIn = ans.Plan.IntentDigest, intent == ans.Plan.IntentDigest
+}
+
 // Plan implements dashboard.Declarer.
 func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareInput) (*dashboard.DeclareAnswer, error) {
 	d.mu.Lock()
@@ -102,9 +129,11 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 		return ans, nil
 	}
 	if w.Offering != "" {
-		return planOffering(w, in.OfferingAcceptance), nil
+		ans := planOffering(w, in.OfferingAcceptance)
+		signFor(ans, d.who(r), in.IntentDigest)
+		return ans, nil
 	}
-	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}}
+	ans := &dashboard.DeclareAnswer{Signing: demoSigningFor(d.who(r)), Write: dashboard.DeclareWrite{Available: true}}
 	// A draft's requested ranges stay unknown unless the person accepts them.
 	accept, from := in.Accept, (*demoDraft)(nil)
 	if in.FromDraft != nil {
@@ -118,6 +147,7 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 		return ans, nil
 	}
 	ans.Plan = demoPlan(w, accept, d.who(r), from)
+	signFor(ans, d.who(r), in.IntentDigest)
 	ans.Drafts, ans.DraftsTotal = d.views(w), len(d.drafts[w.Key])
 	ans.Command = demoCommand(w, accept, ans.Plan.IntentDigest)
 	if w.Template == nil {
@@ -135,19 +165,22 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	return ans, nil
 }
 
-// Accept implements dashboard.Declarer: Save draft writes the next
-// draft-<n>, unless the newest draft is this one again; nobody signs.
+// Accept implements dashboard.Declarer: a person signs with the simulated
+// login; Save draft writes the next draft-<n>, unless the newest draft is
+// this one again.
 func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
 		return d.acceptClaim(d.who(r), id, in)
 	}
 	if w.Offering != "" {
-		// Nobody signs in the demo and it saves no offering draft.
-		a := planOffering(w, in.OfferingAcceptance)
-		if a.Refusal != nil {
-			return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}, nil
+		return acceptOffering(w, in, person(d.who(r))), nil
+	}
+	if in.Mode == "sign" && person(d.who(r)) {
+		p, err := d.Plan(r, w, dashboard.DeclareInput{ServiceKey: in.ServiceKey, Accept: in.Accept, FromDraft: in.FromDraft})
+		if err != nil || p.Refusal != nil {
+			return &dashboard.DeclareAcceptAnswer{Refusal: p.Refusal}, err
 		}
-		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
+		return signedAnswer(p.Plan, in.IntentDigest, p.Plan.Version)
 	}
 	if in.Mode != "draft" || in.FromDraft != nil {
 		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn).WithCLI(demoCommand(w, in.Accept, in.IntentDigest)))}, nil
@@ -171,6 +204,30 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 	dr.digest = digestOf(dr.tag + "\n" + p.Plan.Contract.Text + p.Plan.Record.Text)
 	d.drafts[w.Key] = append(list, dr)
 	return draftAnswer(w, dr), nil
+}
+
+// acceptOffering accepts the inferred offering w: a person signs it with
+// the simulated login; the demo saves no offering draft.
+func acceptOffering(w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, byPerson bool) *dashboard.DeclareAcceptAnswer {
+	a := planOffering(w, in.OfferingAcceptance)
+	switch {
+	case a.Refusal != nil:
+		return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}
+	case in.Mode == "sign" && byPerson:
+		ans, _ := signedAnswer(a.Plan, in.IntentDigest, a.Plan.Version)
+		return ans
+	}
+	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}
+}
+
+// signedAnswer is plan published at version, signed by the person's
+// simulated login, when it is still the plan they reviewed. Nothing reaches a
+// registry: the tab answers what a real publish writes.
+func signedAnswer(plan *dashboard.DeclarePlan, intent, version string) (*dashboard.DeclareAcceptAnswer, error) {
+	if plan.IntentDigest != intent {
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", intent, plan.IntentDigest))}, nil
+	}
+	return &dashboard.DeclareAcceptAnswer{Published: plan.BundleRepo + "@" + digestOf(plan.Contract.Text+plan.Record.Text), Tag: version, Signed: true}, nil
 }
 
 func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAcceptAnswer {

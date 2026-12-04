@@ -1,0 +1,83 @@
+// Copy lint (#600 M12c, blind audit 2026-12-03 suite change 5): the words a person reads on a route or in a dialog
+// must never be stub copy, story ids, leaked code values or broken grammar. crawl.mjs runs it on the visible view and on
+// every overlay a click opens; each hit becomes a failure keyed "<route>@<width> lint:<rule>" that a known-defects.yaml
+// crawler entry can cover with the DEFECTS.md row of the finding it catches.
+// Text inside pre, code, textarea and the Code view is a file or a command, not copy: the caller leaves it out.
+
+// rule id -> regex over the visible text; `head` rules read only headings, dialog titles and labels
+export const RULES = [
+  ['stub', /\barrives? with\b/i],
+  ['story-id', /\b5[01]\d-S\d+[a-z]?\b/],
+  ['object', /\[object Object\]/],
+  ['placeholder', /<[a-z][a-z-]*>/],
+  ['undefined', /\bundefined\b|\bNaN\b/],
+  ['typeerror', /TypeError|Cannot read propert/],
+  // a count of one with a plural noun ("1 services"); words that end in s in the singular are allowed
+  ['plural', /(?<![\d.,:/-])1 (?!(?:[a-z]*ss|status|is|was|has|its|this|plus|yes|us|series|analysis|basis|always|across|unless|perhaps|ms|bus|gas|news|axis|alias|chassis|lens|canvas|focus|corpus|campus|bonus|virus|census|nexus|thus|kubernetes|aws|dns|https?|tls|cors|sbs|os)\b)([a-z]{2,}s)\b/],
+  ['dot-spacing', /[^\s(·]·|·[^\s)·]/],
+  ['empty-list', /: \./],
+  ['sentence-space', /\b[a-z]{2,}\.[A-Z][a-z]/],
+  ['repeated-word', /(?<![\w./:-])([a-z][\w-]{2,}) \1(?![\w-])/i],
+  ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/],
+  ['media-type', /application\/vnd\./],
+  ['enum', /\b[A-Z]{2,}_[A-Z_]{2,}\b/],
+  ['not-on-dashboard', /not available on this dashboard yet|not on the new dashboard yet|could not load/i],
+  ['unnamed-env', /unnamed environment/i],
+  ['example-host', /\b(?:registry|grafana)\.example\b/],
+];
+export const HEAD_RULES = [['digest-title', /sha256:[0-9a-f]{40,}/], ['raw-title', /^[a-z-]+:[a-z0-9-]+/]];
+
+// lint({ text, heads }): the rules that fire and a short sample of each
+export function lint({ text = '', heads = [] }) {
+  const out = [];
+  for (const [rule, re] of RULES) { const m = text.match(re); if (m) out.push({ rule, sample: around(text, m.index, m[0].length) }); }
+  for (const h of heads) for (const [rule, re] of HEAD_RULES) if (re.test(h) && !out.some((o) => o.rule === rule)) out.push({ rule, sample: h.slice(0, 80) });
+  return out;
+}
+const around = (s, i, n) => s.slice(Math.max(0, i - 30), i + n + 30).replace(/\s+/g, ' ').trim();
+
+// hrefLint(href): a link a person can follow never carries a serialised object or a placeholder, and stays on this app
+export function hrefLint(href) {
+  if (/\[object|undefined|%3C|<|%5Bobject/i.test(href)) return 'href-broken';
+  if (/^\.\/#\/fleet\b|^#\/fleet\b/.test(href)) return 'href-legacy';
+  return '';
+}
+
+// siblingGaps(): a repeated card (an article, a .card or .tile among at least three siblings of its kind) that lacks a
+// control two or more of its siblings have (blind audit 2026-12-03, suite change 1, catalog-07). An inferred card is
+// muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate), so it is self-contained.
+// A control's key is its label with the card's own names (its heading, heading words, link path segments) and digits as *.
+// ponytail: cards only; a table row that lacks a row action is a design choice often enough to need its own allowlist
+export function siblingGaps() {
+  const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
+  const root = document.querySelector('main .view.on') || document.querySelector('#app');
+  const cls = (c) => (typeof c.className === 'string' ? c.className : '');
+  const card = (c) => (c.tagName === 'ARTICLE' || /(^|\s)(card|tile)(\s|$)/.test(cls(c))) && !/(^|\s)muted(\s|$)/.test(cls(c));
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out = [];
+  for (const p of new Set([...root.querySelectorAll('article, .card, .tile')].map((a) => a.parentElement))) {
+    const cards = [...p.children].filter((c) => card(c) && vis(c));
+    if (cards.length < 3) continue;
+    const name = (c) => (c.querySelector('h2, h3, h4, strong')?.textContent || '').trim().replace(/\s+/g, ' ');
+    const keys = cards.map((c) => {
+      const words = new Set([...name(c).split(' '), ...[...c.querySelectorAll('a[href^="#/"]')].flatMap((a) => a.getAttribute('href').slice(2).split(/[/?&=]/))].filter((w) => w.length > 2));
+      const re = words.size ? new RegExp('(?<![\\w-])(' + [...words].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?![\\w-])', 'g') : null;
+      return new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => { let l = (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' '); const n = name(c); if (n.length > 2) l = l.split(n).join('*'); if (re) l = l.replace(re, '*'); return (b.tagName === 'A' ? 'link:' : 'button:') + l.replace(/\d[\d.,:%]*/g, '#').slice(0, 40); }).filter((k) => !/:[*#\s]*$/.test(k)));
+    });
+    const count = new Map(); for (const s of keys) for (const k of s) count.set(k, (count.get(k) || 0) + 1);
+    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
+  }
+  return out;
+}
+
+// self-check: node e2e-functional/copy-lint.mjs
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const hit = (t, r) => lint({ text: t }).some((x) => x.rule === r);
+  const cases = [['Repositories arrive with 508-S9', 'stub'], ['see 515-S15', 'story-id'], ['#/golden-paths/[object Object]', 'object'], ['run in <repository>', 'placeholder'],
+    ['1 services', 'plural'], ['payments· 3', 'dot-spacing'], ['Teams that call it: .', 'empty-list'], ['done.Back', 'sentence-space'], ['check check', 'repeated-word'],
+    ['k8s:5b0c6c3e-7f1a-4c55-9d1e', 'uuid'], ['NON_BREAKING', 'enum'], ['unnamed environment', 'unnamed-env'], ['grafana.example/d/x', 'example-host']];
+  for (const [t, r] of cases) if (!hit(t, r)) throw new Error(`${r} misses "${t}"`);
+  for (const t of ['1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
+  if (hrefLint('#/golden-paths/%5Bobject%20Object%5D') !== 'href-broken' || hrefLint('./#/fleet/x') !== 'href-legacy' || hrefLint('#/services/a')) throw new Error('hrefLint');
+  console.log('copy-lint: self-check ok');
+}

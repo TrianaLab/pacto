@@ -78,7 +78,7 @@ func accept(t *testing.T, h http.Handler, in dashboard.DeclareAcceptInput) dashb
 }
 
 // TestDemoDeclarePlanRows: legacy-billing plans version 0.1.0 with no
-// deploy artifact, nobody signs, and one row per observed call proposes the
+// deploy artifact, a person signs with the simulated login, and one row per observed call proposes the
 // range production runs, each unknown until a person accepts it.
 func TestDemoDeclarePlanRows(t *testing.T) {
 	who := "alice@example.com"
@@ -90,7 +90,7 @@ func TestDemoDeclarePlanRows(t *testing.T) {
 		drafts                                 int
 	}
 	got := view{p.Version, p.Deploy, a.Signing.Mode, a.Signing.Reason, a.Command, a.Write.Available, len(a.Drafts)}
-	want := view{"0.1.0", "none", "none", demoNoSignIn, "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --intent " + p.IntentDigest, true, 0}
+	want := view{"0.1.0", "none", "fresh-login", "", "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --intent " + p.IntentDigest, true, 0}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -200,7 +200,7 @@ func TestDemoDeclareDraftNumbering(t *testing.T) {
 }
 
 // TestDemoDeclareAcceptDraft: accepting a draft loads its own plan with the
-// command that accepts it, signing it is refused in the demo, a draft that
+// command that accepts it, a person signs it with the simulated login, a draft that
 // moved is not found and a plan that moved is stale.
 func TestDemoDeclareAcceptDraft(t *testing.T) {
 	who := "alice@example.com"
@@ -220,7 +220,7 @@ func TestDemoDeclareAcceptDraft(t *testing.T) {
 	moved := plan(t, h, dashboard.DeclareInput{FromDraft: &dashboard.DraftRef{Tag: "draft-1", Digest: "sha256:" + strings.Repeat("0", 64)}})
 	stale := accept(t, h, dashboard.DeclareAcceptInput{IntentDigest: "sha256:" + strings.Repeat("1", 64), Mode: "draft"})
 	got := []string{code(signed.Refusal), signed.Tag, code(moved.Refusal), code(stale.Refusal)}
-	if want := []string{"NotAllowed", "", "DraftNotFound", "PlanStale"}; !slices.Equal(got, want) || stale.Plan == nil {
+	if want := []string{"", "0.1.0", "DraftNotFound", "PlanStale"}; !slices.Equal(got, want) || stale.Plan == nil {
 		t.Fatalf("got %v, want %v (stale plan %v)", got, want, stale.Plan)
 	}
 }

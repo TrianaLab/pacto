@@ -7,6 +7,9 @@
 //   selects, toggles,  must change their value
 //   sliders
 //   in-page links      must point at a route that draws (each distinct target is opened once)
+//   repeated cards     a card lacks no control two or more of its siblings have (sibling:<key>, copy-lint.mjs siblingGaps)
+//   confirms           a write confirmed inside an overlay on the demo reaches its signed end (<key> > end): the simulated
+//                      sign-in is answered and the toast says it signed, never "Not signed" or a copied command
 // The mockup's behaviour for the same control is the expectation: MODE=record crawls the approved mockup (MOCK_BASE, its
 // `mock:` hashes) into mock-controls.json, which is committed because the mockup itself is not in the repository. A field
 // the mockup edits or that suggests there must edit and suggest on the real build too.
@@ -24,6 +27,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
+import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -32,6 +36,8 @@ const RECORD = MODE === 'record';
 const BASE = RECORD ? (process.env.MOCK_BASE || 'http://127.0.0.1:8011/452-post-C-dashboard.html?live=0') : (process.env.BASE_URL || process.env.BASE || 'http://127.0.0.1:8026/next.html?live=0');
 const TOKEN = process.env.PACTO_TOKEN || '';
 const MAP = yaml.load(fs.readFileSync(path.join(HERE, '..', 'e2e-mockup', 'parity-map.yaml'), 'utf8'));
+// the flow, focus, lens and second-entity URLs the parity map does not carry (blind audit 2026-12-03, suite change 6)
+MAP.routes.push(...yaml.load(fs.readFileSync(path.join(HERE, 'extra-routes.yaml'), 'utf8')).routes);
 const MOCKF = path.join(HERE, 'mock-controls.json');
 const KNOWN = yaml.load(fs.readFileSync(path.join(HERE, 'known-defects.yaml'), 'utf8'))?.crawler || [];
 const VPS = (process.env.W || '1440,390').split(',').map((w) => (w === '390' ? { w: 390, h: 844 } : { w: +w, h: 900 }));
@@ -78,7 +84,7 @@ const PAGE_LIB = () => {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
       for (const root of scope()) for (const x of root.querySelectorAll(SEL)) {
-        if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native')) continue;
+        if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex]')) continue; // a focusable scroll region is no control
         if (only && !only.some((r) => r.contains(x))) continue;
         const k = kind(x), l = label(x); const key = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(l, N));
         const dis = x.disabled || x.getAttribute('aria-disabled') === 'true' || !!x.closest('fieldset:disabled');
@@ -87,9 +93,39 @@ const PAGE_LIB = () => {
       }
       return out;
     },
-    find(key, nth) { const N = names(); let i = 0; for (const root of scope()) for (const x of root.querySelectorAll(SEL)) { if (!vis(x) || x.classList.contains('dd-native')) continue; const k = kind(x); const kk = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(label(x), N)); if (kk === key && i++ === nth) return x; } return null; },
-    arm() { window.__fx = 0; window.__h0 = [location.hash, scrollY, document.activeElement]; window.__mo?.disconnect(); window.__mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest?.('[role=tooltip], #tip, #chart-tip, .apl, .dl-pv')) && !(x.type === 'attributes' && /^(class|style|title|data-ap-done|data-ap-row)$/.test(x.attributeName) && !x.target.closest?.('#app, #dlg-root, #toast, .view.on, .lbx-pop, .ovm-l, .dd-lb')))) window.__fx++; }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); window.__ov0 = new Set(scope()); },
-    fx(tgt) { const [h0, y0, a0] = window.__h0; const ae = document.activeElement; return { dom: window.__fx > 0, nav: location.hash !== h0, scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae) }; },
+    find(key, nth) { const N = names(); let i = 0; for (const root of scope()) for (const x of root.querySelectorAll(SEL)) { if (!vis(x) || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex]')) continue; const k = kind(x); const kk = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(label(x), N)); if (kk === key && i++ === nth) return x; } return null; },
+    // arm() runs after the control is scrolled into view and hovered, so only the click itself counts. A class or style
+    // change (a hover, a pressed state) is never an effect; a change of the view's text, a newly opened overlay, newly
+    // visible controls, navigation, a request, a download or a popup is. A toast is an effect unless it says the action
+    // failed or is not there (FAIL_TOAST)
+    arm() { window.__fx = 0; window.__h0 = [location.hash, scrollY, document.activeElement, this.text(), this.nctl(), (document.querySelector('#toast') || {}).innerText || '', this.tip()]; window.__mo?.disconnect(); window.__mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest?.('[role=tooltip], #tip, #chart-tip, .apl, .dl-pv')))) window.__fx++; }); window.__mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'aria-expanded', 'aria-hidden'] }); window.__ov0 = new Set(scope()); },
+    text() { return scope().map((r) => r.innerText).join('\n'); },
+    tip() { return [...document.querySelectorAll('[role=tooltip], #tip, #chart-tip')].filter(vis).map((t) => t.innerText).join('|'); },
+    nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
+    fx(tgt) { const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: location.hash !== h0, scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
+    // open every closed fold of the view, so the controls inside it are listed and exercised
+    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open])')) { d.open = true; n++; } return n; },
+    // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
+    copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], heads = [], hrefs = [];
+      for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) parts.push(t); }
+        for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push(h.innerText.trim());
+        for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href')); }
+      return { text: parts.join(' \u2063 '), heads, hrefs }; },
+    // what an overlay shows: its title, its buttons and its section headings (the mockup's are recorded in mock-controls.json)
+    overlay(roots) { const N = names(); const o = { title: '', buttons: [], headings: [] }; for (const r of roots) { const t = r.querySelector('h1, h2, header, [id$=-title], .dlg-h'); if (t && !o.title) o.title = norm(t.innerText.trim().replace(/\s+/g, ' '), N); for (const b of r.querySelectorAll('button, a.btn, [role=button]')) if (vis(b)) o.buttons.push(norm(label(b), N)); for (const h of r.querySelectorAll('h2, h3, h4, dt, .h4')) if (vis(h)) o.headings.push(norm(h.innerText.trim().replace(/\s+/g, ' '), N)); } o.buttons = [...new Set(o.buttons)].filter(Boolean).sort(); o.headings = [...new Set(o.headings)].filter(Boolean).sort(); return o; },
+    // layout faults: text nobody can see, text cut at the narrow width, text another region draws over
+    layout(only) { const out = []; const roots = only || scope(); const alpha = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return c === 'transparent' ? 0 : 1; const v = m[1].split(/[ ,/]+/).filter(Boolean); return v.length > 3 ? parseFloat(v[3]) : 1; };
+      for (const r of roots) for (const e of r.querySelectorAll('*')) { if (!vis(e) || e.closest('svg, .visually-hidden, .sr-only, [role=tooltip]')) continue;
+        const field = /^(TEXTAREA|INPUT)$/.test(e.tagName); const own = field ? (e.value || '').trim() : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(); if (!own) continue;
+        const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
+        if (alpha(cs.color) === 0 || alpha(cs.webkitTextFillColor || 'rgb(0,0,0)') === 0) { out.push({ rule: 'invisible-text', sample: css(e) + ' "' + own.slice(0, 40) + '"' }); continue; }
+        if (innerWidth <= 400 && !field && e.closest('.ph, header, h1, h2, [role=dialog], dialog') && e.scrollWidth > e.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && !/auto|scroll/.test(cs.overflowX) && cs.display !== 'inline') out.push({ rule: 'clipped', sample: css(e) + ' "' + own.slice(0, 40) + '"' });
+        const b = e.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || b.width < 4 || b.height < 4) continue;
+        const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || e.contains(t) || t.contains(e) || t.closest('[role=tooltip], #tip, #chart-tip, #toast, .apl')) continue;
+        let f = t; while (f && f !== document.body && !/fixed|sticky/.test(getComputedStyle(f).position)) f = f.parentElement; if (f && f !== document.body) continue;
+        if (!r.contains(t) || t.closest('canvas, svg') || t.tagName === 'CANVAS') out.push({ rule: 'covered', sample: css(e) + ' "' + own.slice(0, 30) + '" under ' + t.tagName.toLowerCase() + (typeof t.className === 'string' && t.className ? '.' + t.className.split(' ')[0] : '') }); }
+      if (innerWidth <= 400 && document.documentElement.scrollWidth > innerWidth + 1) out.push({ rule: 'page-overflow', sample: `the page is ${document.documentElement.scrollWidth}px wide at ${innerWidth}px` });
+      return out; },
     // the controls a click just opened (a dialog, drawer or popover that was not there before)
     opened() { const main = scope()[0]; return scope().filter((r) => !window.__ov0.has(r) && r !== main); },
     suggestions(x) { const ids = (x.getAttribute('aria-controls') || '') + ' ' + (x.getAttribute('aria-owns') || ''); const lists = ids.trim().split(/\s+/).filter(Boolean).map((i) => document.getElementById(i)).filter(Boolean); if (x.list) lists.push(x.list); const opts = [...lists.flatMap((l) => [...l.querySelectorAll('[role=option], option')]), ...[...document.querySelectorAll('[role=listbox] [role=option]')].filter(vis)]; return [...new Set(opts)].filter((o) => o.tagName === 'OPTION' || vis(o)).length; },
@@ -97,6 +133,24 @@ const PAGE_LIB = () => {
 };
 
 const keyOf = (c) => c.key;
+// the confirm buttons of a write, and what their end says
+const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
+const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
+// endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
+// ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
+async function endState(p) {
+  const s = p.locator('#pacto-signin button.primary'); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {});
+  let last = '';
+  for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
+  const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
+  const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  return 'no end: ' + (last || 'no toast and no signed state in the view').slice(0, 100);
+}
+// a toast that says the click did not do its job is a failure, never an effect
+const FAIL_TOAST = /Copy failed|Not done|not available|arrives? with|Copied the command|could not|failed/i;
+// a link target that opened, drew a heading and then says it has nothing there
+const NOT_THERE = /not found|no such|unknown address|does not exist|isn.t (known|in)|cannot find|couldn.t find|\bNo [a-z]+ [a-z0-9-]+-[0-9a-f]{6,}|not on the new dashboard yet|could not load|\[object Object\]|\bundefined\b/i;
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|Timeout/.test(e.message);
 const results = []; // { route, vp, key, nth, kind, label, sel, eff, editable, suggest, err, parent }
 const linkTargets = new Map(); // href -> first {route, vp, sel, label}
@@ -120,19 +174,32 @@ async function canvasTarget(p, el, bb) {
 async function crawlRoute(ctx, r, vp) {
   const p = await ctx.newPage(); p.setDefaultTimeout(3000);
   const perr = []; p.on('pageerror', (e) => perr.push(e.message.slice(0, 140)));
+  // every console error (the engine exiting, a chunk failing to load) and every failed request on this host is a finding
+  const cerr = [], rfail = []; p.on('console', (m) => { if (m.type() === 'error') cerr.push(m.text().slice(0, 140)); }); p.on('requestfailed', (q) => { if (/^https?:\/\/(127\.0\.0\.1|localhost)/.test(q.url()) && !/ERR_ABORTED/.test(q.failure()?.errorText || '')) rfail.push(`${q.failure()?.errorText} ${q.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80)}`); });
   let api = 0; p.on('request', (q) => { if (/\/api\//.test(q.url())) api++; });
-  const load = async () => { for (let i = 0; i < 3; i++) { try { await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
+  const load = async () => { for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
   if (!(await load())) { await p.close(); return; }
+  // the closed folds open first: their controls are listed too; then the copy, the links and the layout are read once
+  await p.evaluate(() => window.__ctl.unfold()); await p.waitForTimeout(150);
+  const lintRoot = async (only, parent) => {
+    const c = await p.evaluate((o) => window.__ctl.copy(o ? window.__ctl.opened() : undefined), !!only);
+    for (const h of lint(c)) results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'lint:' + h.rule, kind: 'lint', err: h.sample });
+    for (const h of new Set(c.hrefs)) { const why = hrefLint(h); if (why) results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'lint:' + why, kind: 'lint', err: h.slice(0, 100) }); }
+    const seen = new Set(); for (const l of await p.evaluate((o) => window.__ctl.layout(o ? window.__ctl.opened() : undefined), !!only)) if (!seen.has(l.rule)) { seen.add(l.rule); results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'layout:' + l.rule, kind: 'layout', err: l.sample }); }
+  };
+  if (!RECORD) await lintRoot();
+  // a repeated card lacking a control its siblings have (catalog-07): one finding per card and control
+  if (!RECORD) for (const g of await p.evaluate(siblingGaps)) results.push({ route: r.id, vp: vp.w, key: 'sibling:' + g.key, kind: 'sibling', err: `the card "${g.card}" lacks it` });
   const ctls = await p.evaluate(() => window.__ctl.list());
   // one exercise per distinct control: the first of each key (a repeated row action is the same control)
   const todo = ctls.filter((c) => c.nth === 0);
-  let dirty = false;
+  let dirty = false; const endSeen = new Set();
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
-    if (dirty && !parent) { if (!(await load())) return; dirty = false; }
+    if (dirty && !parent) { if (!(await load())) return; await p.evaluate(() => window.__ctl.unfold()); dirty = false; }
     const h = await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth]);
     const el = h.asElement(); if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
@@ -163,13 +230,27 @@ async function crawlRoute(ctx, r, vp) {
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
       } else {
         // a click control (button, chip, tab, in-dialog link, canvas)
-        if (c.kind === 'canvas') { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); const bb = await el.boundingBox(); if (bb) { const at = await canvasTarget(p, el, bb); await p.evaluate(() => window.__ctl.arm()); await p.mouse.click(at.x, at.y); } } else { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); await el.click({ timeout: 2000 }); }
+        if (c.kind === 'canvas') { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); const bb = await el.boundingBox(); if (bb) { const at = await canvasTarget(p, el, bb); await p.evaluate(() => window.__ctl.arm()); await p.mouse.click(at.x, at.y); } } else { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); await el.hover({ timeout: 1500 }).catch(() => {}); await p.waitForTimeout(60); api = 0; await p.evaluate(() => window.__ctl.arm()); await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
         const fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
-        const got = [fx.nav && 'nav', fx.dom && 'dom', fx.scroll && 'scroll', fx.focus && 'focus', api && 'api', dl && 'download', pop && 'popup'].filter(Boolean);
-        rec.eff = got.length ? got.join('+') : 'none';
-        // one level down: the fields of a dialog, drawer or form the click opened
-        if (!parent && !fx.nav) { const kids = await p.evaluate(() => { const o = window.__ctl.opened(); return o.length ? window.__ctl.list(o).filter((c) => c.nth === 0 && /text|select|slider|toggle/.test(c.kind)) : []; }); for (const k of kids.slice(0, 12)) await exercise(k, c.key); }
+        const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
+        const failToast = fx.toast && FAIL_TOAST.test(fx.toast) ? fx.toast : '';
+        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
+        rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
+        if (failToast) rec.toast = failToast;
+        // a confirm inside an overlay reaches its signed end on the demo: the simulated sign-in is answered, the undo
+        // window is waited out, and the toast or the view must say it signed, never that it could not (suite change 2);
+        // a confirm that opens the next dialog is not the end yet
+        if (parent && !TOKEN && !opened && CONFIRM.test(c.key) && !endSeen.has(rec.key)) { endSeen.add(rec.key); rec.end = await endState(p); }
+        // what the click opened: its title, buttons and headings, its copy and layout; then one level down, its fields
+        // and its buttons (a destructive confirm only on the demo, never on a live dashboard)
+        if (!parent && opened) {
+          rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
+          if (!RECORD) await lintRoot(true, c.key);
+          const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
+          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
+          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
+        }
       }
     } catch (e) {
       rec.err = e.message.split('\n')[0].slice(0, 120); dirty = true;
@@ -181,6 +262,8 @@ async function crawlRoute(ctx, r, vp) {
   };
   for (const c of todo) await exercise(c);
   if (perr.length) results.push({ route: r.id, vp: vp.w, key: 'route:pageerror', kind: 'route', err: [...new Set(perr)].join(' | ').slice(0, 300) });
+  if (cerr.length) results.push({ route: r.id, vp: vp.w, key: 'route:console', kind: 'route', err: [...new Set(cerr)].join(' | ').slice(0, 300) });
+  if (rfail.length) results.push({ route: r.id, vp: vp.w, key: 'route:requestfailed', kind: 'route', err: [...new Set(rfail)].join(' | ').slice(0, 300) });
   await p.close();
 }
 
@@ -199,11 +282,17 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
 
 // every distinct in-page link target draws a page (not the not-found answer) without a page error
 if (!RECORD) {
+  // the whole view text is judged, not only the heading; a target whose last segment is a hashed id is opened a second
+  // time in a fresh browser context, so an id that changes on every boot of the engine fails
+  // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
+  const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
-    try { await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000 }); const nf = await p.evaluate(() => /not found|no such|unknown address/i.test((document.querySelector('main .view.on h1') || document.querySelector('#app h1'))?.textContent || '')); results.push({ route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel, eff: nf ? 'not-found' : 'draws', err: err[0] }); } catch (e) { results.push({ route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel, eff: 'none', err: e.message.slice(0, 100) }); }
-    p.off('pageerror', on);
+    const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
+    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    results.push(rec); p.off('pageerror', on);
   }
   await ctx.close();
 }
@@ -213,7 +302,7 @@ if (RECORD) {
   // merge this shard into mock-controls.json: per route and width, each control's kind and what it did on the mockup
   const prev = fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {};
   for (const r of routes) for (const vp of VPS) delete prev[`${r.id}@${vp.w}`];
-  for (const x of results) { const k = `${x.route}@${x.vp}`; (prev[k] ||= {})[x.key] = { kind: x.kind, eff: x.eff || 'error', ...(x.editable !== undefined ? { editable: x.editable } : {}), ...(x.suggest !== undefined ? { suggest: x.suggest > 0 } : {}) }; }
+  for (const x of results) { const k = `${x.route}@${x.vp}`; (prev[k] ||= {})[x.key] = { kind: x.kind, eff: x.eff || 'error', ...(x.editable !== undefined ? { editable: x.editable } : {}), ...(x.suggest !== undefined ? { suggest: x.suggest > 0 } : {}), ...(x.opens ? { opens: x.opens } : {}) }; }
   const sorted = Object.fromEntries(Object.keys(prev).sort().map((k) => [k, Object.fromEntries(Object.keys(prev[k]).sort().map((c) => [c, prev[k][c]]))]));
   fs.writeFileSync(MOCKF, JSON.stringify(sorted, null, 1) + '\n');
   fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
@@ -227,9 +316,16 @@ const fails = [];
 const F = (x, expected, got) => fails.push({ route: x.route, vp: x.vp, key: x.key, sel: x.sel || '', label: x.label || '', expected, got });
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
-  if (x.kind === 'route') { F(x, 'the route loads without a page error', x.err); continue; }
-  if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err || x.eff); continue; }
+  if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
+  if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
+  if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
+  if (x.end && x.end !== 'signed') F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
+  if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
+  if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];
+  // a link to the page it is on does nothing; where the mockup's same link navigates, that is a finding
+  if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the mockup: ${m.eff})`, 'a link to the current page'); continue; }
+  if (x.eff === 'fail-toast') { F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', `a failure toast: "${x.toast}"`); continue; }
   // the mockup itself could not exercise this control, or it did nothing there either: same behaviour, no finding
   if (m && (m.eff === 'error' || m.eff === 'none') && (x.err || x.eff === 'none')) continue;
   // a control under an overlay the route itself opens (the drill of home-drill, the accept drawer) is not reachable by

@@ -5,7 +5,7 @@
 //   mcp   tools/list of the server mode that serves the tool names it (authoring and --publish run offline); a tool
 //         of the --fleet, --delivery or --root modes needs a fleet or a cluster, so offline its mode flag must exist
 //         in `pacto mcp --help`, and on the live kind run (BASE_URL) the dashboard's own MCP endpoint lists it
-import { test, expect } from '@playwright/test';
+import { test, expect } from './lib';
 import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';

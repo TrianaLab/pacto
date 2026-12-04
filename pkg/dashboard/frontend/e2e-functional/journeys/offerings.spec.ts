@@ -1,7 +1,6 @@
 // Offerings and golden paths: request an offering with edited values, accept an inferred one, author and retire,
 // create a service from a golden path, accept a template (#600 M12b; use-cases.yaml UC-OFFER-*, UC-GP-*).
-import { test, expect } from '@playwright/test';
-import { open, view, title, api, known, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
+import { test, expect, open, view, title, api, known, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
 
 const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: the mockup's postgresql)
 const INFERRED = 'xbucket'; // the inferred offering waiting for review (names.mjs: kafka-topic)

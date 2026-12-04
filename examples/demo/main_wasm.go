@@ -150,7 +150,7 @@ func main() {
 	// postgresql's prod needs it (source_producers.go): the offering kind
 	// plans in the tab; a publish is refused, nobody signs.
 	opts.Blocks = demoBlockKernel(byRef)
-	opts.BlockWrites = demoBlockWriter{opts.Blocks}
+	opts.BlockWrites = demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }}
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.

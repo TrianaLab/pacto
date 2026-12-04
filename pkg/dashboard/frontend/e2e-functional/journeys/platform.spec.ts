@@ -1,8 +1,8 @@
 // Build, sources, clusters, audit, settings, metrics, first run and installation (#600 M12b; use-cases.yaml
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
-import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pages, unknownEntity } from './lib';
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, title, api, known, draws, pages, unknownEntity } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -171,4 +171,15 @@ test('[UC-ADD-CLUSTER] happy: the cluster page shows what Pacto sees', async ({ 
 });
 test('[UC-SETTINGS] edge: an unknown settings section falls back to the page, never a blank region', async ({ page }) => {
   await draws(page, '#/settings?section=no-such-section-e2e');
+});
+test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as markup', async ({ page }) => {
+  const as = '"><img src=x onerror="window.__xss=1">';
+  await page.goto(`?live=0&as=${encodeURIComponent(as)}#/`);
+  await page.waitForFunction(() => typeof (window as unknown as { __pactoSignIn?: unknown }).__pactoSignIn === 'function', null, { timeout: 60_000 });
+  await page.evaluate(() => (window as unknown as { __pactoSignIn: (h: string) => void }).__pactoSignIn(''));
+  const s = page.locator('#pacto-signin');
+  await expect(s.getByRole('button', { name: `Sign in again as ${as}` })).toHaveAttribute('value', as);
+  expect(await s.locator('img').count(), 'no element injected from the URL').toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), 'no script ran from the URL').toBeUndefined();
+  await s.getByRole('button', { name: 'Cancel' }).click();
 });

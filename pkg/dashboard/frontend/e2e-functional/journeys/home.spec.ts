@@ -1,7 +1,7 @@
 // Home, map, feed, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
 // UC-MAP, UC-FEED, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
-import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pages, settled } from './lib';
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, title, api, known, draws, pages, settled } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();

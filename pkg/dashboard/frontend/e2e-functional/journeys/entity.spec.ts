@@ -1,8 +1,8 @@
 // Entity pages: declare an inferred service, lifecycle actions, reading services, contracts, externals, owners,
 // targets, repositories and advisories (#600 M12b; use-cases.yaml UC-DECLARE, UC-SERVICE-LIFECYCLE, UC-ASK-OWNER,
 // UC-SERVICE, UC-CONTRACT, UC-EXTERNAL, UC-OWNERS, UC-RUNTIME, UC-EVIDENCE, UC-REPO-BADGE, UC-SECURITY-LENS, UC-AUTHOR).
-import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act } from './lib';
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, ctl, act } from './lib';
 
 const SVC = 'payments-service';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();

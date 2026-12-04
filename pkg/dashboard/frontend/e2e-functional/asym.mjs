@@ -26,8 +26,8 @@ const files = fs.existsSync(OUTD) ? fs.readdirSync(OUTD).filter((f) => /^crawl-r
 if (!files.length) { console.log('asym: no real crawl output in e2e-functional/.out (run crawl.mjs first)'); process.exit(1); }
 const REAL = {};
 for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD, f), 'utf8')).results || []) {
-  if (/^(route|link-target)$/.test(x.kind)) continue;
-  ((REAL[`${x.route}@${x.vp}`] ||= {})[x.key] = { kind: x.kind, label: x.label, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0 });
+  if (/^(route|link-target|lint|layout)$/.test(x.kind)) continue;
+  ((REAL[`${x.route}@${x.vp}`] ||= {})[x.key] = { kind: x.kind, label: x.label, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0, opens: x.opens });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
 // each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
@@ -65,11 +65,11 @@ const fold = (key0) => {
   if (k === 'button' && /[*#]/.test(l) && words.length < 2) return 'button:<data rows>';
   return key;
 };
-const RANK = ['none', 'disabled', 'current', 'acts', 'value', 'nav', 'external', 'download'];
+const RANK = ['none', 'disabled', 'current', 'self', 'acts', 'value', 'nav', 'external', 'download'];
 const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d)) { const f = fold(k); if (f === k) { o[k] = v; continue; } const c = o[f]; if (!c || RANK.indexOf(cls(v.eff)) > RANK.indexOf(cls(c.eff))) o[f] = { ...v, editable: undefined, suggest: undefined }; } return o; };
 
 // what a control does, in classes that differ in kind rather than in detail
-const cls = (e) => /^disabled$/.test(e) ? 'disabled' : /^(current|self)$/.test(e) ? 'current' : /^(none|error)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
+const cls = (e) => /^disabled$/.test(e) ? 'disabled' : e === 'current' ? 'current' : e === 'self' ? 'self' : /^(none|error|fail-toast)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
 const sim = (a, b) => { const g = (s) => { const o = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2).toLowerCase(); o.set(k, (o.get(k) || 0) + 1); } return o; }; const A = g(a), B = g(b); let n = 0; for (const [k, v] of A) n += Math.min(v, B.get(k) || 0); return (2 * n) / Math.max(1, a.length - 1 + b.length - 1); };
 const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
 const kindOf = (k) => k.split(' > ').pop().split(':')[0];
@@ -108,6 +108,16 @@ for (const rk of Object.keys(REAL).sort()) {
     if (ca !== 'none' && ca !== cb) add(route, 'effect', k, w, `mockup ${a.eff}, real ${b.eff}`);
     else if (a.editable && b.editable === false && ca === cb) add(route, 'effect', k, w, 'mockup edits, real does not');
     if (a.suggest && !b.suggest && b.editable) add(route, 'effect', k, w, 'mockup suggests, real does not');
+    // what the control opens: the mockup's dialog title, buttons and section headings (blind audit suite change 2)
+    if (a.opens) {
+      const o = b.opens || { title: '', buttons: [], headings: [] };
+      if (!b.opens) add(route, 'missing', `${k} > opens`, w);
+      else {
+        if (a.opens.title && a.opens.title !== o.title) add(route, 'copy', `${k} > opens-title:${a.opens.title} => ${o.title}`, w);
+        for (const x of a.opens.buttons) if (!o.buttons.includes(x)) add(route, 'missing', `${k} > opens-button:${x}`, w);
+        for (const x of a.opens.headings) if (!o.headings.includes(x)) add(route, 'missing', `${k} > opens-heading:${x}`, w);
+      }
+    }
   }
 }
 
