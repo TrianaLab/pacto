@@ -125,10 +125,10 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute)}
-	// The replay steps its clock 7 minutes per event, about 11 hours in all:
-	// starting 12 hours back keeps every replayed event in the past, so the
+	// The replay steps its clock 7 minutes per event, about 12 hours in all:
+	// starting 13 hours back keeps every replayed event in the past, so the
 	// newest is the newest in History.
-	return d, d.replay(t.Add(-12 * time.Hour))
+	return d, d.replay(t.Add(-13 * time.Hour))
 }
 
 // KeyHint names the key the tab signs records with.
@@ -237,7 +237,7 @@ func versionOf(service, digest string) string {
 var storyVersions = map[string][]string{
 	"payments":  {"2.3.0", "2.4.0", "2.4.1", "2.4.2", "2.4.3", "2.4.4", "3.0.0"},
 	"checkout":  {"1.8.0", "1.9.0"},
-	"orders":    {"1.4.0"},
+	"orders":    {"1.4.0", "1.4.1"},
 	"fraud":     {"1.0.0"},
 	"pay-agent": {"1.0.0", "1.1.0"},
 }
@@ -438,6 +438,14 @@ func (d *demoDelivery) replay(start time.Time) error {
 	d.watchRegistry()
 	d.raiseRamp()
 	d.heldEnvironmentDelete()
+	// Last, so every operation named above keeps its number: orders 1.4.1 verifies in test with its load test not done,
+	// so its promote into prod is what the readiness gate holds (the newest candidate prod cannot take).
+	o, _, err := d.propose(delivery.Request{Namespace: story.Test, Stage: "orders", To: story.ArtifactDigest("orders", "1.4.1"), OnBehalfOf: story.Dana.User}, story.PayAgent)
+	if err != nil {
+		return err
+	}
+	d.decideHeld(o, "1.4.1")
+	d.recheck() // the re-check after release is about the version test runs now
 	return nil
 }
 
@@ -842,6 +850,11 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	if err != nil {
 		return delivery.Plan{}, spec, err
 	}
+	// A day-2 operation, a pause or a resume moves no version, so no story beat plans it: the promoter's own plan does, over
+	// the Stage as it is now (its floor: an agent only prepares it, a person approves).
+	if t, _ := delivery.TypeByID(spec.Type); delivery.IsDay2(spec.Type) || t.Facet == delivery.FacetFreeze {
+		return delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}), spec, nil
+	}
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
 		Running: map[string]string{}, Verified: map[string][]string{}, Uncontracted: uncontracted[stageKey(req.Namespace, req.Stage)]}
@@ -972,7 +985,8 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 // version in its verify window, then concludes.
 func (d *demoDelivery) start(o *delivery.OperationObject) {
 	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
-	if o.Spec.Facet == delivery.FacetLevel { // a level change is the swap itself: nothing to check after it
+	switch o.Spec.Facet {
+	case delivery.FacetLevel, delivery.FacetWorkload, delivery.FacetFreeze: // the change is the write itself (delivery.ApplyEffects freezes and unfreezes): nothing to check after it
 		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
 		d.conclude(o, delivery.Succeeded, "")
 		return
