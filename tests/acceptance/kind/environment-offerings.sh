@@ -393,12 +393,16 @@ member_up() {
 # compositions, which compose no RBAC, and it installs the vcluster there.
 # The Flux controllers the chart vendors are not Pacto accounts: the member
 # HelmRelease's spec.kubeConfig is read by helm-controller itself, as Flux
-# reads every remote kubeconfig, before it impersonates the installer.
+# reads every remote kubeconfig, before it impersonates the installer. Only
+# their exact accounts (files/flux/serviceaccount-*.yaml, pinned by
+# TestKubeconfigPrivacySkipsOnlyVendoredFlux) are skipped; any other account
+# in flux-system is checked.
+FLUX_VENDORED_SAS="flux-system:helm-controller flux-system:kustomize-controller flux-system:source-controller"
 kubeconfig_private() {
   local s who ns sa ans
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vx "$ENVNS:pacto-composition-installer" | grep -v '^flux-system:') "$APP_NS:default"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vxF -e "$ENVNS:pacto-composition-installer" $(printf -- '-e %s ' $FLUX_VENDORED_SAS)) "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
       ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
         --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
