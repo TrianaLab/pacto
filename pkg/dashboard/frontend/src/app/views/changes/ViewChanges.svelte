@@ -64,7 +64,7 @@
       <Sankey left={{ label: ev ? `${svc.name} unavailable` : `${svc.name} ${to}` }} mids={sk.mids} rights={[{ k: 'inc', label: 'incompatible', tone: 'err', glyph: '✕' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }, { k: 'ok', label: 'compatible', tone: 'ok', glyph: '✓' }]} flows={sk.flows} />
       <div class="vlanes">{#each lanes as [k, l, t, g] (k)}{@const a = items.filter((c) => verdictOf(c, ev) === k)}<div class="vlane vl-{t}"><span class="vh"><span class="g g-{t}">{g}</span>{l} <b>{n[k]}</b></span><span class="chips">{#each a.slice(0, 8) as c (c.service.key)}{@const cl = clusterOf(c)}<a class="chipl" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}" title="{cl || 'no known target'} / {c.service.label}, owner {c.owner || 'none'}, confidence {c.confidence}{c.unseen ? ', on a cluster Pacto cannot see right now' : ''}"><span class="more">{cl || 'no target'} /</span>{' '}{c.service.label}</a>{/each}{#if n[k] > Math.min(8, a.length)}<span class="more">{n[k] - Math.min(8, a.length)} more in the table view</span>{/if}</span></div>{/each}</div></div>
   </Fig>
-  <Tv n="{total} rows"><Table {cols} rows={items} {page} total={imp.consumers.matching ?? total} label="Affected consumers" /></Tv>
+  <Tv n={total}><Table {cols} rows={items} {page} total={imp.consumers.matching ?? total} label="Affected consumers" /></Tv>
 {:else}
   <div class="empty"><b>{svc.name} has one revision</b>Nothing to compare yet. Choose If it becomes unavailable to see who depends on it.</div>
 {/if}

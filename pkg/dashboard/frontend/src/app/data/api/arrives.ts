@@ -5,7 +5,7 @@
 import { api, ApiError } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
-import { srcKind } from '../../kit/kit.ts';
+import { srcKind, plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
@@ -179,7 +179,7 @@ export function repoPath(e: { registry: string; repository: string; object?: str
   const paths = [...new Set(e.map((x) => `${x.registry}/${x.repository}`))];
   if (paths.length <= 1) return paths[0] ?? 'unknown';
   const x = e[0];
-  return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${kindWord(x.kind) === 'contract' ? 'service' : 'name'}>` : `${paths.length} repositories`;
+  return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${kindWord(x.kind) === 'contract' ? 'service' : 'name'}>` : `${plural(paths.length, 'repository', 'repositories')}`;
 }
 export const readFound = (): Promise<Found> => cached('arr:found', async () => {
   const [o, p] = await Promise.all([soft(api.fleetOverview()), soft(api.fleetProviders())]);

@@ -3,7 +3,7 @@
   // selector over it. The per-day counts are the server's buckets for the filters (every filter but time).
   import Fig from '../../kit/Fig.svelte';
   import Rsel from '../../kit/Rsel.svelte';
-  import { fmt, withQ } from '../../kit/kit.ts';
+  import { fmt, withQ, plural } from '../../kit/kit.ts';
   import { actGroup, AUD_GROUPS, audIso, type AuditPage } from './ops.ts';
   let { page, lo, hi, rangeTxt }: { page: AuditPage; lo: number; hi: number; rangeTxt: string } = $props();
   const W = 1000, H = 120;
@@ -22,7 +22,7 @@
 
 <Fig question="When did things happen, and what kind?" answer="{fmt(page.total)} events, {rangeTxt}. Drag the handles or the window to choose a range; double-click resets." key={false}>
   {#if B.length}
-    <div class="aud-rs" data-rsel="audit"><svg class="aud-strip" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="Events per day for {B.length} days, stacked by kind; {fmt(total)} in all">{#each D as col, d (d)}<g class="aud-d" data-day={d}>{#each stack(col) as s, k (k)}{#if s.c}<rect class="aud-{AUD_GROUPS[k][0]}" x={d * bw + 2} y={s.y} width={bw - 4} height={s.h2} />{/if}{/each}<rect class="aud-hit" x={d * bw} y="0" width={bw} height={H} /></g>{/each}</svg><Rsel id="audit" {n} lo={cl(Math.floor((lo - day0) / SIX))} hi={cl(Math.ceil((hi - day0) / SIX) - 1)} x0={(i) => i / n} x1={(i) => (i + 1) / n} at={(fr) => cl(Math.floor(fr * n))} big={4} text={(i) => `${f(day0 + i * SIX)} – ${f(day0 + (i + 1) * SIX).split(', ').pop()}`} commit={(a, b) => (location.hash = withQ('#/audit', { range: 'custom', from: audIso(new Date(day0 + a * SIX)), to: audIso(new Date(day0 + (b + 1) * SIX - 60e3)), ap: '', focus: '' }))} reset={() => (location.hash = withQ('#/audit', { range: '', from: '', to: '', ap: '', focus: '' }))} /></div>
+    <div class="aud-rs" data-rsel="audit"><svg class="aud-strip" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="Events per day for {plural(B.length, 'day')}, stacked by kind; {fmt(total)} in all">{#each D as col, d (d)}<g class="aud-d" data-day={d}>{#each stack(col) as s, k (k)}{#if s.c}<rect class="aud-{AUD_GROUPS[k][0]}" x={d * bw + 2} y={s.y} width={bw - 4} height={s.h2} />{/if}{/each}<rect class="aud-hit" x={d * bw} y="0" width={bw} height={H} /></g>{/each}</svg><Rsel id="audit" {n} lo={cl(Math.floor((lo - day0) / SIX))} hi={cl(Math.ceil((hi - day0) / SIX) - 1)} x0={(i) => i / n} x1={(i) => (i + 1) / n} at={(fr) => cl(Math.floor(fr * n))} big={4} text={(i) => `${f(day0 + i * SIX)} – ${f(day0 + (i + 1) * SIX).split(', ').pop()}`} commit={(a, b) => (location.hash = withQ('#/audit', { range: 'custom', from: audIso(new Date(day0 + a * SIX)), to: audIso(new Date(day0 + (b + 1) * SIX - 60e3)), ap: '', focus: '' }))} reset={() => (location.hash = withQ('#/audit', { range: '', from: '', to: '', ap: '', focus: '' }))} /></div>
     <p class="aud-axis more"><span>{B[0].day.slice(5, 10)}</span><span>{B[B.length - 1].day.slice(5, 10)}</span></p><p class="aud-key">{#each AUD_GROUPS as [k, l] (k)}<span><i class="aud-sw aud-{k}"></i>{l}</span>{/each}</p>
   {:else}<p class="empty">No event in this range.</p>{/if}
 </Fig>

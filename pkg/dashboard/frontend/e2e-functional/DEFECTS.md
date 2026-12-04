@@ -146,6 +146,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
 | D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
+| D-145 | copy | An example host shown as real data: the agent command on a service's Changes names the demo story's registry, oci://registry.example/story, which the story contracts and their digests carry. [contracts-15, contracts-29] | journey lint (guard in journeys/lib.ts) |
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-162 | layout | Text is drawn under another region (the map over the inspector, cards over cards). [build-11, home-17] | crawl layout:covered |
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |

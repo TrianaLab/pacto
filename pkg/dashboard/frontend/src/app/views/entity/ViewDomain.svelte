@@ -18,7 +18,7 @@
 
 <Crumb parts={[[m.name]]} />
 <div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {err.length}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn" href="#/?domain={encodeURIComponent(m.name)}">See each service</a><CodeBtn code={m.code} /></span></div>
-<Fig question="Which domains does {m.name} serve and rely on?" answer="{m.calledBy.length} domains call into {m.name}; it calls {m.calls.length}."><Focus {spec} /></Fig>
+<Fig question="Which domains does {m.name} serve and rely on?" answer="{plural(m.calledBy.length, 'domain')} call into {m.name}; it calls {m.calls.length}."><Focus {spec} /></Fig>
 <div class="folds"><Fold title="Services with errors" summary="{Math.min(12, err.length)} shown of {err.length}" open><div class="chips">{#each err.slice(0, 12) as v (v.name)}<a class="chipl" href={detailHref('svc', v.name)} data-ent="svc:{v.name}"><span class="g g-err" data-drill="gap:{v.name}">{G.err}</span>{v.name}</a>{/each}</div></Fold>
-<Fold title="Teams that carry it" summary="{m.owners.length} teams"><div class="chips">{#each m.owners as o (o.key)}<a class="chipl" href={detailHref('team', o.name)} data-ent="team:{o.name}">{o.name}</a>{/each}</div></Fold></div>
+<Fold title="Teams that carry it" summary={plural(m.owners.length, 'team')}><div class="chips">{#each m.owners as o (o.key)}<a class="chipl" href={detailHref('team', o.name)} data-ent="team:{o.name}">{o.name}</a>{/each}</div></Fold></div>
 <AudMini aud={m.aud} ref="domain/{m.name}" />

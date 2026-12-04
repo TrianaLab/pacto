@@ -180,3 +180,4 @@ console:
   - { defect: D-167, finding: contracts-34, match: 'pageerror: .*each_key_duplicate' }
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
+  - { defect: D-145, finding: contracts-15 contracts-29, match: '^#/(services/[^ ]+/changes) lint:example-host$' }
