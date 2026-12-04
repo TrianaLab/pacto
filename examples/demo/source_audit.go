@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
+
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -90,14 +92,29 @@ const (
 type auditDemoObject struct {
 	path, name, kind string
 	revisions        int
+	// versions are the versions it published, oldest first; none means 1.<n>.0
+	versions []string
 }
+
+// version is the version of o's revision r (0 is the oldest).
+func (o auditDemoObject) version(r int) string {
+	if o.versions != nil {
+		return o.versions[r]
+	}
+	return fmt.Sprintf("1.%d.0", r)
+}
+
+// second is o's second revision, or its only one.
+func (o auditDemoObject) second() string { return o.version(min(1, o.revisions-1)) }
 
 // demoAudit is the Audit log of the browser demo: a deterministic history of
 // the services and offerings it shows over the last 30 days, in three
 // registries (one unreachable, so its part reads unknown), with exactly one
 // referrer whose subject is gone, one invalid signature, one signer the
-// installation does not trust and one unsigned revision.
-func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
+// installation does not trust and one unsigned revision. A service publishes
+// the newest of the versions the fleet holds for it (versions), so every
+// version the Audit log names opens its revision.
+func demoAudit(now time.Time, services []string, versions map[string][]string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
 	var objects []auditDemoObject
@@ -111,6 +128,12 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 	// the golden path the catalog offers: its template contract
 	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2})
 	objects = append(objects, extra...) // the organization's objects (source_org.go)
+	for i, o := range objects {
+		if vs := versions[o.name]; o.kind == auditContract && len(vs) > 0 {
+			objects[i].revisions = min(o.revisions, len(vs))
+			objects[i].versions = vs[len(vs)-objects[i].revisions:]
+		}
+	}
 	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
 	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
@@ -123,7 +146,7 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 			reg.tags[o.path] = map[string]ociindex.Descriptor{}
 		}
 		for r := range o.revisions {
-			version := fmt.Sprintf("1.%d.0", r)
+			version := o.version(r)
 			pub := auditDemoDesc(o.path, version, o.kind, "published", ci, o.name, "", at(oi, r, 0))
 			reg.tags[o.path][version] = pub
 			verdicts[pub.Digest] = auditlog.VerdictVerified
@@ -165,7 +188,7 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 		actor, action string
 	}{{story.Alice.User, "approved"}, {story.Alice.User, "approved"}, {story.PayAgent.User, "requested"}, {story.Carol.User, "approved"}} {
 		o := objects[i]
-		last := fmt.Sprintf("1.%d.0", o.revisions-1)
+		last := o.version(o.revisions - 1)
 		d := auditDemoDesc(o.path, last+"-today", auditDecision, t.action, t.actor, o.name, reg.tags[o.path][last].Digest,
 			day.Add(now.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
 		reg.refer(o.path, d.Subject, d)
@@ -173,9 +196,9 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 	}
 	// The deliberate breaks, each on a different object.
 	first := objects[0]
-	verdicts[reg.tags[first.path]["1.1.0"].Digest] = auditlog.VerdictInvalid
-	verdicts[reg.tags[objects[1].path][strings.Replace(reg.tags[objects[1].path]["1.0.0"].Digest, ":", "-", 1)].Manifests[0].Digest] = auditlog.VerdictUntrusted
-	verdicts[reg.tags[objects[2].path]["1.1.0"].Digest] = auditlog.VerdictUnsigned
+	verdicts[reg.tags[first.path][first.second()].Digest] = auditlog.VerdictInvalid
+	verdicts[reg.tags[objects[1].path][strings.Replace(reg.tags[objects[1].path][objects[1].version(0)].Digest, ":", "-", 1)].Manifests[0].Digest] = auditlog.VerdictUntrusted
+	verdicts[reg.tags[objects[2].path][objects[2].second()].Digest] = auditlog.VerdictUnsigned
 	lost := auditDemoDesc(objects[3].path, "lost", auditDecision, "approved", actors[3], objects[3].name, auditDemoDigest("deleted"), at(3, 0, time.Hour))
 	reg.refer(objects[3].path, lost.Subject, lost)
 	verdicts[lost.Digest] = auditlog.VerdictVerified
@@ -247,4 +270,24 @@ func auditServices(q *fleet.Query) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// auditVersions are the versions the fleet q holds for each service, oldest
+// first.
+func auditVersions(q *fleet.Query) map[string][]string {
+	by := map[string][]*semver.Version{}
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		if v, err := semver.NewVersion(r.Version); err == nil {
+			by[r.Service] = append(by[r.Service], v)
+		}
+	}
+	out := map[string][]string{}
+	for svc, vs := range by {
+		slices.SortFunc(vs, func(a, b *semver.Version) int { return a.Compare(b) })
+		vs = slices.CompactFunc(vs, func(a, b *semver.Version) bool { return a.Equal(b) })
+		for _, v := range vs {
+			out[svc] = append(out[svc], v.Original())
+		}
+	}
+	return out
 }
