@@ -82,6 +82,7 @@ LocalReference
 LockMismatch
 BuildOutputNotIgnored
 SignerUnavailable
+FluxSignatureUnsupported
 BuilderMissing
 CheckoutNotClean
 DependencyRangeBroken

@@ -95,12 +95,15 @@ const (
 	LockMismatch          Code = "LockMismatch"
 	BuildOutputNotIgnored Code = "BuildOutputNotIgnored"
 	SignerUnavailable     Code = "SignerUnavailable"
-	BuilderMissing        Code = "BuilderMissing"
-	CheckoutNotClean      Code = "CheckoutNotClean"
-	DependencyRangeBroken Code = "DependencyRangeBroken"
-	GuaranteeUnmet        Code = "GuaranteeUnmet"
-	ConsumerPolicyFailed  Code = "ConsumerPolicyFailed"
-	RangePolicyFailed     Code = "RangePolicyFailed"
+	// FluxSignatureUnsupported: an ML-DSA key signs a deploy artifact a
+	// Flux OCIRepository verifies, which Flux checks only experimentally.
+	FluxSignatureUnsupported Code = "FluxSignatureUnsupported"
+	BuilderMissing           Code = "BuilderMissing"
+	CheckoutNotClean         Code = "CheckoutNotClean"
+	DependencyRangeBroken    Code = "DependencyRangeBroken"
+	GuaranteeUnmet           Code = "GuaranteeUnmet"
+	ConsumerPolicyFailed     Code = "ConsumerPolicyFailed"
+	RangePolicyFailed        Code = "RangePolicyFailed"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -448,6 +451,7 @@ var catalog = []Entry{
 	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
 	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
 	{Code: SignerUnavailable, Family: FamilyPublish, Meaning: "Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle", Next: "make the signing key or the OIDC token available, with the key outside the contract directory", MCP: "pacto_publish_plan"},
+	{Code: FluxSignatureUnsupported, Family: FamilyPublish, Meaning: "Pacto checked the key the deploy artifact is signed with and it is an ML-DSA key, while the Stage --propose names reads candidates from a Flux OCIRepository, which verifies ML-DSA only experimentally, so the Stage would never record the version as published", Next: "sign the deploy artifact with an ecdsa-p256 key (pacto key generate --algorithm ecdsa-p256), or propose on a Stage whose candidates come from the registry", MCP: "pacto_publish_plan"},
 	{Code: BuilderMissing, Family: FamilyPublish, Meaning: "Pacto checked the builders of the artifacts still to build and one is not available here", Next: "install the builder or publish where it runs", MCP: "pacto_publish_plan"},
 	{Code: CheckoutNotClean, Family: FamilyPublish, Meaning: "Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold", Next: "commit the changes or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: DependencyRangeBroken, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's compatibility range against the new version and one rejects it", Next: impactNext, MCP: "pacto_impact"},
