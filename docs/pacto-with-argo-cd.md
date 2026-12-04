@@ -40,6 +40,11 @@ kubectl -n argocd set env deployment/argocd-repo-server -c pacto \
   PACTO_GATE_SCOPE=declared
 ```
 
+Upgrade the plugin image with the operator. An older plugin cannot read a
+newer operator's target snapshot, so it reads `TARGET_SNAPSHOT_INVALID` and
+answers `unverified` on every change: it fails closed and never lets a change
+through.
+
 Then commit the declaration:
 
 ```yaml
@@ -49,7 +54,9 @@ metadata:
 ```
 
 `pacto block plan adoption/payments -n payments --step gate --out
-payments-gate.yaml` writes that patch for you. The declaration takes effect
+payments-gate.yaml` writes that patch for you, with
+`argocd.argoproj.io/refresh: hard` in the same write so Argo CD renders the
+Application again instead of serving a render it cached before the gate. The declaration takes effect
 within one snapshot interval. The Application's line on the service page and
 the Adoption block read the verdict with its `asOf`: `clear`, `blocked` or
 `unverified`. Argo CD's status alone never reads `clear`: Pacto also needs

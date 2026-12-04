@@ -236,6 +236,11 @@ func TestDeclarationPatchRoundTrips(t *testing.T) {
 			if got, _, r := delivery.ParseDeclaration(o, anns, false, false); got != step || r != nil || anns["keep"] != "me" {
 				t.Fatalf("%s %s: %v %v %v", o.Kind, step, got, r, anns)
 			}
+			// Setting or clearing an Application's gate hard-refreshes it in
+			// the same write; nothing else asks Argo CD for a refresh.
+			if hard := anns[delivery.AnnotationArgoRefresh] == "hard"; hard != (o.Kind == delivery.KindApplication && step != delivery.AdoptionOCI) {
+				t.Fatalf("%s %s: hard refresh is %v: %v", o.Kind, step, hard, anns)
+			}
 		}
 	}
 }

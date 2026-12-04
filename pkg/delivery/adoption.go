@@ -110,7 +110,10 @@ var adoptionAPI = map[string]string{
 // declare step: it changes metadata.annotations only, and observe removes
 // both keys. The OCI step moves ownership of the source to Pacto, so it also
 // marks the object relation=adopted (block.AnnotationRelation), which the
-// inventory lists it under; every other step drops the mark.
+// inventory lists it under; every other step drops the mark. A patch that
+// sets or clears the gate of an Argo CD Application also asks for a hard
+// refresh in the same write, so Argo CD never serves a render it cached
+// before the gate changed.
 func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
 	annotations := map[string]any{AnnotationGate: nil, AnnotationDelivery: nil, block.AnnotationRelation: nil}
 	switch step {
@@ -121,8 +124,15 @@ func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
 		annotations[AnnotationDelivery] = DeliveryOCI
 		annotations[block.AnnotationRelation] = string(block.RelationAdopted)
 	}
+	if _, gate := annotations[AnnotationGate]; gate && o.Kind == KindApplication {
+		annotations[AnnotationArgoRefresh] = "hard"
+	}
 	return objectYAML(o, map[string]any{"annotations": annotations}, nil)
 }
+
+// AnnotationArgoRefresh asks Argo CD to refresh an Application; "hard" also
+// drops the repo-server's cached render.
+const AnnotationArgoRefresh = "argocd.argoproj.io/refresh"
 
 // objectYAML is o as a YAML document holding its identity, meta merged into
 // its metadata and spec when set.
@@ -353,13 +363,13 @@ func SignTargetAdoptions(ctx context.Context, s Signer, st TargetAdoptionsStatem
 	return bundle, err
 }
 
-// OpenTargetAdoptions decodes an adoptions statement bundle strictly, checks
+// OpenTargetAdoptions decodes an adoptions statement bundle tolerantly, checks
 // it and verifies it as OpenTargetSnapshot does a snapshot: with the record
 // keys of trust that cover its cluster's snapshot stream, scoped keys first.
 // A nil trust verifies nothing and is no error.
 func OpenTargetAdoptions(bundle []byte, trust *TrustConfig, open func(TrustedKey) (func([]byte) error, error)) (TargetAdoptionsStatement, TargetSnapshotVerdict, error) {
 	var st TargetAdoptionsStatement
-	if _, err := openStatement(bundle, TargetAdoptionsPredicate, &st); err != nil {
+	if _, err := openTolerantStatement(bundle, TargetAdoptionsPredicate, &st); err != nil {
 		return TargetAdoptionsStatement{}, TargetSnapshotVerdict{}, err
 	}
 	if err := st.Predicate.Check(); err != nil {
