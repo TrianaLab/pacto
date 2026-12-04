@@ -194,6 +194,16 @@ type BlockWriter interface {
 	// Test runs the conformance suite on the draft plan p would publish,
 	// planned again for the person; it writes nothing.
 	Test(r *http.Request, w *DeclareWorkload, p block.Plan) (block.Report, error)
+	// PlanPending plans c, the change of a pending agent draft, again for
+	// the person as pacto block plan plans it, whatever its kind, and the
+	// ticket that starts their signing login ("" when the publish signs
+	// nothing); it writes nothing.
+	PlanPending(r *http.Request, c block.Change) (block.Plan, string, error)
+	// PublishPending publishes the pending draft plan p for the person as
+	// pacto block publish --pending does, whatever its kind, bound to the
+	// draft's intent digest: a draft on their behalf (draft true) or signed
+	// by their fresh login.
+	PublishPending(r *http.Request, p block.Plan) (ref block.Ref, draft bool, err error)
 }
 
 // BlockAccept is one dependency range a change accepts.
@@ -367,18 +377,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		if err != nil {
 			return nil, planError(err, p.Refusals)
 		}
-		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
-		documentDetail(p.Detail, &out)
-		for _, code := range p.NeedsPerson {
-			out.NeedsPerson = append(out.NeedsPerson, string(code))
-		}
-		for path, data := range p.Files {
-			if out.Files == nil {
-				out.Files = map[string]string{}
-			}
-			out.Files[path] = string(data)
-		}
-		return &blockPlanOutput{Body: out}, nil
+		return &blockPlanOutput{Body: planView(p, ticket)}, nil
 	})
 	huma.Register(api, huma.Operation{
 		OperationID: "block-publish", Method: http.MethodPost, Path: "/api/block/publish", Tags: []string{"Blocks"},
@@ -395,6 +394,23 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: draft}}, nil
 	})
+}
+
+// planView is plan p as the routes answer it, with the ticket that starts
+// the person's signing login.
+func planView(p block.Plan, ticket string) BlockPlan {
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+	documentDetail(p.Detail, &out)
+	for _, code := range p.NeedsPerson {
+		out.NeedsPerson = append(out.NeedsPerson, string(code))
+	}
+	for path, data := range p.Files {
+		if out.Files == nil {
+			out.Files = map[string]string{}
+		}
+		out.Files[path] = string(data)
+	}
+	return out
 }
 
 // blockTest runs the suite on the pinned block in names, or on the draft

@@ -392,14 +392,21 @@ path or any other kind the installation registers.
   <registry>`) keeps each draft pending in `<registry>/pacto-drafts`:
   unsigned, with its author, `actorClass: agent`, its intent digest and the
   whole change, never applied. `draft.id` names it and `draft.expiresAt`
-  says when it expires (7 days by default, `--drafts-ttl`).
-  `pacto_block_drafts` lists the pending drafts in the caller's view and
-  reads one whole by `id`; `pacto_block_withdraw` withdraws one the caller
-  wrote. A person lists them with `pacto block drafts` or `GET
-  /api/block/drafts`, publishes one with their own signature with `pacto
-  block publish --pending <id>` or `POST /api/block/drafts/publish`, and
-  withdraws any of them with `pacto block drafts --withdraw <id>` or `POST
-  /api/block/drafts/withdraw`.
+  says when it expires (7 days by default, at most 31, `--drafts-ttl` or the
+  chart's `dashboard.declare.draftsTTL`). A repository keeps at most 50
+  pending drafts per author and 500 in all; past either, `pacto_block_plan`
+  answers `NotAllowed` with the next step. An expired, published or
+  withdrawn draft stops counting at once, and the registry deletes its tags
+  where it allows DELETE.
+  `pacto_block_drafts` lists the pending drafts in the caller's view, 20 a
+  page, and reads one whole by `id`; `pacto_block_withdraw` withdraws one
+  the caller wrote. A person lists them with `pacto block drafts` or `GET
+  /api/block/drafts`, publishes one of any kind with their own signature
+  with `pacto block publish --pending <id>` or, on the dashboard, `POST
+  /api/block/drafts/plan` then `POST /api/block/drafts/publish` (signed by
+  their fresh login on a shared dashboard), and withdraws any of them with
+  `pacto block drafts --withdraw <id>` or `POST /api/block/drafts/withdraw`.
+  A withdraw records the identity the apiserver or the sign-in names.
 - On an installation with a private Sigstore, start the stdio server with
   `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
   takes it: block imports and catalogs are verified with that root, so an

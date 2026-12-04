@@ -304,7 +304,7 @@ where it lives.
 | Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
 | Which agent drafts wait for a person? | `pacto block drafts` | `pacto_block_drafts` | `GET /api/block/drafts` | Drafts an agent planned over HTTP, unsigned and never applied; MCP and the dashboard list those in your view |
 | Withdraw a pending draft | `pacto block drafts --withdraw` | `pacto_block_withdraw` | `POST /api/block/drafts/withdraw` | Over MCP only the draft's author withdraws it |
-| Publish a pending draft | `pacto block publish --pending` | - | `POST /api/block/drafts/publish` | A person publishes it with their own signature; nothing over MCP publishes |
+| Publish a pending draft | `pacto block publish --pending` | - | `POST /api/block/drafts/plan`, then `POST /api/block/drafts/publish` | A person publishes a draft of any kind with their own signature; nothing over MCP publishes |
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
 | What did Pacto install and govern, as a chart I can reinstall? | `pacto export helm` | `pacto_export` with `format: helm` | - | The tool returns the chart's files and writes nothing; `--push` (CLI only) pushes and signs it. The dashboard hands off the command |

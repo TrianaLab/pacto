@@ -73,6 +73,11 @@ func TestDashboardBlocks(t *testing.T) {
 	expect(t, err == nil && rep.Verdict == block.VerdictFailed, "a moved plan fails its first check: %v %+v", err, rep)
 	_, err = w.Test(r, nil, block.Plan{Kind: block.KindService, Change: block.Change{Kind: block.KindService, Registry: "evil.io/x"}, IntentDigest: "sha256:i"})
 	expect(t, refusalCode(err) == refusal.NotAllowed, "another registry is refused: %v", err)
+	// A pending draft is planned and published as any change is here.
+	p, ticket, err = w.PlanPending(r, block.Change{Kind: block.KindService, Name: "pay"})
+	expect(t, err == nil && p.IntentDigest == "sha256:i" && ticket == "", "a local pending plan: %v", err)
+	ref, draft, err = w.PublishPending(r, block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: "pay"}, IntentDigest: "sha256:i"})
+	expect(t, err == nil && draft && ref.Repo == "reg.io/acme/pay", "a local pending publish: %v %v", err, ref)
 }
 
 // sharedBlocks is the block writer of a shared host that writes, with a
@@ -257,4 +262,69 @@ func TestDashboardBlocksSharedClaimAndErrors(t *testing.T) {
 	expect(t, err != nil, "a workload the cluster does not run %v", err)
 	_, _, err = w.Publish(h.req(), nil, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"})
 	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "no subject %v", err)
+}
+
+// TestDashboardBlocksSharedPending: on a shared host a pending draft is
+// planned and published for the person as pacto block publish --pending
+// does, with no subject: the cluster read with their token, a signing
+// ticket, then the version signed by their fresh login through the push
+// credential scoped to the one repository the plan writes.
+func TestDashboardBlocksSharedPending(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	w := sharedBlocks(t, h)
+	p, ticket, err := w.PlanPending(h.req(), invoicesChange())
+	expect(t, err == nil && p.IntentDigest != "" && ticket == "ticket-"+p.IntentDigest && slices.Contains(h.bearers, "https:// person-token"),
+		"plan %v %q %v", err, ticket, h.bearers)
+	ref, draft, err := w.PublishPending(h.req(), block.Plan{Kind: p.Kind, Change: invoicesChange(), IntentDigest: p.IntentDigest})
+	expect(t, err == nil && !draft && ref.Version == "0.1.0", "publish %v %v %v", err, ref, draft)
+	expect(t, strings.Contains(h.log.String(), "verb=block-publish") && strings.Contains(h.log.String(), "actor=ana@acme.com"), "audit %s", h.log)
+	got, err := publish.SignersOf(t.Context(), publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), h.w.host), h.ss.Root, false, ref.Repo, ref.Digest)
+	expect(t, err == nil && len(got) == 1 && got[0].Subject == "ana@acme.com", "signed by the person: %+v %v", got, err)
+}
+
+// TestDashboardBlocksSharedPendingRefusals: a shared host refuses, before
+// it writes, a pending draft that moved, a login already used, a registry
+// outside its own, a person who cannot sign and an installation document
+// from a person who may not change the installation.
+func TestDashboardBlocksSharedPendingRefusals(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	w := sharedBlocks(t, h)
+	_, _, err := w.PublishPending(h.req(), block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:old"})
+	expect(t, refusalCode(err) == refusal.PlanStale, "a moved draft %v", err)
+	c := invoicesChange()
+	c.Registry = "evil.io/x"
+	_, _, err = w.PlanPending(h.req(), c)
+	expect(t, refusalCode(err) == refusal.NotAllowed, "another registry %v", err)
+	p, _, _ := w.PlanPending(h.req(), invoicesChange())
+	h.d.take = func(*http.Request, string) (string, bool) { return "", false }
+	_, _, err = w.PublishPending(h.req(), block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: p.IntentDigest})
+	expect(t, refusalCode(err) == refusal.SignerNotAllowed, "a used login %v", err)
+	ladder := block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: map[string]any{"environments": []any{}}}}
+	h.allow = func(_, verb string) (bool, error) { return verb != "update", nil }
+	_, _, err = w.PublishPending(h.req(), block.Plan{Kind: block.KindLadder, Change: ladder, IntentDigest: "sha256:x"})
+	expect(t, forbidden(err, "NotAllowed"), "a ladder without update pactos %v", err)
+	h.st.Method = "token"
+	_, _, err = w.PlanPending(h.req(), invoicesChange())
+	expect(t, refusalCode(err) == refusal.NotAllowed, "a token session cannot sign %v", err)
+	expect(t, len(h.tags(t)) == 0, "nothing was written: %v", h.tags(t))
+}
+
+// TestDashboardBlocksSharedPendingKinds: a pending adoption reads delivery
+// with the person's token; a plan that fails answers its error; a change
+// whose write lies outside the dashboard's registry is refused before the
+// login is taken.
+func TestDashboardBlocksSharedPendingKinds(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	h.freshLogin(t, personToken())
+	pl := &seenPlanner{}
+	w := dashboardBlocks{d: h.d, k: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindAdoption: pl}})}
+	p, ticket, err := w.PlanPending(h.req(), block.Change{Kind: block.KindAdoption, Name: "orders"})
+	expect(t, err == nil && ticket == "ticket-"+p.IntentDigest, "an adoption: %v", err)
+	_, _, err = w.PlanPending(h.req(), block.Change{Kind: block.KindPolicy, Name: "g"})
+	expect(t, err != nil, "a kind with no planner planned")
+	_, _, err = w.PublishPending(h.req(), block.Plan{Kind: block.KindPolicy, Change: block.Change{Kind: block.KindPolicy, Name: "g"}, IntentDigest: "sha256:i"})
+	expect(t, err != nil, "a kind with no planner published")
+	accept := block.Change{Kind: block.KindService, Name: "oci://evil.io/x/orders", Edit: &block.Edit{Accept: []block.AcceptRange{}}}
+	_, _, err = w.PublishPending(h.req(), block.Plan{Kind: block.KindService, Change: accept, IntentDigest: "sha256:i"})
+	expect(t, refusalCode(err) == refusal.NotAllowed && len(pl.approved) == 0, "a write outside the registry: %v", err)
 }

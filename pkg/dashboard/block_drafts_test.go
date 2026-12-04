@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // fakeDrafts holds pending drafts newest first; err fails every call.
@@ -17,6 +18,8 @@ type fakeDrafts struct {
 	pending []blockdraft.Draft
 	closed  map[string]blockdraft.Closed
 	err     error
+	// closeErr fails every close.
+	closeErr error
 }
 
 func (f *fakeDrafts) List(context.Context) ([]blockdraft.Draft, error) { return f.pending, f.err }
@@ -34,6 +37,9 @@ func (f *fakeDrafts) Get(_ context.Context, id string) (blockdraft.Draft, error)
 }
 
 func (f *fakeDrafts) Close(_ context.Context, id, state, by, ref string) error {
+	if f.closeErr != nil {
+		return f.closeErr
+	}
 	f.closed[id] = blockdraft.Closed{ID: id, State: state, By: by, Ref: ref}
 	f.pending = slices.DeleteFunc(f.pending, func(d blockdraft.Draft) bool { return d.ID == id })
 	return nil
@@ -87,21 +93,44 @@ func TestBlockDraftRoutes(t *testing.T) {
 	postJSON(t, bb+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "4"}, http.StatusServiceUnavailable, nil)
 }
 
-// TestBlockDraftPublishRoute: a person publishes a draft in their view
-// through the writer, bound to its intent digest, which closes it; a
-// failed publish closes nothing; a missing draft or subject is 404.
+// TestBlockDraftPublishRoute: a person publishes a draft in their view as
+// pacto block publish --pending does (PublishPending, whatever its kind),
+// bound to its intent digest, which closes it; a failed publish closes
+// nothing and answers no reference; a missing draft or subject is 404.
 func TestBlockDraftPublishRoute(t *testing.T) {
 	base, st, w, _ := draftHost(t)
 	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "3", ServiceKey: "missing"}, http.StatusNotFound, nil)
 	var closed BlockDraftClosed
 	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "3"}, http.StatusOK, &closed)
 	expect(t, closed.State == blockdraft.StatePublished && closed.Ref == "oci://reg.io/acme/seen:draft-1" && closed.Draft, "publish = %+v", closed)
-	expect(t, w.got[0].IntentDigest == "sha256:i" && st.closed["3"].Ref == closed.Ref, "%+v %+v", w.got, st.closed)
+	expect(t, len(w.pending) == 1 && w.pending[0].IntentDigest == "sha256:i" && st.closed["3"].Ref == closed.Ref, "%+v %+v", w.pending, st.closed)
 	w.err = errors.New("registry down")
-	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "1"}, http.StatusServiceUnavailable, nil)
+	var failed map[string]any
+	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "1"}, http.StatusServiceUnavailable, &failed)
 	_, ok := st.closed["1"]
-	expect(t, !ok, "a failed publish closed the draft")
+	expect(t, !ok && failed["ref"] == nil, "a failed publish closed the draft or named a reference: %v", failed)
 	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "9"}, http.StatusNotFound, nil)
+	w.err, st.closeErr = nil, errors.New("close refused")
+	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "1"}, http.StatusServiceUnavailable, nil)
+}
+
+// TestBlockDraftPlanRoute: a person plans a draft in their view again,
+// whatever its kind, and gets the plan with the ticket of their signing
+// login; a hidden draft is 404 and a refused plan answers its refusal.
+func TestBlockDraftPlanRoute(t *testing.T) {
+	base, st, w, _ := draftHost(t)
+	st.pending = append(st.pending, blockdraft.Draft{ID: "5", Kind: block.KindLadder, IntentDigest: "sha256:i", Author: "agent",
+		Change: block.Change{Kind: block.KindLadder, Registry: "reg.io/acme", Edit: &block.Edit{Values: map[string]any{"environments": []any{}}}}})
+	var plan BlockPlan
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "5"}, http.StatusOK, &plan)
+	expect(t, plan.Kind == string(block.KindLadder) && plan.SignTicket == "ticket" && plan.IntentDigest == "sha256:i", "plan = %+v", plan)
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "2"}, http.StatusNotFound, nil)
+	w.err = refusal.New(refusal.NotAllowed, "start", "no")
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "5"}, http.StatusForbidden, nil)
+	var closed BlockDraftClosed
+	w.err = nil
+	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "5"}, http.StatusOK, &closed)
+	expect(t, w.pending[0].Change.Kind == block.KindLadder && closed.State == blockdraft.StatePublished, "%+v %+v", w.pending, closed)
 }
 
 // TestBlockDraftPublishFromSubject: serviceKey reaches the writer as the

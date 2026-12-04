@@ -642,6 +642,8 @@ func draftRows(whyOutput, whyKey string) []surfaceRow {
 		{"", "pacto_block_drafts.page_size", list + "?pageSize", whyAll},
 		{"block publish --pending", "", pub + " body.id", whyPerson},
 		{"", "", pub + " body.serviceKey", whyKey},
+		{"", "", "POST /api/block/drafts/plan body.id", "person only: the dashboard plans a pending draft again for the person, with the ticket of their signing login, " +
+			"before the publish; pacto block publish --pending plans it again inside the publish, and nothing over MCP publishes one"},
 	}
 }
 

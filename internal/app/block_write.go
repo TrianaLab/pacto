@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -237,7 +238,7 @@ func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, 
 	if err != nil {
 		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
 	}
-	r, err := s.writeRepo(nil, st.repo)
+	r, err := s.writeRepo(BlockCallerOf(ctx).Declare.Open, st.repo)
 	var tags []string
 	if err == nil {
 		tags, err = declarationTags(ctx, r, st.prefix)
@@ -264,4 +265,51 @@ func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, 
 		return "", "", refusal.New(refusal.VersionConflict, st.repo, "another publish took "+tag+" in "+st.repo+": plan the change again")
 	}
 	return tag, art.ManifestDesc.Digest.String(), err
+}
+
+// WriteRepo is the one repository publishing p writes to, as the caller's
+// seen recorded its plan: the bundle repository a declaration writes, the
+// service an acceptance is attached to, a producer's repository or an
+// installation document's; "" for a change that writes no repository (an
+// environment or an adoption proposes an operation on the hub with the
+// caller's own credentials). A server scopes its push credential to it.
+func WriteRepo(p block.Plan, seen *BlockSeen) string {
+	c := p.Change
+	switch {
+	case seen != nil && seen.DeclarePlan != nil:
+		return seen.DeclarePlan.BundleRepo
+	case c.Kind == block.KindService && c.Start == nil && accepts(c):
+		if name, ok := strings.CutPrefix(c.Name, contract.OCIScheme); ok {
+			return block.ParseRef(name).Repo
+		}
+		return path.Join(c.Registry, c.Name)
+	case c.Kind == block.KindProducer:
+		return producer.Repository(c.Registry, p.Name)
+	}
+	return documentRepo(c)
+}
+
+// documentRepo is the repository of the installation document change c
+// publishes, "" for any other change.
+func documentRepo(c block.Change) string {
+	switch c.Kind {
+	case block.KindLadder:
+		return ladderStore(c.Registry).repo
+	case block.KindPolicy:
+		return gateStore(c.Registry, c.Name).repo
+	case block.KindPlacement:
+		return placementStore(c.Registry, c.Name).repo
+	case block.KindAgentAccess:
+		return agentAccessStore(c.Registry).repo
+	case block.KindSettings:
+		return settingsStore(c.Registry).repo
+	}
+	return ""
+}
+
+// IsDocument reports whether kind k is an installation document, which
+// only a person who may change the installation publishes from a shared
+// dashboard.
+func IsDocument(k block.Kind) bool {
+	return slices.Contains([]block.Kind{block.KindLadder, block.KindPolicy, block.KindPlacement, block.KindAgentAccess, block.KindSettings}, k)
 }

@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/drafts/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan a pending agent draft for you
+         * @description Plans the change of a pending draft in your view again, as pacto block plan plans it for you, whatever its kind, and writes nothing: the plan you review and, on a shared dashboard, the ticket that starts your signing login (/auth/sign?ticket=<signTicket>&return=<page>) before POST /api/block/drafts/publish.
+         */
+        post: operations["block-draft-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/drafts/publish": {
         parameters: {
             query?: never;
@@ -75,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a pending agent draft
-         * @description Publishes a pending draft in your view through the same path as POST /api/block/publish, bound to the draft's intent digest: the change is planned again and refused when it moved. Once written, the draft leaves the pending list.
+         * @description Publishes a pending draft in your view through the path pacto block publish --pending takes, whatever its kind, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan. Once written, the draft leaves the pending list.
          */
         post: operations["block-draft-publish"];
         delete?: never;
@@ -2009,7 +2029,7 @@ export interface components {
         BlockDraftInput: {
             /** @description The draft's id */
             id: string;
-            /** @description For a publish: the subject in your view the change starts from, as POST /api/block/publish takes it */
+            /** @description Optional: the subject in your view the change starts from, as POST /api/block/publish takes it; without it the draft is published as pacto block publish --pending publishes it, whatever its kind */
             serviceKey?: string;
         };
         BlockDraftList: {
@@ -12641,6 +12661,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockDraftList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockDraftWithdrawInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPlan"];
                 };
             };
             /** @description Error */

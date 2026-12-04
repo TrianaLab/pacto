@@ -228,10 +228,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Declare = declarer
 			opts.Blocks = d.blockKernel(svc)
 			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
-			if identity.drafts, err = dashboardDrafts(v, declarer); err != nil {
+			if err := identity.storeDrafts(v, declarer, &opts); err != nil {
 				return err
-			} else if identity.drafts != nil {
-				opts.Drafts = identity.drafts
 			}
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
 			opts.Outside = members.outside()

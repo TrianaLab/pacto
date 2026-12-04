@@ -168,6 +168,11 @@ func TestDraftStoresWiring(t *testing.T) {
 	if _, err := dashboardDrafts(v, &dashboardDeclarer{registry: "reg.io/acme", push: kc}); err == nil || !strings.Contains(err.Error(), "--drafts-ttl") {
 		t.Fatalf("a drafts TTL past the bound: %v", err)
 	}
+}
+
+// TestMCPDraftStoreWiring: pacto mcp stores drafts only with
+// --drafts-registry and a drafts TTL in bounds.
+func TestMCPDraftStoreWiring(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.Flags().String("drafts-registry", "", "")
 	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "")

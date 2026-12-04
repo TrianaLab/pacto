@@ -142,11 +142,10 @@ func TestDraftPendingBound(t *testing.T) {
 }
 
 func TestDraftMalformedAndErrors(t *testing.T) {
-	fail, failManifest, failHead := false, false, false
+	fail, failManifest := false, false
 	s, _ := open(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if (fail && strings.Contains(r.URL.Path, "/tags/list")) || (failManifest && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/manifests/")) ||
-				(failHead && r.Method == http.MethodHead) {
+			if (fail && strings.Contains(r.URL.Path, "/tags/list")) || (failManifest && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/manifests/")) {
 				http.Error(w, "boom", http.StatusForbidden)
 				return
 			}
@@ -174,11 +173,6 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 	if _, err := s.Get(ctx, good.ID); err == nil {
 		t.Fatal("an unreadable draft was read")
 	}
-	failHead = true
-	if _, err := s.List(ctx); err == nil {
-		t.Fatal("a listing whose anchor is unreadable answered")
-	}
-	failHead = false
 	fail = true
 	for name, err := range map[string]error{"list": second(s.List(ctx)), "get": second(s.Get(ctx, "x")), "put": second(s.Put(ctx, draft("a"))), "close": s.Close(ctx, "x", blockdraft.StateWithdrawn, "a", "")} {
 		if err == nil {
@@ -389,5 +383,20 @@ func TestCheckTTL(t *testing.T) {
 		if (CheckTTL(ttl) == nil) != ok {
 			t.Errorf("CheckTTL(%s) = %v", ttl, CheckTTL(ttl))
 		}
+	}
+}
+
+func TestDraftAnchorUnreadable(t *testing.T) {
+	s, _ := open(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodHead {
+				http.Error(w, "boom", http.StatusForbidden)
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	if _, err := s.List(t.Context()); err == nil {
+		t.Fatal("a listing whose anchor is unreadable answered")
 	}
 }

@@ -309,7 +309,9 @@ func TestBlockErrorStatus(t *testing.T) {
 type fakeBlockWriter struct {
 	got      []block.Plan
 	subjects []*DeclareWorkload
-	err      error
+	// pending is the plans PublishPending took.
+	pending []block.Plan
+	err     error
 }
 
 func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
@@ -333,6 +335,15 @@ func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Chan
 func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
 	f.got, f.subjects = append(f.got, p), append(f.subjects, w)
 	return block.Ref{Repo: "reg.io/acme/" + p.Change.Name, Version: "draft-1"}, w == nil, f.err
+}
+
+func (f *fakeBlockWriter) PlanPending(r *http.Request, c block.Change) (block.Plan, string, error) {
+	return f.Plan(r, nil, c)
+}
+
+func (f *fakeBlockWriter) PublishPending(r *http.Request, p block.Plan) (block.Ref, bool, error) {
+	f.pending = append(f.pending, p)
+	return f.Publish(r, nil, p)
 }
 
 func (f *fakeBlockWriter) Test(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Report, error) {

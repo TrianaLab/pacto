@@ -50,11 +50,11 @@ type blockDraftsInput struct {
 
 type blockDraftsOutput struct{ Body BlockDraftList }
 
-// BlockDraftInput names one pending draft, and for a publish on a shared
-// dashboard the subject in your view it starts from.
+// BlockDraftInput names one pending draft, and optionally the subject in
+// your view its change starts from.
 type BlockDraftInput struct {
 	ID         string `json:"id" minLength:"1" maxLength:"128" doc:"The draft's id"`
-	ServiceKey string `json:"serviceKey,omitempty" maxLength:"1024" doc:"For a publish: the subject in your view the change starts from, as POST /api/block/publish takes it"`
+	ServiceKey string `json:"serviceKey,omitempty" maxLength:"1024" doc:"Optional: the subject in your view the change starts from, as POST /api/block/publish takes it; without it the draft is published as pacto block publish --pending publishes it, whatever its kind"`
 }
 
 type blockDraftInput struct{ Body BlockDraftInput }
@@ -107,9 +107,24 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 	})
 	if w := s.opts.BlockWrites; w != nil {
 		huma.Register(api, huma.Operation{
+			OperationID: "block-draft-plan", Method: http.MethodPost, Path: "/api/block/drafts/plan", Tags: []string{"Blocks"},
+			Summary:     "Plan a pending agent draft for you",
+			Description: "Plans the change of a pending draft in your view again, as pacto block plan plans it for you, whatever its kind, and writes nothing: the plan you review and, on a shared dashboard, the ticket that starts your signing login (/auth/sign?ticket=<signTicket>&return=<page>) before POST /api/block/drafts/publish.",
+		}, func(ctx context.Context, in *blockDraftWithdrawInput) (*blockPlanOutput, error) {
+			d, err := s.visibleDraft(ctx, st, in.Body.ID)
+			if err != nil {
+				return nil, blockError(err)
+			}
+			p, ticket, err := w.PlanPending(requestFrom(ctx), d.Change)
+			if err != nil {
+				return nil, planError(err, p.Refusals)
+			}
+			return &blockPlanOutput{Body: planView(p, ticket)}, nil
+		})
+		huma.Register(api, huma.Operation{
 			OperationID: "block-draft-publish", Method: http.MethodPost, Path: "/api/block/drafts/publish", Tags: []string{"Blocks"},
 			Summary:     "Publish a pending agent draft",
-			Description: "Publishes a pending draft in your view through the same path as POST /api/block/publish, bound to the draft's intent digest: the change is planned again and refused when it moved. Once written, the draft leaves the pending list.",
+			Description: "Publishes a pending draft in your view through the path pacto block publish --pending takes, whatever its kind, bound to the draft's intent digest: the change is planned again and refused when it moved. On a shared dashboard it is signed by your fresh login, started from POST /api/block/drafts/plan. Once written, the draft leaves the pending list.",
 		}, func(ctx context.Context, in *blockDraftInput) (*blockDraftClosedOutput, error) {
 			return s.publishDraft(ctx, st, w, in.Body)
 		})
@@ -196,20 +211,23 @@ func (s *Server) publishDraft(ctx context.Context, st BlockDrafts, w BlockWriter
 	if err != nil {
 		return nil, blockError(err)
 	}
-	var subject *DeclareWorkload
-	if in.ServiceKey != "" {
-		sw, err := s.declareWorkload(ctx, in.ServiceKey)
-		if err != nil {
+	p := block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}
+	var ref block.Ref
+	var draft bool
+	if in.ServiceKey == "" {
+		ref, draft, err = w.PublishPending(requestFrom(ctx), p)
+	} else {
+		var sw DeclareWorkload
+		if sw, err = s.declareWorkload(ctx, in.ServiceKey); err != nil {
 			return nil, err
 		}
-		subject = &sw
-	}
-	ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest})
-	written := contract.OCIScheme + ref.String()
-	if err == nil {
-		err = st.Close(ctx, d.ID, blockdraft.StatePublished, s.draftPerson(ctx), written)
+		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p)
 	}
 	if err != nil {
+		return nil, blockError(err)
+	}
+	written := contract.OCIScheme + ref.String()
+	if err := st.Close(ctx, d.ID, blockdraft.StatePublished, s.draftPerson(ctx), written); err != nil {
 		return nil, blockError(err)
 	}
 	return &blockDraftClosedOutput{Body: BlockDraftClosed{ID: d.ID, State: blockdraft.StatePublished, Ref: written, Draft: draft}}, nil
