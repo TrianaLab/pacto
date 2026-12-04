@@ -1580,7 +1580,11 @@ s_rolled_back() { [ "$(rollbacks_of "$OPS")" = 1 ]; }
 eventually 30 s_rolled_back || fail "S's rollback was not raised: $(rollbacks_of "$OPS")"
 [ "$(kubectl -n "$H" get operation promote-s-rollback -o jsonpath='{.spec.actor.user}')" = "system:serviceaccount:${DNS}:pacto-operator-delivery" ] \
   || fail "promote-s-rollback is not the promoter's: $(kubectl -n "$H" get operation promote-s-rollback -o jsonpath='{.spec.actor.user}')"
-pass "admission refused the squat; S failed and the promoter raised its rollback"
+# The rollback verifies against the Stage's checks as they are when it runs:
+# it concludes before X changes them, or it reads X's hostile checks, is held
+# for a person and keeps the pointer lock X waits on.
+wait_concluded "$H" promote-s-rollback Succeeded/Verified
+pass "admission refused the squat; S failed and the promoter rolled it back"
 
 section "X: hostile external checks get no request on an internal address (ledger SEC-C-001)"
 # The Stage now verifies with the hostile providers only. X ships; while it
