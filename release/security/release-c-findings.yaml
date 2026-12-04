@@ -60,7 +60,12 @@
     - integrations/kubernetes/internal/dashboard.TestOperatorRBACWritesOnlyTheDashboardsOwn
     - integrations/kubernetes/internal/dashboard.TestDashboardClusterRoleWithinOperatorRole
     - chart:tests/rbac_inventory_test.yaml#the operator writes only the dashboard's own ClusterRole and binding, by name
-  mutation: config/rbac/role.yaml restored to the unnamed rule; TestOperatorRBACWritesOnlyTheDashboardsOwn went red (not limited to pacto-dashboard by name).
+    - integrations/kubernetes/internal/dashboard.TestClusterRBACIsOwnedByTheNamespace
+  mutation: config/rbac/role.yaml restored to the unnamed rule; TestOperatorRBACWritesOnlyTheDashboardsOwn went red (not limited to pacto-dashboard by name). The owner reference dropped from reconcileClusterRole turned TestClusterRBACIsOwnedByTheNamespace red.
+  # Written by name, the ClusterRole and binding were owned by nothing and
+  # outlived the installation, so the export-helm reinstall found them and
+  # refused to install; they now name the operator's Namespace as owner and
+  # go with it (kind:export-helm reinstalls into the same namespace).
   # A create carries no resourceNames check in RBAC, so that the operator can
   # still create pacto-dashboard on apply is checked live by the P10 kind case.
   live:
@@ -78,7 +83,8 @@
     - tests/release.TestNoUntrustedExpressionInRunBlocks
     - tests/release.TestReleaseRecoveryValidatesSourceSHAFirst
     - tests/release.TestRunInjectionsCases
-  mutation: release.yml restored to its previous text; TestNoUntrustedExpressionInRunBlocks and TestReleaseRecoveryValidatesSourceSHAFirst went red.
+    - tests/release.TestCIActionPassesTargetWordsToMake
+  mutation: release.yml restored to its previous text; TestNoUntrustedExpressionInRunBlocks and TestReleaseRecoveryValidatesSourceSHAFirst went red. The ci action's make step put back to make "$TARGET" turned TestCIActionPassesTargetWordsToMake red (one target word, so the ci-engine shards ran no shard).
 - id: SEC-C-004
   source: threat-model:A8
   severity: low
