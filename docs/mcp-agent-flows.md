@@ -68,10 +68,10 @@ the structured content. `detail: full` raises the cap to 65536 bytes.
 - An answer that reaches its cap says so in `capped`: `omitted` counts what
   it left out and `rest` is the call that returns it.
 - A list page that holds one item still over its cap leaves out fields
-  inside that item, `guarantees`, `schemaPaths`, `allowed`, `enum`,
-  `exposeUI`, `parameters` and `classes` first. With no next page, `rest`
-  names the detail tool, such as `pacto_fleet_entity`, that answers the item
-  whole.
+  inside that item: `guarantees`, `schemaPaths`, `allowed`, `exposeUI` and
+  `enum` first, `parameters`, `classes` and `snippet` last. With no next
+  page, `rest` names the detail tool, such as `pacto_fleet_entity`, that
+  answers the item whole.
 - Every list takes `cursor` and `page_size` (50 by default, at most 500) and
   answers `nextCursor` while it continues. Pass it with the same arguments.
 - A cursor is pinned to the snapshot it came from, so pages never skip or

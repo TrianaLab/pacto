@@ -388,8 +388,9 @@ func TestDeliveryReadCapped(t *testing.T) {
 }
 
 // TestSingleItemPageTrimmed: a list page whose one item is over the cap
-// leaves out fields inside it, pageItemOrder first, keeps its scalars and
-// limitations, fits, and with no next page names the detail tool in rest.
+// leaves out fields inside it, itemFirst first and only as many as it must,
+// keeps its scalars and limitations, fits, and with no next page names the
+// detail tool in rest.
 func TestSingleItemPageTrimmed(t *testing.T) {
 	provider := func(i int) map[string]any {
 		return map[string]any{
@@ -437,7 +438,8 @@ func TestSingleItemPageTrimmed(t *testing.T) {
 	}
 	e := a.Entities[0]
 	p := e.Consumable.Providers
-	if e.Key != "postgresql" || len(e.Limitations) != 1 || len(p) != 2 || p[1].Version != "1.1.0" || len(p[0].Guarantees) != 0 || p[0].Snippet["yaml"] == nil {
+	if e.Key != "postgresql" || len(e.Limitations) != 1 || len(p) != 2 || p[1].Version != "1.1.0" || len(p[0].Guarantees) != 0 || p[0].Snippet["yaml"] == nil ||
+		len(p[0].Parameters) != 1 || p[0].Parameters[0]["allowed"] == nil {
 		t.Errorf("trimmed item %+v", e)
 	}
 	if a.Capped.Omitted["entities[].consumable.providers[].guarantees"] != 2 {

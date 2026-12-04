@@ -306,7 +306,7 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 			textSize -= p.size - 2
 		}
 	}
-	fitItem(m[page], page+"[]", envelope, &textSize, limit, omitted)
+	fitItem(m, page, page+"[]", limit, omitted)
 	if len(omitted) == 0 {
 		return res, nil
 	}
@@ -314,49 +314,78 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	return r, omitted
 }
 
-// pageItemOrder is the order fitItem leaves out the fields of the one item
-// of a list page that still does not fit: these names first, in this order,
-// wherever they sit in the item, then every other field holding an array
-// or an object, deepest first and largest first at one depth. The item's
-// scalars (its kind and key among them) and its limitations always answer,
-// and capped.rest names the detail tool that answers the item whole.
-var pageItemOrder = []string{"guarantees", "schemaPaths", "allowed", "enum", "exposeUI", "parameters", "classes"}
+// The order fitItem leaves out the fields of the one item of a list page
+// that still does not fit: the fields named in itemFirst wherever they sit in
+// the item, in that order; then every other field that holds no other; then
+// the fields named in itemLast, in that order; then the rest. Deepest first,
+// then largest first, within each. The item's scalars (its kind and key among
+// them) and its limitations always answer, and capped.rest names the detail
+// tool that answers the item whole.
+var (
+	itemFirst = []string{"guarantees", "schemaPaths", "allowed", "exposeUI", "enum"}
+	itemLast  = []string{"parameters", "classes", "snippet"}
+)
 
-// fitItem leaves out fields inside the one item of page, a list's page
-// array whose items sit at path, in pageItemOrder until the answer fits
-// within limit with room for capped: fixed is the answer's size outside its
-// text, *textSize its text's size, both counted twice on the wire. omitted
-// names each path (array items as []) with the items or keys it held, summed
-// over the items of an array. A page of more items is left as it is.
-func fitItem(page any, path string, fixed int, textSize *int, limit int, omitted map[string]int) {
-	items, _ := page.([]any)
+// itemRank is where part p of an item stands in the order fitItem leaves
+// parts out, among parts.
+func itemRank(p answerPart, parts []answerPart) int {
+	name := p.path[strings.LastIndex(p.path, ".")+1:]
+	if i := slices.Index(itemFirst, name); i >= 0 {
+		return i
+	}
+	if i := slices.Index(itemLast, name); i >= 0 {
+		return len(itemFirst) + 1 + i
+	}
+	if !slices.ContainsFunc(parts, func(q answerPart) bool {
+		return strings.HasPrefix(q.path, p.path+".") || strings.HasPrefix(q.path, p.path+"[]")
+	}) {
+		return len(itemFirst)
+	}
+	return len(itemFirst) + 1 + len(itemLast)
+}
+
+// itemRest stands in for the rest call while fitItem measures an answer:
+// as long as any rest budgeted names.
+var itemRest = &restCall{Tool: strings.Repeat("x", 32), Arguments: map[string]any{
+	"cursor": strings.Repeat("x", 128), "key": strings.Repeat("x", 128), "kind": "offering", "page_size": 500, "detail": detailFull}}
+
+// fitItem leaves out fields inside the one item of m's page, a list's page
+// array whose items sit at path, in the order itemRank gives until the
+// answer, with its capped, fits within limit, measured on the wire as each
+// field goes. omitted names each path (array items as []) with the items or
+// keys it held, summed over the items of an array. A page of more items is
+// left as it is.
+func fitItem(m map[string]any, page, path string, limit int, omitted map[string]int) {
+	items, _ := m[page].([]any)
 	if len(items) != 1 {
+		return
+	}
+	fits := func() bool {
+		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
+		return answerBytes(withKey(r, "capped", capped{Bytes: 10 * limit, Cap: limit, Omitted: omitted, Rest: itemRest})) <= limit
+	}
+	if fits() {
 		return
 	}
 	var parts []answerPart
 	itemParts(items[0], path, &parts)
 	parts = slices.DeleteFunc(parts, func(p answerPart) bool { return strings.HasSuffix(p.path, "limitations") })
-	rank := func(p answerPart) int {
-		if i := slices.Index(pageItemOrder, p.path[strings.LastIndex(p.path, ".")+1:]); i >= 0 {
-			return i
-		}
-		return len(pageItemOrder)
+	ranks := make(map[string]int, len(parts))
+	for _, p := range parts {
+		ranks[p.path] = itemRank(p, parts)
 	}
 	slices.SortStableFunc(parts, func(x, y answerPart) int {
-		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(strings.Count(y.path, "."), strings.Count(x.path, ".")),
+		return cmp.Or(cmp.Compare(ranks[x.path], ranks[y.path]), cmp.Compare(strings.Count(y.path, "."), strings.Count(x.path, ".")),
 			cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
 	})
 	for _, p := range parts {
-		if fixed+2*(*textSize)+cappedReserve(omitted) <= limit {
-			return
-		}
-		// A part inside one already left out, or one whose fields were left
-		// out already, costs what it holds now.
 		if emptiedAbove(strings.ReplaceAll(p.path, "[]", ""), stripItems(omitted)) {
 			continue
 		}
-		*textSize -= sizeOf(p.value, "", nil) - 2
 		omitted[p.path] += p.empty()
+		if fits() {
+			return
+		}
 	}
 }
 
