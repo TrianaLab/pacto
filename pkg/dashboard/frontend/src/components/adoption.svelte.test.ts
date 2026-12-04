@@ -146,7 +146,7 @@ describe('ObjectsFigure', () => {
 describe('FirstValueCard', () => {
   it('shows the fleet, the three risks with items or unknown, the declared gates and the next step; inferred items hide on demand', async () => {
     adoptions.mockResolvedValue(page([gated, oci]));
-    const ref = (k: string, inferred = false) => ({ kind: 'service', key: k, label: k, href: `/fleet/services/${k}`, declaration: inferred ? 'inferred' : 'declared' });
+    const ref = (k: string, inferred = false) => ({ kind: 'service', key: k, href: `/fleet/services/${k}`, code: inferred ? 'UNOWNED_INFERRED' : 'UNOWNED_SERVICE' });
     const risks = { undeclaredCalls: { count: 0, unknown: 'no trace source' }, outOfRange: { count: 0, unknown: 'no declared range' },
       unowned: { count: 4, items: [ref('cart', true), ref('orders')] } };
     const t = await render(FirstValueCard, { summary: { services: 0, inferredServices: 12, ownership: { consistent: 8 } }, risks });

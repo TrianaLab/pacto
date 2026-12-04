@@ -1,0 +1,1 @@
+import{Li as e,ci as t,es as n,ma as r}from"./index-DWUeF_bC.js";var i=n({names:null}),a=!1;function o(){a=!0,Promise.resolve().then(()=>t.fleetEntities({kinds:[`service`],limit:500})).then(e=>{e&&!e.truncated&&(i.names=new Set((e.entities??[]).flatMap(e=>[e.label,e.key])))}).catch(()=>{})}function s(t){return a||o(),i.names&&!i.names.has(t)?e({q:t}):r(t)}export{s as t};

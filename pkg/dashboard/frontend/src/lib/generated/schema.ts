@@ -10776,13 +10776,21 @@ export interface components {
             total: number;
             truncated: boolean;
         };
+        ProductRiskItem: {
+            /** @description The code of the attention item the entity comes from; UNOWNED_INFERRED for an inferred service no source knows an owner for */
+            code: string;
+            href: string;
+            key: string;
+            /** @enum {string} */
+            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "repository" | "environment";
+        };
         ProductRiskLine: {
             /**
              * Format: int64
              * @description How many attention items of this risk the fleet holds; 0 with unknown set means Pacto cannot tell
              */
             count: number;
-            items?: components["schemas"]["ProductRef"][] | null;
+            items?: components["schemas"]["ProductRiskItem"][] | null;
             /** @description Why Pacto cannot tell this risk, such as no trace source; unknown is never zero */
             unknown?: string;
         };

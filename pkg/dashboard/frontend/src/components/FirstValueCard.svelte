@@ -26,7 +26,9 @@
     { key: 'outOfRange', noun: 'incompatible version', tail: ' running' },
     { key: 'unowned', noun: 'service', tail: ' with no owner' },
   ];
-  const items = (l) => (l?.items ?? []).filter((r) => !hideInferred || r.declaration !== 'inferred');
+  // An item is a ref plus the code it comes from; these codes name an inferred entity.
+  const inferred = (r) => r.code === 'UNOWNED_INFERRED' || r.code === 'UNCONTRACTED_CALLER';
+  const items = (l) => (l?.items ?? []).filter((r) => !hideInferred || !inferred(r));
 </script>
 
 <section class="fv" data-testid="first-value" aria-labelledby="fv-title">
@@ -43,7 +45,7 @@
         {#if items(line).length}
           <ul class="fv-items">
             {#each items(line) as ref (ref.kind + '::' + ref.key)}
-              <li class:fv-inferred={ref.declaration === 'inferred'}><EntityLink {ref} showStatus={false} showKind={false} /></li>
+              <li class:fv-inferred={inferred(ref)}><EntityLink {ref} showStatus={false} showKind={false} /></li>
             {/each}
           </ul>
         {/if}
