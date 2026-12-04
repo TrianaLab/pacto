@@ -27,9 +27,14 @@ spec:
                     apiVersion: v1
                     kind: Secret
                     metadata: {name: unset}
-                    stringData: {endpoint: unset}
+                    data: {endpoint: dW5zZXQ=}
             patches:
               - {type: FromCompositeFieldPath, fromFieldPath: metadata.name, toFieldPath: spec.forProvider.manifest.metadata.name}
               # provider-kubernetes reads the manifest by name and namespace: an Object in the XR's namespace names it too.
               - {type: FromCompositeFieldPath, fromFieldPath: metadata.namespace, toFieldPath: spec.forProvider.manifest.metadata.namespace}
-              - {type: FromCompositeFieldPath, fromFieldPath: spec.data, toFieldPath: spec.forProvider.manifest.stringData.endpoint}
+              # data, base64 as the API stores it: provider-kubernetes applies the manifest server-side
+              # and cannot read back a write-only stringData field it applied.
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.data
+                toFieldPath: spec.forProvider.manifest.data.endpoint
+                transforms: [{type: string, string: {type: Convert, convert: ToBase64}}]

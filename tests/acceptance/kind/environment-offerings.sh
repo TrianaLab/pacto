@@ -523,6 +523,17 @@ member_namespace() {
       || fail "binding the member's promoter to $r in $ENV failed"
   done
 }
+# member_package_diag — why the member's packages stall: their revisions'
+# conditions and, read from the host the vcluster syncs its pods to, the
+# member Crossplane's log. Every read may fail without ending the run.
+member_package_diag() {
+  local pod
+  echo "  -- member package revisions:"
+  { vc get configurationrevisions.pkg.crossplane.io -o json 2>/dev/null | jq -c '[.items[]? | {n: .metadata.name, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
+  pod="$(kubectl -n "$ENVNS" get pods -o name 2>/dev/null | grep -m1 -- '/crossplane-[^r].*-x-pacto-operator-system-x-' || true)"
+  echo "  -- member Crossplane log ($pod):"
+  { [ -n "$pod" ] && kubectl -n "$ENVNS" logs "$pod" --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
+}
 # member_platform — what the platform team adds in the member, as on the hub:
 # the copied offerings' Configurations, the ClusterIssuer e2e-ca and the
 # kinds the starter Compositions compose; then the member runs its adapter.
@@ -530,9 +541,7 @@ member_platform() {
   member_namespace
   idp_configurations "$WORK/catalog-plan.json" | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
   vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
-    || { echo "  -- member package revisions:"; vc get configurationrevisions.pkg.crossplane.io -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>&1 | sed 's/^/    /'
-      echo "  -- member Crossplane log:"; vc -n "$IDP_NS" logs deploy/crossplane --tail=40 2>&1 | sed 's/^/    /'
-      fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, c: [.status.conditions[]? | {type, status, reason, message}]}]')"; }
+    || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
   vc -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" --dry-run=client -o yaml | vc apply -f - >/dev/null
   eventually 60 vc apply -f "$WORK/cluster-issuer.yaml" >/dev/null || fail "the member's cert-manager never accepted the ClusterIssuer e2e-ca"
   starter_compose_rbac | vc apply -f - >/dev/null
