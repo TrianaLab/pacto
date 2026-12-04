@@ -305,6 +305,7 @@ adoptions() {
 stated() { adoptions | jq -c --arg n "$APP_NS" '[.adoptions[]? | select(.object.kind == "Application" and .object.namespace == $n and .object.name == "payments")][0] // {}'; }
 BEFORE_GATE="$(app_spec "$APP_NS" payments)"
 kubectl -n "$APP_NS" annotate application payments pacto.trianalab.io/gate=impact --overwrite >/dev/null
+republish
 gated() { stated | jq -e '.step == "gate" and (.gate // "" | IN("clear", "blocked", "unverified"))' >/dev/null; }
 eventually 60 gated || fail "the adoptions statement does not list payments at the gate with a verdict: $(stated)"
 out="$(block_plan adoption/payments -n "$APP_NS" --step gate || true)"

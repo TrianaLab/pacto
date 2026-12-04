@@ -174,6 +174,7 @@ adoptions() {
 }
 stated() { adoptions | jq -c --arg n "$APP_NS" '[.adoptions[]? | select(.object.kind == "Kustomization" and .object.namespace == $n and .object.name == "payments")][0] // {}'; }
 kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/gate=impact --overwrite >/dev/null
+republish
 gated() { stated | jq -e '.step == "gate"' >/dev/null; }
 eventually 60 gated || fail "the adoptions statement does not list the Kustomization at the gate: $(stated)"
 not_held() { [ -z "$(ks_json | jq -r '.metadata.annotations["pacto.trianalab.io/held"] // empty')" ] && [ "$(ks_json | jq -r '.spec.suspend // false')" = false ]; }
