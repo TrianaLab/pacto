@@ -26,12 +26,12 @@ func wavesGate(in PlanInput, p *Plan) {
 	v, w := wavesVerdict(in, *g)
 	v.Gate, v.Phase = GateWaves, "pre"
 	p.Verdicts, p.Waves = append(p.Verdicts, v), w
-	switch refusal.Code(v.Citation["code"]) {
-	case refusal.WavePending:
+	switch v.Citation["code"] {
+	case string(refusal.WavePending):
 		p.Conflicts = append(p.Conflicts, conflictWavePending+GateWaves+": "+v.Message)
-	case refusal.WaveFailed:
+	case string(refusal.WaveFailed):
 		holdFor(p, Approve, GateWaves+": "+v.Message, GateWaves+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
-	case refusal.WavesUnknown:
+	case string(refusal.WavesUnknown):
 		holdFor(p, AcceptUnknown, GateWaves+" is unknown: "+v.Message, GateWaves+" is unknown: "+v.Message+". Accept the unknown?")
 	}
 }

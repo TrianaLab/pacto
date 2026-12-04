@@ -285,9 +285,9 @@ type Gates struct {
 }
 
 // WavesGate tunes pacto.waves. The targets are the Stages that deliver the
-// service to the Stage's environment, in every namespace and cluster the
-// promoter reads, ordered by cluster, namespace and name; they split into
-// waves. A Stage of a later wave waits until every Stage of the waves before
+// service to the Stage's environment that the planner lists (the promoter:
+// its cluster, every namespace), ordered by cluster, namespace and name;
+// they split into waves. A Stage of a later wave waits until every Stage of the waves before
 // it verified the version and Wait passed; a version that failed on one of
 // them holds the promote for a person.
 type WavesGate struct {
