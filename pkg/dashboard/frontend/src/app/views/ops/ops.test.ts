@@ -64,6 +64,20 @@ describe('Metrics', () => {
   });
 });
 
+describe('Run records', async () => {
+  const { default: ViewRuns } = await import('./ViewRuns.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('copies the image a publish shipped, else the artifact a promote moved to', () => {
+    const rec = (id: string, x: object) => ({ record: { id, kind: 'publish', service: 'web', version: '1.0.0', pactoVersion: '1', recordedAt: '2026-11-30T10:00:00Z', ...x } });
+    const runs = { asOf: '2026-11-30T10:00:00Z', total: 3, items: [rec('a', { images: ['ghcr.io/acme/web@sha256:aa'] }), rec('b', { kind: 'operation', to: 'sha256:bb' }), rec('c', {})] };
+    app = mount(ViewRuns, { target: document.body, props: { runs: runs as never, metric: 'leadTime', weekLabel: '', route: at('#/metrics/runs?metric=leadTime') } });
+    flushSync();
+    expect([...document.querySelectorAll('button.cpb')].map((b) => [b.getAttribute('aria-label'), b.previousElementSibling?.textContent])).toEqual([['Copy ghcr.io/acme/web@sha256:aa', 'image'], ['Copy sha256:bb', 'artifact']]);
+  });
+});
+
 describe('Audit log', async () => {
   const { default: ViewAudit } = await import('./ViewAudit.svelte');
   let app: ReturnType<typeof mount> | undefined;
