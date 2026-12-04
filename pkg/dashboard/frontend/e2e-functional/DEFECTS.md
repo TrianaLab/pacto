@@ -214,7 +214,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
 | D-231 | delivery | The delivery Code dialog names environments.yaml and "Published as delivery/environments" but no OCI reference to pull it from [delivery-22]. | audit UC-FEED edge |
 | D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
-| D-234 | home | The cause drill has no Owner or Provider column, says "2 findings fail" over 3 failing rows and runs "DEPENDENCY_UNDECLARED inprod" [home-08]. | audit UC-EXPLAIN-CAUSE edge |
 | D-236 | service | legacy-billing's header shows two buttons that both read "Agent prompt", and its CLI hint `pacto block publish service ... --intent` names MCP `pacto_fleet_explain`, a tool that does not publish [contracts-12]. | audit UC-DECLARE edge |
 | D-237 | service | The proposal drawing on legacy-billing wraps "dependencies.loyalty-service: unknown" into "dependencies.loyalty-service:unknown", dropping the space after the key [contracts-13]. | audit UC-DECLARE edge |
 | D-238 | changes | payments · Changes draws the raw JSON path "openapi.paths[/payments/{id}].methods[GET]..." as a label that spills out of the card to the left [contracts-23]. | audit UC-CHECK-CHANGE edge |
@@ -222,7 +221,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-240 | contracts | The history strip disagrees with the history: its range grip ends on 2026-11-20 while the window and the newest revision (payments-service 2.1.2) end on 2026-11-26 [contracts-06]. | audit UC-VERSION-HISTORY edge |
 | D-241 | contracts | "Jump to a version, digest, signer or date" offers no suggestion on an empty focus [contracts-26]. | audit UC-VERSION-HISTORY edge |
 | D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
-| D-243 | home | Group by Team keeps the map on the Names level of the highlighted item instead of returning to Groups [home-18]. | audit UC-MAP edge |
 | D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
 | D-245 | metrics | A deep link to Metrics opens on another scope than a click on Metrics when the sign-in answers late [metrics-10]. | audit UC-METRICS edge |
 | D-246 | build | An engine that fails to load on Build leaves the page with no message and no retry [build-33]. | audit UC-BUILD-WRITE edge |
@@ -246,3 +244,4 @@ a finding a journey title names that is neither in a row nor here.
 - [catalog-38] Each Agent prompt on Home names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
 - [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
 - [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.
+- [home-08] The cause drill names its owner (Owned by), its Failing checks and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.

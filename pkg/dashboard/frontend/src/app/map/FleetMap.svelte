@@ -185,6 +185,9 @@
     if (!gs.length) return a.bounds;
     return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
   }
+  // a new grouping or scope starts on the Groups level, as the mockup's does: a team's scope grouped by team is one group,
+  // whose fit alone would land on its services (home-18)
+  function regroup() { const b = drawnBounds(); if (focus.L || !b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
   function fit() { const b = drawnBounds(); if (focus.L) cam.go(focusView(focus.L, vp)); else if (b) cam.go(fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (animate false), as the mockup's zoomAt does: an animated move restarted
   // by every wheel event from where the last one had got to kept only a sliver of each step, so a burst barely zoomed
@@ -192,7 +195,8 @@
   function ladder(l: number) {
     const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
-    cam.go(viewFor(vp, cx, cy, clampK(l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target), fitk)));
+    // unclamped, as the mockup's ladder: one group fits closer than the Groups level, which half the fit cannot reach
+    cam.go(viewFor(vp, cx, cy, l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target)));
     request();
   }
 
@@ -268,7 +272,7 @@
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted
       // Groups level never draws (fleet-map-scale.spec.ts: the Groups level asks for no node page)
-      if (fitted !== k) { if (!fitted && store.answer?.bounds && !focus.L) { cam.set(fitView(store.answer.bounds, vp)); request(); } else fit(); fitted = k; } else request();
+      if (fitted !== k) { if (!fitted && store.answer?.bounds && !focus.L) { cam.set(fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });

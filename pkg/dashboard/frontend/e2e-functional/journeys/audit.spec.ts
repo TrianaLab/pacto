@@ -416,12 +416,10 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     const rows = await dr.locator('a.fn-drill').count();
     // the mockup's checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
     // provider an undeclared call reaches is in its line); the mockup has no separate Provider column
-    await known('D-234', async () => {
-      expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
-      expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
-      expect(said, '"N checks fail" counts the rows it lists').toBe(rows);
-      expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
-    });
+    expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
+    expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
+    expect(said, '"N checks fail" counts the rows it lists').toBe(rows);
+    expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });
 
@@ -556,7 +554,7 @@ test.describe('UC-MAP', () => {
     await expect.poll(() => step(page), { message: 'Home opens on the highlighted item' }).toBe('Names');
     await view(page).locator('button[data-v=team]').click();
     await expect(page).toHaveURL(/group=team/);
-    await known('D-243', async () => expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups'));
+    await expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups');
     // the whole fleet by team, fitted: each team bubble carries its whole title
     await open(page, '#/?group=team&show=all');
     await page.locator('#zfit').click();
