@@ -277,9 +277,10 @@ Controller arguments derived from values
 {{- if and .Values.declare (include "pacto-operator.ownerPolicy.json" .) }}
 - --owner-policy=/etc/pacto/owner-policy/policy.json
 - --dashboard-owner-policy-configmap={{ include "pacto-operator.ownerPolicy.name" . }}
-{{- if include "pacto-operator.ownerPolicy.trustedRoot" . }}
-- --trusted-root=/etc/pacto/owner-policy/trusted_root.json
 {{- end }}
+{{- /* The root goes with any rule the owner check reads (the declare block or the publisher rule): the member baseline names member-trusted-root from it, so a member verifies the publishers the hub does. */}}
+{{- if and (include "pacto-operator.ownerPolicy.trustedRoot" .) (or (and .Values.declare (include "pacto-operator.ownerPolicy.json" .)) (dig "publishers" "registry" "" (.Values.delivery | default dict))) }}
+- --trusted-root=/etc/pacto/owner-policy/trusted_root.json
 {{- end }}
 {{- /* The owner check reads the publisher rule whether or not a declare block is set: without it every CI publish's owner change reads unverified. */}}
 {{- with dig "publishers" "registry" "" (.Values.delivery | default dict) }}
