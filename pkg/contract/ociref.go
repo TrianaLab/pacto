@@ -214,6 +214,13 @@ func SplitOCIRef(ref string) (repo, tag, digest string) {
 	return repo, tag, digest
 }
 
+// OCIRepository is ref's repository: its scheme, tag and digest dropped, so
+// host/acme/svc:1.0.0@sha256:x is host/acme/svc.
+func OCIRepository(ref string) string {
+	repo, _, _ := SplitOCIRef(TrimOCIScheme(ref))
+	return repo
+}
+
 // OCIDomain returns the domain a reference's service lives under: the
 // repository with its final segment (the service name) removed, scheme, tag and
 // digest dropped. A single-segment reference has the default (empty) domain, and

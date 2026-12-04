@@ -314,12 +314,11 @@ func acceptsVersion(compatibility, v string) bool {
 // repository (invalid, say) is matched by name, so its dependents are still
 // held when it fails.
 func providerOf(rows []ci.Row, d contract.Dependency) (ci.Row, bool) {
-	repo := refRepo(contract.TrimOCIScheme(d.Ref))
+	repo := contract.OCIRepository(d.Ref)
 	for _, r := range rows {
-		published, _, _ := strings.Cut(r.Published, "@")
 		switch {
 		case (d.Ref == "" || r.Repository == "") && r.Service == d.Name && r.Service != "":
-		case d.Ref != "" && (repo == r.Repository || repo == refRepo(published)):
+		case d.Ref != "" && (repo == r.Repository || repo == contract.OCIRepository(r.Published)):
 		default:
 			continue
 		}

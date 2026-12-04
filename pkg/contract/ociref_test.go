@@ -279,3 +279,18 @@ func TestContributionGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestOCIRepository(t *testing.T) {
+	t.Parallel()
+	for ref, want := range map[string]string{
+		"ghcr.io/acme/app:1.0.0":                 "ghcr.io/acme/app",
+		"ghcr.io/acme/app@sha256:ab":             "ghcr.io/acme/app",
+		"oci://ghcr.io/acme/app:1.0.0@sha256:ab": "ghcr.io/acme/app",
+		"localhost:5000/acme/app":                "localhost:5000/acme/app",
+		"localhost:5000/acme/app:1.0.0":          "localhost:5000/acme/app",
+	} {
+		if got := contract.OCIRepository(ref); got != want {
+			t.Errorf("OCIRepository(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}
