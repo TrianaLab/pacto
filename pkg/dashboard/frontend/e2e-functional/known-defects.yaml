@@ -31,28 +31,12 @@ crawler:
   - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  - { defect: D-145, finding: contracts-15 contracts-29, match: '^(home|home-cluster|home-externals|home-security|home-team|me|service|x-home-inferred|x-home-scope|x-home-scope-team)@\d+ (.* > )?lint:example-host$' }
-  - { defect: D-143, finding: home-03 catalog-33 build-15, match: '^(external|home|home-cluster|home-externals|home-security|home-team|me|x-build-gate|x-home-inferred|x-home-scope|x-home-scope-team)@\d+ (.* > )?lint:raw-title$' }
-  - { defect: D-141, finding: home-12 build-04 build-22 contracts-10 catalog-01 catalog-04 catalog-20 catalog-29 metrics-09, match: '^(build|build-code|compare|contract|golden-path|golden-path-create|graph|home-security|offering|offering-create|service|service-declare|service-inferred|settings|sources|sources-connect|vulnerability|welcome|x-agent-step1|x-build-env|x-build-gate|x-build-ladder|x-build-list|x-connect-argocd3|x-contract-2|x-contract-dep|x-env-step1|x-gate-step1|x-metrics-cost|x-request-step3|x-request-step4|x-request-step5|x-request-step6|x-service-2|x-sources-touched)@\d+ (.* > )?lint:stub$' }
-  - { defect: D-142, finding: home-12 home-13 build-27 catalog-04 catalog-10 catalog-13 metrics-18, match: '^(golden-path|golden-path-create|graph|home-security|offering)@\d+ (.* > )?lint:story-id$' }
-  - { defect: D-146, finding: home-15 build-32 catalog-09 catalog-14, match: '^(build-goal-offer|cluster|home-security|offering-accept|offerings|service|target|x-offer-step3|x-offer-step4)@\d+ (.* > )?lint:uuid$' }
-  - { defect: D-149, finding: metrics-14 delivery-12, match: '^(home-drill|service-changes|source|target|x-contract-2|x-contract-dep)@\d+ (.* > )?lint:enum$' }
-  - { defect: D-151, finding: contracts-02, match: '^(service)@\d+ (.* > )?lint:object$' }
-  - { defect: D-144, finding: home-09 home-20 home-21 contracts-35 catalog-08 catalog-36, match: '^(compare|contract|delivery-decision|domain|owner|revision|service|target|x-contract-2|x-contract-dep)@\d+ (.* > )?lint:plural$' }
-  - { defect: D-156, finding: build-31 home-10 contracts-11 contracts-35 catalog-37, match: '^(service)@\d+ (.* > )?lint:repeated-word$' }
-  - { defect: D-147, finding: catalog-35, match: '^(cluster|domain|owner|service|stage|x-contract-2|x-contract-dep|x-service-2)@\d+ (.* > )?lint:media-type$' }
-  - { defect: D-151, finding: contracts-02, match: '^(service)@\d+ (.* > )?lint:href-broken$' }
-  - { defect: D-148, finding: contracts-22, match: '^(audit|audit-chain|build-registry|changes|golden-path-create|service-changes)@\d+ (.* > )?lint:placeholder$' }
-  - { defect: D-150, finding: contracts-01, match: '^(compare|contract|revision|x-contract-2|x-contract-dep)@\d+ (.* > )?lint:unnamed-env$' }
   - { defect: D-167, finding: contracts-34, match: '^(offering)@\d+ (.* > )?route:pageerror$' }
-  - { defect: D-159, finding: catalog-15, match: '^(golden-paths|x-clusters|x-settings-breakglass)@\d+ (.* > )?lint:href-legacy$' }
   - { defect: D-163, finding: build-16, match: '^(build-code)@\d+ (.* > )?layout:invisible-text$' }
   - { defect: D-162, finding: build-11 home-17, match: '^(x-build-env|x-build-gate|x-build-ladder)@\d+ (.* > )?layout:covered$' }
   - { defect: D-160, finding: metrics-16, match: '^(x-contract-2|x-contract-dep|x-gp-step2|x-gp-step3|x-gp-step4)@\d+ (.* > )?layout:page-overflow$' }
-  - { defect: D-152, finding: build-29 catalog-35, match: '^(x-clusters|x-settings-breakglass)@\d+ (.* > )?lint:not-on-dashboard$' }
   - { defect: D-140, finding: delivery-27, match: '^(audit|audit-chain|build|build-code|build-envs|build-goal-offer|build-new|build-registry|cluster|compare|contract|delivery|delivery-autonomy|delivery-decision|delivery-history|delivery-published|delivery-stages|domain|external|golden-path|golden-path-create|golden-paths|home|home-cluster|home-externals|home-security|home-team|me|offering|offering-create|offerings|owner|person|repository|revision|service|service-changes|service-declare|service-inferred|settings|source|sources|sources-connect|stage|target|vulnerability|welcome|x-add-cluster-found|x-build-env|x-build-gate|x-build-ladder|x-build-list|x-contract-2|x-contract-dep|x-delivery-env|x-envs-step4|x-gp-step2|x-gp-step3|x-gp-step4|x-home-inferred|x-home-scope|x-home-scope-team|x-offer-step3|x-offer-step4|x-request-step2|x-request-step3|x-request-step4|x-request-step5|x-request-step6|x-service-2|x-sources-cluster|x-sources-crossplane|x-sources-touched)@\d+ ', got: 'Copy failed' }
   - { defect: D-164, finding: home-04 delivery-01, match: '^(delivery|delivery-autonomy|delivery-stages|home|home-externals|home-security|me|x-delivery-env|x-home-inferred|x-home-scope|x-home-scope-team)@\d+ link-target:#/delivery/decisions/' }
-  - { defect: D-151, finding: contracts-02, match: '^(home-team@\d+ link-target:#/services/chargebacks-service|home@\d+ link-target:#/services/billing-cycles|home-security@\d+ link-target:#/services/mobile-bff|home-security@\d+ link-target:#/services/identity-webhooks|service@\d+ link-target:#/golden-paths/%5Bobject%20Object%5D|service@\d+ link-target:#/services/payments-reconciler\?drill=checks%3Apayments-reconciler%3Adeps|service@\d+ link-target:#/services/payments-reconciler\?tgf=NonCompliant|service@\d+ link-target:#/services/payments-reconciler\?tgf=Warning|service@\d+ link-target:#/services/payments-reconciler\?tgf=Unknown|service@\d+ link-target:#/services/payments-reconciler\?tgc=production|contract@\d+ link-target:#/services/payments-reconciler|service-changes@\d+ link-target:#/services/card-tokens|service-changes@\d+ link-target:#/services/clickstream-collector|service-changes@\d+ link-target:#/services/gift-cards|service-changes@\d+ link-target:#/services/cms-service|owner@\d+ link-target:#/services/receipts)$' }
   - { defect: D-165, finding: catalog-36 build-18, match: '^(home-security@\d+ link-target:#/domains/ghcr\.io%2Facme%2Fpacto-inferred%2Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11|delivery@\d+ link-target:#/services/pacto-dashboard|x-delivery-env@\d+ link-target:#/clusters/prod)$' }
   - { defect: D-168, finding: delivery-03 metrics-06, match: '^(offering@\d+ link:\*@#)$' }
   - { defect: D-180, finding: home-10 home-12, match: '^(graph@\d+ button:Declared ↔ observed match #of what Pacto can obs|home-cluster@\d+ button:Fit the whole fleet|home-externals@\d+ button:Fit the whole fleet|home-externals@\d+ button:Groups|home-externals@\d+ button:Services|home-team@\d+ button:Fit the whole fleet|home-team@\d+ button:Groups|home-team@\d+ button:Services|home@\d+ button:Fit the whole fleet|home@\d+ button:Groups|home@\d+ button:Services|me@\d+ button:Fit the whole fleet|me@\d+ button:Groups|me@\d+ button:Services)$' }
@@ -196,15 +180,3 @@ console:
   - { defect: D-167, finding: contracts-34, match: 'pageerror: .*each_key_duplicate' }
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
-  - { defect: D-141, finding: home-12 build-04 build-22 catalog-01 catalog-20 contracts-10, match: '^#/(|build|build/new|graph|offerings/[^ ]+|services/[^ ]+|settings|sources|sources/connect|vulnerabilities/[^ ]+) lint:stub$' }
-  - { defect: D-142, finding: home-12 home-13 catalog-10 catalog-13, match: '^#/(|graph|offerings/[^ ]+) lint:story-id$' }
-  - { defect: D-144, finding: home-09 home-20 home-21 contracts-35, match: '^#/(|delivery/[^ ]+|domains/[^ ]+|graph|owners/[^ ]+|services/[^ ]+|stages/[^ ]+) lint:plural$' }
-  - { defect: D-145, finding: contracts-15 contracts-29, match: '^#/(services/[^ ]+) lint:example-host$' }
-  - { defect: D-146, finding: home-15 build-32 catalog-09, match: '^#/(build/new|clusters/[^ ]+|services/[^ ]+|sources|targets/[^ ]+) lint:uuid$' }
-  - { defect: D-147, finding: catalog-35, match: '^#/(clusters/[^ ]+|domains/[^ ]+|owners/[^ ]+|services/[^ ]+|stages/[^ ]+) lint:media-type$' }
-  - { defect: D-148, finding: contracts-22, match: '^#/(audit|build/registry|changes|golden-paths/[^ ]+|services/[^ ]+) lint:placeholder$' }
-  - { defect: D-149, finding: metrics-14 delivery-12, match: '^#/(|owners/[^ ]+|services/[^ ]+|targets/[^ ]+) lint:enum$' }
-  - { defect: D-150, finding: contracts-01, match: '^#/(services/[^ ]+) lint:unnamed-env$' }
-  - { defect: D-151, finding: contracts-02, match: '^#/(services/[^ ]+) lint:(object|href-broken)$' }
-  - { defect: D-151, finding: contracts-02, match: '^#/(services/[^ ]+) lint:repeated-word$', got: '\[object Object\]' }
-  - { defect: D-159, finding: catalog-15, match: '^#/(offerings) lint:href-legacy$' }

@@ -12,7 +12,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-04.2 | offerings | Delete offering shows no impact (consumers, refusal) before it acts. | UC-OFFER-AUTHOR edge |
 | D-08.2 | services | Scale, Restore and break-glass dialogs have no impact line naming what happens to the consumers. | gaps UC-DAY2-OP happy x5 |
 | D-08.3 | services | Day-2 dialogs do not say who may run the operation (operation policy) and at which level. | gaps UC-DAY2-OP happy x5 |
-| D-08.4 | services | Day-2 dialogs say "does not run this operation yet": Request approval does not plan the operation. No write path. | gaps UC-DAY2-OP happy x5; UC-DAY2-OP edge |
+| D-08.4 | services | Day-2 dialogs say "Your platform tooling runs this operation, not the dashboard": Request approval does not plan the operation. No write path. | gaps UC-DAY2-OP happy x5; UC-DAY2-OP edge |
 | D-08.5 | services | Scale has no Replicas field bounded by the contract's replica range. | crawl service*; gaps UC-DAY2-OP edge |
 | D-08.6 | services | Scale has no "Reverts after" select (1h, 4h, 24h). | crawl service*; gaps UC-DAY2-OP edge |
 | D-08.10 | services | Restore has no Snapshot select. | crawl service*; gaps UC-DAY2-OP edge |
@@ -146,20 +146,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
 | D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
-| D-141 | copy | Stub copy ("arrives with ...") on a route or in a dialog. [home-12, build-04, build-22, contracts-10, catalog-01, catalog-04, catalog-20, catalog-29, metrics-09] | crawl lint:stub; journey lint (guard in journeys/lib.ts) |
-| D-142 | copy | A story id (510-S10, 515-S15, 508-S9) in the copy. [home-12, home-13, build-27, catalog-04, catalog-10, catalog-13, metrics-18] | crawl lint:story-id; journey lint (guard in journeys/lib.ts) |
-| D-143 | copy | A raw id as a heading or dialog title (approve:<id>, claim:stripe). [home-03, catalog-33, build-15] | crawl lint:raw-title |
-| D-144 | copy | A count of one with a plural noun (1 services, 1 interfaces). [home-09, home-20, home-21, contracts-35, catalog-08, catalog-36] | crawl lint:plural; journey lint (guard in journeys/lib.ts) |
-| D-145 | copy | An example host (registry.example, grafana.example) shown as real data. [contracts-15, contracts-29] | crawl lint:example-host; journey lint (guard in journeys/lib.ts) |
-| D-146 | copy | A raw UUID in a visible label. [home-15, build-32, catalog-09, catalog-14] | crawl lint:uuid; journey lint (guard in journeys/lib.ts) |
-| D-147 | copy | A raw media type (application/vnd.pacto...) in the copy. [catalog-35] | crawl lint:media-type; journey lint (guard in journeys/lib.ts) |
-| D-148 | copy | A placeholder (<repository>, <file>) in the copy. [contracts-22] | crawl lint:placeholder; journey lint (guard in journeys/lib.ts) |
-| D-149 | copy | A raw enum (NON_BREAKING) in prose. [metrics-14, delivery-12] | crawl lint:enum; journey lint (guard in journeys/lib.ts) |
-| D-150 | copy | "unnamed environment" where the environment has a name. [contracts-01] | crawl lint:unnamed-env; journey lint (guard in journeys/lib.ts) |
-| D-151 | copy | [object Object] in the copy or in a link; the link opens nothing. [contracts-02] | crawl lint:object; crawl lint:href-broken; crawl link targets; journey lint (guard in journeys/lib.ts) |
-| D-152 | copy | "This page is not on the new dashboard yet" or "could not load" where the mockup draws a page. [build-29, catalog-35] | crawl lint:not-on-dashboard |
-| D-156 | copy | A repeated word or name (check check, unsigned unsigned). [build-31, home-10, contracts-11, contracts-35, catalog-37] | crawl lint:repeated-word |
-| D-159 | copy | A link leaves the new dashboard for a legacy #/fleet address. [catalog-15] | crawl lint:href-legacy; journey lint (guard in journeys/lib.ts) |
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-162 | layout | Text is drawn under another region (the map over the inspector, cards over cards). [build-11, home-17] | crawl layout:covered |
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |
@@ -247,3 +233,4 @@ a finding a journey title names that is neither in a row nor here.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [home-03] The approve dialog is titled in words, never by a raw id (approve:<id>): the copy lint (`lint:raw-title`) on every route and dialog, and audit `[UC-APPROVE] happy: the approve dialog names the change`.

@@ -15,13 +15,14 @@ const api = vi.hoisted(() => ({
   fleetAffected: vi.fn(),
   blockGet: vi.fn(),
   blockList: vi.fn(),
+  deliveryAdoptions: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { load, srcWord, ARRIVES, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
+import { load, srcWord, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, cfChartPick, releaseOf, cfErrs, cfNew, reposOf, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -36,14 +37,6 @@ const ENV = {
 
 describe('the arrives-with routes (M10)', () => {
   beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); document.body.innerHTML = ''; });
-
-  it('names every arrival in product words and never by an issue number alone', () => {
-    for (const a of Object.values(ARRIVES)) {
-      expect(a.text).toMatch(/ arrives? with the [a-z]/);
-      expect(a.text).not.toMatch(/#?\d{3}|S\d+/);
-      expect(a.story).toMatch(/^\d{3}-S\d+$/);
-    }
-  });
 
   it('reads the platform map from the ladders of the environments read and the catalog', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -127,9 +120,11 @@ describe('the arrives-with routes (M10)', () => {
     api.fleetOverview.mockResolvedValue({ summary: { services: 9, inferredServices: 4, goldenPaths: 2 }, meta });
     api.fleetProviders.mockRejectedValue(new Error('down'));
     api.fleetEntities.mockRejectedValue(new Error('down'));
+    api.deliveryAdoptions.mockRejectedValue(new Error('down'));
     const w = await load(at('#/welcome'));
     expect(w.found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
     expect(w.breaks).toBeNull();
+    expect(w.adopt).toBeNull();
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
     expect(await load(at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });

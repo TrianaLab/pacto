@@ -113,7 +113,7 @@ test.describe('UC-DAY2-OP', () => {
     await open(page, '#/services/legacy-billing');
     await view(page).getByRole('button', { name: 'Restart', exact: true }).first().click();
     await known('D-08.4', async () => {
-      await expect(dialog(page), 'Restart plans a governed operation (the mockup: plan, impact, who may run it, confirm)').not.toContainText('does not run this operation yet', { timeout: 3000 });
+      await expect(dialog(page), 'Restart plans a governed operation (the mockup: plan, impact, who may run it, confirm)').not.toContainText('Your platform tooling runs this operation', { timeout: 3000 });
     });
     const r = await api(page, 'POST', '/api/delivery/operations', { namespace: NS, type: 'no-such-type-e2e', service: 'legacy-billing' });
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeGreaterThanOrEqual(400);

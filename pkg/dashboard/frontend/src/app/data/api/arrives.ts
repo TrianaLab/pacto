@@ -5,6 +5,7 @@
 import { api, ApiError } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { srcKind } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
@@ -17,14 +18,9 @@ import type { SetDecl } from './settings.ts';
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 
-export type Arrival = { story: string; text: string; hint: string };
-
-// One arrives-with state per capability. story is the owning story's plan id, kept in data-arrives for the suite and the
-// waivers; the reader sees the product words.
-export const ARRIVES = {
-  adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
-} as const satisfies Record<string, Arrival>;
-export type ArrivalKey = keyof typeof ARRIVES;
+// The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
+export type Adopt = components['schemas']['AdoptionPage'] | null;
+export const readAdopt = (): Promise<Adopt> => cached('arr:adopt', () => soft(api.deliveryAdoptions({ limit: 200 })));
 
 // The mockup's create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
@@ -67,10 +63,10 @@ export const cfSave = (d: CfDraft) => { try { sessionStorage.setItem(CF_KEY, JSO
 // What Pacto found to start from: inferred offerings with the source they were read from, or inferred templates a catalog
 // holds that a person may still accept.
 // a data source id names its kind and a generated uuid; the card names the kind (build-32)
-export const srcWord = (id: string) => { const k = id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, ''); return k === id ? id : `found by ${k}`; };
+export const srcWord = (id: string) => { const k = srcKind(id); return k === id ? id : `found by ${k}`; };
 export function cfFound(goal: string, cat: Catalog | null): CfPick[] {
   if (!cat) return [];
-  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub ? srcWord(o.pub) : 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
+  if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub ? `found by ${o.pub}` : 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub ? srcWord(g.pub) : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
 // The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
@@ -395,7 +391,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     return { registry, repos, cur: cur ?? null, events, ver, refs, runs };
   }
   if (a === 'build' && b === 'environments') return { map: await readMap() };
-  if (a === 'welcome') { const [found, breaks, cat] = await Promise.all([readFound(), readBreaks(), readCatalog()]); return { found, breaks, cat }; }
+  if (a === 'welcome') { const [found, breaks, cat, adopt] = await Promise.all([readFound(), readBreaks(), readCatalog(), readAdopt()]); return { found, breaks, cat, adopt }; }
   if (a === 'settings') { const [inst, audit, clusters, gates, decl] = await Promise.all([readInstallation(), readSettingsAudit(), readClusters(), readVGates(), readSettingsDecl()]); return { inst, audit, clusters, gates, decl }; }
   if (a === 'vulnerabilities' && b) { const [adv, gates] = await Promise.all([readAffected(b), readVGates()]); return { adv, gates }; }
   if (a === 'repositories') return { repo: await readRepository(r.seg.slice(1).join('/')) };
