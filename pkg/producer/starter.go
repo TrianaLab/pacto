@@ -200,9 +200,11 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 // ConnectionSecret reports whether f is the connection Secret outputs
 // declares: a composed core Secret, read as an object, named from the
 // composite's metadata.name (the resource name Pacto gives the use, which
-// the workload reads) in the composite's namespace, whose keys are exactly
-// outputs.keys. Anything Pacto cannot read for certain (a patch set, a
-// combine or transform on the name, a whole data map patched) is not it.
+// the workload reads) in the composite's namespace (left unset, or patched
+// from the composite's metadata.name's namespace as is), whose keys are
+// exactly outputs.keys. Anything Pacto cannot read for certain (a patch set,
+// a combine or transform on the name or the namespace, a whole data map
+// patched) is not it.
 func ConnectionSecret(f Found, outputs Outputs) bool {
 	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || dig(f.Object, "metadata", "namespace") != nil {
 		return false
@@ -223,7 +225,8 @@ func ConnectionSecret(f Found, outputs Outputs) bool {
 // patchedSecret is the keys the patches of f's resource write into the
 // Secret f, and whether one names it from the composite's metadata.name and
 // none writes what Pacto cannot read for certain (a patch set, a combine or
-// transform on the name, its namespace, a whole data map).
+// transform on the name, a namespace other than the composite's own as is,
+// a whole data map).
 func patchedSecret(f Found) (map[string]bool, bool) {
 	keys := map[string]bool{}
 	prefix := f.Rel
@@ -241,10 +244,13 @@ func patchedSecret(f Found) (map[string]bool, bool) {
 			return nil, false
 		case !ok:
 		case rest == "metadata.name":
-			if cmp.Or(typ, "FromCompositeFieldPath") != "FromCompositeFieldPath" || from != "metadata.name" || p["transforms"] != nil {
+			if !asIs(p, "metadata.name") {
 				return nil, false
 			}
 			named = true
+		case rest == "metadata.namespace" && asIs(p, "metadata.namespace"):
+			// The composite's own namespace, as a namespaced Object's
+			// manifest must name it: where the Secret lands anyway.
 		case strings.HasPrefix(rest, "metadata.namespace"), rest == "data", rest == "stringData", rest == "metadata", rest == "":
 			return nil, false
 		case strings.HasPrefix(rest, "data."):
@@ -254,4 +260,11 @@ func patchedSecret(f Found) (map[string]bool, bool) {
 		}
 	}
 	return keys, named
+}
+
+// asIs reports whether patch p copies the composite's field as is: a
+// FromCompositeFieldPath patch from field with no transform.
+func asIs(p map[string]any, field string) bool {
+	typ, _ := p["type"].(string)
+	return cmp.Or(typ, "FromCompositeFieldPath") == "FromCompositeFieldPath" && p["fromFieldPath"] == field && p["transforms"] == nil
 }

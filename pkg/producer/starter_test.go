@@ -188,9 +188,10 @@ spec:
 
 // TestPatchedSecretReadsOnlyWhatIsCertain: patches under the resource's
 // prefix name the Secret from the composite and add data and stringData
-// keys; a patch set, a transformed or other source name, a whole data map
-// or the namespace leave nothing Pacto can read for certain, and a patch
-// outside the prefix is ignored.
+// keys; the composite's own namespace as is is read; a patch set, a
+// transformed or other source name or namespace, or a whole data map leave
+// nothing Pacto can read for certain, and a patch outside the prefix is
+// ignored.
 func TestPatchedSecretReadsOnlyWhatIsCertain(t *testing.T) {
 	p := func(typ, from, to string) map[string]any {
 		m := map[string]any{"fromFieldPath": from, "toFieldPath": to}
@@ -200,7 +201,7 @@ func TestPatchedSecretReadsOnlyWhatIsCertain(t *testing.T) {
 		return m
 	}
 	f := Found{Rel: "spec.m", Patches: []map[string]any{p("", "metadata.name", "spec.m.metadata.name"), p("", "spec.a", "spec.m.data.a"),
-		p("", "spec.b", "spec.m.stringData.b"), p("", "spec.c", "other.data.c")}}
+		p("", "spec.b", "spec.m.stringData.b"), p("", "spec.c", "other.data.c"), p("", "metadata.namespace", "spec.m.metadata.namespace")}}
 	keys, named := patchedSecret(f)
 	if !named || len(keys) != 2 || !keys["a"] || !keys["b"] {
 		t.Fatalf("%v %v", keys, named)
@@ -213,7 +214,12 @@ func TestPatchedSecretReadsOnlyWhatIsCertain(t *testing.T) {
 		"other name":  p("", "spec.name", "spec.m.metadata.name"),
 		"transformed": transformed,
 		"namespace":   p("", "spec.ns", "spec.m.metadata.namespace"),
-		"whole data":  p("", "spec.d", "spec.m.data"),
+		"namespace transformed": func() map[string]any {
+			m := p("", "metadata.namespace", "spec.m.metadata.namespace")
+			m["transforms"] = []any{}
+			return m
+		}(),
+		"whole data": p("", "spec.d", "spec.m.data"),
 	} {
 		if keys, named := patchedSecret(Found{Rel: "spec.m", Patches: []map[string]any{bad}}); keys != nil || named {
 			t.Errorf("%s: %v %v", name, keys, named)
