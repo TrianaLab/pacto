@@ -13,7 +13,7 @@ engineers](platform-engineers.md).
 `pacto dashboard` opens a web dashboard over the contracts the CLI manages
 and the operator checks. Its four views are the Overview, which leads with the
 [fleet map](fleet-map.md) and what needs attention, the service list, the
-Operational graph and change analysis. It finds its sources at startup and merges them per service. Next to
+Operational graph and change analysis. Next to
 the Kubernetes operator it needs no OCI arguments: it reads registry
 addresses from the `resolvedRef` field of each Pacto resource's status and
 shows version history, interfaces, configuration schemas and diffs. The [`pacto dashboard`
@@ -168,8 +168,7 @@ delivery records read with your credentials; see
 `pacto fleet overview` prints the answer the dashboard overview draws: the
 first risks (undeclared calls, dependencies outside their range and services
 with no owner, each a count with up to three items or `unknown` with the
-reason; an item is the entity's `kind` and `key`, which `pacto_fleet_entity`
-reads in full, and the `code` of the attention item it comes from), target compliance with its stale Compliant subset, operational
+reason; each item names its `kind`, `key` and attention `code`), target compliance with its stale Compliant subset, operational
 health, knowledge gaps, ownership, evaluation coverage, the business domains
 and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. With
 no contract written the workloads are the fleet: an inferred service with no
@@ -197,7 +196,7 @@ every field. The CLI names each incomplete source, and the dashboard's
 Incomplete sources entry point opens them.
 
 `pacto fleet` and `pacto mcp --fleet` mark target evidence older
-than 24 hours as stale by default, the window the dashboard uses.
+than 24 hours as stale by default, as the dashboard does.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
 
