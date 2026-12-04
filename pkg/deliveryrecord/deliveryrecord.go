@@ -140,6 +140,7 @@ func Push(ctx context.Context, repo *remote.Repository, stream string, mode capa
 		AnnRegistryMode:  string(mode),
 	}
 	maps.Copy(a, ann)
+	indexFields(a, kind)
 	anchor := Anchor(stream).ManifestDesc
 	art := ocireferrer.Build(delivery.BundleMediaType, delivery.BundleMediaType, bundle, &anchor, a)
 	if err := put(ctx, repo, anchor, art, mode, KindTag(stream, kind, art.ManifestDesc.Digest)); err != nil {

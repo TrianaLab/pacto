@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -453,7 +454,7 @@ func TestPushExportSignsAndRecords(t *testing.T) {
 	}
 	body, ann, err := e.reg.Layer(ctx, e.host+"/acme/charts/pacto-installation", out.Record)
 	var rec exportRecord
-	if err != nil || json.Unmarshal(body, &rec) != nil || ann[AnnAction] != "exported" || ann[AnnActor] != "alice" || ann[AnnObject] != "installation chart" ||
+	if err != nil || json.Unmarshal(body, &rec) != nil || ann[ociindex.AnnAction] != "exported" || ann[ociindex.AnnActor] != "alice" || ann[ociindex.AnnObject] != "installation chart" ||
 		rec.Actor != "alice" || rec.Version != res.Version {
 		t.Fatalf("record %s %v: %v", body, ann, err)
 	}

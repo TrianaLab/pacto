@@ -13,6 +13,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -62,6 +63,8 @@ func PushRefusal(ctx context.Context, repo *remote.Repository, bundle []byte) er
 		return err
 	}
 	ann := map[string]string{AnnBundleContent: "dsse-envelope", AnnPredicateType: delivery.PredicatePublishRefusal, AnnAt: st.Predicate.At}
+	ann[ociindex.AnnObject] = service
+	indexFields(ann, "publish-refusal")
 	art := ocireferrer.Build(delivery.BundleMediaType, delivery.BundleMediaType, bundle, &anchor.ManifestDesc, ann)
 	if err := ocireferrer.Push(ctx, repo, art); err != nil {
 		return err
