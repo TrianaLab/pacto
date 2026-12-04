@@ -259,6 +259,10 @@ function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEnt
   if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
   const f = s.inferredBusinessDomain;
   if (f) out.push({ label: srcKind(f.source), sub: `system ${f.value}`, src: f.source, how: 'inferred' });
+  // each observed call, by the source that saw it (the mockup's "Istio caller → service", "Traces ... calls it")
+  const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
+  for (const e of s.relationships?.items ?? []) if (e.observed) for (const o of e.observationSources?.items ?? [])
+    out.push({ label: lab.get(o.source) ?? o.source, sub: `${refName(e.from)} → ${refName(e.to)}${o.count ? ` · ${plural(o.count, 'call')}` : ''}`, src: o.source, how: 'observed' });
   return out;
 }
 export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
@@ -300,7 +304,7 @@ export async function loadService(name: string) {
     // the declaration plan writes nothing: it is what a contract would say, and the Code view shows its YAML
     const declare = await cached(`declare:${d.entity.key}`, () => api.fleetDeclare({ serviceKey: d.entity.key })).catch(() => null);
     const cmd = declare?.command || `pacto block plan service --start workload:${name}`;
-    const code: CodeSpec = declare?.plan ? { title: name, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
+    const code: CodeSpec = declare?.plan ? { title: `service ${name}`, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
     return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name)) };
   }
   const cur = d.service.currentRevision?.key;
@@ -315,7 +319,7 @@ export async function loadService(name: string) {
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // the mockup's Code: the contract and the first two Stages that deliver it, as the delivery read reports them
-  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e) => e.service === name).slice(0, 2).map((e) => stageFile(name, e))] };
+  const withStages = { ...code, files: [...code.files, ...(dlv?.environments ?? []).filter((e) => e.service === name).slice(0, 2).map((e) => ({ ...stageFile(name, e), name: `stage-${e.environment}.yaml` }))] };
   return { model: { ...serviceModel(d, r.ref, problems, withStages, rev, { claims, aud, wins, observed, stages, ladders, runs }) } };
 }
 

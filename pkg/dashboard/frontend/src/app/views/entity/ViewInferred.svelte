@@ -14,7 +14,7 @@
   import AudMini from './AudMini.svelte';
   import DelMenu, { type DelItem } from './DelMenu.svelte';
   import { detailHref, q } from '../../kit/kit.ts';
-  import { toast } from '../../ui.svelte.ts';
+  import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { api, ApiError } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   import type { InferredModel } from '../../data/api/entity.ts';
@@ -92,11 +92,12 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
+{#snippet confirmDlg()}<h2 tabindex="-1">Declare {m.name} {version}?</h2><h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Pacto signs the contract as you and publishes {m.name} {version}{loaded ? `, accepting ${loaded.tag}` : ''}</span></li><li><span class="t1">{m.fields.filter(on).length} of {m.fields.length} proposed fields are accepted; the rest stay unknown</span></li></ul><p class="more">This signs a record as you; a later version supersedes it.</p><div class="actions"><button type="button" class="btn primary" onclick={() => { closeDialog(); void declare('sign'); }}>Declare {m.name}</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
 <div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1' || !!loaded}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
-    <div class="actions"><button class="btn primary big" type="button" disabled={!!busy || m.declare?.signing.mode !== 'fresh-login'} onclick={() => declare('sign')}>{busy === 'sign' ? `Declaring ${m.name} ${version}…` : `Declare ${m.name} ${version}`}</button><button class="btn" type="button" disabled={!!busy || !m.declare?.write.available} title={m.declare?.write.reason} onclick={() => declare('draft')}>{busy === 'draft' ? 'Saving draft…' : 'Save draft'}</button></div>
+    <div class="actions"><button class="btn primary big" type="button" disabled={!!busy || m.declare?.signing.mode !== 'fresh-login'} onclick={() => openDialog({ kind: 'custom', label: `Declare ${m.name}`, body: confirmDlg })}>{busy === 'sign' ? `Declaring ${m.name} ${version}…` : `Declare ${m.name} ${version}`}</button><button class="btn" type="button" disabled={!!busy || !m.declare?.write.available} title={m.declare?.write.reason} onclick={() => declare('draft')}>{busy === 'draft' ? 'Saving draft…' : 'Save draft'}</button></div>
     {#if loaded}<p class="more">Declare accepts {loaded.tag}{(loaded.plan.notes ?? []).length ? ': ' + (loaded.plan.notes ?? []).join('; ') : ''}.</p>{/if}
     {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
     {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine: <span class="mono">{m.declare.prCli}</span></p>{/if}
