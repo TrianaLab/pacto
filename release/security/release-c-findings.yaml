@@ -2122,7 +2122,7 @@
   tests:
     - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
     - internal/authn.TestIssuerClientTrustsTheCABundle
-    - integrations/kubernetes/cmd.TestMetricsServerNegotiatesHybridPostQuantum
+    - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum
     - pkg/memberlink.TestMemberLinkNegotiatesHybridPostQuantum
     - pkg/oci.TestRegistryClientNegotiatesHybridPostQuantum
   mutation: CurvePreferences [X25519] added to IssuerClient's tls.Config; TestIssuerClientTrustsTheCABundle went red (negotiated X25519, want X25519MLKEM768), restored green.
@@ -2226,3 +2226,110 @@
     - pkg/delivery.TestClusterStatementsKeepPostQuantumRule
     - pkg/delivery.TestRequestOutcomeRoundTrip
   mutation: the rule dropped again from verifyClusterStatement's one-key trust config; TestClusterStatementsKeepPostQuantumRule went red (a classical key verified a target snapshot), restored green.
+- id: SEC-C-100
+  source: security-review
+  severity: high
+  actor: A8
+  scenario: A pacto-installation (federation) or OpenCost source configured with a plain http:// URL to a host that is neither loopback nor an in-cluster Service name sent its fleet-read or reader token as a bearer header over the network in clear text, unlike a Backstage source; both answers were decoded through io.LimitReader, so a body over the bound read as malformed instead of naming the bound (452-R1, go-internal-07).
+  owner: 452-R1
+  files: [internal/fleetsrc/backstage.go, internal/fleetsrc/federation.go, internal/fleetsrc/opencost.go, internal/cli/dashboard.go, pkg/boundio/boundio.go]
+  status: fixed
+  fix: ccaef2d5f
+  tests:
+    - internal/fleetsrc.TestTokenNeverTravelsOverPlainHTTP
+    - internal/fleetsrc.TestFederationAnswerOverTheBoundIsNamed
+    - internal/fleetsrc.TestBackstageTokenRefusedOverPlainHTTP
+  mutation: the CheckTokenURL guard removed from OpenCostSource.get; TestTokenNeverTravelsOverPlainHTTP went red (a request carrying "Bearer reader" reached http://opencost.example.com), restored green.
+- id: SEC-C-101
+  source: security-review
+  severity: medium
+  actor: A11
+  scenario: Client.Files read each layer of a files artifact through io.LimitReader(rc, size), so ggcr's digest-verifying reader never reached EOF -> a registry that streamed the blob chunked handed over other bytes of the same size and the tampered producer file was read as the published one (452-R1, go-pkg-15, verified first).
+  owner: 452-R1
+  files: [pkg/publish/files.go, pkg/publish/registry.go, pkg/boundio/boundio.go]
+  status: fixed
+  fix: 18411609c
+  tests:
+    - pkg/publish.TestClientFilesVerifiesLayerDigest
+    - pkg/boundio.TestReadAll
+  mutation: TestClientFilesVerifiesLayerDigest ran on the io.LimitReader(rc, l.Size) read and went red (the tampered layer read as XXXX...), green on boundio.ReadAll.
+- id: SEC-C-102
+  source: security-review
+  severity: medium
+  actor: A13
+  scenario: push's refRepo cut a reference at '@' before stripping the tag -> a push ref with a tag and a digest (host/acme/svc:1.0.0@sha256:...) signed and verified host/acme/svc:1.0.0 as the repository, so the signature landed beside the wrong subject and the CI provider match compared repo:tag with a repository (452-R1, go-internal-02).
+  owner: 452-R1
+  files: [internal/app/push.go, internal/app/ci_publish.go, pkg/contract/ociref.go]
+  status: fixed
+  fix: e6cd21b92
+  tests:
+    - internal/app.TestPushSignsRepositoryOfTagAndDigestRef
+    - pkg/contract.TestOCIRepository
+  mutation: signPushed's repository taken again as the ref cut at '@'; TestPushSignsRepositoryOfTagAndDigestRef went red (acme/svc carried no signature), restored green.
+- id: SEC-C-103
+  source: security-review
+  severity: medium
+  actor: A1
+  scenario: The delivery record check and the kept MCP feedback scrubber had drifted -> records accepted sk- and pmcp_ tokens and credentials in a URL, and a kept feedback message held a JSON-quoted secret pair or an xoxs- token in a stats repository every reader can read (452-R1, go-pkg-04, D8 union).
+  owner: 452-R1
+  files: [pkg/secretshape/secretshape.go, pkg/delivery/record.go, internal/mcp/feedback.go]
+  status: fixed
+  fix: e1a89831b
+  tests:
+    - pkg/secretshape.TestOneShapeListForRecordsAndFeedback
+    - pkg/delivery.TestCheckRecord
+    - internal/mcp.TestFeedbackScrubsRecordShapes
+    - internal/mcp.TestFeedbackKeepMessageScrubsSecrets
+  mutation: TestCheckRecord's openai key, pacto mcp token and url credentials cases and TestFeedbackScrubsRecordShapes ran on the two former lists and went red, green on secretshape.
+- id: SEC-C-104
+  source: security-review
+  severity: medium
+  actor: A4
+  scenario: validUsage, unlike validProvisioning and validExtension, kept a usage report whose producer carried a terminal escape, a bidi override or a zero-width character -> every surface that prints the producer (CLI, MCP, dashboard) showed a spoofed or terminal-controlling name (452-R1, go-pkg-02).
+  owner: 452-R1
+  files: [pkg/fleet/usage.go, pkg/fleet/provisioning.go, pkg/fleet/extensions.go, pkg/fleet/build.go]
+  status: fixed
+  fix: 06a66bc96
+  tests:
+    - pkg/fleet.TestUsageRefusesUnprintableProducer
+  mutation: TestUsageRefusesUnprintableProducer ran on validUsage without the printable check and went red (all three producers kept), green with it.
+- id: SEC-C-105
+  source: security-review
+  severity: medium
+  actor: A2
+  scenario: Restrict copies the snapshot (out := *s) and rewrites the fields it knows -> a FleetSnapshot field added later reached every restricted viewer unfiltered unless someone remembered Restrict (452-R1, go-pkg-14 guard; the restrictor split is a later phase).
+  owner: 452-R1
+  files: [pkg/fleet/restrict_guard_test.go, pkg/fleet/fleet.go, pkg/fleet/restrict.go]
+  status: fixed
+  fix: 05cddbd24
+  tests:
+    - pkg/fleet.TestRestrictCoversEveryField
+  mutation: a field Leaky added to FleetSnapshot; TestRestrictCoversEveryField went red (no restrictDisposition), removed green.
+- id: SEC-C-106
+  source: security-review
+  severity: low
+  actor: n/a
+  scenario: Only the node agent's ServiceAccount carried the chart's imagePullSecrets -> with a private registry the managed dashboard, Evidence Server, provider adapter and producer installer could not pull their images, which pushes an installer to make the images public or to patch Deployments the operator then reverts (452-R1, operator-01/09).
+  owner: 452-R1
+  files: [integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/component/labels.go, integrations/kubernetes/internal/evidence/apply.go, integrations/kubernetes/internal/evidence/adapter.go, integrations/kubernetes/internal/evidence/producers.go, integrations/kubernetes/internal/dashboard/apply.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
+  status: fixed
+  fix: 945d9a307
+  tests:
+    - integrations/kubernetes/internal/evidence.TestManagedWorkloadsPullWithTheImagePullSecrets
+    - integrations/kubernetes/internal/dashboard.TestDashboardPullsWithTheImagePullSecrets
+    - chart:tests/nodeagent_test.yaml#hands the controller's imagePullSecrets to every managed workload
+  mutation: the adapter pod spec's WithImagePullSecrets removed; TestManagedWorkloadsPullWithTheImagePullSecrets went red (adapter pulls with []), restored green.
+- id: SEC-C-107
+  source: security-review
+  severity: medium
+  actor: A8
+  scenario: The delivery promoter and recorder built their manager with a bare metrics BindAddress -> no HTTP/2-off TLS option (Rapid Reset) and no way to authenticate or authorize a scrape, while the operator had both (452-R1, operator-05).
+  owner: 452-R1
+  files: [integrations/kubernetes/internal/managerx/metrics.go, integrations/kubernetes/cmd/main.go, integrations/kubernetes/cmd/delivery/main.go, integrations/kubernetes/charts/pacto-operator/templates/delivery/metrics-auth.yaml, integrations/kubernetes/charts/pacto-operator/values.yaml]
+  status: fixed
+  fix: 7206d89e2
+  tests:
+    - integrations/kubernetes/internal/managerx.TestMetricsFlagsDefaultToHTTP2Off
+    - integrations/kubernetes/internal/managerx.TestMetricsServerNegotiatesHybridPostQuantum
+    - chart:tests/metrics_auth_test.yaml#serves the promoter's metrics securely under delivery.metrics.secure
+  mutation: managerx.Options made to leave HTTP/2 on by default; TestMetricsFlagsDefaultToHTTP2Off went red (no TLS option), restored green.
