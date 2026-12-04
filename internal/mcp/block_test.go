@@ -521,6 +521,23 @@ func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
 			t.Errorf("%v: %s", args, contentText(res))
 		}
 	}
+	// A view read for the block and lost before its consumers is refused.
+	reads := 0
+	once := &BlockMode{Kernel: k, scope: func(context.Context, *mcpsdk.CallToolRequest) (map[string]bool, error) {
+		if reads++; reads > 1 {
+			return nil, errors.New("review failed")
+		}
+		return map[string]bool{block.ParseRef(pgRef).Repo: true}, nil
+	}}
+	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: once})), "pacto_block_get",
+		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
+		t.Errorf("consumers with a view lost: %s", contentText(res))
+	}
+	// History pages by a cursor too.
+	older := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{Registry: olderBlocks{&fakeBlocks{blocks: []block.Block{pgBlock(t)}}}})}}))
+	if h := blockAnswer(t, blockCall(t, older, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "history", "page_size": 1}))["history"].(map[string]any); h["next"] == nil {
+		t.Fatalf("history page 1: %v", h)
+	}
 	h := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "history"}))["history"].(map[string]any)
 	if v := h["versions"].([]any); len(v) != 1 || v[0].(map[string]any)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
 		t.Fatalf("history: %v", h)
@@ -820,4 +837,14 @@ func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
 		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != nil {
 		t.Fatalf("%v", page)
 	}
+}
+
+// olderBlocks publishes 0.9.0 below every version but itself.
+type olderBlocks struct{ *fakeBlocks }
+
+func (olderBlocks) Previous(_ context.Context, r block.Ref) (block.Ref, error) {
+	if r.Version == "0.9.0" {
+		return block.Ref{}, nil
+	}
+	return block.Ref{Repo: r.Repo, Version: "0.9.0", Digest: "sha256:old"}, nil
 }

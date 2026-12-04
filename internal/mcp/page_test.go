@@ -423,7 +423,7 @@ func TestFleetToolsInstallationRefused(t *testing.T) {
 	server := installationServer(t)
 	for tool, args := range map[string]map[string]any{
 		"pacto_fleet_get": {"installation": "eu", "service": "nope"}, "pacto_fleet_explain": {"installation": "nope", "subject": "z"},
-		"pacto_fleet_search": {"installation": "nope"},
+		"pacto_fleet_search": {"installation": "nope"}, "pacto_fleet_graph": {"installation": "nope", "service": "z"},
 	} {
 		if res := callFull(t, server, tool, args); !res.IsError {
 			t.Errorf("%s %v is refused", tool, args)

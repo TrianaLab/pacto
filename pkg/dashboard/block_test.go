@@ -227,6 +227,32 @@ func TestBlockGetConsumersInTheViewersView(t *testing.T) {
 	for _, q := range []string{"&detail=consumers&path=x", "&detail=history&cursor=" + url.QueryEscape(first.Next), "&detail=code&limit=1"} {
 		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
 	}
+	// History pages by a cursor too; a view read for the block and lost
+	// before its consumers answers unavailable.
+	older := mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: olderBlocks{reg}, Uses: uses})})
+	var h BlockDetail
+	getJSON(t, older+"/api/block/get?ref="+url.QueryEscape(seenRef)+"&detail=history&limit=1", http.StatusOK, &h)
+	if h.History == nil || h.History.Next == "" {
+		t.Fatalf("history page 1 = %+v", h.History)
+	}
+	reads := 0
+	lost := mapServer(t, Options{Fleet: fleetOf(q), View: func(_ context.Context, q *fleet.Query) (*fleet.Query, error) {
+		if reads++; reads > 1 {
+			return nil, errors.New("review failed")
+		}
+		return q, nil
+	}, Blocks: block.NewKernel(block.Options{Registry: reg, Uses: uses})})
+	expectStatus(t, lost+"/api/block/get?ref="+url.QueryEscape(seenRef)+"&detail=consumers", http.StatusServiceUnavailable)
+}
+
+// olderBlocks publishes 0.9.0 below every version but itself.
+type olderBlocks struct{ *testBlocks }
+
+func (olderBlocks) Previous(_ context.Context, r block.Ref) (block.Ref, error) {
+	if r.Version == "0.9.0" {
+		return block.Ref{}, nil
+	}
+	return block.Ref{Repo: r.Repo, Version: "0.9.0", Digest: "sha256:old"}, nil
 }
 
 // TestBlockViewNamesProducersPerEnvironment: an offering's producer
