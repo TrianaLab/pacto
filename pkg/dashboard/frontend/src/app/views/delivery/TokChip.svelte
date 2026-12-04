@@ -5,7 +5,7 @@
   import { shortWhy, TKG } from './delivery.ts';
   import type { Tok } from '../../data/api/delivery.ts';
   let { t, ladder = '', from = false, onopen }: { t: Tok; ladder?: string; from?: boolean; onopen?: (t: Tok) => void } = $props();
-  const g = $derived(TKG[t.st] || ['warn', '▲']);
+  const g = $derived(t.st === 'held' ? (t.g === 'err' ? ['err', '✕'] : ['warn', '▲']) : TKG[t.st] || ['ok', '·']);
   const dim = $derived(!!ladder && !!t.lad && t.lad !== ladder);
   // on its own past this step (the mockup's autoReach): drawn only from the Stages' levels, never guessed
   const auto = $derived(t.st !== 'held' && t.reach >= t.pi + (t.at === 'c' ? 0 : 1));

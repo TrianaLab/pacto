@@ -34,6 +34,8 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
+  // a held change that failed (an errored operation) draws ✕; any other hold draws ▲ (the mockup's g: 'err')
+  g?: 'err';
 };
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string };
@@ -206,7 +208,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[]): Tok
   return errored.flatMap((h): Tok[] => {
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
-    return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', why: `held: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
+    return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `held: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: opKey(h.namespace, h.name), href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, pv: [['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name, reach: -1, step: null }];
   });
 }
