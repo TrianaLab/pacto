@@ -50,6 +50,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
@@ -282,7 +283,7 @@ func runPromoter(args []string) error {
 	}
 	envs := &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
 		Namespace: os.Getenv("POD_NAMESPACE"), ClusterID: clusterID, ClusterName: ident.Name, NameSource: ident.NameSource,
-		Ladder: delivery.SplitList(*ladder), Off: !*environments, Now: time.Now,
+		Ladder: flagx.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, AdoptCandidate: pubs.AcceptedVersion, Placement: pubs.VerifiedPlacement, Peers: peers,
@@ -306,12 +307,12 @@ func runPromoter(args []string) error {
 		Events:            mgr.GetEventRecorderFor("pacto-delivery"),
 		Stats:             stats,
 		Environments:      envs,
-		AdmissionPolicies: delivery.SplitList(*admissionPolicies)}).SetupWithManager(mgr); err != nil {
+		AdmissionPolicies: flagx.SplitList(*admissionPolicies)}).SetupWithManager(mgr); err != nil {
 		return err
 	}
 	if err := (&delivery.StageReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster,
 		Policy: policy, Workers: *workers, ClusterID: clusterID, Gates: gates, Now: time.Now,
-		Resync: *resync, AdmissionPolicies: delivery.SplitList(*admissionPolicies), Freshness: *authFreshness,
+		Resync: *resync, AdmissionPolicies: flagx.SplitList(*admissionPolicies), Freshness: *authFreshness,
 		Publishers: pubs, Environments: envs, WatchHealth: watches,
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}).SetupWithManager(mgr); err != nil {
@@ -728,7 +729,7 @@ func runRecorder(args []string) error {
 	}}
 	recorder := &delivery.Recorder{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster, Store: store,
 		Signer: signer, Trust: trust.Digest(), ClusterID: clusterID, Now: time.Now, Poll: *poll, GapGrace: time.Minute,
-		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}
+		AdmissionPolicies: flagx.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}
 	if *sink != "" {
 		recorder.Events = &delivery.Events{Sink: *sink, Source: "/pacto-delivery/" + clusterID}
 	}

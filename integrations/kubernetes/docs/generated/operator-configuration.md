@@ -39,7 +39,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-crossplane-adapter-image` | `string` |  | chart value | The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto. |
 | `-crossplane-adapter-memory-limit` | `string` |  | chart value | Memory limit for the Crossplane provider adapter container. Empty uses the built-in default. |
 | `-crossplane-adapter-memory-request` | `string` |  | chart value | Memory request for the Crossplane provider adapter container. Empty uses the built-in default. |
-| `-crossplane-adapter-provider-repositories` | `string` |  | chart value | Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; empty is the installation registry. |
+| `-crossplane-adapter-provider-repositories` | `value` |  | chart value | Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; empty is the installation registry. |
 | `-crossplane-adapter-recorder-trust` | `string` |  | chart value | namespace/name of the ConfigMap the delivery recorder publishes its identity in. Required with --crossplane-adapter-auto. |
 | `-crossplane-adapter-records-repository` | `string` |  | chart value | The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto. |
 | `-crossplane-offerings` | `bool` | `true` | chart value | Push each Crossplane XRD as an inferred offering to &lt;registry&gt;/pacto-inferred/crossplane-&lt;clusterID&gt;/services. Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions. |
@@ -48,7 +48,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-dashboard-backstage-token-key` | `string` | `token` | chart value | Key of the reader token in that Secret. |
 | `-dashboard-backstage-token-secret` | `string` |  | chart value | Secret in the operator namespace holding the catalog reader token, which the dashboard sends only to --dashboard-backstage-url; the operator never reads it. |
 | `-dashboard-backstage-url` | `string` |  | chart value | Base URL of a Backstage catalog whose owners, systems and dependencies the dashboard shows as inferred values. |
-| `-dashboard-badges` | `string` |  | chart value | Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. |
+| `-dashboard-badges` | `value` |  | chart value | Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. |
 | `-dashboard-cpu-limit` | `string` |  | chart value | CPU limit for the dashboard container. Empty uses the built-in default. |
 | `-dashboard-cpu-request` | `string` |  | chart value | CPU request for the dashboard container. Empty uses the built-in default. |
 | `-dashboard-declare-registry-secret` | `string` |  | chart value | An existing kubernetes.io/dockerconfigjson Secret in the operator namespace with push access to --dashboard-registry, mounted for the dashboard's Declare writer only. Empty: the dashboard plans only. |
@@ -73,7 +73,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-dashboard-oidc-client-secret-key` | `string` | `client-secret` | chart value | Key of the client secret in that Secret. |
 | `-dashboard-oidc-client-secret-name` | `string` |  | chart value | Secret in the operator namespace holding the client secret, passed to the dashboard by secretKeyRef. |
 | `-dashboard-oidc-display-name` | `string` |  | chart value | The identity provider's name on the dashboard's sign-in button, as in Sign in with Keycloak (empty: OIDC). |
-| `-dashboard-oidc-extra-scopes` | `string` |  | chart value | Comma-separated scopes beyond openid, profile and groups. |
+| `-dashboard-oidc-extra-scopes` | `value` |  | chart value | Comma-separated scopes beyond openid, profile and groups. |
 | `-dashboard-oidc-groups-claim` | `string` |  | chart value | ID token claim the API server takes the groups from; must match its claim mapping (empty: groups). |
 | `-dashboard-oidc-groups-prefix` | `string` |  | chart value | Prefix the API server puts before every group; must match its claim mapping. |
 | `-dashboard-oidc-internal-issuer-url` | `string` |  | chart value | Where the dashboard reaches the issuer when it differs from the public issuer URL browsers use, such as an in-cluster Service; ID tokens must still name the public issuer. |
@@ -138,9 +138,9 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-kernel-evidence-staleness` | `duration` |  | chart value | How old a node's heartbeat (its Lease renewal, or the observation's lastPublished without a Lease) may be before its evidence reads stale. 0 uses three times the publish interval the node agent reports. |
 | `-kubeconfig` | `string` |  | no | Paths to a kubeconfig. Only required if out-of-cluster. |
 | `-leader-elect` | `bool` |  | chart value | Enable leader election for controller manager. Enabling this will ensure there is only one active controller manager. |
-| `-member-allow-environments` | `string` |  | chart value | Comma-separated environments member requests are taken for, among those the cluster name hosts; empty takes them all. |
-| `-member-allow-namespaces` | `string` |  | chart value | Comma-separated namespaces member requests are taken for, among the watched ones; empty takes every watched namespace. |
-| `-member-allow-services` | `string` |  | chart value | Comma-separated service name patterns member requests are taken for; empty takes every service. |
+| `-member-allow-environments` | `value` |  | chart value | Comma-separated environments member requests are taken for, among those the cluster name hosts; empty takes them all. |
+| `-member-allow-namespaces` | `value` |  | chart value | Comma-separated namespaces member requests are taken for, among the watched ones; empty takes every watched namespace. |
+| `-member-allow-services` | `value` |  | chart value | Comma-separated service name patterns member requests are taken for; empty takes every service. |
 | `-member-requests` | `bool` |  | chart value | Take member requests: the elected leader reads this cluster's request stream in &lt;registry&gt;/pacto-targets and raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's approver signers verify, its RBAC allows and its allowlist takes. Needs --registry and --delivery-policy-configmap. |
 | `-member-streams-repository` | `string` |  | chart value | The delivery recorder's streams repository: the join block names it and lists the Stages that record a stream. Empty lists no Stage. |
 | `-metrics-bind-address` | `string` | `:8080` | chart value | The address the metrics endpoint binds to. Use :8443 for HTTPS or :8080 for HTTP, or set to 0 to disable the metrics service. |

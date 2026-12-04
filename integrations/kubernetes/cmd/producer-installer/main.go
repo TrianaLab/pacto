@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -32,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -91,7 +91,7 @@ func run(args []string) error {
 		return err
 	}
 	// The registry credentials are the mounted Docker config (DOCKER_CONFIG).
-	extra := strings.FieldsFunc(*insecure, func(r rune) bool { return r == ',' })
+	extra := flagx.SplitList(*insecure)
 	hosts := slices.Concat(oci.EnvInsecureRegistries(), extra)
 	log := ctrl.Log.WithName("producer-installer")
 	log.Info("starting the Pacto producer installer", "version", version, "registry", *registry, "publishers", len(rules))

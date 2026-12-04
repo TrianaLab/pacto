@@ -347,3 +347,36 @@ func TestBlocksFileFlag(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryCommaFlagSplitsTheSameWay (452-R1, operator-04): every
+// comma-separated operator flag trims its items and drops blanks, so "a, b,"
+// is a and b wherever it is given.
+func TestEveryCommaFlagSplitsTheSameWay(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	lists := map[string]*[]string{
+		"dashboard-repositories":                   &o.dashboardRepositories,
+		"dashboard-oidc-extra-scopes":              &o.dashboardExtraScopes,
+		"dashboard-badges":                         &o.dashboardBadges,
+		"allow-static-credentials":                 &o.allowStaticCredentials,
+		"member-allow-services":                    &o.memberAllowServices,
+		"member-allow-namespaces":                  &o.memberAllowNamespaces,
+		"member-allow-environments":                &o.memberAllowEnvironments,
+		"crossplane-adapter-provider-repositories": &o.adapter.providerRepos,
+	}
+	for name := range lists {
+		if err := fs.Set(name, "a, b,"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, got := range lists {
+		if !slices.Equal(*got, []string{"a", "b"}) {
+			t.Errorf("--%s=\"a, b,\" is %q", name, *got)
+		}
+	}
+	if err := fs.Set("provider-config-resources", "g/r, h/s,"); err != nil || len(o.providerConfigResources) != 2 ||
+		o.providerConfigResources[1] != (schema.GroupResource{Group: "h", Resource: "s"}) {
+		t.Errorf("provider-config-resources %v %v", err, o.providerConfigResources)
+	}
+}

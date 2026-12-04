@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
@@ -30,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -97,7 +97,7 @@ func run(args []string) error {
 		return err
 	}
 	// The registry credentials are the mounted Docker config (DOCKER_CONFIG).
-	extra := strings.FieldsFunc(*insecure, func(r rune) bool { return r == ',' })
+	extra := flagx.SplitList(*insecure)
 	hosts := slices.Concat(oci.EnvInsecureRegistries(), extra)
 	repo, err := ocireferrer.Open(*records, ocireferrer.Options{Keychain: authn.DefaultKeychain, Insecure: hosts})
 	if err != nil {

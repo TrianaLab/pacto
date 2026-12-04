@@ -325,7 +325,7 @@ func TestSetupHelpers(t *testing.T) {
 	if got := operationToStage(context.Background(), &dv1.Operation{ObjectMeta: metav1.ObjectMeta{Namespace: ns}, Spec: delivery.OperationSpec{Stage: "s"}}); got[0].Name != "s" {
 		t.Fatal(got)
 	}
-	if ServiceAccountUser("a", "b") != "system:serviceaccount:a:b" || strings.Join(SplitList(" a, ,b "), "|") != "a|b" {
+	if ServiceAccountUser("a", "b") != "system:serviceaccount:a:b" {
 		t.Fatal("helpers")
 	}
 }

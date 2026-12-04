@@ -58,6 +58,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/idpinstalls"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/inferredpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
@@ -129,13 +130,13 @@ type options struct {
 	dashboardResources       component.Resources
 	dashboardObservation     []dashboard.ObservationSource
 	dashboardAuth            dashboard.AuthConfig
-	dashboardExtraScopes     string
+	dashboardExtraScopes     []string
 	fleetReadSecret          string
 	dashboardMiraURL         string
 	dashboardBackstageURL    string
 	dashboardBackstageToken  dashboard.KeyRef
 	dashboardStatsRegistry   string
-	dashboardBadges          string
+	dashboardBadges          []string
 	dashboardIndex           string
 	dashboardDeliveryNS      string
 	dashboardDeliveryTrust   dashboard.KeyRef
@@ -203,9 +204,9 @@ type options struct {
 	registryPushPrefixes    []string
 
 	memberRequests          bool
-	memberAllowServices     string
-	memberAllowNamespaces   string
-	memberAllowEnvironments string
+	memberAllowServices     []string
+	memberAllowNamespaces   []string
+	memberAllowEnvironments []string
 	deliveryPolicyConfigMap string
 	recordedTTL             time.Duration
 	recorderTrustFile       string
@@ -316,7 +317,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"Comma-separated oci:// references the dashboard reads beside the contracts it discovers from Pacto "+
 			"resources, such as golden paths, which are never deployed.",
 		func(v string) error {
-			o.dashboardRepositories = append(o.dashboardRepositories, strings.Split(v, ",")...)
+			o.dashboardRepositories = append(o.dashboardRepositories, flagx.SplitList(v)...)
 			return nil
 		})
 	fs.StringVar(&o.dashboardExternalCatalog, "dashboard-external-catalog", "",
@@ -331,7 +332,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.fleetReadSecret, "fleet-read-token-secret", "",
 		"Mint a pacto-viewer token for the pacto-dashboard audience (24h, renewed at half its life) into this Secret "+
 			"in the operator namespace, for a parent installation to read this fleet with. Empty mints none.")
-	fs.StringVar(&o.dashboardExtraScopes, "dashboard-oidc-extra-scopes", "",
+	flagx.List(fs, &o.dashboardExtraScopes, "dashboard-oidc-extra-scopes",
 		"Comma-separated scopes beyond openid, profile and groups.")
 	fs.StringVar(&o.dashboardAuth.ClientSecretName, "dashboard-oidc-client-secret-name", "",
 		"Secret in the operator namespace holding the client secret, passed to the dashboard by secretKeyRef.")
@@ -379,7 +380,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"which the dashboard sends only to --dashboard-backstage-url; the operator never reads it.")
 	fs.StringVar(&o.dashboardBackstageToken.Key, "dashboard-backstage-token-key", "token",
 		"Key of the reader token in that Secret.")
-	fs.StringVar(&o.dashboardBadges, "dashboard-badges", "",
+	flagx.List(fs, &o.dashboardBadges, "dashboard-badges",
 		"Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; "+
 			"empty serves none.")
 	fs.StringVar(&o.dashboardStatsRegistry, "dashboard-stats-registry", "",
@@ -584,8 +585,8 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"of environment offerings (platform.environments.providerConfigResources): only each one's name and "+
 			"spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown.",
 		func(v string) error {
-			for _, r := range commaList(v) {
-				group, resource, ok := strings.Cut(strings.TrimSpace(r), "/")
+			for _, r := range flagx.SplitList(v) {
+				group, resource, ok := strings.Cut(r, "/")
 				if !ok || group == "" || resource == "" {
 					return fmt.Errorf("%q is not <group>/<resource>", r)
 				}
@@ -594,13 +595,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			}
 			return nil
 		})
-	fs.Func("allow-static-credentials",
+	flagx.List(fs, &o.allowStaticCredentials, "allow-static-credentials",
 		"Comma-separated ProviderConfig names that may use static keys under profile platform "+
-			"(platform.environments.allowStaticCredentials); each reads as a risk.",
-		func(v string) error {
-			o.allowStaticCredentials = append(o.allowStaticCredentials, commaList(v)...)
-			return nil
-		})
+			"(platform.environments.allowStaticCredentials); each reads as a risk.")
 	bindAdapterFlags(fs, &o.adapter)
 	bindInstallerFlags(fs, &o.producerInstaller)
 	bindIdpInstallFlags(fs, &o.idpInstalls)
@@ -609,12 +606,12 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's "+
 			"approver signers verify, its RBAC allows and its allowlist takes. "+
 			"Needs --registry and --delivery-policy-configmap.")
-	fs.StringVar(&o.memberAllowServices, "member-allow-services", "",
+	flagx.List(fs, &o.memberAllowServices, "member-allow-services",
 		"Comma-separated service name patterns member requests are taken for; empty takes every service.")
-	fs.StringVar(&o.memberAllowNamespaces, "member-allow-namespaces", "",
+	flagx.List(fs, &o.memberAllowNamespaces, "member-allow-namespaces",
 		"Comma-separated namespaces member requests are taken for, among the watched ones; "+
 			"empty takes every watched namespace.")
-	fs.StringVar(&o.memberAllowEnvironments, "member-allow-environments", "",
+	flagx.List(fs, &o.memberAllowEnvironments, "member-allow-environments",
 		"Comma-separated environments member requests are taken for, among those the cluster name hosts; "+
 			"empty takes them all.")
 	fs.StringVar(&o.deliveryPolicyConfigMap, "delivery-policy-configmap", "",
@@ -1041,7 +1038,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		BackstageURL:          o.dashboardBackstageURL,
 		BackstageToken:        o.dashboardBackstageToken,
 		StatsRegistry:         o.dashboardStatsRegistry,
-		Badges:                commaList(o.dashboardBadges),
+		Badges:                o.dashboardBadges,
 		Index:                 dashboardIndex(o.dashboardIndex, inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
@@ -1070,9 +1067,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 	} else {
 		setupLog.Info("Detection is off: OPERATOR_DEPLOYMENT_NAME is not set, so nothing would own its ConfigMap")
 	}
-	if o.dashboardExtraScopes != "" {
-		dashCfg.Auth.ExtraScopes = strings.Split(o.dashboardExtraScopes, ",")
-	}
+	dashCfg.Auth.ExtraScopes = o.dashboardExtraScopes
 	if err := dashCfg.Validate(); err != nil {
 		return fmt.Errorf("invalid dashboard configuration: %w", err)
 	}
@@ -1321,7 +1316,7 @@ func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
 type adapterOptions struct {
 	auto                  bool
 	image, records, trust string
-	providerRepos         string
+	providerRepos         []string
 	resources             component.Resources
 	// hubPublicURL and hubPublicCA are what a member environment dials the
 	// hub at and the ConfigMap it reads the hub's CAs from there.
@@ -1344,7 +1339,7 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 	fs.StringVar(&a.trust, "crossplane-adapter-recorder-trust", "",
 		"namespace/name of the ConfigMap the delivery recorder publishes its identity in. "+
 			"Required with --crossplane-adapter-auto.")
-	fs.StringVar(&a.providerRepos, "crossplane-adapter-provider-repositories", "",
+	flagx.List(fs, &a.providerRepos, "crossplane-adapter-provider-repositories",
 		"Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; "+
 			"empty is the installation registry.")
 	bindResourceFlags(fs, &a.resources, "crossplane-adapter", "Crossplane provider adapter")
@@ -1400,7 +1395,7 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 	}
 	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
 		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
-		ProviderRepos: strings.FieldsFunc(a.providerRepos, func(r rune) bool { return r == ',' }),
+		ProviderRepos: a.providerRepos,
 		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o),
 		KeyAlgorithm: o.installKeyAlgorithm}, nil
 }
@@ -1594,16 +1589,11 @@ func addIntake(mgr ctrl.Manager, o *options, ident kubecluster.Identity, key cry
 		ClusterID: ident.ID, ClusterName: ident.Name, NameSource: ident.NameSource,
 		WhoAmI: member.SelfActor(mgr.GetClient()), Review: member.MayPropose(mgr.GetClient()),
 		Policy: member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name}),
-		Allow: core.RequestAllowlist{Services: commaList(o.memberAllowServices),
-			Namespaces: commaList(o.memberAllowNamespaces), Environments: commaList(o.memberAllowEnvironments)},
+		Allow: core.RequestAllowlist{Services: o.memberAllowServices,
+			Namespaces: o.memberAllowNamespaces, Environments: o.memberAllowEnvironments},
 		Observed: o.namespaces, RecordedTTL: o.recordedTTL, Now: time.Now, Interval: 30 * time.Second,
 		Log: ctrl.Log.WithName("member-requests")}
 	return in, mgr.Add(in)
-}
-
-// commaList splits a comma-separated flag value, dropping empty items.
-func commaList(v string) []string {
-	return slices.DeleteFunc(strings.Split(v, ","), func(s string) bool { return strings.TrimSpace(s) == "" })
 }
 
 // addMember makes this cluster a member when --hub-url is set: the elected leader dials the hub and answers
