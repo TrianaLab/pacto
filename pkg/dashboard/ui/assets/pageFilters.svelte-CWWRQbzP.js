@@ -1,1 +1,0 @@
-import"./preload-helper-Og07_Ixt.js";import{E as e}from"./index-DHLydCUD.js";import{t}from"./lens-DeJXZ64s.js";var n={get lens(){let n=e(`lens`);return t.includes(n)?n:`both`},get window(){return e(`window`)}};export{n as t};
