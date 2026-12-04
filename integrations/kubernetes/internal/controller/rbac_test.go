@@ -467,6 +467,44 @@ func deployerBind(tpl string, r rbacRule) bool {
 		slices.Equal(r.Resources, []string{"clusterroles"}) && slices.Equal(r.APIGroups, []string{"rbac.authorization.k8s.io"})
 }
 
+// compositionInstallerRule reports whether r is the one wildcard rule the chart grants: the Role of
+// pacto-composition-installer, the account the starter compositions install a chart as (KB-S13-1, a
+// maintainer decision), in pacto-environments and the namespaces platform.compositionInstaller lists
+// and in none under scope namespace (helm-unittest pins both). Its groups, verbs and kind are exact:
+// a cluster-wide grant, one more group or one more verb is refused.
+func compositionInstallerRule(tpl, kind string, r rbacRule) bool {
+	return tpl == "idp/composition-installer.yaml" && kind == "Role" && len(r.ResourceNames) == 0 &&
+		slices.Equal(r.Resources, []string{"*"}) &&
+		slices.Equal(r.APIGroups, []string{"", "apps", "rbac.authorization.k8s.io", "policy", "networking.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "snapshot.storage.k8s.io"}) &&
+		slices.Equal(r.Verbs, []string{"get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"})
+}
+
+func TestCompositionInstallerRuleIsExact(t *testing.T) {
+	exact := rbacRule{
+		APIGroups: []string{"", "apps", "rbac.authorization.k8s.io", "policy", "networking.k8s.io", "coordination.k8s.io", "discovery.k8s.io", "events.k8s.io", "snapshot.storage.k8s.io"},
+		Resources: []string{"*"},
+		Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"},
+	}
+	moreGroups, moreVerbs := exact, exact
+	moreGroups.APIGroups = append(slices.Clone(exact.APIGroups), "apiextensions.k8s.io")
+	moreVerbs.Verbs = append(slices.Clone(exact.Verbs), "escalate")
+	for name, c := range map[string]struct {
+		tpl, kind string
+		r         rbacRule
+		want      bool
+	}{
+		"the composition installer's Role":  {"idp/composition-installer.yaml", "Role", exact, true},
+		"the same rule as a ClusterRole":    {"idp/composition-installer.yaml", "ClusterRole", exact, false},
+		"the same rule in another template": {"clusterrole.yaml", "Role", exact, false},
+		"one more group":                    {"idp/composition-installer.yaml", "Role", moreGroups, false},
+		"one more verb":                     {"idp/composition-installer.yaml", "Role", moreVerbs, false},
+	} {
+		if got := compositionInstallerRule(c.tpl, c.kind, c.r); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
 func TestNoRenderGrantsImpersonate(t *testing.T) {
 	forbidden := []string{"impersonate", "escalate", "bind", "*"}
 	check := func(where string, verbs []string) {
@@ -495,8 +533,9 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 				}
 				check(fmt.Sprintf("templates/%s %s on %v", tpl, d.Kind, r.Resources), r.Verbs)
 				// A wildcard group or resource grants every kind there is and
-				// every one installed later, Secrets and RBAC included (sec-c A9).
-				if slices.Contains(r.Resources, "*") || slices.Contains(r.APIGroups, "*") {
+				// every one installed later, Secrets and RBAC included (sec-c A9),
+				// except the composition installer's one namespaced rule.
+				if (slices.Contains(r.Resources, "*") || slices.Contains(r.APIGroups, "*")) && !compositionInstallerRule(tpl, d.Kind, r) {
 					t.Errorf("templates/%s %s grants %v on groups %v resources %v", tpl, d.Kind, r.Verbs, r.APIGroups, r.Resources)
 				}
 			}
@@ -547,19 +586,82 @@ var installGroups = []string{"pkg.crossplane.io", "apiextensions.crossplane.io"}
 // helperInstallRule is one flow-style rule in a chart helper that names an install group, with its verbs.
 var helperInstallRule = regexp.MustCompile(`apiGroups:\s*\[[^\]]*(?:pkg|apiextensions)\.crossplane\.io[^\]]*\][^}\n]*verbs:\s*\[([^\]]*)\]`)
 
+// installs says r names something whose write installs code: any pkg.crossplane.io resource, an XRD or
+// a Composition, or a wildcard. An EnvironmentConfig carries data, never code. A rule read from a
+// helper names no resources and counts as installing.
+func installs(r rbacRule) bool {
+	return slices.ContainsFunc(r.APIGroups, func(g string) bool {
+		switch g {
+		case "*", "pkg.crossplane.io":
+			return true
+		case "apiextensions.crossplane.io":
+			return len(r.Resources) == 0 || slices.ContainsFunc(r.Resources, func(res string) bool {
+				return res == "*" || res == "compositeresourcedefinitions" || res == "compositions"
+			})
+		}
+		return false
+	})
+}
+
+// chartInstaller is the one identity the chart provisions to install Crossplane code (KB-S5-2, a
+// maintainer decision): the producer installer's own ClusterRole, bound only to its own
+// ServiceAccount, with exactly these rules. Any other rule, or one more verb or resource here, fails.
+var chartInstaller = map[string][]rbacRule{
+	"templates/idp/producer-installer.yaml ClusterRole": {
+		{APIGroups: []string{"pkg.crossplane.io"}, Resources: []string{"providers", "functions", "configurations", "deploymentruntimeconfigs"}, Verbs: []string{"get", "list", "watch", "create", "update", "patch", "delete"}},
+		{APIGroups: []string{"apiextensions.crossplane.io"}, Resources: []string{"compositeresourcedefinitions", "compositions"}, Verbs: []string{"get", "list", "watch", "create", "update", "patch", "delete"}},
+	},
+}
+
+// installGrants returns the verbs beyond get, list and watch that r grants on an install resource,
+// unless r is exactly one of the chart installer's rules at where.
+func installGrants(where string, r rbacRule) []string {
+	if !installs(r) || slices.ContainsFunc(chartInstaller[where], func(a rbacRule) bool {
+		return slices.Equal(a.APIGroups, r.APIGroups) && slices.Equal(a.Resources, r.Resources) && slices.Equal(a.Verbs, r.Verbs) && len(r.ResourceNames) == 0
+	}) {
+		return nil
+	}
+	var out []string
+	for _, v := range r.Verbs {
+		if v = strings.Trim(strings.TrimSpace(v), `"'`); !slices.Contains([]string{"get", "list", "watch"}, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func TestInstallGrantsAllowsOnlyTheChartInstaller(t *testing.T) {
+	installer := "templates/idp/producer-installer.yaml ClusterRole"
+	exact := chartInstaller[installer][0]
+	wider := exact
+	wider.Verbs = append(slices.Clone(exact.Verbs), "deletecollection")
+	for name, c := range map[string]struct {
+		where string
+		r     rbacRule
+		want  int
+	}{
+		"the installer's exact rule":            {installer, exact, 0},
+		"the installer with one more verb":      {installer, wider, 5},
+		"the same rule in another template":     {"templates/clusterrole.yaml ClusterRole", exact, 4},
+		"the same rule as a Role":               {"templates/idp/producer-installer.yaml Role", exact, 4},
+		"a wildcard group":                      {"templates/clusterrole.yaml ClusterRole", rbacRule{APIGroups: []string{"*"}, Resources: []string{"*"}, Verbs: []string{"create"}}, 1},
+		"a Composition write":                   {"templates/clusterrole.yaml ClusterRole", rbacRule{APIGroups: []string{"apiextensions.crossplane.io"}, Resources: []string{"compositions"}, Verbs: []string{"patch"}}, 1},
+		"the member baseline EnvironmentConfig": {"templates/clusterrole.yaml ClusterRole", rbacRule{APIGroups: []string{"apiextensions.crossplane.io"}, Resources: []string{"environmentconfigs"}, Verbs: []string{"create"}}, 0},
+	} {
+		if got := installGrants(c.where, c.r); len(got) != c.want {
+			t.Errorf("%s: %v, want %d install verbs", name, got, c.want)
+		}
+	}
+}
+
 // TestCoreHoldsNoInstallRBAC (KB-S5-2, sec-c S-03): no Role or ClusterRole the chart renders for Pacto,
 // read with every feature on, and no rule of the generated manager role grants more than get, list and
-// watch on an install group. The vendored Crossplane chart under files/ is bound only to Crossplane's own
-// ServiceAccounts and is not read here.
+// watch on an install resource, except the chart installer's own rules. The vendored Crossplane chart
+// under files/ is bound only to Crossplane's own ServiceAccounts and is not read here.
 func TestCoreHoldsNoInstallRBAC(t *testing.T) {
 	check := func(where string, r rbacRule) {
-		if !slices.ContainsFunc(r.APIGroups, func(g string) bool { return slices.Contains(installGroups, g) || g == "*" }) {
-			return
-		}
-		for _, v := range r.Verbs {
-			if v = strings.Trim(strings.TrimSpace(v), `"'`); !slices.Contains([]string{"get", "list", "watch"}, v) {
-				t.Errorf("%s grants %q on %v %v", where, v, r.APIGroups, r.Resources)
-			}
+		for _, v := range installGrants(where, r) {
+			t.Errorf("%s grants %q on %v %v", where, v, r.APIGroups, r.Resources)
 		}
 	}
 	if templateRules(t, check) == 0 {

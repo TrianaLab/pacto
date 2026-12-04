@@ -9370,6 +9370,27 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-composition-installer, namespace: pacto-environments}
       documentIndex: 3
+  - it: 'platform: idp/composition-installer.yaml renders the same Role in each listed namespace and in no other'
+    template: templates/idp/composition-installer.yaml
+    set: {profile: platform, platform.compositionInstaller.namespaces: [payments]}
+    asserts:
+    - hasDocuments: {count: 7}
+    - equal: {path: kind, value: Role}
+      documentIndex: 5
+    - equal: {path: metadata.namespace, value: payments}
+      documentIndex: 5
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['', apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
+          resources: ['*']
+          verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+      documentIndex: 5
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-composition-installer, namespace: payments}
+      documentIndex: 6
   - it: 'default: idp/composition-installer.yaml renders nothing'
     template: templates/idp/composition-installer.yaml
     asserts:
