@@ -80,7 +80,7 @@ asymmetry:
   # UC-EXPLAIN-CAUSE asserts the zoom
   - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill effect button:<problem marks> \(mockup dom, real nav\+dom\)' }
   - { defect: D-64, match: '^cluster copy button:Coverage by kind of evidence' }
-  - { defect: D-65, match: '^(repository|settings|metrics-runs) missing (button|link):<data rows>' }
+  - { defect: D-65, match: '^(settings|metrics-runs) missing (button|link):<data rows>' }
   - { defect: D-66, match: '^cluster missing button:subject hidden by the filters' }
   # the summary names the demo's offerings where the mockup names its seeded ones; UC-OWNERS asserts it matches the chips
   - { spec: UC-OWNERS, match: '^owner extra button:Offerings it uses' }
@@ -152,5 +152,7 @@ asymmetry:
   - { defect: D-20.20, match: '^settings missing toggle:xp-to' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
-  - { spec: UC-REPO-BADGE, match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:jobs: pacto)' }
+  # (the mockup's own CI connection fold reads "CI connectionNo CI *": one word of three letters or more around the *,
+  # so asym folds it into <data rows>; it is this fold, not a record row the page lacks)
+  - { spec: UC-REPO-BADGE, match: '^repository (extra button:(CI connection.*|Copy pacto ci init)|missing button:(jobs: pacto|<data rows>$))' }
   - { defect: D-14.3, match: '^repository missing button:(Publish and CI runs|Next page|Previous page)' }
