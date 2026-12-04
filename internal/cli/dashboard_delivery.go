@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"net"
 	"net/http"
 	"slices"
@@ -33,7 +34,9 @@ import (
 
 // dashboardIdentity is how the dashboard identifies callers and acts for them.
 type dashboardIdentity struct {
-	auth    *authn.Dashboard
+	auth *authn.Dashboard
+	// drafts stores the drafts agents plan over /mcp (nil: none stored).
+	drafts  *draftstore.Store
 	cluster *rest.Config // nil: no cluster, so no delivery
 	// policyNS is where the promoter's identity policy is published.
 	policyNS string

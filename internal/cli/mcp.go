@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"io"
 	"net"
 	"net/http"
@@ -167,6 +169,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("feedback-registry", "", "publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; "+
 		"no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only")
 	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
+	cmd.Flags().String("drafts-registry", "", "over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, "+
+		"written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending")
+	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "with --drafts-registry: how long a draft stays pending before it expires")
 	cmd.Flags().Bool("feedback-keep-message", false, "with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input")
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
 	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; "+
@@ -241,7 +246,8 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 	case transport == "stdio":
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
-		m.Blocks = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"))
+		drafts, derr := mcpDrafts(cmd)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -282,10 +288,24 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
 // publish, no approve.
-func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected string) *pactomcp.BlockMode {
+func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected string, drafts *draftstore.Store) *pactomcp.BlockMode {
 	b := pactomcp.ViewedBlocks(k, f)
-	b.Plans, b.Drafts, b.Caller = true, true, remoteBlockCaller(svc, detected)
+	b.Plans, b.Drafts, b.Caller, b.Pending = true, true, remoteBlockCaller(svc, detected), drafts
 	return b
+}
+
+// mcpDrafts is the store --drafts-registry names, written with this
+// machine's registry credentials; nil without it.
+func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
+	registry, _ := cmd.Flags().GetString("drafts-registry")
+	if registry == "" {
+		return nil, nil
+	}
+	s, err := openDrafts(registry)
+	if s != nil {
+		s.TTL, _ = cmd.Flags().GetDuration("drafts-ttl")
+	}
+	return s, err
 }
 
 // remoteBlockCaller is what an HTTP caller's plan reads: the registry the

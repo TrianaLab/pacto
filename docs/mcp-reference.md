@@ -386,6 +386,19 @@ path or any other kind the installation registers.
   (`import`, `catalog`) answers `ExecuteNeedsStdio` and runs from `pacto mcp
   --transport stdio`. A block or a published subject outside the caller's
   view is `NotFound`.
+- A server that stores drafts (the dashboard's `/mcp` with a push credential
+  for its registry, or `pacto mcp --transport http --drafts-registry
+  <registry>`) keeps each draft pending in `<registry>/pacto-drafts`:
+  unsigned, with its author, `actorClass: agent`, its intent digest and the
+  whole change, never applied. `draft.id` names it and `draft.expiresAt`
+  says when it expires (7 days by default, `--drafts-ttl`).
+  `pacto_block_drafts` lists the pending drafts in the caller's view and
+  reads one whole by `id`; `pacto_block_withdraw` withdraws one the caller
+  wrote. A person lists them with `pacto block drafts` or `GET
+  /api/block/drafts`, publishes one with their own signature with `pacto
+  block publish --pending <id>` or `POST /api/block/drafts/publish`, and
+  withdraws any of them with `pacto block drafts --withdraw <id>` or `POST
+  /api/block/drafts/withdraw`.
 - On an installation with a private Sigstore, start the stdio server with
   `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
   takes it: block imports and catalogs are verified with that root, so an

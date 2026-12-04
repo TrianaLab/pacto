@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -53,6 +54,9 @@ type blockArgs struct {
 	vuln block.AcceptVulnerability
 	req  app.DeclareRequest
 	acc  app.AcceptOptions
+	// published, when set, runs once publish wrote r (or found the
+	// declaration unchanged), before it prints: --pending closes the draft.
+	published func(r block.Ref) error
 	// runTrust is whom the person trusts for this run on an import or a
 	// catalog start; its key is also the golden-path start's template keys.
 	runTrust app.RunTrust
@@ -888,7 +892,7 @@ func printRender(w io.Writer, objs []block.Object) {
 
 func newBlockPublishCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
-	var planFile string
+	var planFile, pending string
 	var approval block.Approval
 	cmd := &cobra.Command{
 		Use:   "publish [<kind>[/<name>]]",
@@ -906,7 +910,11 @@ With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
 the newest published version proposes, --accept one field, --break a break a
 provider announces, --accept-vulnerability an exception for one vulnerability
-until --until and --from-draft an acceptance draft an agent wrote.`,
+until --until and --from-draft an acceptance draft an agent wrote.
+
+--pending publishes a pending draft an agent planned over HTTP (pacto block
+drafts lists them), signed by you; once written, the draft leaves the
+pending list.`,
 		Example: `  # Publish the plan you reviewed
   pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
 
@@ -926,9 +934,15 @@ until --until and --from-draft an acceptance draft an agent wrote.`,
   pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:...
 
   # Publish a plan saved with -o json
-  pacto block publish --plan plan.json --registry ghcr.io/acme/offerings`,
+  pacto block publish --plan plan.json --registry ghcr.io/acme/offerings
+
+  # Publish a pending draft an agent planned, signed by you
+  pacto block publish --pending 1765447200-0123456789abcdef --registry ghcr.io/acme`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if pending != "" {
+				return a.publishPending(cmd, svc, v, d, pending, approval)
+			}
 			p, err := a.publishPlan(planFile, args)
 			if err != nil {
 				return err
@@ -942,6 +956,7 @@ until --until and --from-draft an acceptance draft an agent wrote.`,
 	a.register(cmd.Flags())
 	f := cmd.Flags()
 	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed")
+	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent planned (pacto block drafts), stored under --registry")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed: a different plan is refused")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
 	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for")
@@ -978,7 +993,26 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	if res := bc.Seen.Declared; err == nil && bc.Declare.PR && res != nil {
 		err = pr.export(cmd.Context(), res)
 	}
+	if err == nil && a.published != nil {
+		err = a.published(r)
+	}
 	return printBlockPublished(cmd, v, a.output, r, bc.Seen, err)
+}
+
+// publishPending publishes the pending draft id stored under --registry,
+// with the arguments' signer, then closes it as published by the person.
+func (a *blockArgs) publishPending(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, id string, approval block.Approval) error {
+	if approval.Agent {
+		return errPendingAndDraft
+	}
+	p, s, err := pendingPlan(cmd.Context(), a.req.Registry, id)
+	if err != nil {
+		return err
+	}
+	a.published = func(r block.Ref) error {
+		return s.Close(cmd.Context(), id, blockdraft.StatePublished, cliPerson(), refText(r))
+	}
+	return a.publish(cmd, svc, v, d, p, approval)
 }
 
 // publishPlan is the plan to publish: read from --plan, or the change the

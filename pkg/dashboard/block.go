@@ -346,6 +346,9 @@ func (s *Server) registerBlockOperations(api huma.API) {
 	if s.opts.BlockWrites != nil {
 		s.registerBlockWrites(api, s.opts.BlockWrites)
 	}
+	if s.opts.Drafts != nil {
+		s.registerBlockDrafts(api, s.opts.Drafts)
+	}
 }
 
 // registerBlockWrites registers the block plan and publish routes: an

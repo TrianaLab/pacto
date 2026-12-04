@@ -217,6 +217,37 @@ pacto block check [dir | oci://ref] [flags]
   -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
 ```
 
+### `pacto block drafts`
+
+Lists the pending drafts agents planned over HTTP (the dashboard's /mcp or
+pacto mcp --transport http), newest first: each unsigned, written by its
+author as an agent, never applied. A draft stays pending until a person
+publishes it with their own signature (pacto block publish --pending &lt;id&gt;),
+its author or a person withdraws it (--withdraw &lt;id&gt;), or it expires.
+
+```
+pacto block drafts [flags]
+```
+
+**Examples:**
+
+```
+  # List the pending drafts
+  pacto block drafts --registry ghcr.io/acme
+
+  # Withdraw one
+  pacto block drafts --registry ghcr.io/acme --withdraw 1765447200-0123456789abcdef
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for drafts
+  -o, --output string       output format: json
+      --registry string     the registry the drafts are stored under, as host/path
+      --withdraw string     withdraw this pending draft, so no person publishes it
+```
+
 ### `pacto block get`
 
 Reads one published block. --detail schema explains its fields instead, from
@@ -539,6 +570,10 @@ the newest published version proposes, --accept one field, --break a break a
 provider announces, --accept-vulnerability an exception for one vulnerability
 until --until and --from-draft an acceptance draft an agent wrote.
 
+--pending publishes a pending draft an agent planned over HTTP (pacto block
+drafts lists them), signed by you; once written, the draft leaves the
+pending list.
+
 ```
 pacto block publish [<kind>[/<name>]] [flags]
 ```
@@ -566,6 +601,9 @@ pacto block publish [<kind>[/<name>]] [flags]
 
   # Publish a plan saved with -o json
   pacto block publish --plan plan.json --registry ghcr.io/acme/offerings
+
+  # Publish a pending draft an agent planned, signed by you
+  pacto block publish --pending 1765447200-0123456789abcdef --registry ghcr.io/acme
 ```
 
 **Flags:**
@@ -604,6 +642,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
       --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
+      --pending string                   the id of a pending draft an agent planned (pacto block drafts), stored under --registry
       --plan string                      the plan pacto block plan -o json printed
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
@@ -1157,6 +1196,7 @@ pacto dashboard [sources...] [flags]
       --delivery-namespace string         namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
       --delivery-trust string             the trust config delivery records are verified with, so History reads signed records (the recorder's PEM public key or a YAML trust config; default $PACTO_DELIVERY_TRUST)
       --detected string                   what the operator detected, shown as inferred rows, and the workloads it linked to a published contract, shown as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON with linked.json beside it (also PACTO_DASHBOARD_DETECTED)
+      --drafts-ttl duration               how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires; the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL) (default 168h0m0s)
       --external-catalog string           organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_DASHBOARD_EXTERNAL_CATALOG)
       --fingerprints string               a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers (also PACTO_DASHBOARD_FINGERPRINTS)
       --fulcio-url string                 Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
@@ -3184,6 +3224,8 @@ pacto mcp [bundle-ref] [flags]
       --delivery-trust string                the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key for a target snapshot, which verifies only under a key scoped to its cluster: streams ["<uid>/*/*"]; default $PACTO_DELIVERY_TRUST)
       --detected string                      add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
       --discover stringArray                 registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
+      --drafts-registry string               over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending
+      --drafts-ttl duration                  with --drafts-registry: how long a draft stays pending before it expires (default 168h0m0s)
       --evidence-url stringArray             base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
       --exchange-audience string             with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts (default "pacto-cli")
       --exchange-client-id string            with --fleet or --delivery over HTTP with --auth-issuer: the server's own OAuth client, which exchanges each caller's token for the cluster (RFC 8693); its secret comes from PACTO_MCP_EXCHANGE_CLIENT_SECRET

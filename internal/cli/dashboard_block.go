@@ -3,6 +3,9 @@ package cli
 import (
 	"cmp"
 	"context"
+	"github.com/spf13/viper"
+	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"log/slog"
 	"net/http"
 	"os"
@@ -288,4 +291,21 @@ var subjectStarts = map[string]func(w dashboard.DeclareWorkload, c *block.Change
 		c.Name = cmp.Or(c.Name, w.Template.Name)
 		return w.Key == fleet.TemplateSubjectPrefix+c.Start.Inferred.Repo && c.Name == w.Template.Name
 	},
+}
+
+// dashboardDrafts is the store of the drafts agents plan over /mcp: the
+// dashboard's registry, written with its push credential alone, nil for a
+// dashboard that writes nothing. A registry the store refuses stores none:
+// the dashboard checked --registry at start (dashboardRegistry).
+func dashboardDrafts(v *viper.Viper, d dashboard.Declarer) *draftstore.Store {
+	dd, ok := d.(*dashboardDeclarer)
+	if !ok || !dd.CanWrite() {
+		return nil
+	}
+	s, err := draftstore.Open(dd.registry, dd.push, oci.EnvInsecureRegistries())
+	if err != nil {
+		return nil
+	}
+	s.TTL = v.GetDuration("dashboard.drafts-ttl")
+	return s
 }
