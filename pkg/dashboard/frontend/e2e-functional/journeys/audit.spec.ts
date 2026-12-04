@@ -122,13 +122,12 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
     await open(page, '#/offerings/xbucket?accept=1');
-    await known('D-120', async () => {
-      for (const [l, v] of [[/version/i, '1.0.0'], [/owner|team/i, 'payments']] as const) { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); }
-      await view(page).getByRole('button', { name: /Accept and sign/ }).click({ timeout: 3000 });
-      const s = page.locator('#pacto-signin');
-      if (await s.isVisible().catch(() => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-      await expect(page.locator('#toast, #app'), 'the acceptance is signed').toContainText(/Accepted xbucket as version|signed by you/, { timeout: 8000 });
-    });
+    for (const [l, v] of [[/version/i, '1.0.0'], [/owner|team/i, 'payments']] as const) { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); }
+    await view(page).getByRole('button', { name: /Accept and sign/ }).click({ timeout: 3000 });
+    const s = page.locator('#pacto-signin');
+    // the signing login opens once the plan answers: wait for it, then sign in again
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/Accepted xbucket as version|signed by you/, { timeout: 8000 });
   });
 });
 
@@ -137,20 +136,17 @@ test.describe('UC-GP-CREATE', () => {
     await open(page, '#/golden-paths/http-service/create');
     const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
     await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
-    await known('D-121', async () => {
-      await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
-      const s = page.locator('#pacto-signin');
-      if (await s.isVisible({ timeout: 3000 }).catch(() => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-      await expect(view(page).getByText(/is declared/).first(), 'the service is declared').toBeVisible({ timeout: 8000 });
-      const dl = page.waitForEvent('download', { timeout: 5000 });
-      await view(page).getByRole('button', { name: 'Download zip' }).click();
-      await dl;
-    });
-    await known('D-122', async () => {
-      await expect(page, 'the result has its own address').toHaveURL(/step=done/, { timeout: 2000 });
-      await page.reload(); await settled(page);
-      await expect(view(page).getByText(/is declared/).first(), 'the result survives a reload').toBeVisible({ timeout: 5000 });
-    });
+    await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
+    const s = page.locator('#pacto-signin');
+    // the signing login opens once the plan answers: wait for it, then sign in again
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(view(page).getByText(/is declared/).first(), 'the service is declared').toBeVisible({ timeout: 8000 });
+    const dl = page.waitForEvent('download', { timeout: 5000 });
+    await view(page).getByRole('button', { name: 'Download zip' }).click();
+    await dl;
+    await expect(page, 'the result has its own address').toHaveURL(/step=done/, { timeout: 2000 });
+    await page.reload(); await settled(page);
+    await expect(view(page).getByText(/is declared/).first(), 'the result survives a reload').toBeVisible({ timeout: 5000 });
   });
 });
 
@@ -158,12 +154,13 @@ test.describe('UC-OFFER-REQUEST', () => {
   test('[UC-OFFER-REQUEST] happy: every step of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
     const stubs: string[] = [];
     for (const s of [2, 3, 4, 5, 6]) {
-      await open(page, `#/offerings/postgresql/create?step=${s}&svc=payments-service`);
+      // storageGi is required and has no default: the request carries the value a person chose at Choices
+      await open(page, `#/offerings/postgresql/create?step=${s}&svc=payments-service&p.storageGi=20`);
       const t = await view(page).innerText();
-      const fwd = view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /Next|Continue|Review|Request|Submit|Publish|Sign|Done|Open/ }).filter({ visible: true });
+      const fwd = view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /next|continue|review|request|submit|publish|sign|done|open|see /i }).filter({ visible: true });
       if (/arrives? with/i.test(t) || !(await fwd.count())) stubs.push(`step ${s}`);
     }
-    await known('D-113', async () => expect(stubs, 'steps that are stubs or have no way forward').toEqual([]));
+    expect(stubs, 'steps that are stubs or have no way forward').toEqual([]);
   });
 });
 
@@ -182,20 +179,18 @@ test.describe('UC-ADD-CLUSTER', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
-    await open(page, '#/sources/connect?kind=argocd&step=3');
-    await known('D-115', async () => {
-      await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
-      await expect(view(page).getByRole('button', { name: /^Publish/ }).first(), 'Publish is there and enabled').toBeEnabled({ timeout: 3000 });
-    });
+    // the Choices a person fills (an endpoint under the demo's allowed hosts and Argo CD's default project): the port
+    // invents no endpoint where the mockup prefills one
+    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example&project=default');
+    await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
+    await expect(view(page).getByRole('button', { name: /^Publish/ }).first(), 'Publish is there and enabled').toBeEnabled({ timeout: 3000 });
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
     await open(page, '#/sources/connect?kind=argocd&step=2');
-    await known('D-116', async () => {
-      const f = view(page).getByRole('textbox').filter({ visible: true }).first();
-      await f.fill('https://evil.example.org', { timeout: 3000 });
-      await f.blur();
-      await expect(view(page), 'the field says why it is refused').toContainText(/ParameterOutOfRange/, { timeout: 4000 });
-    });
+    const f = view(page).getByRole('textbox').filter({ visible: true }).first();
+    await f.fill('https://evil.example.org', { timeout: 3000 });
+    await f.blur();
+    await expect(view(page), 'the field says why it is refused').toContainText(/HostNotAllowed|ParameterOutOfRange/, { timeout: 4000 });
   });
 });
 
@@ -251,7 +246,7 @@ test.describe('UC-METRICS', () => {
     // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
     const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
     expect(t, 'the tiles draw a percentage over its fraction').toMatch(/\d+%\s+\d+ of \d+/);
-    await known('D-247', async () => expect(bad, 'percentages that disagree with their fraction').toEqual([]));
+    expect(bad, 'percentages that disagree with their fraction').toEqual([]);
   });
 });
 
@@ -300,16 +295,14 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/offerings/postgresql');
     const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
     if (await more.count()) await more.click();
-    await known('D-135', async () => {
-      await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
-      await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
-    });
+    await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
     const cards = view(page).locator('article');
     const lacking = await cards.evaluateAll((as) => as.filter((a) => !/Request|Review and accept/.test(a.textContent || '')).map((a) => (a.querySelector('h3, h2')?.textContent || '?').trim()));
-    await known('D-139', async () => expect(lacking, 'offering cards with no Request').toEqual([]));
+    expect(lacking, 'offering cards with no Request').toEqual([]);
   });
 });
 
@@ -354,10 +347,8 @@ test.describe('UC-GP-ACCEPT', () => {
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();
-    await known('D-228', async () => {
-      expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
-      expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
-    });
+    expect(t, 'the page draws the golden path the list shows').not.toMatch(/No golden path named/);
+    expect(t, 'a sentence ends before the next starts').not.toMatch(/\b[a-z]{2,}\.[A-Z][a-z]/);
   });
 });
 
@@ -366,13 +357,13 @@ test.describe('UC-METRICS', () => {
     await open(page, '#/metrics');
     const show = view(page).getByRole('button', { name: /^Showing:/ }).first();
     const [s, h] = [await show.boundingBox(), await title(page).boundingBox()];
-    await known('D-229', async () => expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height));
+    expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height);
   });
   test('[UC-METRICS] edge: the publish-to-promotion chart has an axis (metrics-12)', async ({ page }) => {
     await open(page, '#/metrics');
     const sec = view(page).locator('section, .card').filter({ has: page.getByText('How long from publish to promotion?', { exact: true }) }).last();
     await expect(sec).toBeVisible();
-    await known('D-230', async () => expect(await sec.locator('svg text, .axis, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2));
+    expect(await sec.locator('svg text, .axis b, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -385,11 +376,9 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const kinds = (await view(page).innerText()).match(/(\d+) of (\d+) kinds connected/);
     const side = (await page.locator('nav, aside').filter({ hasText: 'Data sources' }).first().innerText()).match(/(\d+) of (\d+)/);
     expect(kinds && side, 'the page and the sidebar both count sources').toBeTruthy();
-    await known('D-232', async () => {
-      expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
-      expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
-      expect(side?.slice(1), 'the sidebar counts what the page counts').toEqual(kinds?.slice(1));
-    });
+    expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
+    expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
+    await known('D-232', async () => expect(side?.slice(1), 'the sidebar counts what the page counts').toEqual(kinds?.slice(1)));
   });
 });
 
@@ -567,7 +556,7 @@ test.describe('UC-METRICS', () => {
     await expect(view(page).locator('h1')).toHaveText(/Metrics/);
     const clicked = await shown();
     await open(page, '#/metrics');
-    await known('D-245', async () => expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked));
+    expect(await shown(), 'a deep link opens on the scope a click opens').toBe(clicked);
   });
 });
 

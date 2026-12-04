@@ -157,7 +157,7 @@ func TestDemoCloudInventoryRowOff(t *testing.T) {
 	}
 	c := rows["cloud-inventory"]
 	if c.Status != fleet.SourceUnavailable || len(c.Limitations) != 1 ||
-		c.Limitations[0].Message != "set controller.cloudInventory to read the inventory with "+demoOperatorIdentity ||
+		c.Limitations[0].Message != "the cloud inventory is off; turn it on in the chart to read it with "+demoOperatorIdentity ||
 		!strings.Contains(c.Hint, "controller.cloudInventory=<cloud>") {
 		t.Errorf("cloud-inventory row = %+v, want off naming the opt-in", c)
 	}

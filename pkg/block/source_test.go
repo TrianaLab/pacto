@@ -94,6 +94,10 @@ func TestCheckSource(t *testing.T) {
 	if r, _ := CheckSource(src("new", many), others, read); len(r) != maxSourceFindings {
 		t.Fatalf("schema refusals are capped: %d", len(r))
 	}
+	// a form filled in order is told about the host before the fields under it
+	if r, _ := CheckSource(src("new", `{"type":"argocd","url":"https://evil.example","cluster":"eu-prod","namespace":"*"}`), others, read); len(r) != 2 || r[0].Code != refusal.HostNotAllowed {
+		t.Fatalf("an incomplete document still names the host: %v", r)
+	}
 	if r, _ := CheckSource(src("new", `{"type":"argocd","url":"https://a.acme.io","project":"p","cluster":"eu-prod","namespace":"*"}`), others, read); len(r) != 1 ||
 		!strings.Contains(r[0].Message, "namespace payments") {
 		t.Fatalf("a wildcard names the namespace it shares: %v", r)

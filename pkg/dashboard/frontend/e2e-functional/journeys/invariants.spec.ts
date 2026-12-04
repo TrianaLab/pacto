@@ -186,7 +186,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
     const revs = [...(await text(page)).matchAll(/^postgresql@(\d+\.\d+\.\d+)\npublished · (\d{4}-\d\d-\d\d \d\d:\d\d)/gm)].map((m) => ({ v: m[1], at: m[2] }));
     expect(revs.length, 'the offering lists its revisions').toBeGreaterThan(1);
     const byDate = [...revs].sort((a, b) => a.at.localeCompare(b.at)).map((r) => r.v);
-    await known('D-220', async () => expect(byDate, 'versions in publish order').toEqual([...byDate].sort((a, b) => semver(a) - semver(b))));
+    expect(byDate, 'versions in publish order').toEqual([...byDate].sort((a, b) => semver(a) - semver(b)));
   });
 });
 
@@ -207,7 +207,7 @@ test.describe('UC-METRICS', () => {
     await open(page, '#/metrics');
     const t = await text(page);
     expect(t, 'the tiles show match and completeness').toMatch(/Declared ↔ observed match\n\d+%[^]*Contract completeness\n\d+%/);
-    await known('D-222', async () => expect(between(t, 'Is the fleet getting easier to check?', 'How long'), 'the chart has the records its tiles read').not.toMatch(/No coverage record/));
+    expect(between(t, 'Is the fleet getting easier to check?', 'How long'), 'the chart has the records its tiles read').not.toMatch(/No coverage record/);
   });
   test('[UC-METRICS] edge: the table view covers every change the chart counts (metrics-15)', async ({ page }) => {
     await open(page, '#/metrics');
@@ -216,7 +216,7 @@ test.describe('UC-METRICS', () => {
     await view(page).getByText('Search / table view').first().click();
     const rows = await view(page).locator('table tbody tr').filter({ visible: true }).evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => +(td.textContent || 0)).reduce((a, b) => a + b, 0)));
     expect(rows.length, 'the table has rows').toBeGreaterThan(0);
-    await known('D-223', async () => expect(rows.reduce((a, b) => a + b, 0), `the table's changes equal the chart's ${n}`).toBe(n));
+    expect(rows.reduce((a, b) => a + b, 0), `the table's changes equal the chart's ${n}`).toBe(n);
   });
 });
 

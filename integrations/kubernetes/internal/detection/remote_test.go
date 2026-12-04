@@ -197,7 +197,7 @@ func TestDetectorCloudInventoryOffByDefault(t *testing.T) {
 	hc, calls := fakeAWS(t, 2)
 	res := detectOnce(remoteDetector(t, hc, Readers{WorkloadIdentity: "aws=arn:aws:iam::123456789012:role/pacto"}))
 	e := entry(t, res, "cloud-inventory")
-	if e.Value != "off" || e.Completeness != detect.Unknown || !strings.Contains(e.Reason, "controller.cloudInventory") ||
+	if e.Value != "off" || e.Completeness != detect.Unknown || !strings.Contains(e.Reason, "cloud inventory is off") ||
 		!strings.Contains(e.Reason, "arn:aws:iam::123456789012:role/pacto") || calls["/Search"].Load() != 0 {
 		t.Errorf("entry = %+v, %d searches", e, calls["/Search"].Load())
 	}
@@ -219,7 +219,7 @@ func TestDetectorCloudInventoryOffWithoutIdentity(t *testing.T) {
 	}
 	// An identity of another cloud does not read this one.
 	res = detectOnce(remoteDetector(t, hc, Readers{CloudInventory: "gcp", WorkloadIdentity: "azure=client-1"}))
-	if e := entry(t, res, "cloud-inventory"); e.Value != "off" || e.Source != "controller.cloudInventory=gcp" {
+	if e := entry(t, res, "cloud-inventory"); e.Value != "off" || e.Source != "the gcp cloud inventory setting" {
 		t.Errorf("other cloud = %+v", e)
 	}
 	t.Setenv("AZURE_FEDERATED_TOKEN_FILE", "/token")

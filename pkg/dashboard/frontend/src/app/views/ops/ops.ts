@@ -118,7 +118,7 @@ export function srcModel(d: SrcData): SrcKind[] {
   if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: where(pv.engine), why: pv.source || undefined, st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
   for (const s of d.sources) {
     const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
-    if (id) add(id, { n: s.type, ep: s.cluster ? `cluster ${s.cluster}` : '', scope: [s.reason || ''], st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
+    if (id) add(id, { n: s.type, ep: '', scope: [s.cluster ? `cluster ${s.cluster}` : 'the clusters Pacto reads'], prov: s.reason || undefined, st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
   }
   return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [] }));
 }

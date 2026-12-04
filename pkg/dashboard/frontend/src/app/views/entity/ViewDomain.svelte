@@ -8,11 +8,11 @@
   import AsOf from './AsOf.svelte';
   import AudMini from './AudMini.svelte';
   import { plural, detailHref, G } from '../../kit/kit.ts';
-  import type { DomainModel } from '../../data/api/entity.ts';
+  import type { DomainModel, DomSide } from '../../data/api/entity.ts';
   let { m }: { m: DomainModel } = $props();
   const err = $derived(m.services.filter((s) => s.state === 'err'));
   const warn = $derived(m.services.filter((s) => s.state === 'warn').length);
-  const dn = (x: { name: string; n: number }) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: 'none', ent: 'dom:' + x.name, href: detailHref('dom', x.name), edge: { label: plural(x.n, 'call') } });
+  const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, edge: { label: plural(x.n, 'call') } });
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${err.length} ▲ ${warn}`, tone: err.length ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: m.calledBy.map(dn), right: m.calls.map(dn) });
 </script>
 
