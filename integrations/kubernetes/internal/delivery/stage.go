@@ -1082,7 +1082,7 @@ func (r *StageReconciler) reraise(ctx context.Context, stage *dv1.Stage, shipped
 	}
 	f := failing(lc.Verdicts)
 	if f == nil || slices.ContainsFunc(ops, func(o dv1.Operation) bool {
-		return o.Name == shipped.Name+"-rollback" && o.Spec.Type == delivery.TypeRollback &&
+		return o.Name == causedName(shipped, causeRollback) && o.Spec.Type == delivery.TypeRollback &&
 			o.Spec.Actor.User == r.Policy.ControllerUser && causeOp(&o) == string(shipped.UID)
 	}) {
 		return nil
