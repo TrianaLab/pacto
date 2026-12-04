@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -62,8 +63,21 @@ type EnvironmentReconciler struct {
 	// was found (kubecluster.Identify).
 	ClusterName string
 	NameSource  string
-	// Ladder is the declared installation ladder, in promotion order.
+	// Ladder is the declared installation ladder, in promotion order: the
+	// ladder every service follows, or the platform map's ladder "default"
+	// when the map holds none.
 	Ladder []string
+	// Platform reads the newest platform map declaration in
+	// <registry>/pacto-ladder (settings.NewestOf): its bundle and digest,
+	// "" when none is published; nil reads none.
+	Platform func(context.Context) ([]byte, string, error)
+	// Placements reads the newest declaration of each placement in
+	// <registry>/pacto-placements, by placement name; nil reads none.
+	Placements func(context.Context) (map[string][]byte, error)
+	// Gate reads the newest declaration of the gate block name in
+	// <registry>/pacto-gates: its bundle and repo@digest, "" when none is
+	// published; nil reads none.
+	Gate func(ctx context.Context, name string) ([]byte, string, error)
 	// Off publishes nothing (--environments=false).
 	Off    bool
 	Now    func() time.Time
@@ -85,13 +99,18 @@ type EnvironmentReconciler struct {
 	// nil and why when none is, an error when the check could not run; nil
 	// accepts none.
 	Accepted func(ctx context.Context, svc delivery.ServiceRef, repo string) (*delivery.PublisherVerdict, string, error)
+	// AdoptCandidate is the deploy artifact of version in repo, the version a
+	// declared application runs, when an accepted publisher signed it
+	// (Publishers.AcceptedVersion): nil and why when none did, an error when
+	// the check could not run; nil plans every switch with no signed bundle.
+	AdoptCandidate func(ctx context.Context, svc delivery.ServiceRef, repo, version string) (*delivery.AdoptionCandidate, string, error)
 	// Placement is the verified placement policy and why it could not be
 	// read (Publishers.VerifiedPlacement); nil reads none.
 	Placement func(ctx context.Context) (*delivery.PlacementPolicy, string)
 	// Peers finds the member that runs an upstream rung this cluster does
 	// not host; nil follows none.
 	Peers *Peers
-	// CreateAppliers (profile idp) creates, for a service no applier runs
+	// CreateAppliers (profile platform) creates, for a service no applier runs
 	// yet, the suspended Flux objects of each placed environment and its
 	// deployer identity, bound to the ClusterRole DeployerRole.
 	CreateAppliers bool
@@ -112,7 +131,7 @@ type EnvironmentReconciler struct {
 	// offering builds (delivery.environments.offerings), by rung name.
 	EnvironmentOfferings map[string]contract.EnvironmentOffering
 	// ProvisionEnvironments raises the provision operations of the
-	// environments declared on an offering (profile idp).
+	// environments declared on an offering (profile platform).
 	ProvisionEnvironments bool
 	// Events and CDEvents report each managed Stage created and deleted;
 	// the StageReconciler and the recorder report only hand-written ones.
@@ -135,6 +154,13 @@ type EnvironmentReconciler struct {
 	// declarations from, which the operation reconciler reads.
 	declMu   sync.Mutex
 	declared declared
+	// adoptObjects is, by managed Stage, the objects diff the last adoption
+	// pass read, which the adopt's plan shows (AdoptionObjects).
+	adoptMu      sync.Mutex
+	adoptObjects map[types.NamespacedName]adoptRead
+	// kept is the newest platform map and gate blocks that verified, which
+	// stay when a newer one cannot be read or does not verify.
+	kept keptDeclarations
 }
 
 // SetupWithManager registers the pass on Namespace and, when the cluster
@@ -220,6 +246,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
 		gateOnly: r.Cluster.GateOnly()}
 	view.PromotionOwnedBy = st.gateOnly
+	unread = r.usePlatform(ctx, &st, unread)
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
@@ -496,10 +523,19 @@ type placementState struct {
 	accepted []delivery.AcceptedRevision
 	// events are what the pass reports once it wrote the state.
 	events []envEvent
+	// platform is the verified platform map, nil with none; platformUnread
+	// why a published one is not used.
+	platform       *block.PlatformMap
+	platformUnread string
 	// gateOnly names the products that own promotion here
 	// (Cluster.GateOnly): the pass then creates, updates and retires no
 	// Stage, namespace or applier.
 	gateOnly []string
+	// declared are the objects declaring the OCI switch, adoptTargets the
+	// environment each applies, and adoptions what the adoption pass did.
+	declared     map[delivery.DeclaredObject]*unstructured.Unstructured
+	adoptTargets map[delivery.DeclaredObject]adoptTarget
+	adoptions    []delivery.Adoption
 }
 
 // place reads the organization index and places each delivered service in
@@ -536,6 +572,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		return append(unread, "the Stages: "+err.Error()), nil
 	}
 	st.unread = unread
+	r.readDeclared(ctx, &st)
 	st.gitops = r.gitOps(ctx, &st)
 	if r.Placement != nil {
 		pol, why := r.Placement(ctx)
@@ -549,6 +586,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 			}
 		}
 	}
+	r.usePlacements(ctx, &st)
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
 		rows = append(rows, r.placeService(ctx, &st, e)...)
@@ -563,6 +601,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 		}
 	}
 	view.NamespaceCandidates = len(st.candidates)
+	r.adoptPass(ctx, &st, view.Production())
 	err = r.finishPass(ctx, rows, &st)
 	if n := len(st.missed); n > 0 {
 		st.unread = append(st.unread, fmt.Sprintf("%d objects of delivered services (%s lists them under %s)", n, delivery.PlacementsConfigMap, unreadKey))
@@ -678,12 +717,19 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	}
 	deploy := deployInput(c.Service.Name, artifact, v.Identity)
 	var envs []placedEnv
-	desired := delivery.DesiredEnvironments(st.ladder, c.Environments, r.Now())
+	rungs, why := st.rungsFor(c.Service)
+	if why != "" {
+		return waiting(why)
+	}
+	desired := delivery.DesiredEnvironments(rungs, c.Environments, r.Now())
+	if st.platform != nil {
+		delivery.CapLifetime(desired, c.Environments, st.platform.Lifetime(), func(env string) (time.Time, bool) { return st.state.createdAt(svc, env) }, r.Now())
+	}
 	for _, d := range desired {
 		if st.hosts(d.Name) { // else another cluster's
 			st.desired[envKey(domain, name, d.Name)] = d.RetireFrom
 			e := r.placeEnvironment(ctx, st, &in, d, desired)
-			e.deploy = deploy
+			e.deploy, e.artifact = deploy, artifact.Ref
 			envs = append(envs, e)
 		}
 	}
@@ -945,6 +991,7 @@ func (r *EnvironmentReconciler) writePlacements(ctx context.Context, rows []deli
 	s, _ := json.Marshal(st.state) // and plain strings
 	n, _ := json.Marshal(append([]string{}, slices.Sorted(maps.Keys(st.candidates))...))
 	u, _ := json.Marshal(append([]string{}, st.missed...))
+	a, _ := json.Marshal(append([]delivery.Adoption{}, st.adoptions[:min(len(st.adoptions), delivery.MaxSnapshotAdoptions)]...))
 	return r.writeConfigMap(ctx, delivery.PlacementsConfigMap, map[string]string{"rows.json": string(b), stateKey: string(s),
-		delivery.NamespaceCandidatesKey: string(n), unreadKey: string(u)})
+		delivery.NamespaceCandidatesKey: string(n), unreadKey: string(u), adoptionsKey: string(a)})
 }

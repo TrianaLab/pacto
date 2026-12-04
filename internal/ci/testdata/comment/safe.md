@@ -28,4 +28,6 @@ flowchart LR
 
 **Readiness and compliance** · readiness 84 → 86 (minimum 70) · compliance compliant
 
+**Vulnerabilities** · not affected: no open vulnerability in the scan of `1.4.0` at 2026-11-20T10:00:00Z
+
 [Open in the dashboard](https://pacto.acme.io/#/services/payments/diff?from=3.4.1&to=3.5.0) · [Machine-readable result](https://github.com/acme/shop/actions/runs/1) · <sub>Pacto 5.0.0 · checked a1b2c3d · updated on every push</sub>

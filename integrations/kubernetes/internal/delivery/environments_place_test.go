@@ -49,7 +49,14 @@ type placeEnv struct {
 
 func newPlaceEnv(t *testing.T, funcs interceptor.Funcs, objs ...client.Object) *placeEnv {
 	t.Helper()
-	pe := &placeEnv{envFixture: newEnvFixture(t, funcs, objs...), reg: newTestRegistry(t),
+	return newPlaceEnvStatus(t, nil, funcs, objs...)
+}
+
+// newPlaceEnvStatus is newPlaceEnv serving the status subresource of the
+// kinds of status.
+func newPlaceEnvStatus(t *testing.T, status []client.Object, funcs interceptor.Funcs, objs ...client.Object) *placeEnv {
+	t.Helper()
+	pe := &placeEnv{envFixture: newEnvFixtureStatus(t, status, funcs, objs...), reg: newTestRegistry(t),
 		bundles: &fakeRegistry{bundles: map[string]*contract.Bundle{}}, accepted: map[string]*delivery.PublisherVerdict{}}
 	pe.root = pe.reg.host + "/acme"
 	pe.r.Registry = pe.root
@@ -551,5 +558,17 @@ func TestPlaceServicePassesClusterIdentity(t *testing.T) {
 	pe.pass(t)
 	if p := rowOf(t, pe.rows(t), "payments", "production").Placement; p.Namespace != "eu-payments" || p.Evidence != "placement rule eu" {
 		t.Fatalf("placement %+v", p)
+	}
+}
+
+// TestUnreadPlatformMapWaits: a service whose path the unread platform map
+// would set waits, with why.
+func TestUnreadPlatformMapWaits(t *testing.T) {
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"))
+	pe.r.Platform = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }
+	pe.publish(t, "payments", delivered("payments"), nil)
+	pe.pass(t)
+	if r := rowOf(t, pe.rows(t), "payments", ""); !strings.Contains(r.Reason, "waiting: the platform map could not be read: down") {
+		t.Fatalf("row %+v", r)
 	}
 }

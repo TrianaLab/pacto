@@ -5,8 +5,8 @@
 # an offering uses it, and keeps every write inside the installer's identity
 # and the access deny list.
 #
-# One profile idp install (the platform level) with Crossplane
-# (idp.crossplane.install) and the in-cluster zot registry. carol, the one
+# One profile platform install (the platform level) with Crossplane
+# (platform.crossplane.install) and the in-cluster zot registry. carol, the one
 # publisher trusted for the kind producer, logs in to a private Sigstore
 # (keylesssign -serve, see producer-lib.sh) whose root the installation trusts.
 # The provider-kubernetes package is the wrap fixture's, pinned by digest:
@@ -43,7 +43,7 @@
 #   6. case_uninstall_refused_while_in_use: with the kube-config offering
 #      naming the hosted producer, planning its delete refuses BlockInUse
 #      naming the offering;
-#   7. case_govern_returns_manifests: helm upgrade to profile default (the
+#   7. case_govern_returns_manifests: helm upgrade to profile govern (the
 #      govern level) removes the installer Deployment, every Provider stays
 #      and --detail install returns the manifests and the prompt.
 set -euo pipefail
@@ -111,20 +111,20 @@ reg() { HTTP_PROXY="http://$LREG" NO_PROXY="" no_proxy="" PACTO_INSECURE_REGISTR
 person_sigstore "$KEYS"
 pass "cluster $HUB_UID, zot at $REG_HOST (pf $REG_PF_PID) and carol's Sigstore at $OIDC_ISSUER"
 
-section "helm install pacto: profile idp with Crossplane and the producer installer trusting carol"
-helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.crossplane.install=true \
+section "helm install pacto: profile platform with Crossplane and the producer installer trusting carol"
+helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform --set platform.crossplane.install=true \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set fullnameOverride=pacto-operator --set registry="$PREG" --set "insecureRegistries[0]=$REG_HOST" \
   --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" -f "$KEYS/producer-values.yaml" \
-  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
+  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile platform did not roll out"
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 # The operator decides the installer at start and then on its interval: a
 # restart decides now, with Crossplane's package API served.
 kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
 wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
-eventually 120 deploy_exists "$INSTALLER" || fail "the operator never ran $INSTALLER under profile idp with Crossplane served"
+eventually 120 deploy_exists "$INSTALLER" || fail "the operator never ran $INSTALLER under profile platform with Crossplane served"
 wait_ready "$INSTALLER" 180s >/dev/null || fail "$INSTALLER is not Ready"
 identity() { kubectl -n "$NS" get configmap "$INSTALLER-accepted" -o jsonpath='{.data.identity}' 2>/dev/null; }
 eventually 60 test -n "$(identity)" || fail "the operator never wrote this cluster's identity to $INSTALLER-accepted"
@@ -275,8 +275,8 @@ pass "the delete of producer/kube-config is refused with BlockInUse naming offer
 
 section "case_govern_returns_manifests"
 TIMING_PHASE=govern
-helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=default --set idp.crossplane.install=false \
-  --wait --timeout 300s >/dev/null || fail "helm upgrade to profile default did not roll out"
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=govern --set platform.crossplane.install=false \
+  --wait --timeout 300s >/dev/null || fail "helm upgrade to profile govern did not roll out"
 installer_gone() { ! deploy_exists "$INSTALLER"; }
 eventually 120 installer_gone || fail "$INSTALLER still runs at the govern level"
 kubectl get providers.pkg.crossplane.io provider-kubernetes >/dev/null || fail "turning the installer off removed the Provider provider-kubernetes"

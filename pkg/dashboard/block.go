@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -34,7 +35,8 @@ type BlockView struct {
 	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
 	// RendersOn is where an offering's claims render, from its producers
 	// file; absent for a block that ships none.
-	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	RendersOn string         `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
+	Values    map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -68,6 +70,9 @@ func blockViewOf(b block.Block) BlockView {
 	if f, ok := b.Files[block.ProducersFile]; ok {
 		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
 		v.RendersOn = bind.RendersOn
+	}
+	if b.Kind == block.KindSettings {
+		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
 	}
 	return v
 }
@@ -197,25 +202,34 @@ type BlockAccept struct {
 	Range string `json:"range,omitempty" maxLength:"128" doc:"The range accepted; the proposed one when empty"`
 }
 
+// BlockAcceptVulnerability is one vulnerability a service owner accepts
+// until a date.
+type BlockAcceptVulnerability struct {
+	ID     string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	Until  string `json:"until" minLength:"10" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead"`
+	Reason string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted"`
+}
+
 // BlockChangeInput is one change of a building block, as pacto block plan
 // and pacto_block_plan take it.
 type BlockChangeInput struct {
-	Kind         string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
-	Name         string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
-	Action       string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
-	Registry     string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
-	Version      string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
-	Owner        string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
-	Start        map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live"`
-	Variables    map[string]any            `json:"variables,omitempty" doc:"With start golden_path, the golden path's template variables, checked against its template/variables.schema.json"`
-	Language     string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
-	Block        string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
-	Values       map[string]any            `json:"values,omitempty" doc:"The values set once"`
-	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
-	Accept       []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
-	Overlay      map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
-	Edit         map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
-	ServiceKey   string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
+	Kind                string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
+	Name                string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
+	Action              string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
+	Registry            string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
+	Version             string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
+	Owner               string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
+	Start               map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live"`
+	Variables           map[string]any            `json:"variables,omitempty" doc:"With start golden_path, the golden path's template variables, checked against its template/variables.schema.json"`
+	Language            string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
+	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
+	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
+	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
+	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
+	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
+	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
+	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
 
 // change is the kernel change in names, decoded as pacto_block_plan
@@ -229,6 +243,9 @@ func (in BlockChangeInput) change() (block.Change, error) {
 	for _, r := range in.Accept {
 		a.Accept = append(a.Accept, block.AcceptArg{Field: r.Field, Range: r.Range})
 	}
+	if v := in.AcceptVulnerability; v != nil {
+		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+	}
 	return a.Change()
 }
 
@@ -239,11 +256,25 @@ type BlockPlan struct {
 	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
 	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
 	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
+	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
+	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
+	Level        *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Render       []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
 	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+}
+
+// BlockLevelChange is a settings change of profile: from and to on the
+// write scale (observe, govern, platform), what the higher level adds and
+// what the lower one stops doing.
+type BlockLevelChange struct {
+	From  string   `json:"from"`
+	To    string   `json:"to"`
+	Adds  []string `json:"adds,omitempty"`
+	Stops []string `json:"stops,omitempty"`
 }
 
 type blockPlanInput struct{ Body BlockChangeInput }
@@ -334,6 +365,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 			return nil, planError(err, p.Refusals)
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+		documentDetail(p.Detail, &out)
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}
@@ -390,6 +422,22 @@ func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInp
 	return rep, nil
 }
 
+// documentDetail copies what a document kind's plan detail says (the keys
+// it changes, those only a person changes, who owns the release, the level
+// it moves to) onto out.
+// The detail is the planner's own type, read by its JSON shape.
+func documentDetail(detail any, out *BlockPlan) {
+	var d struct {
+		Changed     []string          `json:"changed"`
+		NeedsPerson []string          `json:"needsPerson"`
+		OwnedBy     string            `json:"ownedBy"`
+		Level       *BlockLevelChange `json:"level"`
+	}
+	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
+		out.Changed, out.PersonKeys, out.OwnedBy, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.Level
+	}
+}
+
 // blockChange is the subject in names in the viewer's view (nil when it
 // names none) and the change, for a caller the write can name.
 func (s *Server) blockChange(ctx context.Context, in BlockChangeInput) (*DeclareWorkload, block.Change, error) {
@@ -428,7 +476,7 @@ func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error
 	switch {
 	case err != nil:
 		return r, err
-	case scope != nil && !scope[r.Repo]:
+	case scope != nil && !scope[r.Repo] && block.DocumentRef(r) == nil: // a kind's own document is no one's block
 		return r, huma.Error404NotFound("no block with this reference in your view")
 	}
 	return r, nil

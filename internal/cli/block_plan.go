@@ -17,9 +17,11 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -48,8 +50,10 @@ type blockArgs struct {
 	set, reset []string
 	proposed   bool
 	upgrade    bool
-	req        app.DeclareRequest
-	acc        app.AcceptOptions
+	// vuln is the vulnerability an accept edit accepts, its until date and why.
+	vuln block.AcceptVulnerability
+	req  app.DeclareRequest
+	acc  app.AcceptOptions
 	// runTrust is whom the person trusts for this run on an import or a
 	// catalog start; its key is also the golden-path start's template keys.
 	runTrust app.RunTrust
@@ -58,6 +62,8 @@ type blockArgs struct {
 	acceptUnsigned []string
 	// overlay is the file of the overlay an import start narrows with.
 	overlay string
+	// adopt are the adoption plan's flags, registered on pacto block plan.
+	adopt adoptArgs
 }
 
 // register adds the shared flags to f.
@@ -78,7 +84,8 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
 	f.StringVar(&a.req.Offering, "offering", "", "with external:, the platform offering the external system joins")
-	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets: k8s:<namespace>/<name> or a file")
+	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file")
+	f.BoolVar(&a.req.Orphan, "orphan", false, "with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it")
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
@@ -87,6 +94,9 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
+	f.StringVar(&a.vuln.ID, "accept-vulnerability", "", "with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason")
+	f.StringVar(&a.vuln.Until, "until", "", "with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead")
+	f.StringVar(&a.vuln.Reason, "reason", "", "with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)")
 	f.StringVar(&a.acc.From, "from", "", "with --break, the provider's checkout or oci:// ref to read an unpublished break from")
 	f.IntVar(&a.req.MaxItems, "max-items", 0, "with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)")
 	f.DurationVar(&a.req.CallWindow, "call-window", 0, "with workload:, how far back a call counts as a dependency (at least 1m, default 24h)")
@@ -124,12 +134,12 @@ func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 		return &block.Start{Catalog: &r}, nil
 	case "import":
 		return &block.Start{Import: &r}, nil
+	case "external":
+		return &block.Start{External: &block.ExternalRef{Identity: ref, Offering: offering}}, nil
 	case "upgrade-origin":
 		return &block.Start{UpgradeOrigin: &r}, nil
 	case "revision":
 		return &block.Start{Revision: &block.Ref{Repo: repo, Digest: ref}}, nil
-	case "external":
-		return &block.Start{External: &block.ExternalRef{Identity: ref, Offering: offering}}, nil
 	case "wrap":
 		var w block.WrapSource
 		if err := readValues(ref, &w); err != nil {
@@ -180,23 +190,29 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	if err := a.goldenPathOptions(start); err != nil {
 		return c, err
 	}
+	if c.Kind == block.KindAdoption {
+		c.Edit = a.adopt.edit(a.req.Namespace)
+		return c, nil
+	}
 	edit, err := a.edit()
 	if !valuesFillHere(edit, start, c.Kind) {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path or plan a producer; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
 	err = cmp.Or(err, a.paths(&c))
-	if start == nil && (a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "") {
+	if start == nil && a.accepting() {
 		a.accepts(&c) // no start: the change accepts on the service the name names
 	}
 	return c, err
 }
 
 // valuesFillHere says the values of e fill something here: no values (an
-// import's overlay alone sets none), a block --block names, a golden-path start, a producer, an environment
-// or a source, whose values are its own document.
+// import's overlay alone sets none), a block --block names, a golden-path
+// start, a producer, an environment, a source or a kind whose values are
+// its whole document (block.WholeDocumentKinds).
 func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
-	return e == nil || e.Values == nil && e.Environments == nil || e.Block != nil || start.Name() == "golden-path" || k == block.KindProducer || k == block.KindEnvironmentOffering || k == block.KindSource
+	return e == nil || e.Values == nil && e.Environments == nil || e.Block != nil || start.Name() == "golden-path" ||
+		k == block.KindProducer || k == block.KindEnvironmentOffering || k == block.KindSource || slices.Contains(block.WholeDocumentKinds, k)
 }
 
 // goldenPathOptions sets the skeleton (--language) and the template
@@ -221,10 +237,23 @@ func (a *blockArgs) goldenPathOptions(start *block.Start) error {
 	return nil
 }
 
-// accepts makes c an accept edit of the ranges --proposed and --accept name.
+// accepting says the flags name something an accept edit accepts.
+func (a *blockArgs) accepting() bool {
+	return a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "" || a.vuln != (block.AcceptVulnerability{})
+}
+
+// accepts makes c an accept edit of the ranges --proposed and --accept
+// name, or of the vulnerability --accept-vulnerability names.
 func (a *blockArgs) accepts(c *block.Change) {
 	if c.Edit == nil {
 		c.Edit = &block.Edit{}
+	}
+	if a.vuln != (block.AcceptVulnerability{}) {
+		v := a.vuln
+		c.Edit.Vulnerability = &v
+		if !a.proposed && len(a.accept) == 0 {
+			return // the vulnerability alone: no ranges, as pacto_block_plan sends it
+		}
 	}
 	c.Edit.Accept = []block.AcceptRange{}
 	if a.proposed {
@@ -237,7 +266,9 @@ func (a *blockArgs) accepts(c *block.Change) {
 }
 
 // accepting says c is an accept edit.
-func accepting(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil }
+func accepting(c block.Change) bool {
+	return c.Edit != nil && (c.Edit.Accept != nil || c.Edit.Vulnerability != nil)
+}
 
 // edit is the values the flags set, nil when they set none.
 func (a *blockArgs) edit() (*block.Edit, error) {
@@ -333,10 +364,13 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		req.Accept = a.accept
 	}
 	bc, err := blockCallerFor(cmd.Context(), svc, req, c, a.runTrust, cmd.ErrOrStderr())
+	if err == nil && c.Kind == block.KindAdoption {
+		bc.Delivery, _, err = deliveryClient(cmd, d)
+	}
 	if err != nil {
 		return bc, err
 	}
-	bc.RunTrust, bc.AcceptUnsigned = a.runTrust, a.acceptUnsigned
+	bc.AcceptUnsigned = a.acceptUnsigned
 	if a.trustFile != "" { // else blockCallerFor read the installation --detected names
 		if bc.Facts, err = trustFacts(a.trustFile); err != nil {
 			return app.BlockCaller{}, err
@@ -357,7 +391,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 
 // trustFileFlag registers --trust-file on f, into *path.
 func trustFileFlag(f *pflag.FlagSet, path *string) {
-	f.StringVar(path, "trust-file", "", "a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster")
+	f.StringVar(path, "trust-file", "", "a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster")
 }
 
 // trustFacts are the facts --trust-file gives: the list, read whole, or
@@ -424,7 +458,10 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Policy: delivery.DefaultClassPolicy(),
 			Detected: req.Detected, TrustedRoot: req.Signing.TrustedRoot, Now: time.Now}
 	}
-	return bc, nil
+	if c.Kind == block.KindSettings {
+		return bc, settingsCaller(ctx, svc, req, &bc)
+	}
+	return bc, installedPlatform(ctx, svc, c, &bc)
 }
 
 // clusterNeed is why change c reads the ambient cluster, "" when it reads
@@ -437,6 +474,8 @@ func clusterNeed(c block.Change, req app.DeclareRequest) string {
 		return "reading the detection " + req.Detected
 	case c.Kind == block.KindProducer:
 		return "resolving the producer's members"
+	case c.Kind == block.KindSettings && strings.HasPrefix(req.Detected, "k8s:"):
+		return "reading who applies the release of " + req.Detected
 	}
 	return ""
 }
@@ -450,6 +489,53 @@ func producerJoins(c block.Change, dyn dynamic.Interface, registry string) *app.
 	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
 		return joinsOn(ctx, dyn, registry, "", delivery.PolicyNamespace)
 	}}
+}
+
+// settingsCaller fills bc for a settings plan: a lowering of the write
+// scale hands what Pacto manages over first (the kernel's inventory says
+// what that is, or that it cannot tell), and a detected release adds its
+// live values for the declared-versus-live drift.
+func settingsCaller(ctx context.Context, svc *app.Service, req app.DeclareRequest, bc *app.BlockCaller) error {
+	k := svc.BlockKernel()
+	bc.Managed = func(ctx context.Context) (block.TouchedPage, error) {
+		return k.Touched(ctx, block.ListQuery{Relation: block.RelationManaged})
+	}
+	if !strings.HasPrefix(req.Detected, "k8s:") || req.Dynamic == nil {
+		return nil
+	}
+	var err error
+	if bc.Release, err = app.PactoRelease(ctx, req.Dynamic, req.Detected); err == nil {
+		if rel := bc.Release.Labels["app.kubernetes.io/instance"]; rel != "" {
+			// ponytail: a release Pacto cannot read (no rights on its
+			// Secrets) shows no drift rather than refusing the plan.
+			bc.Live, _ = app.ReadLiveValues(ctx, req.Dynamic, bc.Release.Namespace, rel)
+		}
+	}
+	return err
+}
+
+// installedPlatform fills bc with what the installation published under
+// c's registry that a ladder or gate plan is checked against: the platform
+// map and the gate types. Nothing is read without a registry.
+// ponytail: an offering plan still reads no map (its availability per
+// environment stays unjudged); read it here once offering plans run
+// against a reachable registry everywhere.
+func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) error {
+	if c.Kind == block.KindPlacement {
+		bc.OpenAPI, bc.Objects = placementOpenAPI(placementCluster(c)), placementObjects(placementCluster(c))
+	}
+	namesLadder := c.Kind == block.KindGoldenPath && c.Edit != nil && c.Edit.Values["ladder"] != nil
+	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement && !namesLadder) {
+		return nil
+	}
+	var err error
+	if bc.Map, bc.MapBase, err = svc.InstalledMap(ctx, c.Registry); err == nil {
+		bc.Gates, err = svc.InstalledGates(ctx, c.Registry)
+	}
+	if err == nil && bc.Map == nil && c.Kind == block.KindPolicy {
+		bc.Map = &block.PlatformMap{} // none published: no ladder step references the gate
+	}
+	return err
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template
@@ -513,6 +599,8 @@ type blockPlanView struct {
 	PullRequest *app.PRPlan `json:"pullRequest,omitempty"`
 	// Environment is what an environment plan read and decided.
 	Environment *app.EnvironmentPlan `json:"environment,omitempty"`
+	// Detail is the planner's own plan, such as an adoption's.
+	Detail any `json:"detail,omitempty"`
 }
 
 // redactedChange is c with a wrap source's secret values redacted: the
@@ -540,7 +628,7 @@ func redactedChange(c block.Change) block.Change {
 func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
 		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Declare: seen.DeclarePlan, Accept: seen.AcceptPlan,
-		Environment: seen.Environment}
+		Environment: seen.Environment, Detail: p.Detail}
 	if seen.DeclarePlan != nil {
 		v.PullRequest = seen.DeclarePlan.PullRequest
 	}
@@ -562,7 +650,8 @@ func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Long: `Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering,
-golden-path, producer or environment-offering; the name is the block's.
+golden-path, producer, environment-offering or adoption; the name is the
+block's.
 
 A producer takes its spec fields as values (type, package pinned by digest,
 dependencies, install, identity, hosted) and resolves each member it installs
@@ -574,6 +663,13 @@ ladder rung declares): one provision operation with no Stage, its gates and
 who approves it. Values that differ from the declaration (--values) are a
 what-if with no intent digest; declare them first. publish proposes the
 operation on the hub of your kubeconfig.
+
+adoption/<name> previews the declaration a person commits next to an Argo CD
+Application, a Flux Kustomization or a Flux HelmRelease (--kind, -n) for the
+step --step names (gate, oci or revert; default the next one) and the plan it
+produces: the source switch, the objects diff, who approves and how to revert.
+-o patch prints the patch alone and --out writes it to a file. Nothing is
+published and nothing in the cluster changes: a person commits the patch.
 
 Starts: workload:<name> declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -594,8 +690,9 @@ With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed every range its
 newest published version proposes, --accept a field as <key> or
 <key>=<range>, --break <provider>@<version> a break the provider announces
-(read from --from before it is published) and --from-draft an acceptance
-draft an agent wrote.
+(read from --from before it is published), --accept-vulnerability <id> with
+--until and --reason an exception the vulnerability gate reads and
+--from-draft an acceptance draft an agent wrote.
 
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
@@ -637,6 +734,9 @@ block get --detail schema --path does.`,
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
 
+  # Plan accepting CVE-2026-0001 in the newest version of reports until a date
+  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
+
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -645,6 +745,15 @@ block get --detail schema --path does.`,
 
   # Plan the preview environment pr-482 payments declares
   pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
+
+  # Plan a change to Pacto's own settings, the whole values document
+  pacto block plan settings --values settings.yaml --registry ghcr.io/acme --detected k8s:pacto-system/pacto-operator-detected
+
+  # Preview moving the Application payments to its signed OCI bundle
+  pacto block plan adoption/payments -n payments --step oci
+
+  # Write the patch that declares the impact gate, to commit next to the Application
+  pacto block plan adoption/payments -n payments --step gate --out payments-gate.yaml
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
@@ -666,6 +775,9 @@ block get --detail schema --path does.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.change(args[0])
+			if err == nil {
+				err = a.adopt.check(c, a.output)
+			}
 			if err != nil {
 				return err
 			}
@@ -680,10 +792,12 @@ block get --detail schema --path does.`,
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
-			return printBlockPlan(cmd, v, a.output, p, bc.Seen, err)
+			return a.adopt.write(cmd, p, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
 		},
 	}
 	a.register(cmd.Flags())
+	a.adopt.register(cmd.Flags())
+	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
 }
@@ -718,7 +832,7 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		view := viewOfPlan(p, seen)
 		view.Refusal, _ = refusal.As(err)
 		return printJSONExit(cmd, view, err)
-	case output == "yaml":
+	case output == "yaml" || output == "patch":
 		_, _ = w.Write(p.Declarations)
 		if p.IntentDigest != "" {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "intent: %s\n", p.IntentDigest)
@@ -746,6 +860,10 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 		return
 	case seen.Environment != nil:
 		printPlanEnvironment(w, seen.Environment)
+		return
+	}
+	if ap, ok := p.Detail.(*delivery.AdoptionPlan); ok {
+		printAdoptionPlan(w, ap)
 		return
 	}
 	if len(p.Declarations) > 0 {
@@ -802,12 +920,16 @@ opens a pull request with your own Git token after the bundle is written.
 With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
 the newest published version proposes, --accept one field, --break a break a
-provider announces, and --from-draft an acceptance draft an agent wrote.`,
+provider announces, --accept-vulnerability an exception for one vulnerability
+until --until and --from-draft an acceptance draft an agent wrote.`,
 		Example: `  # Publish the plan you reviewed
   pacto block publish offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform --intent sha256:...
 
   # Declare a running workload, accepting the proposed range of ledger, signed by you
   pacto block publish service --start workload:billing/invoices --registry ghcr.io/acme --accept ledger
+
+  # Publish the settings plan an agent prepared, signed by you
+  pacto block publish settings --values settings.yaml --registry ghcr.io/acme --intent sha256:...
 
   # Accept a draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
@@ -931,4 +1053,61 @@ func refText(r block.Ref) string {
 		return ""
 	}
 	return "oci://" + r.String()
+}
+
+// placementCluster is the cluster member the placement c plans targets,
+// "" when it names none.
+func placementCluster(c block.Change) string {
+	if c.Edit == nil {
+		return ""
+	}
+	t, _ := c.Edit.Values["target"].(map[string]any)
+	s, _ := t["cluster"].(string)
+	return s
+}
+
+// placementObjects is the dynamic client of the kubeconfig context named
+// like the target cluster, which a placement's objects are compared with;
+// nil when no such context is configured, which leaves the drift unknown.
+func placementObjects(cluster string) dynamic.Interface {
+	if cluster == "" {
+		return nil
+	}
+	var dyn *dynamic.DynamicClient
+	cfg, err := k8sclient.ConfigFor(cluster)
+	if err == nil {
+		dyn, err = dynamic.NewForConfig(cfg)
+	}
+	if err != nil {
+		return nil
+	}
+	return dyn
+}
+
+// placementOpenAPI reads the OpenAPI v3 of the kubeconfig context named
+// like the target cluster, which a placement's limits are judged against;
+// nil when no such context is configured, which leaves them unchecked.
+func placementOpenAPI(cluster string) block.OpenAPIReader {
+	if cluster == "" {
+		return nil
+	}
+	var dc *discovery.DiscoveryClient
+	cfg, err := k8sclient.ConfigFor(cluster)
+	if err == nil {
+		dc, err = discovery.NewDiscoveryClientForConfig(cfg)
+	}
+	if err != nil {
+		return nil
+	}
+	return func(_ context.Context, path string) ([]byte, error) {
+		paths, err := dc.OpenAPIV3().Paths()
+		if err != nil {
+			return nil, err
+		}
+		gv, ok := paths[path]
+		if !ok {
+			return nil, fmt.Errorf("cluster %s serves no %s", cluster, path)
+		}
+		return gv.Schema("application/json")
+	}
 }

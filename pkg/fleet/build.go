@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/sbom"
 	"github.com/trianalab/pacto/v4/pkg/skills"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // Bounds keep the projected snapshot from growing unboundedly on pathological
@@ -164,6 +165,9 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
 			ingestOfferingObservations(snap, r.col.Offerings)
 			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
+			for _, t := range r.col.StageTies {
+				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})
+			}
 			templates = append(templates, sourcedTemplates(snap, src.ID(), r.col)...)
 		}
 	}
@@ -534,7 +538,9 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 			// Same immutable revision from another source: merge complementary
 			// projections and provenance rather than dropping either.
 			snap.Limitations = append(snap.Limitations, mergeRevision(existing, rev)...)
+			attachEvidence(snap, existing, raw, now)
 		} else {
+			attachEvidence(snap, rev, raw, now)
 			snap.Revisions[rev.Key] = rev
 			// The identity-unresolved limitation is a property of the revision, so
 			// record it only when the revision first enters the snapshot. It is not a
@@ -1550,15 +1556,17 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		}
 	}
 	rev.Docs = docsFrom(b.FS)
-	if s, err := sbomSummary(b.FS); err != nil {
+	s, doc, err := sbomSummary(b.FS)
+	if err != nil {
 		// The bundle ships an SBOM we could not read. Say so, because a missing
 		// summary must never be presented as "this revision declares no packages".
 		lims = append(lims, Limitation{
 			Code: LimitationSBOMUnreadable, Source: source,
 			Message: "revision " + c.Service.Name + " ships an SBOM that could not be parsed (" + err.Error() + "); its software inventory is unknown, not empty",
 		})
-	} else {
+	} else if s != nil {
 		rev.SBOM = s
+		rev.evidence = &vuln.Evidence{Bundle: []vuln.Item[vuln.Inventory]{bundleInventory(doc, raw.Provenance)}}
 	}
 	rev.Lock = cloneLock(lockFrom(raw))
 	return rev, lims
@@ -1586,16 +1594,17 @@ func inferredRecord(fsys fs.FS, c *contract.Contract, source string) (*contract.
 }
 
 // sbomSummary projects a bundle's SBOM into the bounded [SBOMSummary]. It returns
-// (nil, nil) when the bundle simply ships no SBOM, and an error when it ships one
+// the parsed document too, for the bundle's fallback inventory. It returns
+// nils when the bundle simply ships no SBOM, and an error when it ships one
 // that cannot be parsed — the caller turns that into a limitation rather than into
 // silence.
-func sbomSummary(fsys fs.FS) (*SBOMSummary, error) {
+func sbomSummary(fsys fs.FS) (*SBOMSummary, *sbom.Document, error) {
 	doc, err := sbom.ParseFromFS(fsys)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if doc == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	counts := map[string]int{}
 	for _, p := range doc.Packages {
@@ -1624,7 +1633,7 @@ func sbomSummary(fsys fs.FS) (*SBOMSummary, error) {
 		}
 		s.Licenses = s.Licenses[:maxSBOMLicenses]
 	}
-	return s, nil
+	return s, doc, nil
 }
 
 // contentDigest derives a deterministic, collision-safe content identity for the

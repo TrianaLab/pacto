@@ -260,6 +260,122 @@ promoted || fail "production reports Ready but its manifest is not in the cluste
   || fail "the promoted manifest is not the revision that satisfied the contract"
 pass "the gate opened: production promoted v2"
 
+echo "== declared_flux_gate_holds: a declared Kustomization is held while its impact reads blocked =="
+# adoption.flux.gate: the operator judges the Pactos a declared Kustomization
+# applies and suspends it while a consumer's range excludes what it applied.
+# allowUnverified keeps the leg on the one verdict it is about (blocked): a
+# Pacto still reconciling reads unverified and must not hold the first apply.
+helm upgrade pacto-operator "$CHART" -n "$NS" --reuse-values \
+  --set adoption.flux.gate=true --set adoption.flux.allowUnverified=true --wait --timeout 240s
+PAY_REPO="demo/payments-manifests"
+# checkout RANGE: the consumer, applied outside Flux, accepting payments RANGE.
+checkout() {
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: pacto.trianalab.io/v1
+kind: Pacto
+metadata: { name: checkout, namespace: $APP_NS }
+spec:
+  checkIntervalSeconds: 30
+  contractRef:
+    inline: |
+      pactoVersion: '2.0'
+      service: {name: checkout, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+      dependencies:
+        - {name: payments, ref: payments, required: true, compatibility: '$1'}
+  target: {workloadRef: {name: checkout, kind: Deployment}}
+YAML
+}
+# publish_payments VERSION TAG: the payments Pacto at VERSION and a ConfigMap
+# naming TAG, the revision the Kustomization applies.
+publish_payments() {
+  local tree tgz
+  tree="$(mktemp -d)"; tgz="$(mktemp -t payments-manifests.XXXXXX)"
+  mkdir -p "$tree/payments"
+  cat > "$tree/payments/kustomization.yaml" <<'YAML'
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [pacto.yaml, configmap.yaml]
+YAML
+  cat > "$tree/payments/pacto.yaml" <<YAML
+apiVersion: pacto.trianalab.io/v1
+kind: Pacto
+metadata: { name: payments, namespace: $APP_NS }
+spec:
+  checkIntervalSeconds: 30
+  contractRef:
+    inline: |
+      pactoVersion: '2.0'
+      service: {name: payments, version: $1, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+  target: {workloadRef: {name: payments, kind: Deployment}}
+YAML
+  cat > "$tree/payments/configmap.yaml" <<YAML
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: payments-release, namespace: $APP_NS }
+data: { applied: "$2" }
+YAML
+  tar -czf "$tgz" -C "$tree" payments
+  oras push --plain-http --disable-path-validation \
+    "127.0.0.1:${LOCAL_REG_PORT}/${PAY_REPO}:$2" "${tgz}:${FLUX_LAYER_TYPE}" >/dev/null
+  echo "  published payments $1 as $2"
+}
+checkout '^1.0.0'
+publish_payments 2.0.0 p1
+kubectl apply -f - >/dev/null <<YAML
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: { name: payments, namespace: flux-system }
+spec:
+  interval: 20s
+  insecure: true
+  url: oci://${REG_HOST}/${PAY_REPO}
+  ref: { tag: p1 }
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: payments
+  namespace: flux-system
+  annotations: { pacto.trianalab.io/gate: impact }
+spec:
+  interval: 20s
+  prune: true
+  sourceRef: { kind: OCIRepository, name: payments }
+  path: ./payments
+YAML
+applied() { [ "$(kubectl -n "$APP_NS" get configmap payments-release -o jsonpath='{.data.applied}' 2>/dev/null)" = "$1" ]; }
+eventually 40 applied p1 || fail "Flux never applied payments p1"
+held() {
+  [ "$(kubectl -n flux-system get kustomization payments -o jsonpath='{.spec.suspend}')" = "true" ] &&
+    [ "$(kubectl -n flux-system get kustomization payments -o jsonpath='{.metadata.annotations.pacto\.trianalab\.io/held}')" = "blocked: GateFailed" ]
+}
+eventually 60 held || fail "payments 2.0.0 breaks checkout's ^1.0.0, but the declared Kustomization was not held"
+pass "the Flux gate suspended payments: held = blocked: GateFailed"
+
+# The operator's account may change only spec.suspend and the held annotation.
+if kubectl --as="system:serviceaccount:${NS}:pacto-operator" -n flux-system patch kustomization payments \
+  --type merge -p '{"spec":{"path":"./other"}}' 2>/tmp/flux-gate-negative; then
+  fail "the operator's account changed spec.path on a held Kustomization"
+fi
+grep -q ControllerOutOfBounds /tmp/flux-gate-negative || fail "refused, but not by the Flux gate policy: $(cat /tmp/flux-gate-negative)"
+pass "the operator's account is refused any other field"
+
+publish_payments 2.0.0 p2
+kubectl -n flux-system patch ocirepository payments --type merge -p '{"spec":{"ref":{"tag":"p2"}}}' >/dev/null
+not_applied_p2() { ! applied p2; }
+always 10 not_applied_p2 || fail "a held Kustomization applied the next revision"
+pass "held: the next revision waits"
+
+echo "== fix it: checkout accepts ^2.0.0, the hold lifts and the next revision applies =="
+checkout '^2.0.0'
+lifted() {
+  [ -z "$(kubectl -n flux-system get kustomization payments -o jsonpath='{.spec.suspend}')" ] &&
+    [ -z "$(kubectl -n flux-system get kustomization payments -o jsonpath='{.metadata.annotations.pacto\.trianalab\.io/held}')" ]
+}
+eventually 60 lifted || fail "checkout accepts payments 2.0.0, but the hold stayed"
+eventually 40 applied p2 || fail "the hold lifted, but Flux never applied p2"
+pass "the hold lifted and payments p2 applied"
+
 kill "$REG_PF_PID" 2>/dev/null || true
 echo "GITOPS FLUX PROMOTION GATE PASS"
 keep_or_teardown "$NS" "$CLUSTER" delete_cluster

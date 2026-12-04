@@ -358,6 +358,9 @@
   var engineURL = new URL("engine.js" + new URL(scriptURL).search, scriptURL);
   var fleetSize = new URLSearchParams(window.location.search).get("fleet");
   if (fleetSize) { engineURL.searchParams.set("fleet", fleetSize); }
+  // The page's ?cluster=observe opens the second demo cluster, which runs profile observe.
+  var cluster = new URLSearchParams(window.location.search).get("cluster");
+  if (cluster) { engineURL.searchParams.set("cluster", cluster); }
   var worker = new Worker(engineURL);
   var calls = {};
   var nextCall = 0;

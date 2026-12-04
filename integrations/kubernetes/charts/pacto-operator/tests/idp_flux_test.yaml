@@ -1,9 +1,9 @@
-# idp.flux.install renders the upstream Flux vendored under files/flux/ with
+# platform.flux.install renders the upstream Flux vendored under files/flux/ with
 # this release: the source, kustomize and helm controllers only, locked down,
 # every object kept on uninstall. Every other combination refuses or renders no
 # Flux. The render itself is pinned by the golden tests/golden/idp-flux.yaml
 # (make helm-golden).
-suite: idp flux install
+suite: platform flux install
 templates:
   - templates/idp/flux.yaml
   - templates/deployment.yaml
@@ -19,7 +19,7 @@ capabilities:
 tests:
   - it: the value renders three Flux controllers
     template: templates/idp/flux.yaml
-    set: &on {profile: idp, idp.flux.install: true}
+    set: &on {profile: platform, platform.flux.install: true}
     asserts:
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: source-controller, namespace: flux-system, any: true}
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: kustomize-controller, namespace: flux-system, any: true}
@@ -113,36 +113,36 @@ tests:
 
   - it: the value off renders no Flux
     template: templates/idp/flux.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - hasDocuments: {count: 0}
 
-  - it: a release with no idp key renders no Flux
+  - it: a release with no platform key renders no Flux
     template: templates/idp/flux.yaml
-    set: {profile: idp, idp: null}
+    set: {profile: platform, platform: null}
     asserts:
       - hasDocuments: {count: 0}
 
   - it: default refuses the value
     template: templates/deployment.yaml
-    set: {idp.flux.install: true}
+    set: {platform.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: idp.flux.install needs profile idp
+          errorMessage: platform.flux.install needs profile platform
 
   - it: hardened refuses the value
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], idp.flux.install: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], platform.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave idp.flux.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.flux.install false"
 
-  - it: hardened and idp refuse the value
+  - it: hardened and platform refuse the value
     template: templates/deployment.yaml
-    set: {profile: [idp, hardened], controller.watchNamespaces: [payments], idp.flux.install: true}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], platform.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave idp.flux.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.flux.install false"
 
   - it: a Flux owned by another release refuses
     template: templates/deployment.yaml
@@ -169,7 +169,7 @@ tests:
               meta.helm.sh/release-namespace: flux-system
     asserts:
       - failedTemplate:
-          errorMessage: "Flux is already installed: leave idp.flux.install false"
+          errorMessage: "Flux is already installed: leave platform.flux.install false"
 
   - it: a Flux no release owns refuses
     template: templates/deployment.yaml
@@ -191,7 +191,7 @@ tests:
           metadata: {name: source-controller, namespace: flux-system, any: true}
     asserts:
       - failedTemplate:
-          errorMessage: "Flux is already installed: leave idp.flux.install false"
+          errorMessage: "Flux is already installed: leave platform.flux.install false"
 
   - it: the owned upgrade renders
     set: *on
@@ -238,7 +238,7 @@ tests:
       - notFailedTemplate: {}
         template: templates/deployment.yaml
       - matchRegexRaw:
-          pattern: Check that no other Flux runs before you set idp.flux.install\.
+          pattern: Check that no other Flux runs before you set platform.flux.install\.
         template: templates/NOTES.txt
       - notMatchRegexRaw:
           pattern: No GitOps engine found
@@ -246,14 +246,14 @@ tests:
 
   - it: NOTES names no Flux with the value off
     template: templates/NOTES.txt
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - notMatchRegexRaw:
           pattern: Upstream Flux 2|Check that no other Flux runs
 ---
 # The whole render with the value on: Flux's own controllers, CRDs and RBAC
 # only, never an applier or source object, and no pacto-applier object.
-suite: idp flux install renders no applier
+suite: platform flux install renders no applier
 templates:
   - templates/*.yaml
   - templates/*/*.yaml
@@ -268,13 +268,13 @@ capabilities:
 skipEmptyTemplates: true
 tests:
   - it: no Flux applier or source object renders
-    set: {profile: idp, idp.flux.install: true}
+    set: {profile: platform, platform.flux.install: true}
     asserts:
       - notMatchRegex:
           path: kind
           pattern: ^(Kustomization|HelmRelease|OCIRepository|GitRepository|HelmRepository|HelmChart|Bucket)$
   - it: no pacto-applier object with the value on
-    set: {profile: idp, idp.flux.install: true}
+    set: {profile: platform, platform.flux.install: true}
     asserts:
       - notMatchRegex:
           path: metadata.name

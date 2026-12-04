@@ -347,6 +347,15 @@ and refuses a promote it cannot tie to that manager:
 - A HelmRelease's chart `OCIRepository` must be in the Stage's namespace.
 - An Argo CD Application in the Argo CD namespace never matches a Stage's
   `applyRef`, which names an Application in the Stage's namespace.
+- An adoption declaration on an Application outside its workload's
+  namespace refuses with `ApplierOutsideStageNamespace`: move it there with
+  Argo CD's Applications in any namespace.
+- An annotation or label gate can be removed by whoever edits the object;
+  only `adoption.gate.namespaceSelector` declares a gate they cannot remove.
+- The Flux gate holds the next reconcile: the revision that broke the
+  contract is already applied.
+- A plugin image from core 4.6 or earlier gates every Application it
+  discovers, whatever `PACTO_GATE_SCOPE` says.
 - Detection reads only the workloads a Pacto in the Stage's namespace
   reports, so a Stage with no Pacto yet reads `Unmanaged`.
 - Detection reads a Kustomization outside the Stage's namespace only when it

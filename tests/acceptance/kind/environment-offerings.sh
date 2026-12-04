@@ -7,12 +7,12 @@
 # vouch for is refused or waits for a person with the cluster unchanged.
 #
 # One install per phase, as idp-starter.sh does it: release pacto-operator in
-# pacto-operator-system with profile idp (Flux, Crossplane, Envoy Gateway,
+# pacto-operator-system with profile platform (Flux, Crossplane, Envoy Gateway,
 # cert-manager, Dex, the Crossplane adapter, the Evidence Server and the
 # recorder), the in-cluster zot (native Referrers) as the organization's
 # registry, the starter catalog copied into it with pacto block plan --start
 # catalog: and pacto block publish, and this build's operator chart pushed
-# there and pinned by digest as idp.member, the chart a produced cluster
+# there and pinned by digest as platform.member, the chart a produced cluster
 # installs inside itself. The organization's CI (keylesssign, a private
 # Sigstore) signs the copied vcluster offering and every payments version;
 # the hub trusts that root (delivery.publishers.trustedRoot) and the
@@ -159,12 +159,16 @@ row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
 # it: the plan verifies the CI's signatures as the hub does.
 signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
 # block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
-# JSON, read with the operator's detection; prints it, failing or not.
+# JSON, read with the operator's detection; prints it, failing or not. Its
+# stderr follows only on a failure, where a refusal names its code: on
+# success client-go's throttling lines would land ahead of the JSON.
 block_plan() {
-  local name="$1" root; shift
+  local name="$1" root err; shift
   mapfile -t root < <(signing_root)
+  err="$(mktemp)"
   (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1) || true
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || cat "$err"
+  rm -f "$err"
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
@@ -263,11 +267,11 @@ ci_sign() {
 # names this build's member chart and its environment settings.
 trust() {
   kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$ENVNS" create secret generic pacto-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
+  kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
   helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-    --set idp.member.chart="$MEMBER_CHART" --set idp.member.chartDigest="$MEMBER_DIGEST" --set-json "idp.member.values=$MEMBER_VALUES" \
+    --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     "$@" --wait --timeout 300s >/dev/null || fail "helm upgrade with the trusted root, the member chart and the environment settings did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
   pass "the hub verifies publishers against $SIGN_RUNS signing run(s) of $CI_SUBJECT; the member reads the same root in $ENVNS"
@@ -285,7 +289,7 @@ in_minutes() { date -u -d "+$1 minutes" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date 
 # repository payments is published from. Sets OFFERINGS_SIGNED, the copied
 # offerings the organization's CI signs with the first payments version.
 eo_setup() {
-  section "SETUP (install): the cluster, its images and one helm install with profile idp"
+  section "SETUP (install): the cluster, its images and one helm install with profile platform"
   TIMING_PHASE=install
   idp_starter_install
   section "SETUP (platform_ready): Crossplane, Flux, Envoy Gateway and cert-manager"
@@ -300,7 +304,7 @@ eo_setup() {
   MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
   MEMBER_DIGEST="$(awk '/^Digest:/ {print $2}' <<<"$pushed")"
   [[ "$MEMBER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "helm push printed no chart digest: $pushed"
-  PACK="$(idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
+  PACK="$(IDP_CATALOG_MIRROR=1 idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
   idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
   kubectl apply -f "$FIX/crossplane-compose-vcluster.yaml" >/dev/null
   idp_configurations "$plan" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed"
@@ -344,7 +348,7 @@ add_signer() { # hub|member ISSUER ROOT_FILE
   else
     MEMBER_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$MEMBER_SIGNERS")"
     member_values
-    helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "idp.member.values=$MEMBER_VALUES" \
+    helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
       --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
     eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
   fi
@@ -475,7 +479,7 @@ member_provisioning() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{idp: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
 # member_platform — what the platform team adds in the member, as on the hub:
@@ -611,7 +615,7 @@ $(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-stand
 $(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')"
   ci_sign "${OFFERINGS_SIGNED[@]}" "acme/environment-cloud@$cloud" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
   # The operator reads the ProviderConfigs only of the resources listed.
-  trust --set-json "idp.environments.providerConfigResources=[{\"group\":\"$CLOUD_GROUP\",\"resource\":\"providerconfigs\"}]"
+  trust --set-json "platform.environments.providerConfigResources=[{\"group\":\"$CLOUD_GROUP\",\"resource\":\"providerconfigs\"}]"
   kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
   wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
   eventually 100 target_is environment-cloud prod-eu unavailable ProviderConfigMissing \
@@ -654,10 +658,10 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev
   pass "$op: pr-9 waits for a person: $(eop "$op" | jq -r .status.plan.question)"
 
   section "REFUSALS (static allowed): static-eu reads risk once the installation allows it"
-  helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set "idp.environments.allowStaticCredentials={static-eu}" \
+  helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set "platform.environments.allowStaticCredentials={static-eu}" \
     --wait --timeout 240s >/dev/null || fail "helm upgrade allowing static-eu did not roll out"
   eventually 100 target_is environment-cloud static-eu risk || fail "static-eu does not read risk once allowed: $(env_targets environment-cloud)"
-  pass "static-eu reads risk once idp.environments.allowStaticCredentials lists it"
+  pass "static-eu reads risk once platform.environments.allowStaticCredentials lists it"
 
   section "REFUSALS (delete): dropping the persistent qa-1 waits with EnvironmentDeleteNeedsPerson"
   # carol, of team-payments (the environment's owner), may approve in the

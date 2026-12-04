@@ -9,7 +9,7 @@
 # trust file; a second registry would take a second proxy, since the CLI
 # reaches the in-cluster registry AS its cluster address through the one
 # forwarded registry (reg in idp-catalog-lib.sh). Installation B is the full
-# profile idp cluster idp-starter.sh installs (idp_starter_install,
+# profile platform cluster idp-starter.sh installs (idp_starter_install,
 # idp_starter_platform), with the starter catalog seeded, the namespace guard
 # on, blocks.catalogs naming A's catalog and a second catalog signed by C,
 # and blocks.publishers naming key A.
@@ -22,7 +22,7 @@
 # values hold, and the trusted root of those Sigstores.
 #
 # It proves, in this order:
-#   1. install: B runs profile idp with the starter catalog seeded; A
+#   1. install: B runs profile platform with the starter catalog seeded; A
 #      authors team-cache (a closed tiered schema, setup steps, an agent
 #      prompt, one readiness claim and one checks[] suite), pacto block test
 #      fails no check, A publishes 1.0.0 signed with key A, attaches the
@@ -39,6 +39,10 @@
 #   5. agent: pacto_block_plan on B's /mcp, as a ServiceAccount agent, is
 #      refused ExecuteNeedsStdio: an import reads the registry with B's
 #      credentials, which an HTTP caller would borrow;
+#  5b. overlap: an agent publishes an Argo CD source over namespace payments
+#      with its own key and the chart's sources.allowedHosts in its trust
+#      file; its Flux source over the same namespace is refused
+#      ApplierOverlap naming both, with no intent;
 #   6. same_codes: sizeGi 30 passes with A's trust file and is refused
 #      ParameterOutOfRange in B (the overlay); 999, an unknown key and an
 #      inline secret give ParameterOutOfRange, ParameterNotDeclared and
@@ -54,7 +58,12 @@
 #   9. upgrade: A's 1.1.0 moves sizeGi from tunable to contract and pacto
 #      block test fails check 7 with VersionBumpRequired; A publishes 2.0.0
 #      and B's import plan of it grades BREAKING, the classification pacto
-#      diff prints in A.
+#      diff prints in A;
+#  10. federation: the fleet-read token B's operator mints into the Secret
+#      dashboard.auth.tokenSignIn.fleetReadSecret names (pacto-viewer,
+#      dashboard audience only, 24h, renewed at half its life) reads
+#      GET /api/fleet/federation with asOf and completeness; a POST there is 405, a write route asks for a sign-in
+#      and B's /mcp lists that token no write tool.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-share-blocks}"
 LOCAL_REG_PORT=5661
@@ -116,7 +125,7 @@ version_of() {
   jq '.properties.sizeGi["x-pacto-tier"] = "contract"' "$FIX/team-cache/configuration/provisioning.schema.json" > "$1/configuration/provisioning.schema.json"
 }
 
-section "STEP 1 (install): B runs profile idp with the starter catalog seeded"
+section "STEP 1 (install): B runs profile platform with the starter catalog seeded"
 TIMING_PHASE=install
 idp_starter_install
 idp_starter_platform
@@ -133,7 +142,7 @@ kind: Namespace
 metadata: {name: $SHARE_NS, labels: {delivery.pacto.trianalab.io/managed-by: pacto}}
 YAML
 APP_NS="$SHARE_NS" # the delivery helpers of idp-catalog-lib.sh work in APP_NS
-pass "B: profile idp, the starter catalog seeded and its Configurations Healthy; $SHARE_NS carries the managed-by label"
+pass "B: profile platform, the starter catalog seeded and its Configurations Healthy; $SHARE_NS carries the managed-by label"
 
 section "STEP 1b (publish): A authors, tests and publishes team-cache and its catalog"
 TIMING_PHASE=publish
@@ -252,6 +261,24 @@ needs_stdio() { mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | gr
 eventually 40 needs_stdio || fail "pacto_block_plan answered the agent $(mcp_tool "$MCP" "$AGENT_TOKEN" pacto_block_plan "$MCP_ARGS" | head -c 2000), want ExecuteNeedsStdio"
 pass "the agent agents/share-agent is refused ExecuteNeedsStdio for the import on B's /mcp"
 
+section "STEP 5b (overlap): an agent's second applier over Argo CD's namespace is refused ApplierOverlap"
+TIMING_PHASE=overlap
+# The agent runs the CLI with its own key, reading sources.allowedHosts from
+# its trust file (the chart's sources values): an Argo CD source claims
+# namespace payments of eu-prod, and a Flux source over it names both.
+ed25519_key "$KEYS" agent
+printf 'sources:\n  allowedHosts: [argo.acme.io]\n' > "$WORK/trust-agent.yaml"
+SRC=(--registry "$REG_HOST/acme" --trust-file "$WORK/trust-agent.yaml")
+out="$(reg "$PACTO" block publish source/argo-prod "${SRC[@]}" --sign-key "$KEYS/agent.key" --rekor-url= -o json \
+  --values-json '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}' 2>&1)" \
+  || fail "the agent could not publish the Argo CD source argo-prod: $out"
+overlap="$(reg "$PACTO" block plan source/flux-prod "${SRC[@]}" -o json \
+  --values-json '{"type":"flux","cluster":"eu-prod","namespace":"payments"}' 2>/dev/null || true)"
+{ [ "$(codes "$overlap")" = ApplierOverlap ] && [ -z "$(jq -r '.intentDigest // empty' <<<"$overlap")" ] \
+  && jq -e '.refusals[0].message | contains("argocd argo-prod") and contains("flux flux-prod")' <<<"$overlap" >/dev/null; } \
+  || fail "the Flux source over Argo CD's namespace payments was not refused ApplierOverlap naming both: $overlap"
+pass "the agent's flux-prod over namespace payments of eu-prod is refused ApplierOverlap naming argocd argo-prod"
+
 section "STEP 6 (same_codes): the same values give the same codes in A and B"
 TIMING_PHASE=same_codes
 V30='{"class":"team-cache-standard","sizeGi":30}'
@@ -358,6 +385,32 @@ up="$(plan_b offering/team-cache --start "import:$REG_HOST/a/offerings/team-cach
 [ "$(jq -r '.grade // empty' <<<"$up")" = "$A_GRADE" ] || fail "B's import plan of 2.0.0 grades $(jq -r '.grade // "nothing"' <<<"$up"), A's pacto diff $A_GRADE: $up"
 pass "A's 1.1.0 fails check 7 with VersionBumpRequired; 2.0.0 grades $A_GRADE in A's pacto diff and in B's import plan"
 
+section "STEP 10 (federation): a parent's fleet-read token reads B's federation answer and writes nothing"
+TIMING_PHASE=federation
+# B's operator mints the token into the Secret the chart names and renews it
+# (E87); a parent reads it through whatever syncs its Secrets.
+helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set dashboard.auth.tokenSignIn.fleetReadSecret=pacto-fleet-read \
+  --wait --timeout 300s >/dev/null || fail "helm upgrade with dashboard.auth.tokenSignIn.fleetReadSecret did not roll out"
+# The upgrade replaces the dashboard Pod, which ends its port-forward.
+kill "$DASH_PF_PID" 2>/dev/null || true
+wait_ready pacto-dashboard 180s >/dev/null || fail "the dashboard never rolled out after the upgrade"
+DASH_PF_PID="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)" || fail "the dashboard port-forward did not come back after the upgrade"
+minted_token() { kubectl -n "$NS" get secret pacto-fleet-read -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null; }
+minted() { [ -n "$(minted_token)" ] && kubectl -n "$NS" get secret pacto-fleet-read -o jsonpath='{.metadata.annotations.pacto\.trianalab\.io/expires-at}' | grep -q .; }
+eventually 120 minted || fail "B's operator minted no fleet-read token into Secret pacto-fleet-read: $(kubectl -n "$NS" get secret pacto-fleet-read -o yaml 2>&1 | head -20)"
+FED_TOKEN="$(minted_token)"
+DASH="http://127.0.0.1:${LOCAL_DASH_PORT}"
+fed_answer() { curl -fsS --max-time 30 -H "Authorization: Bearer $FED_TOKEN" "$DASH/api/fleet/federation"; }
+fed_reads() { fed_answer | jq -e 'has("asOf") and has("completeness") and (.services | type == "array")' >/dev/null; }
+eventually 60 fed_reads || fail "the fleet-read token did not read B's federation answer: $(fed_answer 2>&1 | head -c 1000)"
+http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST -H "Authorization: Bearer $FED_TOKEN" -H 'Content-Type: application/json' -d '{}' "$DASH$1"; }
+[ "$(http_code /api/fleet/federation)" = 405 ] || fail "a POST to /api/fleet/federation with the fleet-read token answered $(http_code /api/fleet/federation), want 405"
+[ "$(http_code /api/block/plan)" = 401 ] || fail "a POST to /api/block/plan with the fleet-read token answered $(http_code /api/block/plan), want 401"
+fed_tools="$(mcp_rpc "$MCP" "$FED_TOKEN" tools/list '{}' | jq -c '[.result.tools[]?.name]')"
+jq -e 'index("pacto_fleet_status") != null and index("pacto_block_publish") == null' <<<"$fed_tools" >/dev/null \
+  || fail "B's /mcp lists the fleet-read token $fed_tools, want the fleet tools and no write tool"
+pass "the fleet-read token reads B's federation answer ($(fed_answer | jq -r .completeness)); a POST there is 405, /api/block/plan asks for a sign-in and /mcp lists it no write tool"
+
 kill "$REG_PF_PID" "$DASH_PF_PID" 2>/dev/null || true
 echo
-echo "IDP SHARE BLOCKS PASS"
+echo "PLATFORM SHARE BLOCKS PASS"

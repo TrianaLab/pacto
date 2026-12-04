@@ -1,0 +1,25 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Trivy",
+          "version": "0.58.1",
+          "rules": [
+            {"id": "CVE-2026-0001", "properties": {"security-severity": "7.5", "tags": ["vulnerability", "security", "HIGH"]}},
+            {"id": "GHSA-xxxx-yyyy-zzzz", "properties": {"security-severity": 9.8}}
+          ]
+        }
+      },
+      "invocations": [{"executionSuccessful": true, "endTimeUtc": "2026-11-20T10:00:00Z"}],
+      "results": [
+        {"ruleId": "CVE-2026-0001", "level": "error", "message": {"text": "Package: openssl\nInstalled Version: 3.0.7\nVulnerability CVE-2026-0001\nSeverity: HIGH\nFixed Version: 3.0.8"}},
+        {"ruleId": "GHSA-xxxx-yyyy-zzzz", "level": "error", "message": {"text": "Package: lodash\nInstalled Version: 4.17.20\nFixed Version: 4.17.21"}},
+        {"ruleId": "CVE-2026-0004", "level": "warning", "message": {"text": "Package: zlib\nInstalled Version: 1.2.13"}},
+        {"ruleId": "CVE-2026-0005", "message": {"text": "Package: busybox\nInstalled Version: 1.36.1"}}
+      ]
+    }
+  ]
+}

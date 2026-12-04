@@ -307,7 +307,7 @@ tests:
   - it: NOTES points at a local dashboard when no managed dashboard runs
     template: templates/NOTES.txt
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
     asserts:
       - notMatchRegexRaw:

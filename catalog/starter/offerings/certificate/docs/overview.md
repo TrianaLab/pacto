@@ -6,10 +6,10 @@ installation's allowed ClusterIssuers.
 
 ## Before you use it
 
-The platform team runs cert-manager (`idp.certManager.install` in the
+The platform team runs cert-manager (`platform.certManager.install` in the
 Pacto operator chart installs it) and creates the ClusterIssuers. It lists
-their names in `idp.allowed.issuers` and the domains in
-`idp.allowed.domains`, then applies the `certificate` Configuration package
+their names in `platform.allowed.issuers` and the domains in
+`platform.allowed.domains`, then applies the `certificate` Configuration package
 of this catalog.
 
 The Composition reads the installation's lists from the ConfigMap

@@ -152,7 +152,7 @@ func (id *dashboardIdentity) options(o *dashboard.Options) {
 		o.OperationAccess = id.operationAccess(o.Fleet)
 	}
 	if id.cluster != nil {
-		o.Delivery = id.delivery
+		o.Delivery, o.Adoptions = id.delivery, id.adoptions
 		o.DeliveryInstalled, o.DeliveryCheckedAt = id.deliveryInstalled, id.deliveryCheckedAt
 		if id.entries != nil || id.members != nil {
 			o.DeliveryRemotes = id.remotes

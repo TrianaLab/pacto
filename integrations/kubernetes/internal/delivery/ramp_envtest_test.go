@@ -428,7 +428,7 @@ func TestStepDownStaysPerStage(t *testing.T) {
 }
 
 // TestNoPointerBeforeAPersonConfirms: a Stage Pacto created under profile
-// idp starts autonomous and asking a person for every promote, so the
+// platform starts autonomous and asking a person for every promote, so the
 // promoter's automatic promote of a new version waits for a person and the
 // OCIRepository keeps its digest until that first promote is approved.
 func TestNoPointerBeforeAPersonConfirms(t *testing.T) {

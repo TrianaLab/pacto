@@ -7,9 +7,9 @@
 #
 #   zot ($ZOT)          on the kind docker network, plain HTTP: the one
 #                       registry both clusters read and write
-#   hub ($CLUSTER)      profile idp with Crossplane and the producer installer,
+#   hub ($CLUSTER)      profile platform with Crossplane and the producer installer,
 #                       delivery with the approver signer alice joins with
-#   member ($MEMBER)    profile idp with Flux, Crossplane, the Evidence Server,
+#   member ($MEMBER)    profile platform with Flux, Crossplane, the Evidence Server,
 #                       the recorder, the Crossplane adapter and the producer
 #                       installer, the Stage invoices-staging of team-billing
 #
@@ -141,8 +141,8 @@ SETS=(--set global.imageRegistry= --set image.repository="$OP_REPO" --set image.
       --set fullnameOverride=pacto-operator --set controller.stabilizationWindow=5s --set registry="$PREG"
       --set "insecureRegistries[0]=$REG" --set "delivery.insecureRegistries[0]=$REG" --set delivery.createNamespace=false
       --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never
-      --set profile=idp --set idp.crossplane.install=true -f "$KEYS/producer-values.yaml")
-helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set idp.flux.install=true --set dashboard.enabled=false \
+      --set profile=platform --set platform.crossplane.install=true -f "$KEYS/producer-values.yaml")
+helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set platform.flux.install=true --set dashboard.enabled=false \
   --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
   --set delivery.publishers.registry=ghcr.io/acme \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG/pacto-delivery-streams" --set delivery.recorder.poll=5s \

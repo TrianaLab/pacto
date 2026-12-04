@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settle } from './ready';
+
+/** The settings kind's real document, the schema the Settings page draws its form from. */
+export const SETTINGS_SCHEMA: unknown = JSON.parse(readFileSync(fileURLToPath(new URL('../../../block/schema/settings.schema.json', import.meta.url)), 'utf8'));
 
 // G1, the transversal layout gate, and the scale fixture it runs on.
 //
@@ -373,7 +378,7 @@ export function installScaleFixture(): void {
       const secret = `${'n'.repeat(63)}/${'s'.repeat(189)}`;
       (doc.providers as Record<string, unknown>[]).push({
         id: 'installation', source: 'cluster-detection', provenance: 'declared', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Installation',
-        evidence: `profile hardened, idp; registry ${runes('ghcr.io/acme')}; tags only under the listed prefixes, referrers by digest elsewhere`, status: 'available', cluster: clusters[0],
+        evidence: `profile hardened, platform; registry ${runes('ghcr.io/acme')}; tags only under the listed prefixes, referrers by digest elsewhere`, status: 'available', cluster: clusters[0],
         usedFor: ['installation profile, target snapshot, organization index and inferred contracts; set by a person with the profile and registry values'],
         details: [[`target snapshot ${runes('ghcr.io/acme/pacto-targets')}`, `organization index ${runes('ghcr.io/acme/pacto-index')}`,
           `inferred contracts ${runes('ghcr.io/acme/pacto-inferred')}`].join('; '),
@@ -387,28 +392,28 @@ export function installScaleFixture(): void {
         usedFor: ['proposal for registryPullSecret: it needs push on <registry>/pacto-*; a pod pull Secret usually grants pull only'],
         hint: `--set registryPullSecret=${secret}`,
       });
-      // The Applier row (511-S4): no GitOps engine served under profile idp, so it
+      // The Applier row (511-S4): no GitOps engine served under profile platform, so it
       // proposes the one Flux install value, the longest hint a detected row carries.
       (doc.providers as Record<string, unknown>[]).push({
         id: 'applier', source: 'cluster-detection', provenance: 'inferred', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Applier',
         evidence: `none found none of kustomize.toolkit.fluxcd.io/v1, helm.toolkit.fluxcd.io/v2 and argoproj.io/v1alpha1 is served; no applier: install Flux or Argo CD (from API discovery, cluster ${clusters[0]})`,
-        status: 'available', cluster: clusters[0], usedFor: ['proposal for delivery in profile idp; set it on the Pacto release yourself'],
-        hint: 'Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true',
+        status: 'available', cluster: clusters[0], usedFor: ['proposal for delivery in profile platform; set it on the Pacto release yourself'],
+        hint: 'Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true',
       });
-      // The two profile idp pieces (515-S2) with their longest reasons: the Evidence
+      // The two profile platform pieces (515-S2) with their longest reasons: the Evidence
       // Server on a 253-character registry host with its trust Secret, and the recorder
       // off because its signing method fails a recorder check.
       const host = `${'h'.repeat(63)}.${'o'.repeat(63)}.${'s'.repeat(63)}.${'t'.repeat(59)}.io`;
       (doc.providers as Record<string, unknown>[]).push({
         id: 'evidence', source: 'cluster-detection', provenance: 'inferred', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Evidence',
         evidence: `on ${host} serves OCI Referrers; the trust Secret holds 2 public keys (from operator evidence gate, cluster ${clusters[0]})`,
-        status: 'available', cluster: clusters[0], usedFor: ['Evidence Server for provisioning reports (profile idp)'],
+        status: 'available', cluster: clusters[0], usedFor: ['Evidence Server for provisioning reports (profile platform)'],
         objects: [{ kind: 'Secret', namespace: 'n'.repeat(63), name: longName('pacto-operator-evidence-trust') }],
       });
       (doc.providers as Record<string, unknown>[]).push({
         id: 'recorder', source: 'cluster-detection', provenance: 'inferred', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Recorder',
         evidence: `off: the signing method fails a recorder check; see helm template with delivery.recorder.enabled=true (from chart values, cluster ${clusters[0]})`,
-        status: 'available', cluster: clusters[0], usedFor: ['signed delivery records (profile idp)'],
+        status: 'available', cluster: clusters[0], usedFor: ['signed delivery records (profile platform)'],
       });
       // A live edge-source row (509-S9): the OTLP receiver's Collector row, partial
       // with a long reason, the full receiver snippet for a 63-character namespace as its
@@ -2303,9 +2308,29 @@ export function installScaleFixture(): void {
       }
     }
   };
+  // A generated fleet (?fleet=N) is already at scale: the fixture would amend it
+  // twice, so there it amends only the adoption answers (511-S9, R-17).
+  const generated = Number(new URLSearchParams(location.search).get('fleet')) || 0;
   const wrapped: Serve = async (method, path, body) => {
-    body = engineBody(path, body);
     const route = path.split('?')[0];
+    if ((window as unknown as { __pactoAdoption?: unknown }).__pactoAdoption && method === 'GET' && route === '/api/delivery/adoptions') {
+      const doc: Record<string, unknown> = { asOf: '2026-11-24T10:00:00Z' };
+      adoptionFixture(route, path, doc);
+      return { status: 200, contentType: 'application/json', body: JSON.stringify(doc) };
+    }
+    // 511-S9: window.__pactoSettings answers the block routes the Settings page reads
+    // ('admin', 'reader' or 'gitops'), over the real settings schema handed in as
+    // window.__pactoSettingsSchema: three declarations, the newest at its longest.
+    const settingsMode = (window as unknown as { __pactoSettings?: string }).__pactoSettings;
+    if (settingsMode && route.startsWith('/api/block/')) return settingsAnswer(settingsMode, route, body);
+    if (generated) {
+      const res = await (real as Serve)(method, path, body);
+      if (res.status !== 200 || !(res.contentType || '').includes('json')) return res;
+      const doc = JSON.parse(res.body) as Record<string, unknown>;
+      adoptionFixture(route, path, doc);
+      return { ...res, body: JSON.stringify(doc) };
+    }
+    body = engineBody(path, body);
     if (flags.__pactoClusterJoin && method === 'GET' && route === '/api/fleet/clusters') {
       if (flags.__pactoClusterJoin === 'off') return { status: 404, contentType: 'application/problem+json', body: JSON.stringify({ status: 404, title: 'Not Found' }) };
       return { status: 200, contentType: 'application/json', body: JSON.stringify(clusterJoinAnswer()) };
@@ -2433,6 +2458,9 @@ export function installScaleFixture(): void {
     if (flags.__pactoAccept === 'breaks') breakStates(method, route, doc);
     else if (flags.__pactoAccept) acceptProposals(route, doc);
     provisionFixture(method, route, doc);
+    adoptionFixture(route, path, doc);
+    const settingsOn = (window as unknown as { __pactoSettings?: string }).__pactoSettings;
+    if (settingsOn && route === '/api/capabilities') Object.assign(doc, { blocks: true, settingsWrite: settingsOn !== 'reader' });
     return { ...res, body: JSON.stringify(doc) };
   };
   // 515-S5: window.__pactoProvision picks one provisioning answer at its longest: a
@@ -2470,6 +2498,93 @@ export function installScaleFixture(): void {
         Object.assign(st, [{ conformance: 'mismatch', mismatches: paths }, { conformance: 'mismatch', wrap: 'observe', mismatches: paths },
           { wrap: 'ready-to-manage', mismatches: [] }][k++ % 3]);
       }
+    }
+  }
+  function settingsAnswer(mode: string, route: string, body: string | null): ServeResult {
+    const ok = (doc: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(doc) });
+    const schema = (window as unknown as { __pactoSettingsSchema?: Record<string, unknown> }).__pactoSettingsSchema ?? {};
+    const reg = `ghcr.io/acme/${longName('platform')}`.slice(0, 120);
+    const base: Record<string, unknown> = { replicaCount: 2, registry: reg, declare: { trustedRoot: longName('trusted-root') } };
+    if (route === '/api/block/get') return ok({ kind: 'settings', name: 'settings', ref: 'settings', inputSchema: schema });
+    if (route === '/api/block/list') {
+      return ok({ hidden: 0, pinned: false, blocks: [3, 2, 1].map((n) => ({ kind: 'settings', name: 'pacto-settings',
+        ref: `oci://${reg}/pacto-settings:settings-${n}@sha256:${String(n).repeat(64)}`, values: n === 3 ? base : {} })) });
+    }
+    if (route === '/api/block/plan') {
+      const values = (JSON.parse(body || '{}') as { values?: Record<string, unknown> }).values ?? {};
+      const flat = (o: Record<string, unknown>, p = '', out: Record<string, string> = {}) => {
+        for (const [k, v] of Object.entries(o)) {
+          const key = p ? `${p}.${k}` : k;
+          if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) flat(v as Record<string, unknown>, key, out); else out[key] = JSON.stringify(v);
+        }
+        return out;
+      };
+      const was = flat(base), now = flat(values);
+      const changed = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => was[k] !== now[k]).sort();
+      const sensitive: string[] = [];
+      const walk = (n: Record<string, unknown>, at: string) => {
+        if (n['x-pacto-tier'] === 'sensitive-person') sensitive.push(at);
+        for (const [k, v] of Object.entries((n.properties as Record<string, Record<string, unknown>>) ?? {})) walk(v, at ? `${at}.${k}` : k);
+      };
+      walk(schema, '');
+      const personKeys = changed.filter((k) => sensitive.some((x) => k === x || k.startsWith(`${x}.`)));
+      const yaml = Object.entries(now).map(([k, v]) => `${k}: ${v}`).join('\n');
+      const ownedBy = mode === 'gitops' ? `Argo CD Application argocd/${longName('pacto-operator')}` : '';
+      return ok({ kind: 'settings', changed, personKeys, needsPerson: personKeys.length ? ['SettingNeedsPerson'] : undefined, intentDigest: `sha256:${'7e'.repeat(32)}`, ownedBy: ownedBy || undefined,
+        declarations: ownedBy ? `ownedBy: ${ownedBy}\nchanged: [${changed.join(', ')}]\nhelm: helm upgrade pacto oci://ghcr.io/trianalab/charts/pacto-operator -n pacto --reuse-values -f settings.yaml\nvalues:\n${yaml}` : yaml });
+    }
+    if (route === '/api/block/publish') return ok({ ref: `oci://${reg}/pacto-settings:settings-4`, draft: false });
+    return { status: 404, contentType: 'application/problem+json', body: JSON.stringify({ status: 404, title: 'Not Found' }) };
+  }
+  // 511-S9: window.__pactoAdoption answers the adoption surfaces at their longest, with
+  // no demo data: 120 declared objects (OCIOps and gate, a refused one, the first one's
+  // switch waiting on the held demo change) over two pages and partial with two unlisted
+  // namespaces; the held change's Objects figure with every group full; and an observe
+  // install whose First value card names real items and an unknown; over a generated
+  // fleet, one declared object per service and the fleet's own first risks. 'nodelivery'
+  // answers as a host without delivery, for the service page's Adoption line.
+  function adoptionFixture(route: string, path: string, doc: Record<string, unknown>) {
+    const mode = (window as unknown as { __pactoAdoption?: boolean | 'nodelivery' }).__pactoAdoption;
+    if (!mode) return;
+    const at63 = (x: string) => (x + '-' + 'x'.repeat(63)).slice(0, 63);
+    const digest = `sha256:${'9f2c'.repeat(16)}`;
+    if (route === '/api/capabilities') {
+      if (mode === 'nodelivery') doc.delivery = false;
+      const inst = doc.installation as { profile?: Record<string, unknown> } | undefined;
+      if (inst?.profile) inst.profile.value = ['observe'];
+    }
+    if (route === '/api/delivery/adoptions') {
+      const all = Array.from({ length: generated || 120 }, (_, i) => {
+        const ns = i === 0 ? 'test' : at63(`payments-production-${i % 7}`);
+        const row: Record<string, unknown> = { object: { kind: ['Application', 'Kustomization', 'HelmRelease'][i % 3], namespace: ns, name: i === 0 ? 'payments' : at63(`payments-settlement-${i}`) },
+          step: i % 2 === 0 ? 'oci' : 'gate', gate: ['clear', 'blocked', 'unverified', undefined][i % 4], asOf: '2026-11-24T10:00:00Z',
+          revert: i % 2 === 0 ? 'remove the annotation; Pacto plans the return to the recorded source' : 'remove the annotation; the gate stops' };
+        if (i === 0) Object.assign(row, { stage: 'payments', service: longName('payments-service'), operation: 'pay-agent-promote-17', approval: 'a person approves the source switch' });
+        // window.__pactoAdoptionLive: a live update, the first switch approved meanwhile.
+        if (i === 0 && (window as unknown as { __pactoAdoptionLive?: boolean }).__pactoAdoptionLive) row.approval = '';
+        if (i === 2) row.refusal = { code: 'NoSignedBundle', path: 'metadata.annotations[pacto.trianalab.io/delivery]', message: longName('no signed bundle of the version that runs'),
+          closest: 'oci', cli: `pacto block plan adoption/${at63('payments-settlement-2')} --kind HelmRelease --namespace ${at63('payments-production-2')}`, mcp: 'pacto_block_plan' };
+        return row;
+      });
+      const qs = new URLSearchParams(path.split('?')[1] ?? '');
+      const offset = Number(qs.get('offset') || 0), limit = Number(qs.get('limit') || 50);
+      Object.assign(doc, { adoptions: all.slice(offset, offset + limit), total: all.length, offset, completeness: 'partial', reason: undefined,
+        unlisted: ['Applications in vault', `Kustomizations in ${at63('payments-production-eu-west')}`] });
+      if (offset + limit < all.length) doc.nextOffset = offset + limit; else delete doc.nextOffset;
+    }
+    if (route === '/api/delivery/operations/test/pay-agent-promote-17') {
+      const ref = (i: number, kind = 'Deployment') => ({ kind, namespace: at63('payments-production'), name: at63(`payments-settlement-${i}`) });
+      const objects = { added: Array.from({ length: 50 }, (_, i) => ref(i, 'ConfigMap')), addedCount: 62, removed: Array.from({ length: 5 }, (_, i) => ref(i, 'Secret')), removedCount: 5,
+        changed: Array.from({ length: 20 }, (_, i) => ({ object: ref(i), paths: Array.from({ length: 20 }, (_, j) => longName(`spec.template.spec.containers[0].env[${j}].value`)) })), changedCount: 20,
+        unknown: Array.from({ length: 4 }, (_, i) => longName(`templates/job-${i}.yaml: a chart template Pacto does not render`)), unknownCount: 4, unchanged: 1200, completeness: 'partial' };
+      const source = { from: { kind: 'git', url: `https://git.acme.internal/${longName('payments')}.git`, revision: 'main', path: 'deploy/production/' }, to: { kind: 'oci', url: `oci://ghcr.io/acme/${longName('payments-deploy')}`, revision: digest, path: '.' } };
+      const e = doc.explanation as Record<string, unknown> | undefined;
+      if (e) { e.objects = objects; (e.spec as Record<string, unknown>).source = source; }
+    }
+    if (route === '/api/fleet/overview' && !generated) { // a generated fleet's first risks are its own
+      const items = (n: number, inferred: boolean) => Array.from({ length: n }, (_, i) => ({ kind: 'service', key: `default/k8s:${longName(`risk-${n}-${i}`)}`, label: longName(`risk-${n}-${i}`),
+        href: `/fleet/services/${encodeURIComponent(`default/k8s:${longName(`risk-${n}-${i}`)}`)}`, declaration: inferred && i > 0 ? 'inferred' : 'declared' }));
+      doc.firstRisks = { undeclaredCalls: { count: 0, unknown: 'no trace source' }, outOfRange: { count: 1840, items: items(3, false) }, unowned: { count: 1060, items: items(2, true) } };
     }
   }
   Object.defineProperty(window, '__pactoServe', {
@@ -3327,7 +3442,47 @@ const createdService = async (page: Page) => {
 // `list` marks list views, where L3 holds the list within 600px or the figure folds.
 // full: the route runs only under PACTO_LAYOUT_FULL, in the desktop group. fleet: the
 // demo serves a generated fleet of that many services (?fleet=N), with no scale fixture.
-export type Route = { name: string; hash?: string; list?: boolean; full?: boolean; fleet?: number; open?: (page: Page) => Promise<void> };
+// adoptionRoute opens hash with the 511-S9 adoption fixture on (mode) and waits for the
+// block testid; open unfolds a collapsed block. A hash may lead with ?fleet=N.
+export const adoptionRoute = (hash: string, testid: string, open = false, mode: true | 'nodelivery' = true) => async (page: Page) => {
+  await page.addInitScript((m) => { (window as unknown as { __pactoAdoption?: unknown }).__pactoAdoption = m; }, mode);
+  await page.goto(hash);
+  await page.reload(); // the init script only runs on a new document
+  // A generated fleet (?fleet=N) is built at boot, so the wait covers the build.
+  await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
+  const block = page.getByTestId(testid).first();
+  await expect(block).toBeVisible({ timeout: hash.includes('?fleet=') ? 300_000 : 30_000 });
+  if (open) await block.locator(':scope > summary').click();
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+};
+
+// settingsRoute opens the Settings page on the settings fixture (mode); pending makes a
+// change (a number, a sensitive key and a long text) and previews its plan.
+export const settingsRoute = (mode: 'admin' | 'reader' | 'gitops', pending = false) => async (page: Page) => {
+  await page.addInitScript(([m, schema]) => { Object.assign(window, { __pactoSettings: m, __pactoSettingsSchema: schema }); }, [mode, SETTINGS_SCHEMA] as const);
+  await page.goto('/#/settings');
+  await page.reload(); // the init script only runs on a new document
+  await expect(page.getByTestId('settings-group').first()).toBeVisible({ timeout: 30_000 });
+  if (!pending) await page.getByTestId('settings-group').first().locator('summary').click();
+  if (pending) {
+    await page.getByTestId('settings-search').fill('trustedRoot');
+    await page.locator('#set-declare-trustedRoot').fill(`${'x'.repeat(40)}-${'y'.repeat(80)}`);
+    await page.locator('#set-declare-trustedRoot').press('Tab');
+    await page.getByTestId('settings-search').fill('replicaCount');
+    await page.locator('#set-replicaCount').fill('3');
+    await page.locator('#set-replicaCount').press('Tab');
+    await page.getByTestId('settings-search').fill('');
+    await page.getByTestId('settings-preview').click();
+    await expect(page.getByTestId('settings-plan')).toBeVisible({ timeout: 30_000 });
+  }
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+};
+
+// adoption: a generated-fleet route that still installs the scale fixture, which there
+// amends only the adoption answers.
+export type Route = { name: string; hash?: string; list?: boolean; full?: boolean; fleet?: number; adoption?: boolean; open?: (page: Page) => Promise<void> };
 // 509-S3: the grouped inferred service billing-worker, reached through its real href.
 async function openGroupedInferred(page: Page): Promise<void> {
   await page.goto('/#/fleet/services?declaration=inferred&group=5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11%2Fargocd%2Fshop%2Fshop');
@@ -4461,6 +4616,20 @@ export const ROUTES: Route[] = [
       await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
+  // 511-S9: the adoption surfaces at their longest (window.__pactoAdoption, above).
+  { name: 'delivery, adoption block', open: adoptionRoute('/#/delivery/environments', 'adoption-block', true) },
+  { name: 'my work, first value', open: adoptionRoute('/#/fleet', 'first-value') },
+  { name: 'operation, objects diff', open: adoptionRoute('/#/delivery/changes/test/pay-agent-promote-17', 'objects-diff') },
+  { name: 'service page, adoption line', open: adoptionRoute('/#/fleet/services/payments-service', 'adoption-line') },
+  { name: 'service page, adoption line, delivery off', open: adoptionRoute('/#/fleet/services/payments-service', 'adoption-line', false, 'nodelivery') },
+  // 511-S9: the Settings page over the real settings schema, and with a pending change previewed.
+  { name: 'settings', open: settingsRoute('admin') },
+  { name: 'settings pending', open: settingsRoute('admin', true) },
+  // R-17: the same four over 3000 generated services, in the full matrix only.
+  { name: 'delivery, adoption block 3000', full: true, fleet: 3000, adoption: true, open: adoptionRoute('/?fleet=3000#/delivery/environments', 'adoption-block', true) },
+  { name: 'my work, first value 3000', full: true, fleet: 3000, adoption: true, open: adoptionRoute('/?fleet=3000#/fleet', 'first-value') },
+  { name: 'operation, objects diff 3000', full: true, fleet: 3000, adoption: true, open: adoptionRoute('/?fleet=3000#/delivery/changes/test/pay-agent-promote-17', 'objects-diff') },
+  { name: 'service page, adoption line 3000', full: true, fleet: 3000, adoption: true, open: adoptionRoute('/?fleet=3000#/fleet/services/platform-00000', 'adoption-line') },
   // 515-S7: inferred golden paths a catalog holds, muted rows in the Golden paths table;
   // Accept opens the Declare panel on the page; a signing login comes back to it.
   { name: 'golden paths, inferred from a catalog', list: true, open: async (page) => { await page.goto('/#/fleet/golden-paths?declaration=inferred'); await expect(page.locator('[data-testid=golden-path-list] tbody tr').first()).toHaveClass(/gp-inferred/, { timeout: 30_000 }); } },

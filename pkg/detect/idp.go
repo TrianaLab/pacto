@@ -5,7 +5,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// EvidencePiece is the profile idp Evidence Server row: state (on, off or
+// EvidencePiece is the profile platform Evidence Server row: state (on, off or
 // unknown) and why, the objects it read (the trust Secret goes there, never
 // in why) and the detection's completeness and reason.
 func EvidencePiece(state, why string, objects []Object, completeness, reason string) Entry {
@@ -14,20 +14,20 @@ func EvidencePiece(state, why string, objects []Object, completeness, reason str
 }
 
 // RecorderStates are the values of the operator's --idp-recorder flag: what
-// the chart decided about the delivery recorder under profile idp.
+// the chart decided about the delivery recorder under profile platform.
 var RecorderStates = []string{"on", "off", "no-signer", "no-streams", "signer-incomplete", "delivery-off"}
 
 // recorderWhy says why the recorder is in each of RecorderStates.
 var recorderWhy = map[string]string{
 	"on":                "signs every concluded operation",
-	"off":               "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile idp decide",
+	"off":               "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile platform decide",
 	"no-signer":         "no signing method is set; set one of delivery.recorder.signing",
 	"no-streams":        "no streams repository; set registry",
 	"signer-incomplete": "the signing method fails a recorder check; see helm template with delivery.recorder.enabled=true",
-	"delivery-off":      "profile hardened renders no Pacto delivery",
+	"delivery-off":      "scope namespace renders no Pacto delivery",
 }
 
-// RecorderPiece is the profile idp recorder row of state, one of
+// RecorderPiece is the profile platform recorder row of state, one of
 // RecorderStates: on, or off and why. Any other state is unknown.
 func RecorderPiece(state string) Entry {
 	why, ok := recorderWhy[state]
@@ -41,7 +41,7 @@ func RecorderPiece(state string) Entry {
 	return Entry{Kind: "recorder", Value: value, Evidence: why, Source: "chart values", Completeness: Complete}
 }
 
-// ProvisionerPiece is the profile idp provider adapter row: state (on, off or
+// ProvisionerPiece is the profile platform provider adapter row: state (on, off or
 // unknown) and why, the details (the Evidence Server's reason when it is off
 // for that reason) and the detection's completeness and reason.
 func ProvisionerPiece(state, why string, details []string, completeness, reason string) Entry {
@@ -50,18 +50,18 @@ func ProvisionerPiece(state, why string, details []string, completeness, reason 
 }
 
 // NamespaceGuardStates are the values of the operator's --idp-namespace-guard
-// flag: what the chart decided about the namespace guard under profile idp.
+// flag: what the chart decided about the namespace guard under profile platform.
 var NamespaceGuardStates = []string{"on", "off", "adapter-disabled", "crossplane-namespace-unset", "hardened"}
 
 // namespaceGuardWhy says why the chart left the guard off in each state but on.
 var namespaceGuardWhy = map[string]string{
-	"off":                        "idp.namespaceGuard.enabled is false",
+	"off":                        "platform.namespaceGuard.enabled is false",
 	"adapter-disabled":           "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on",
-	"crossplane-namespace-unset": "no Crossplane namespace: set idp.crossplane.install or idp.namespaceGuard.crossplaneNamespace",
-	"hardened":                   "profile hardened renders no namespace guard",
+	"crossplane-namespace-unset": "no Crossplane namespace: set platform.crossplane.install or platform.namespaceGuard.crossplaneNamespace",
+	"hardened":                   "scope namespace renders no namespace guard",
 }
 
-// NamespaceGuardPiece is the profile idp namespace guard row. State on is
+// NamespaceGuardPiece is the profile platform namespace guard row. State on is
 // what the operator read from the cluster (why adds to the evidence), off with
 // a why is a cluster read that found the guard does not refuse, unknown is a
 // failed read (why is the reason) and the other NamespaceGuardStates come from

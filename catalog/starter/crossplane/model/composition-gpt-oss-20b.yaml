@@ -40,7 +40,7 @@ spec:
             kind: ExtraResources
             requirements:
               allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
-            {{- /* The models the installation of this environment allows (idp.allowed.models): a raw XR for any other composes nothing. */}}
+            {{- /* The models the installation of this environment allows (platform.allowed.models): a raw XR for any other composes nothing. */}}
             {{- $class := "gpt-oss-20b" }}
             {{- $reason := "" }}
             {{- $message := "" }}
@@ -50,7 +50,7 @@ spec:
             {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
             {{- else if not (has $class (default (list) (fromYaml (dig "resource" "data" "models" "[]" (index $lists 0))))) }}
             {{- $reason = "ClassNotOffered" }}
-            {{- $message = printf "model %s is not in this installation's idp.allowed.models" $class }}
+            {{- $message = printf "model %s is not in this installation's platform.allowed.models" $class }}
             {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1

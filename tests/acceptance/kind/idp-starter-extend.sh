@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Kind acceptance for extending IDP mode (#609): the organization's own
+# Kind acceptance for extending platform mode (#609): the organization's own
 # offerings appear and work exactly like the copied starter ones, a starter
 # offering is replaced or removed with registry and cluster operations only,
 # one contract consumes the organization's own offering beside the starter
-# exposure offerings on Envoy Gateway, and IDP mode works with no catalog at
+# exposure offerings on Envoy Gateway, and platform mode works with no catalog at
 # all. The operator image and the chart stay the
 # same digests from the first step to the last.
 #
@@ -21,12 +21,12 @@
 # that provider signed, so no ambient or CI token signs as her.
 #
 # It proves against the cluster, in this order:
-#   1. install: one helm install with profile idp; the operator image and the
+#   1. install: one helm install with profile platform; the operator image and the
 #      chart digests are recorded;
 #   2. no_pack: with no catalog, the operator runs, pacto block list --kind
 #      offering is empty and complete, pacto fleet offerings is empty and
 #      complete, a user-authored XRD becomes an inferred offering, and the
-#      chart refuses the idp values under profile default and names no
+#      chart refuses the platform values under profile govern and names no
 #      catalog there;
 #   3. extend: the catalog is copied; pacto validate refuses an open
 #      offering schema (OfferingSchemaOpen) and a default outside its range
@@ -132,7 +132,7 @@ environments:
 YAML
 }
 
-section "STEP 1 (install): one helm install with profile idp from one packaged chart"
+section "STEP 1 (install): one helm install with profile platform from one packaged chart"
 TIMING_PHASE=install
 IDP_CHART="$(package_chart "$PACTO_CHART")"
 idp_starter_install
@@ -145,7 +145,7 @@ CHART_AT_START="$(chart_sum)"
 [ -n "$IMAGES_AT_START" ] || fail "the operator runs no pod with an image ID"
 pass "the operator runs $IMAGES_AT_START from the chart $CHART_AT_START"
 
-section "STEP 2 (no_pack): IDP mode with no catalog"
+section "STEP 2 (no_pack): platform mode with no catalog"
 TIMING_PHASE=no_pack
 mkdir -p "$WORK/inventory"
 cat > "$WORK/inventory/pacto.yaml" <<YAML
@@ -169,17 +169,17 @@ eventually 60 kubectl apply -f "$FIX/redis-cache/xrd.yaml" >/dev/null || fail "t
 eventually 180 inferred_has redis-cache || fail "the redis-cache XRD never became an inferred offering: $(inferred | jq -c '[.offerings[] | .inferredOffering] , .limitations')"
 pass "the user-authored XRD rediscaches.cache.acme.io is the inferred offering redis-cache: $(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from')"
 helm get values "$IDP_RELEASE" -n "$NS" -o yaml > "$WORK/release-values.yaml"
-if out="$(helm template "$IDP_RELEASE" "$IDP_CHART" -n "$NS" -f "$WORK/release-values.yaml" --set profile=default 2>&1)"; then
-  fail "the idp values rendered under profile default"
+if out="$(helm template "$IDP_RELEASE" "$IDP_CHART" -n "$NS" -f "$WORK/release-values.yaml" --set profile=govern 2>&1)"; then
+  fail "the platform values rendered under profile govern"
 fi
-grep -q 'needs profile idp' <<<"$out" || fail "the idp values under profile default were not refused for the profile: $out"
-awk '/^idp:/ { skip = 1; next } /^[^ ]/ { skip = 0 } !skip' "$WORK/release-values.yaml" > "$WORK/default-values.yaml"
-rendered="$(helm install pacto-default-check "$IDP_CHART" -n "$NS" -f "$WORK/default-values.yaml" --set profile=default --dry-run=client 2>&1)" \
-  || fail "the chart did not render under profile default: $rendered"
-if grep -q 'Source: pacto-operator/templates/idp/' <<<"$rendered" || grep -Eq -- '- --(idp|allowed)-' <<<"$rendered" || grep -q 'offering catalog' <<<"$rendered"; then
-  fail "profile default renders an idp object, an idp flag or the catalog line: $(grep -E 'templates/idp/|--(idp|allowed)-|offering catalog' <<<"$rendered")"
+grep -q 'needs profile platform' <<<"$out" || fail "the platform values under profile govern were not refused for the profile: $out"
+awk '/^platform:/ { skip = 1; next } /^[^ ]/ { skip = 0 } !skip' "$WORK/release-values.yaml" > "$WORK/default-values.yaml"
+rendered="$(helm install pacto-default-check "$IDP_CHART" -n "$NS" -f "$WORK/default-values.yaml" --set profile=govern --dry-run=client 2>&1)" \
+  || fail "the chart did not render under profile govern: $rendered"
+if grep -q 'Source: pacto-operator/templates/idp/' <<<"$rendered" || grep -Eq -- '- --(platform|allowed)-' <<<"$rendered" || grep -q 'offering catalog' <<<"$rendered"; then
+  fail "profile govern renders an platform object, an platform flag or the catalog line: $(grep -E 'templates/idp/|--(platform|allowed)-|offering catalog' <<<"$rendered")"
 fi
-pass "under profile default the chart refuses the idp values and, without them, renders no idp object and names no catalog"
+pass "under profile govern the chart refuses the platform values and, without them, renders no platform object and names no catalog"
 
 section "STEP 3 (extend): the catalog, the organization's own offerings and a consumer"
 TIMING_PHASE=extend
@@ -397,4 +397,4 @@ pass "digests: operator image $IMAGES_AT_END and chart $CHART_AT_END unchanged"
 
 kill "$REG_PF_PID" "$EV_PF_PID" "$PUB_PF_PID" "$SIGSTORE_PID" 2>/dev/null || true
 echo
-echo "IDP STARTER EXTEND PASS"
+echo "PLATFORM STARTER EXTEND PASS"

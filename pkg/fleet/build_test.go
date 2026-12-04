@@ -467,7 +467,7 @@ func TestSBOMSummary_BucketsPartitionThePackagePopulation(t *testing.T) {
 	fsys := fstest.MapFS{"sbom/sbom.spdx.json": {Data: []byte(spdxDoc([][2]string{
 		{"a", "MIT"}, {"b", "MIT"}, {"c", "Apache-2.0"}, {"d", ""}, {"e", "  "},
 	}))}}
-	s, err := sbomSummary(fsys)
+	s, _, err := sbomSummary(fsys)
 	if err != nil {
 		t.Fatalf("sbomSummary: %v", err)
 	}
@@ -498,7 +498,7 @@ func TestSBOMSummary_FoldsTheLongTailInsteadOfDroppingIt(t *testing.T) {
 	for i := 0; i < maxSBOMLicenses+7; i++ {
 		pkgs = append(pkgs, [2]string{fmt.Sprintf("p%02d", i), fmt.Sprintf("lic-%02d", i)})
 	}
-	s, err := sbomSummary(fstest.MapFS{"sbom/sbom.spdx.json": {Data: []byte(spdxDoc(pkgs))}})
+	s, _, err := sbomSummary(fstest.MapFS{"sbom/sbom.spdx.json": {Data: []byte(spdxDoc(pkgs))}})
 	if err != nil {
 		t.Fatalf("sbomSummary: %v", err)
 	}
@@ -523,7 +523,7 @@ func TestSBOMSummary_AbsentBundleInventoryIsNotAnError(t *testing.T) {
 		"no sbom/":   fstest.MapFS{"docs/x.md": {Data: []byte("x")}},
 		"no sbom in": fstest.MapFS{"sbom/README.txt": {Data: []byte("x")}},
 	} {
-		s, err := sbomSummary(fsys)
+		s, _, err := sbomSummary(fsys)
 		if s != nil || err != nil {
 			t.Errorf("%s: got (%+v, %v), want (nil, nil)", name, s, err)
 		}

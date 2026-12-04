@@ -44,6 +44,12 @@ type capabilitiesOutput struct {
 		// PortalCreateURL is where a configured developer portal creates a
 		// service; the Create service panel offers it first.
 		PortalCreateURL string `json:"portalCreateURL,omitempty" doc:"Where the configured developer portal creates a service; empty without one"`
+		// Blocks: the block routes are served; SettingsWrite: this caller
+		// may also plan and publish the installation's settings here (a
+		// local dashboard with block writes; a shared one plans a block
+		// only from a subject, so its Settings page is read-only).
+		Blocks        bool `json:"blocks" doc:"The building-block routes (/api/block/*) are served"`
+		SettingsWrite bool `json:"settingsWrite" doc:"This caller may plan and publish the installation's settings from this dashboard"`
 		// Installation is the one answer pacto_capabilities gives too.
 		Installation fleet.Installation `json:"installation" doc:"How this installation runs: its profile, registry, delivery, provisioning engine, clusters and MCP endpoint, each with where Pacto learned it and when"`
 	}
@@ -106,8 +112,18 @@ func (s *Server) capabilities(ctx context.Context, _ *struct{}) (*capabilitiesOu
 	out.Body.DeclareTemplate = out.Body.Declare && s.opts.Declare.MayDeclareTemplate(ctx)
 	out.Body.CreateService = s.opts.CreateService != nil && s.declares(ctx) && !s.authState(ctx).FleetOnly
 	out.Body.PortalCreateURL = s.opts.PortalCreateURL
+	out.Body.Blocks, out.Body.SettingsWrite = s.blockCapabilities(a.Mode)
 	out.Body.Installation = q.Installation(in)
 	return out, nil
+}
+
+// blockCapabilities is whether the block routes are served and whether the
+// caller may plan and publish the installation's settings here: a local
+// dashboard with block writes (a shared one plans a block only from a
+// subject in the viewer's view).
+func (s *Server) blockCapabilities(mode string) (blocks, settingsWrite bool) {
+	blocks = s.opts.Blocks != nil
+	return blocks, blocks && s.opts.BlockWrites != nil && mode == "local"
 }
 
 // installationInput is what this dashboard knows for capabilities.installation:
@@ -477,6 +493,8 @@ func (s *Server) fleetFederation(ctx context.Context, in *fleetFederationInput) 
 
 type fleetInstallationsInput struct {
 	Installation string `query:"installation" doc:"One child installation: its services by domain, paged"`
+	Text         string `query:"text" doc:"With installation, the child's services whose name or domain holds this text"`
+	Service      string `query:"service" doc:"With installation, the one child service of this name or domain/name; absent from the child answers 404"`
 	Limit        int    `query:"limit"`
 	Offset       int    `query:"offset"`
 }
@@ -490,7 +508,7 @@ func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsI
 	if err != nil {
 		return nil, err
 	}
-	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Limit: in.Limit, Offset: in.Offset})
+	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Text: in.Text, Service: in.Service, Limit: in.Limit, Offset: in.Offset})
 	if err != nil {
 		return nil, huma.Error404NotFound(err.Error())
 	}

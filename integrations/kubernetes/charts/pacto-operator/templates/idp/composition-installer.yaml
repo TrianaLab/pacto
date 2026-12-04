@@ -1,27 +1,28 @@
 {{- /*
 The installer identity of the starter compositions that install a chart
-through Flux (vcluster, cache and pacto-installation), under profile idp.
+through Flux (vcluster, cache and pacto-installation), under profile platform.
 Each composes a HelmRelease that runs as the ServiceAccount
 pacto-composition-installer of its own namespace (the chart's Flux runs
 helm-controller with --default-service-account=default) and composes no
 RBAC: the producer installer's composed-access policy refuses a composed
 ServiceAccount, Role or RoleBinding. The chart renders it, a Role and a
 RoleBinding in pacto-environments, where the adapter writes the composites
-of environments, and in each namespace idp.compositionInstaller.namespaces
+of environments, and in each namespace platform.compositionInstaller.namespaces
 lists. The chart creates pacto-environments (kept on uninstall, labelled as
-a namespace Pacto manages) except under profile hardened, which creates no
-namespace; a listed namespace must exist.
+a namespace Pacto manages); a listed namespace must exist. Under scope
+namespace (formerly profile hardened) it renders none of it, as it renders
+no Crossplane adapter and no producer installer there: no environment is
+provisioned, so compositionInstaller.namespaces does nothing.
 
 The Role is what the vcluster and Valkey charts install in that namespace,
 Helm's release storage among it, so the installer reads Secrets there,
 the produced clusters' admin kubeconfigs too: it is the composition's own
 account (KB-S13-1), and no other chart ServiceAccount reads them.
 */}}
-{{- if include "pacto-operator.idp" . }}
+{{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}
 {{- $name := "pacto-composition-installer" }}
 {{- $labels := include "pacto-operator.labels" . }}
-{{- $namespaces := uniq (prepend (dig "compositionInstaller" "namespaces" list (.Values.idp | default dict)) "pacto-environments") }}
-{{- if not (include "pacto-operator.hardened" .) }}
+{{- $namespaces := uniq (prepend (dig "compositionInstaller" "namespaces" list (.Values.platform | default dict)) "pacto-environments") }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -32,7 +33,6 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
     delivery.pacto.trianalab.io/managed-by: pacto
-{{- end }}
 {{- range $ns := $namespaces }}
 ---
 {{ include "pacto-operator.serviceAccount" (dict "name" $name "namespace" $ns "labels" $labels "sa" dict) }}

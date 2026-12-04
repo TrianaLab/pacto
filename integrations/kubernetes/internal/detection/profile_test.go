@@ -14,28 +14,29 @@ import (
 
 func TestParseProfile(t *testing.T) {
 	for _, tc := range []struct {
-		in, err string
-		want    []string
+		level, scope, err string
+		want              []string
 	}{
-		{in: "", want: []string{"default"}},
-		{in: "default", want: []string{"default"}},
-		{in: "hardened", want: []string{"hardened"}},
-		{in: "idp", want: []string{"idp"}},
-		{in: "idp,hardened", want: []string{"hardened", "idp"}},
-		{in: "idp,idp", want: []string{"idp"}},
-		{in: " hardened , ", want: []string{"hardened"}},
-		{in: "secure", err: "profile takes default, hardened or idp: got secure"},
-		{in: "default,idp", err: "profile default stands alone"},
+		{want: []string{"govern"}},
+		{level: "govern", scope: "cluster", want: []string{"govern"}},
+		{level: " platform ", want: []string{"platform"}},
+		{level: "observe", want: []string{"observe"}},
+		{level: "platform", scope: "namespace", want: []string{"platform", "namespace"}},
+		{level: "observe", scope: "namespace", want: []string{"observe", "namespace"}},
+		{level: "default", err: "profile default is now govern: set --profile=govern"},
+		{level: "hardened", err: "profile hardened is now scope namespace: set --scope=namespace"},
+		{level: "secure", err: "profile takes observe, govern or platform: got secure"},
+		{level: "govern", scope: "tenant", err: "scope takes cluster or namespace: got tenant"},
 	} {
-		got, err := ParseProfile(tc.in)
+		got, err := ParseProfile(tc.level, tc.scope)
 		if tc.err != "" {
 			if err == nil || err.Error() != tc.err {
-				t.Errorf("ParseProfile(%q) error = %v, want %q", tc.in, err, tc.err)
+				t.Errorf("ParseProfile(%q, %q) error = %v, want %q", tc.level, tc.scope, err, tc.err)
 			}
 			continue
 		}
 		if err != nil || !slices.Equal(got, tc.want) {
-			t.Errorf("ParseProfile(%q) = %v, %v; want %v", tc.in, got, err, tc.want)
+			t.Errorf("ParseProfile(%q, %q) = %v, %v; want %v", tc.level, tc.scope, got, err, tc.want)
 		}
 	}
 }

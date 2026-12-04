@@ -1,0 +1,97 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// TestLadderAndGatesPublishSignedAndReadBack: a person publishes a gate
+// and the platform map through the kernel; the installation then reads
+// the map (with its digest) and each gate's type, a second gate of that
+// type on a step is GateAlreadyOnStep, and a map published over a map the
+// plan did not read is VersionConflict.
+func TestLadderAndGatesPublishSignedAndReadBack(t *testing.T) {
+	e := newSettingsEnv(t)
+	k := e.svc.BlockKernel()
+	publish := func(bc BlockCaller, c block.Change) (block.Ref, error) {
+		t.Helper()
+		c.Registry = e.registry
+		ctx := WithBlockCaller(t.Context(), bc)
+		p, err := k.PlanChange(ctx, c)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return k.Publish(ctx, p, block.Approval{})
+	}
+	gate := func(name string, v map[string]any) block.Change {
+		return block.Change{Kind: block.KindPolicy, Name: name, Edit: &block.Edit{Values: v}}
+	}
+	if r, err := publish(e.person, gate("release", map[string]any{"type": "approval", "approvers": []any{"team:release"}})); err != nil || r.Version != "release-1" || r.Repo != e.registry+"/"+oci.GatesRepository {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := publish(e.person, gate("score", map[string]any{"type": "readiness", "minScore": 80})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := publish(e.person, gate("", map[string]any{"type": "readiness", "minScore": 1})); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a gate with no name: %v", err)
+	}
+	if r, err := publish(e.agent, gate("cab", map[string]any{"type": "approval", "approvers": []any{"team:cab"}})); codeOf(err) != refusal.SettingNeedsPerson {
+		t.Fatalf("an agent published a gate: %+v %v", r, err)
+	}
+	gates, err := e.svc.InstalledGates(t.Context(), e.registry)
+	if err != nil || len(gates) != 2 || gates["release"] != "approval" || gates["score"] != "readiness" {
+		t.Fatalf("%v %v", gates, err)
+	}
+	gateDeleted(t, e, publish)
+	ladderPublished(t, e, publish, gates)
+}
+
+// gateDeleted deletes the score gate no ladder step uses by publishing its
+// empty declaration, and reads only the release gate back.
+func gateDeleted(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.Change) (block.Ref, error)) {
+	t.Helper()
+	removed := e.person
+	removed.Map = &block.PlatformMap{} // no step references score
+	if r, err := publish(removed, block.Change{Kind: block.KindPolicy, Name: "score", Action: block.ActionDelete}); err != nil || r.Version != "score-2" {
+		t.Fatalf("deleting a gate no step uses: %+v %v", r, err)
+	}
+	if after, err := e.svc.InstalledGates(t.Context(), e.registry); err != nil || len(after) != 1 || after["release"] != "approval" {
+		t.Fatalf("after the delete: %v %v", after, err)
+	}
+}
+
+// ladderPublished publishes a map that puts the gates on one step, reads
+// it back, and refuses a second approval gate there and a map published
+// over one the plan did not read.
+func ladderPublished(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.Change) (block.Ref, error), gates map[string]string) {
+	t.Helper()
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "prod"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev", "prod"}, Gates: map[string][]string{"dev>prod": {"release", "score"}}}}}
+	bc := e.person
+	bc.Gates = gates
+	ladder := block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: m.Values()}}
+	r, err := publish(bc, ladder)
+	if err != nil || r.Version != "ladder-1" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	got, base, err := e.svc.InstalledMap(t.Context(), e.registry)
+	if err != nil || got == nil || base != r.Digest || got.Ladders[0].Gates["dev>prod"][1] != "score" {
+		t.Fatalf("%+v %s %v", got, base, err)
+	}
+
+	twice := m
+	twice.Ladders = []block.MapLadder{{Name: "web", Path: []string{"dev", "prod"}, Gates: map[string][]string{"dev>prod": {"release", "score", "release2"}}}}
+	bc.Gates = map[string]string{"release": "approval", "score": "readiness", "release2": "approval"}
+	bc.Map, bc.MapBase = got, base
+	if _, err := publish(bc, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: twice.Values()}}); codeOf(err) != refusal.GateAlreadyOnStep {
+		t.Fatalf("two approval gates on dev>prod: %v", err)
+	}
+	stale := e.person
+	stale.Gates = gates // planned as if no map were published
+	if _, err := publish(stale, ladder); codeOf(err) != refusal.VersionConflict {
+		t.Fatalf("a map published over one the plan did not read: %v", err)
+	}
+}

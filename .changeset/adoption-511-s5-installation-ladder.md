@@ -15,7 +15,7 @@ Each service is placed by a hand-written Stage, a signed placement policy
 its contract was inferred from, a GitOps source or the namespace named after
 the environment, and never in a system namespace or another team's. Pacto
 creates Stages only beside an adopted Argo CD or Flux applier; under
-`profile: idp` it creates suspended Flux objects, and a person's first
+`profile: platform` it creates suspended Flux objects, and a person's first
 approval confirms the placement, creates the `<service>-deployer` account and
 unsuspends them. Pacto-created Stages retire `delivery.environments.retireAfter`
 (default `168h`) after their environment leaves the ladder or the contract or

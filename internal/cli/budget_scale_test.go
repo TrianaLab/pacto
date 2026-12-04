@@ -97,6 +97,7 @@ func cliBudgetCalls(t *testing.T, q *fleet.Query) [][]string {
 		{"fleet", "overview"},
 		{"fleet", "offerings"},
 		{"fleet", "providers"},
+		{"fleet", "affected", "openssl@*"},
 	}
 }
 

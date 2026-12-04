@@ -79,12 +79,13 @@ func deployInput(service string, a contract.PublishArtifact, id *delivery.Publis
 	return &delivery.FluxApplierInput{Service: service, URL: a.Ref, Chart: a.Type == contract.ArtifactChart, Publisher: *id}
 }
 
-// ensureNamespace makes sure the namespace p names exists, or says why the
+// ensureNamespace makes sure the namespace p names exists, with the
+// objects the platform map's limits of environment give it, or says why the
 // environment waits. With delivery.environments.createNamespaces a declared
 // or observed placement gets its namespace at once; any other only once a
 // person's ladder record bound it among the candidates (pacto delivery
 // ladder confirm --create-namespaces). Until then it is a candidate, listed
-// only in PlacementsConfigMap. Outside profile idp nothing could apply in a
+// only in PlacementsConfigMap. Outside profile platform nothing could apply in a
 // namespace Pacto created, so it creates none.
 func (r *EnvironmentReconciler) ensureNamespace(ctx context.Context, st *placementState, svc delivery.ServiceRef, environment string, p *delivery.Placement) string {
 	ns := p.Namespace
@@ -95,18 +96,47 @@ func (r *EnvironmentReconciler) ensureNamespace(ctx context.Context, st *placeme
 		st.candidates[ns] = true
 		return "waiting: confirm namespace " + ns + " with pacto delivery ladder confirm --create-namespaces or create it"
 	}
+	limits := r.limitObjects(st, environment, ns)
 	n := &corev1.Namespace{}
 	n.SetName(ns)
 	n.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
 	n.SetAnnotations(map[string]string{delivery.KeepAnnotation: "true"})
+	if len(limits) > 0 { // the environment's namespace labels and node selector
+		meta := limits[0]["metadata"].(map[string]any)
+		for k, v := range meta["labels"].(map[string]any) {
+			n.Labels[k] = v.(string)
+		}
+		if a, ok := meta["annotations"].(map[string]any); ok {
+			for k, v := range a {
+				n.Annotations[k] = v.(string)
+			}
+		}
+		limits = limits[1:]
+	}
 	if why := r.createOwned(ctx, &st.state, n, kindNamespace, svc, environment); why != "" {
 		return why
 	}
 	st.namespaces[ns] = true
+	for _, o := range limits {
+		if why := r.createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), svc, environment); why != "" {
+			return why
+		}
+	}
 	return ""
 }
 
-// ensureAppliers creates, under profile idp, the suspended Flux objects of
+// limitObjects are the objects the platform map's limits of environment
+// give namespace ns, the namespace first: its quota, limit range and
+// default deny, created with the namespace under profile platform. None
+// without a map or limits for environment.
+func (r *EnvironmentReconciler) limitObjects(st *placementState, environment, ns string) []block.Object {
+	if st.platform == nil || !slices.ContainsFunc(st.platform.Environments, func(e block.MapEnvironment) bool { return e.Name == environment && e.Limits != nil }) {
+		return nil
+	}
+	return block.EnvironmentObjects(environment, *st.platform, block.Placement{Environment: environment, Target: block.PlacementTarget{Namespace: ns}})
+}
+
+// ensureAppliers creates, under profile platform, the suspended Flux objects of
 // e, an environment of svc no applier runs, and its deployer identity once
 // its placement is declared or a person confirmed it. It returns the
 // ApplyRef of the Stage, or why there is none.

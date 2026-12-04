@@ -14,6 +14,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // SupersededByAnnotation, on an open provision operation, names the
@@ -74,6 +75,13 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 		return nil
 	}
 	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
+	if !producerMissing(plan.Verdicts) {
+		// A refusal for a producer the render cluster lacked stands only
+		// while it still lacks it: once it lands, the pair is raised again.
+		provisions = slices.DeleteFunc(provisions, func(o dv1.Operation) bool {
+			return o.Status.Outcome == delivery.Rejected && o.Status.Plan != nil && producerMissing(o.Status.Plan.Verdicts)
+		})
+	}
 	if raisedBefore(provisions, spec.Params) {
 		return nil
 	}
@@ -138,6 +146,14 @@ func raisedBefore(provisions []dv1.Operation, p delivery.Params) bool {
 	return slices.ContainsFunc(provisions, func(o dv1.Operation) bool {
 		return o.Status.Phase == delivery.PhaseConcluded && o.Status.Outcome != delivery.Superseded &&
 			o.Spec.Params.To == p.To && o.Spec.Params.PlanDigest == p.PlanDigest
+	})
+}
+
+// producerMissing reports whether a verdict refuses a change because its
+// render cluster does not report the producer installed.
+func producerMissing(vs []delivery.Verdict) bool {
+	return slices.ContainsFunc(vs, func(v delivery.Verdict) bool {
+		return v.Result == delivery.Fail && v.Citation["code"] == string(refusal.ProducerNotInstalled)
 	})
 }
 

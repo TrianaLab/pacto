@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // DeliveryGroup is the API group of the delivery CRDs.
@@ -107,6 +108,10 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Vulnerabilities reads the evidence attached to the images of a
+	// promote's incoming revision and the exceptions that cover it, as the
+	// promoter does; nil reads none, so a gated promote is Unknown.
+	Vulnerabilities func(ctx context.Context, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
 	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
 	// verifies offering signatures with, the installation's
 	// delivery.publishers.trustedRoot the promoter verifies with; empty is
@@ -476,6 +481,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.BreakGlassMinutes = caller.Policy.BreakGlassMinutes
 	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
 	if caller.PolicyErr != "" {
 		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
@@ -559,6 +565,18 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 	return last, nil
 }
 
+// noEvidenceReader is why a client plan read no vulnerability evidence.
+const noEvidenceReader = "this client reads no vulnerability evidence"
+
+// Vulnerabilities reads to's evidence with Delivery.Vulnerabilities; with
+// none configured it is unread, never clean.
+func (p planSources) Vulnerabilities(ctx context.Context, _ delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception) {
+	if p.d.Vulnerabilities == nil {
+		return vuln.Evidence{Err: noEvidenceReader}, nil
+	}
+	return p.d.Vulnerabilities(ctx, to)
+}
+
 // Namespace reads a restore's target namespace with the caller's own
 // credentials: what the caller may not read is unknown, never empty.
 func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
@@ -613,14 +631,15 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 // CheckOfferings makes d's provision plans check each offering's signature
 // as the fleet checks a bundle's, judged under what the installation trusts
 // (InstallationTrust), so a client plan reads the acceptance the promoter
-// will. It returns d.
+// will; under the same trust its promotes read the incoming revision's
+// vulnerability evidence. It returns d.
 // Signatures are verified with TrustedRoot, so on a private Sigstore the
 // plan agrees with the promoter.
 func (d *Delivery) CheckOfferings() *Delivery { return d.checkOfferings(NewProvenanceChecker()) }
 
 func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
 	p.Trust, p.TrustedRoot = d.InstallationTrust, d.TrustedRoot
-	d.Offerings = offeringSignatures(p)
+	d.Offerings, d.Vulnerabilities = offeringSignatures(p), p.RevisionEvidence
 	return d
 }
 
@@ -764,7 +783,7 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
-		Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
+		IdempotencyKey: req.IdempotencyKey, Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
 	if req.OnBehalfOf != "" {
 		spec.OnBehalfOf = &delivery.Principal{User: req.OnBehalfOf}
 	}
@@ -782,6 +801,8 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *delivery.StageObject, t delivery.OperationType) (delivery.Params, error) {
 	var p delivery.Params
 	switch {
+	case delivery.IsDay2(t.ID):
+		p = day2Params(req, stage, t)
 	case t.ID == delivery.TypeRollback:
 		cited, err := d.Get(ctx, req.Namespace, req.Undoes)
 		if err != nil {
@@ -805,14 +826,34 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		p.Restore = req.Restore
 		return p, err
 	case t.Facet == delivery.FacetPointer:
-		to, err := d.digest(ctx, stage, req.To)
-		if err != nil {
-			return delivery.Params{}, err
-		}
-		p = delivery.Params{From: stage.Status.Pointer, To: to}
-		if req.From != "" {
-			p.From = req.From
-		}
+		return d.pointerParams(ctx, req, stage)
+	}
+	return p, nil
+}
+
+// day2Params are a day-2 operation's parameters, as the request names them;
+// a break-glass elevates in the Stage's namespace unless it names another.
+func day2Params(req delivery.Request, stage *delivery.StageObject, t delivery.OperationType) delivery.Params {
+	var p delivery.Params
+	if req.Params != nil {
+		p = *req.Params
+	}
+	if t.ID == delivery.TypeBreakGlass && p.Namespace == "" {
+		p.Namespace = stage.Metadata.Namespace // it elevates only there
+	}
+	return p
+}
+
+// pointerParams are a pointer move's parameters: to is the digest the
+// request names, from defaults to where the Stage points now.
+func (d *Delivery) pointerParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	to, err := d.digest(ctx, stage, req.To)
+	if err != nil {
+		return delivery.Params{}, err
+	}
+	p := delivery.Params{From: stage.Status.Pointer, To: to}
+	if req.From != "" {
+		p.From = req.From
 	}
 	return p, nil
 }

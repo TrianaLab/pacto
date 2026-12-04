@@ -8,6 +8,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -60,16 +61,22 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 }
 
 // accepts says c is an accept edit: its ranges are set, even empty when
-// the caller's options name what is accepted (a break or a draft).
-func accepts(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil }
+// the caller's options name what is accepted (a break or a draft), or it
+// accepts a vulnerability.
+func accepts(c block.Change) bool {
+	return c.Edit != nil && (c.Edit.Accept != nil || c.Edit.Vulnerability != nil)
+}
 
 // acceptOptions is the caller's accept options for c: the accepting
-// service is c's name (its bundle repository) and each range a field
+// service is c's name (its bundle repository), each range a field
 // (dependency or dependency=range), an empty field accepting every
-// proposed range.
+// proposed range, and the vulnerability it accepts.
 func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 	opts := BlockCallerOf(ctx).Accept
 	opts.Ref, opts.OnBehalfOf = c.Name, cmp.Or(c.OnBehalfOf, opts.OnBehalfOf)
+	if v := c.Edit.Vulnerability; v != nil {
+		opts.Vulnerability = &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason}
+	}
 	for _, r := range c.Edit.Accept {
 		switch {
 		case r.Field == "":

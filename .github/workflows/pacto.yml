@@ -81,9 +81,9 @@ jobs:
       - name: Generate bundle
         run: make gen-bundle
 
-      # Validate the generated contract
-      - name: Validate contract
-        run: pacto validate ./pactos/pacto-dashboard --set service.version=0.1.0
+      # Validate the generated contract and every other self component's
+      - name: Validate contracts
+        run: for d in pactos/*/; do pacto validate "./$d" --set service.version=0.1.0 || exit 1; done
 
       # Upload bundle as artifact for later use
       - name: Upload bundle artifact

@@ -57,11 +57,16 @@ in the order the story plays them:
   Stages start on observe: Flux applies the tag, running the image
   `pacto publish` built, pinned by digest, and Pacto only notes that it would
   have shipped 1.0.0 to test with nobody involved.
-- **A safe change ships on its own.** payments 2.4.0 adds an endpoint and
-  reaches prod with nobody involved, because checkout and orders accept any
-  payments 2.x.
+- **Agents propose, a person decides in prod.** payments 2.4.0 adds an
+  endpoint that breaks nobody, because checkout and orders accept any
+  payments 2.x. prod's health check reads Mira, which signs no verdict, so
+  its pass never clears a version in production. The promoter proposes
+  2.4.0, and alice, on team payments, accepts what Pacto cannot confirm:
+  before it ships, since a rollback to 2.3.0 is an unknown too, and after,
+  on its check after release.
 - **A bad release is caught and rolled back.** The prod error ratio rises after
-  2.4.0, so the health check fails, cites its query and payments rolls back.
+  2.4.0, so the health check fails, cites its query and payments rolls back
+  on its own; alice accepts the unknown its check after release leaves.
   2.4.2 calls fraud, which its contract never names, so it fails in test and
   never reaches prod. Each failure of a version Pacto shipped on its own steps
   payments down one level on that Stage, to auto-nonbreaking.
@@ -84,7 +89,8 @@ Open <http://127.0.0.1:3300> and sign in through Dex. Every password is
 `password`.
 
 - `carol@example.com` is on team orders, the team asked about payments 3.0.0.
-- `alice@example.com` is on team payments and is never asked.
+- `alice@example.com` is on team payments: she accepts what prod's health
+  check cannot confirm, and is never asked about payments 3.0.0.
 - `pay-agent@example.com` is an agent: it can look and propose. Only people approve.
 
 `make e2e-delivery-demo-browser` plays the rest in a browser, once per

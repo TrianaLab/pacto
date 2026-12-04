@@ -137,7 +137,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 	addFleetSourceFlags(cmd.Flags())
 	addStatsFlags(cmd)
 	addPolicyFlag(cmd)
-	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand())
+	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand(), newCIScanCommand(svc, v))
 	return cmd
 }
 

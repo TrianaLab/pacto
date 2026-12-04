@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pin the upstream Envoy Gateway chart the operator installs under
-# idp.gateway.install: resolve <version> to its OCI digest and write
+# platform.gateway.install: resolve <version> to its OCI digest and write
 # files/envoy-gateway/VERSION, then vendor its RBAC (hack/vendor-idp-rbac.sh).
 #
 #   hack/vendor-envoy-gateway.sh <version> [<out dir>]

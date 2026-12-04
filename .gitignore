@@ -41,9 +41,9 @@ config.yaml
 release/units/*/node_modules/
 
 # Generated bundle artifacts (created by make targets / pacto generate)
-pactos/*/interfaces/openapi.json
-pactos/*/configuration/schema.json
-pactos/*/sbom/
+pactos/pacto-dashboard/interfaces/openapi.json
+pactos/pacto-dashboard/configuration/schema.json
+pactos/pacto-dashboard/sbom/
 .superpowers/
 
 # Working specs and plans. They are scoped to the work in flight, they go stale

@@ -2,7 +2,7 @@
 # namespace, installed by Flux from an OCIRepository pinned by digest, with
 # the first server the primary and the others its replicas. Its HelmRelease
 # runs as the ServiceAccount pacto-composition-installer, which the Pacto
-# chart renders in the namespaces idp.compositionInstaller.namespaces lists,
+# chart renders in the namespaces platform.compositionInstaller.namespaces lists,
 # with its Role and RoleBinding (a Flux helm-controller run with
 # --default-service-account names no account, so every HelmRelease names its
 # own; the composition composes no RBAC). It composes a generated password in the Secret

@@ -193,7 +193,7 @@ applies.
 
 ### Use the first-party adapter
 
-Under profile `idp`, Pacto's Crossplane adapter applies each change through a
+Under profile `platform`, Pacto's Crossplane adapter applies each change through a
 gated `provision` Operation and adopts
 [wrapped workloads](first-party-adapter.md#adopt-a-wrapped-workload)
 observe-only; see [Provision with the first-party adapter](first-party-adapter.md).

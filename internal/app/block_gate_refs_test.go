@@ -1,0 +1,117 @@
+package app
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
+	"oras.land/oras-go/v2/registry/remote"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// gatePlan plans gate values under e's registry.
+func gatePlan(t *testing.T, e *settingsEnv, values map[string]any) block.Plan {
+	t.Helper()
+	pp := policyPlanner{documentPlanner{block.KindPolicy}, e.svc}
+	p, err := pp.Plan(t.Context(), block.Change{Kind: block.KindPolicy, Name: "g", Registry: e.registry, Edit: &block.Edit{Values: values}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+var externalMira = map[string]any{"type": "external", "provider": "mira"}
+
+// TestGateReferencesUnjudgedWithoutSettings: with no settings published,
+// or none readable, a gate's provider stays unjudged and the plan says so;
+// a gate naming nothing reads no settings.
+func TestGateReferencesUnjudgedWithoutSettings(t *testing.T) {
+	e := newSettingsEnv(t)
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 0 || len(p.Notes) != 1 || !strings.Contains(p.Notes[0].Message, "no settings declaration is published") {
+		t.Fatalf("no settings: %+v %+v", p.Refusals, p.Notes)
+	}
+	if p := gatePlan(t, e, map[string]any{"type": "readiness", "minScore": 80}); len(p.Refusals)+len(p.Notes) != 0 {
+		t.Fatalf("a gate naming nothing: %+v %+v", p.Refusals, p.Notes)
+	}
+	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 0 || len(p.Notes) != 1 || !strings.Contains(p.Notes[0].Message, "cannot be read: no credentials") {
+		t.Fatalf("unreadable settings: %+v %+v", p.Refusals, p.Notes)
+	}
+}
+
+// TestGateNamesOnlyWhatSettingsHold: an external gate naming a provider
+// delivery.gates.providers lacks, or an approval naming a team declare.teams
+// lacks, is NotFound; a person or role approver is never judged.
+func TestGateNamesOnlyWhatSettingsHold(t *testing.T) {
+	e := newSettingsEnv(t)
+	settings := map[string]any{
+		"delivery": map[string]any{"gates": map[string]any{"providers": []any{map[string]any{"name": "eval", "type": "eval", "url": "https://eval.acme.com", "signers": []any{map[string]any{"name": "k", "publicKey": "pem"}}}}}},
+		"declare":  map[string]any{"teams": map[string]any{"payments": []any{map[string]any{"issuer": "https://idp", "subject": "^ana$"}}}},
+	}
+	if _, _, err := e.publish(t, e.person, block.Approval{}, settingsValues(settings)); err != nil {
+		t.Fatal(err)
+	}
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "provider" {
+		t.Fatalf("unknown provider: %+v", p.Refusals)
+	}
+	if p := gatePlan(t, e, map[string]any{"type": "external", "provider": "eval"}); len(p.Refusals)+len(p.Notes) != 0 {
+		t.Fatalf("a known provider: %+v %+v", p.Refusals, p.Notes)
+	}
+	approval := map[string]any{"type": "approval", "approvers": []any{"team:release", "ana@acme.com", "role:sre"}}
+	if p := gatePlan(t, e, approval); len(p.Refusals) != 1 || p.Refusals[0].Path != "approvers" || !strings.Contains(p.Refusals[0].Message, "team release") {
+		t.Fatalf("unknown team: %+v", p.Refusals)
+	}
+	approval["approvers"] = []any{"team:payments", "ana@acme.com"}
+	if p := gatePlan(t, e, approval); len(p.Refusals) != 0 {
+		t.Fatalf("a known team: %+v", p.Refusals)
+	}
+}
+
+// TestGateWouldHoldOverThePast30Days: a gate counts the promotes created
+// on the Stages its step leads into over the last 30 days, whatever their
+// phase, and none older or with an unreadable time.
+func TestGateWouldHoldOverThePast30Days(t *testing.T) {
+	now := time.Now()
+	st := delivery.StageObject{Spec: delivery.StageSpec{Environment: "production"}}
+	st.Metadata.Namespace, st.Metadata.Name = "shop", "shop-prod"
+	op := func(age time.Duration, facet string) delivery.OperationObject {
+		o := delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "shop-prod", Facet: facet}, Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded}}
+		o.Metadata.Namespace, o.Metadata.CreationTimestamp = "shop", now.Add(-age).UTC().Format(time.RFC3339)
+		return o
+	}
+	bad := op(0, delivery.FacetPointer)
+	bad.Metadata.CreationTimestamp = "yesterday"
+	ops := []delivery.OperationObject{op(time.Hour, delivery.FacetPointer), op(29*24*time.Hour, delivery.FacetPointer),
+		op(31*24*time.Hour, delivery.FacetPointer), op(time.Hour, delivery.FacetWorkload), bad}
+	if n := countSince([]delivery.StageObject{st}, ops, map[string]bool{"production": true}, now.Add(-30*24*time.Hour)); n != 2 {
+		t.Fatalf("countSince = %d, want 2", n)
+	}
+}
+
+// TestGateWouldHoldReadsTheCluster: with a cluster read, the open promote
+// into prod counts now and over the past 30 days; a Stage or operation list
+// that fails leaves the count unknown.
+func TestGateWouldHoldReadsTheCluster(t *testing.T) {
+	op := obj("delivery.pacto.trianalab.io/v1", "Operation", "prod", "op1", map[string]any{"spec": map[string]any{"stage": "payments-prod", "facet": delivery.FacetPointer}})
+	op.SetCreationTimestamp(metav1.Now())
+	d, c, _ := deliveryFixture(t, "alice", nil, nil, op)
+	uses := []block.Use{{Place: "ladders.web.gates.test>prod"}}
+	if h := wouldHoldNow(t.Context(), d, uses); h.Changes == nil || *h.Changes != 1 || h.Past30Days == nil || *h.Past30Days != 1 {
+		t.Fatalf("%+v", h)
+	}
+	c.PrependReactor("list", "operations", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if h := wouldHoldNow(t.Context(), d, uses); h.Changes != nil || !strings.Contains(h.Unknown, "operations cannot be listed") {
+		t.Fatalf("%+v", h)
+	}
+	c.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if h := wouldHoldNow(t.Context(), d, uses); h.Changes != nil || !strings.Contains(h.Unknown, "Stages cannot be listed") {
+		t.Fatalf("%+v", h)
+	}
+}

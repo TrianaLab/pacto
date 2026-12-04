@@ -97,7 +97,7 @@ func NewApprovalRecord(stage RecordStage, anchorDigest string, op OperationObjec
 			Operation: ApprovedOperation{Name: op.Metadata.Name, UID: op.Metadata.UID, IntentDigest: a.IntentDigest, Stage: stage},
 			Decision:  a.Decision, Note: a.Note, CorrelationID: op.Spec.CorrelationID, Signer: signer, Time: at,
 		}}
-	if b, _ := json.Marshal(s); secretPattern.Match(b) {
+	if b, _ := json.Marshal(s); looksSecret(b) != nil {
 		s.Predicate.Note = NoteWithheld
 	}
 	return s
@@ -126,7 +126,7 @@ func NewIntentRecord(stage RecordStage, anchorDigest, approvals string, op Opera
 	}
 	s := IntentStatement{Type: StatementType, Subject: subjects(anchorDigest, to), PredicateType: PredicateIntent,
 		Predicate: IntentPredicate{Intent: in, Actor: actor, Guarded: st.Guarded, Approvals: approvals, Time: at}}
-	if b, _ := json.Marshal(s); secretPattern.Match(b) {
+	if b, _ := json.Marshal(s); looksSecret(b) != nil {
 		s.Predicate.Intent.Params, s.Predicate.Intent.Reason, s.Predicate.Intent.Cause = nil, "", nil
 	}
 	return s

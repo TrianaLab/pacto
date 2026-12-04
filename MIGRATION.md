@@ -1,14 +1,14 @@
 # Pacto v1 to v2 Migration Guide
 
-This document is the authoritative guide for migrating Pacto contracts from v1.0 to v2.0.
+This guide migrates Pacto contracts from v1.0 to v2.0.
 
-Pacto 2.0 is a clean-break release that refines the contract model, introduces a compliance evaluation framework and consolidates the service-contract shape around core principles: workload lifecycle is a service concern, capabilities are extensible and interface-bound, and configuration and dependency requirements are explicit.
+Pacto 2.0 is a clean break: it refines the contract model, adds a compliance evaluation framework and rests on three principles. Workload lifecycle is a service concern, capabilities are extensible and interface-bound; configuration and dependency requirements are explicit.
 
 ## Why v2 moves runtime data out of the contract
 
-The single principle behind most of the shape changes below: **the contract defines stable operational intent; runtime-specific observation and execution belong to integrations.** A contract should say what a service *is*, not how a particular platform deploys it or what a particular cluster currently shows. When intent and runtime detail are mixed, the contract drifts every time the deployment changes and cannot be reasoned about independently of the system that runs it.
+The principle behind most shape changes below: **the contract defines stable operational intent; runtime-specific observation and execution belong to integrations.** A contract says what a service *is*, not how a platform deploys it or what a cluster shows now. Mixed with runtime detail, the contract drifts with every deployment change.
 
-So v2 sorts each v1 field into where it actually belongs:
+v2 sorts each v1 field into its home:
 
 | v1 field | Belongs to | v2 home |
 |---|---|---|
@@ -20,7 +20,7 @@ So v2 sorts each v1 field into where it actually belongs:
 | `runtime.health`, `runtime.metrics` | Intent (what it exposes) | The discriminated `capabilities[]` array |
 | *(new in v2)* runtime observations | Observation (what it looks like now) | External `Evidence`, evaluated against the contract — never stored in it |
 
-Anything genuinely service-specific that has no first-class field can go in `metadata` (free-form) or `extensions` (namespaced tooling data). Runtime *state* is never declared: it is collected as evidence and compared against the contract by the evaluation engine. The concrete field-by-field steps follow.
+Service-specific data with no first-class field goes in `metadata` (free-form) or `extensions` (namespaced tooling data). Runtime *state* is never declared: it is collected as evidence and compared against the contract by the evaluation engine.
 
 ## Quick Reference
 
@@ -496,12 +496,10 @@ readiness:
 
 ## Kubernetes integration Go module path
 
-The Kubernetes integration ships as its own Go module inside the monorepo. Its
-module path carries the major-version suffix of the current operator release,
-`/v7`: `github.com/trianalab/pacto/integrations/kubernetes/v7`. Consumers that
-import the operator packages (for example
-`.../integrations/kubernetes/v7/api/v1`) use that path and pull the module
-at its nested tag:
+The Kubernetes integration is its own Go module, and its path carries the
+current operator major: `github.com/trianalab/pacto/integrations/kubernetes/v7`.
+Importers of its packages (for example `.../integrations/kubernetes/v7/api/v1`)
+pull the module at its nested tag:
 
 ```bash
 go get github.com/trianalab/pacto/integrations/kubernetes/v7@latest
@@ -634,6 +632,30 @@ patch, not how each object is stored: on a control plane with several
 apiservers, wait until every apiserver serves the upgraded CRDs (a minute is
 usually enough) before you run the script.
 
+### Profile is one write level, and hardened is scope namespace
+
+Chart 7 makes `profile` one level: `observe`, `govern` or `platform`.
+`default` is `govern`; `hardened` is `scope: namespace`, which combines with
+any level. Each old spelling, and a list of levels, is refused with the new one:
+
+```bash
+helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --reuse-values --set profile=govern --set scope=namespace
+```
+
+### Profile idp is now platform
+
+Chart 7 refuses `profile: idp` and the top-level `idp` key, naming
+`platform`. Rename both before you upgrade:
+
+```bash
+helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator -n <namespace> \
+  --reuse-values --set profile=platform --set idp=null --set platform.flux.install=true
+```
+
+Set the `platform.*` keys you set under `idp.*`. Readers count `idp` in a
+detection an older operator signed as `platform`.
+
 ## Raising pactoVersion with pacto migrate
 
 Within 2.x, `pacto migrate` raises every `pacto.yaml` in a repository to the
@@ -670,9 +692,8 @@ archive:             skipped (from .pactoignore:1)
   the version still rises, and the line says what detection would use.
 
 Moving a contract from 1.x to 2.0 stays the manual migration this document
-describes, because the contract shape changes. Those changes are intentional
-refinements that require human review (particularly around the mandatory
-`required` field semantics for dependencies and configurations).
+describes: the shape changes need human review, particularly the mandatory
+`required` field on dependencies and configurations.
 
 ## pacto-actions to trianalab/pacto
 

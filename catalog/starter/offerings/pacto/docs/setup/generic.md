@@ -1,8 +1,8 @@
 # Set up pacto on any cluster
 
 1. Run Flux's source and helm controllers in the parent, which install
-   the Pacto chart. An installation with `profile: idp` runs them already
-   (`idp.flux.install=true`); on any other cluster:
+   the Pacto chart. An installation with `profile: platform` runs them already
+   (`platform.flux.install=true`); on any other cluster:
 
    ```bash
    flux install --components=source-controller,helm-controller

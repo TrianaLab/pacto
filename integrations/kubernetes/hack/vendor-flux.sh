@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Vendor the upstream Flux release manifest the Pacto chart installs under
-# idp.flux.install: the source, kustomize and helm controllers and the objects
+# platform.flux.install: the source, kustomize and helm controllers and the objects
 # they share, one document per file, byte for byte.
 #
 #   hack/vendor-flux.sh <version> <upgrade from> [<out dir>]

@@ -50,7 +50,7 @@ func targetFleet(t *testing.T, schema string, obs ...ProviderConfigObservation) 
 
 // idpObs is an idp installation in cluster c1 that listed envKind in full.
 func idpObs(rows ...envoffering.ProviderConfigRow) ProviderConfigObservation {
-	return ProviderConfigObservation{Cluster: "c1", AsOf: fixedNow().Add(-time.Minute), IDP: true, Kinds: []string{envKind}, Rows: rows}
+	return ProviderConfigObservation{Cluster: "c1", AsOf: fixedNow().Add(-time.Minute), Platform: true, Kinds: []string{envKind}, Rows: rows}
 }
 
 // targets is the offering detail's targets of environment-cloud, by name.
@@ -92,7 +92,7 @@ func TestStaticRefusedUnderIDPUnlessAllowed(t *testing.T) {
 	allowed.StaticAllowed = true
 	got, _ := targets(t, targetFleet(t, envCloudSchema, idpObs(pcRow("prod-eu", "Secret"), allowed)))
 	if p := got["prod-eu"]; p.State != TargetUnavailable || p.Code != string(refusal.StaticCredentialsRefused) ||
-		p.Next != "switch ProviderConfig 'prod-eu' to federated identity, or list it in idp.environments.allowStaticCredentials" {
+		p.Next != "switch ProviderConfig 'prod-eu' to federated identity, or list it in platform.environments.allowStaticCredentials" {
 		t.Errorf("prod-eu = %+v", p)
 	}
 	if d := got["dev-eu"]; d.State != TargetRisk || d.Code != "" || !strings.Contains(d.Reason, "allowStaticCredentials") {
@@ -102,8 +102,8 @@ func TestStaticRefusedUnderIDPUnlessAllowed(t *testing.T) {
 
 func TestStaticIsRiskOutsideIDP(t *testing.T) {
 	o := idpObs(pcRow("prod-eu", "Secret"))
-	o.IDP = false
-	if p, _ := targets(t, targetFleet(t, envCloudSchema, o)); p["prod-eu"].State != TargetRisk || !strings.Contains(p["prod-eu"].Reason, "outside profile idp") {
+	o.Platform = false
+	if p, _ := targets(t, targetFleet(t, envCloudSchema, o)); p["prod-eu"].State != TargetRisk || !strings.Contains(p["prod-eu"].Reason, "outside profile platform") {
 		t.Errorf("prod-eu = %+v", p["prod-eu"])
 	}
 }
@@ -171,8 +171,8 @@ func TestConsumableExcludesOfferingWithNoTarget(t *testing.T) {
 		completeness Completeness
 	}{
 		"missing":        {idpObs(), string(refusal.ProviderConfigMissing), "ProviderConfigs the installation does not have", CompletenessComplete},
-		"static refused": {idpObs(pcRow("prod-eu", "Secret")), string(refusal.StaticCredentialsRefused), "static keys profile idp refuses", CompletenessComplete},
-		"unknown":        {unlisted, LimitationOfferingAcceptanceUnknown, "idp.environments.providerConfigResources", CompletenessPartial},
+		"static refused": {idpObs(pcRow("prod-eu", "Secret")), string(refusal.StaticCredentialsRefused), "static keys profile platform refuses", CompletenessComplete},
+		"unknown":        {unlisted, LimitationOfferingAcceptanceUnknown, "platform.environments.providerConfigResources", CompletenessPartial},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantExcluded(t, consumableList(t, targetFleet(t, envCloudSchema, tc.obs)), tc.code, "environment-cloud: no target is available: prod-eu, dev-eu", tc.want, tc.completeness)

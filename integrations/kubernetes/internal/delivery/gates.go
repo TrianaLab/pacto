@@ -125,6 +125,13 @@ func gateInput(op *dv1.Operation, stage *dv1.Stage, from, to time.Time) delivery
 	return in
 }
 
+// inProduction is in for a Stage the policy counts as production, whose
+// advisory verdicts then never clear it.
+func inProduction(in delivery.GateInput, stage *dv1.Stage, p delivery.ClassPolicy) delivery.GateInput {
+	in.Production = delivery.ProductionEnvironment(stage.Spec.Environment, p.ProductionEnvironments)
+	return in
+}
+
 // subjectInput is the gate protocol input for digest on the Stage over
 // [from, to]; uid is the operation it is checked for, empty for a shadow
 // verify of what GitOps applied.

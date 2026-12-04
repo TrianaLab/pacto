@@ -7,8 +7,8 @@ in the zone the platform team runs.
 ## Before you use it
 
 The platform team runs external-dns with its `crd` source
-(`idp.externalDNS.install` in the Pacto operator chart installs it, limited
-to the allowed domains) and lists the domains in `idp.allowed.domains`,
+(`platform.externalDNS.install` in the Pacto operator chart installs it, limited
+to the allowed domains) and lists the domains in `platform.allowed.domains`,
 then applies the `dns-record` Configuration package of this catalog.
 
 The Composition reads the installation's lists from the ConfigMap

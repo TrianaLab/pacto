@@ -126,6 +126,7 @@
         ]
       },
       "compliance": "compliant",
+      "vulnerabilities": {"status": "affected", "revision": "1.4.0", "open": 2, "lastScan": "2026-11-20T10:00:00Z"},
       "refusals": [
         {
           "code": "DependencyRangeBroken",

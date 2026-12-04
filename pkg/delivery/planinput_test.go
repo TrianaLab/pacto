@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // fakeSources is PlanSources from fixed answers.
@@ -45,6 +46,15 @@ type fakeSources struct {
 	place RenderPlace
 	// namespace is what Namespace answers.
 	namespace NamespaceView
+	// evidence is what Vulnerabilities answers; vulnTo the revision it was
+	// asked about.
+	evidence vuln.Evidence
+	vulnTo   []Revision
+}
+
+func (f *fakeSources) Vulnerabilities(_ context.Context, _ StageObject, to Revision) (vuln.Evidence, []vuln.Exception) {
+	f.vulnTo = append(f.vulnTo, to)
+	return f.evidence, nil
 }
 
 func (f *fakeSources) Place(context.Context) RenderPlace { return f.place }
@@ -271,5 +281,28 @@ func TestProvisionBase(t *testing.T) {
 	src.lastErr = errors.New("forbidden")
 	if got, why = provisionBase(context.Background(), src, StageObject{}, from); got != nil || !strings.Contains(why, "forbidden") {
 		t.Fatalf("unlisted: got %+v %q", got, why)
+	}
+}
+
+// TestAssembleReadsVulnerabilitiesOnlyWhenGated: a promote into a Stage that
+// opts into pacto.vulnerabilities reads the incoming revision's evidence
+// lazily, when the gate asks; an ungated Stage and any other type never
+// read it.
+func TestAssembleReadsVulnerabilitiesOnlyWhenGated(t *testing.T) {
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "prod", Name: "payments"}, Spec: stageSpec()}
+	src := &fakeSources{from: rev(dA, c1, bundle("payments", "1.0.0")), to: rev(dB, c2, bundle("payments", "1.1.0")), evidence: vuln.Evidence{NoImage: true}}
+	in, err := AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false)
+	if err != nil || in.Vulnerabilities != nil {
+		t.Fatalf("ungated: %v %v", err, in.Vulnerabilities != nil)
+	}
+	stage.Spec.Gates.Vulnerabilities = &VulnerabilityGate{MinSeverity: "high"}
+	if in, err = AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false); err != nil || len(src.vulnTo) != 0 {
+		t.Fatalf("read before the gate asked: %v %v", err, src.vulnTo)
+	}
+	if e, _ := in.Vulnerabilities(context.Background()); !e.NoImage || len(src.vulnTo) != 1 || src.vulnTo[0].Digest != dB {
+		t.Fatalf("%+v %v", e, src.vulnTo)
+	}
+	if in, _ = AssemblePlanInput(context.Background(), src, OperationSpec{Type: TypeRollback, Facet: FacetPointer, Params: Params{From: dB, To: dA}}, stage, ClassAgent, now, false); in.Vulnerabilities != nil {
+		t.Fatal("a rollback reads vulnerabilities")
 	}
 }

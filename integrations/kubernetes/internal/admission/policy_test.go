@@ -224,6 +224,14 @@ func setup() error {
 	if err := applyProducerPolicies(ctx); err != nil {
 		return err
 	}
+	flux, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/adoption-flux-admission.yaml", "--set", "adoption.flux.gate=true").Output()
+	if err != nil {
+		return fmt.Errorf("helm template adoption-flux-admission: %w", err)
+	}
+	if err := apply(ctx, flux); err != nil {
+		return err
+	}
 	// The policies reach the admission plugin through an informer: wait for
 	// one that denies, then give the rest the same moment.
 	for {
@@ -242,15 +250,15 @@ func setup() error {
 }
 
 // producerInstaller is the producer installer's ServiceAccount the chart
-// renders under profile idp in release d, namespace pacto-system.
+// renders under profile platform in release d, namespace pacto-system.
 const producerInstaller = "system:serviceaccount:pacto-system:d-pacto-operator-producer-installer"
 
 // applyProducerPolicies renders and applies the producer installer's two
-// admission policies (profile idp with a registry).
+// admission policies (profile platform with a registry).
 func applyProducerPolicies(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/idp/producer-installer-admission.yaml",
-		"--set", "profile=idp", "--set", "registry=reg.example",
+		"--set", "profile=platform", "--set", "registry=reg.example",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -268,7 +268,7 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 
 // fixTargetsUnknown is the fix of an environment offering none of whose
 // targets Pacto could judge.
-const fixTargetsUnknown = "let the operator read the ProviderConfigs its targets map to (idp.environments.providerConfigResources)"
+const fixTargetsUnknown = "let the operator read the ProviderConfigs its targets map to (platform.environments.providerConfigResources)"
 
 // targetsExclusion excludes rev, when it produces a cluster, if none of its
 // targets is available or a risk: unknown when some target is unknown, else
@@ -512,8 +512,8 @@ var consumableExclusions = []struct{ reason, why, fix, code string }{
 		"list its fields under properties, and each oneOf or anyOf choice as a const or an enum", ""},
 	{ConsumableExcludedProviderConfigMissing, "its targets map to ProviderConfigs the installation does not have",
 		"ask a platform admin to create them with federated identity", string(refusal.ProviderConfigMissing)},
-	{ConsumableExcludedStaticCredentialsRefused, "its targets map to ProviderConfigs that are missing or hold static keys profile idp refuses",
-		"switch them to federated identity, or list them in idp.environments.allowStaticCredentials", string(refusal.StaticCredentialsRefused)},
+	{ConsumableExcludedStaticCredentialsRefused, "its targets map to ProviderConfigs that are missing or hold static keys profile platform refuses",
+		"switch them to federated identity, or list them in platform.environments.allowStaticCredentials", string(refusal.StaticCredentialsRefused)},
 }
 
 // maxConsumableNames bounds the offerings a consumable limitation names.

@@ -68,7 +68,8 @@
         ],
         "compatibleTotal": 1
       },
-      "compliance": "unknown"
+      "compliance": "unknown",
+      "vulnerabilities": {"status": "unknown", "reason": "noSbom", "revision": "1.4.0"}
     }
   ],
   "gate": "unverified",

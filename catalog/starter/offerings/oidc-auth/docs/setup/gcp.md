@@ -3,7 +3,7 @@
 The login comes from Google accounts through an OAuth client of your Google
 Cloud project.
 
-The Gateway (`idp.gateway.install`) must run first. Every route that uses
+The Gateway (`platform.gateway.install`) must run first. Every route that uses
 the login is served at `https://<host>`, and its redirect URL is
 `https://<host>/oauth2/callback`.
 
@@ -19,7 +19,7 @@ the login is served at `https://<host>`, and its redirect URL is
    ```bash
    kubectl create secret generic google-oidc -n pacto-operator-system --from-literal=client-secret="$CLIENT_SECRET"
    helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
-     --set-json 'idp.allowed.identityProviders=[{"name":"google","issuer":"https://accounts.google.com","clientID":"'"$CLIENT_ID"'","clientSecret":{"name":"google-oidc","key":"client-secret"},"namespaces":["team-a"]}]'
+     --set-json 'platform.allowed.identityProviders=[{"name":"google","issuer":"https://accounts.google.com","clientID":"'"$CLIENT_ID"'","clientSecret":{"name":"google-oidc","key":"client-secret"},"namespaces":["team-a"]}]'
    ```
 
    List only the namespaces whose services may use this provider: the

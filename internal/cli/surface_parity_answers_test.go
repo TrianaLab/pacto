@@ -142,6 +142,9 @@ func parityQueries(revision string) []parityQuery {
 		{"neighborhood inferred worker", []string{"fleet", "neighborhood", parityWorker, "--views", "expected,observed"}, "pacto_fleet_neighborhood", map[string]any{"service": parityWorker, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(parityWorker) + "&views=expected,observed"},
 		{"replaced checkout", []string{"fleet", "entity", "service", parityCheckout}, "pacto_fleet_entity", map[string]any{"kind": "service", "key": parityCheckout}, "/api/fleet/entities/service?key=" + url.QueryEscape(parityCheckout)},
 		{"versions postgresql", []string{"fleet", "versions", "postgresql"}, "pacto_fleet_versions", map[string]any{"offering": "postgresql"}, "/api/fleet/versions?offering=postgresql"},
+		// No fixture revision carries an SBOM: every one reads unknown (noSbom).
+		{"affected openssl", []string{"fleet", "affected", "openssl@<3.0.8"}, "pacto_fleet_affected", map[string]any{"query": "openssl@<3.0.8"}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@<3.0.8")},
+		{"affected page", []string{"fleet", "affected", "openssl@*", "--page-size", "1", "--running"}, "pacto_fleet_affected", map[string]any{"query": "openssl@*", "page_size": 1, "running": true}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@*") + "&pageSize=1&running=true"},
 	}
 }
 
@@ -486,12 +489,12 @@ func TestSurfaceParityImpactRefs(t *testing.T) {
 // TestCapabilitiesKeysMatchDashboard: every key pacto_capabilities shares with
 // GET /api/capabilities has the same JSON type and value on both, for a fleet
 // server and for a fleet and delivery server, under profile default, hardened
-// and idp. installation is equal once the host-own mcp part is dropped and
+// and platform. installation is equal once the host-own mcp part is dropped and
 // every asOf (clusters.asOf is each host's own snapshot) is normalised; the
 // request-time ones are checked separately.
 func TestCapabilitiesKeysMatchDashboard(t *testing.T) {
 	base := parityFixture(t)
-	for _, profile := range []string{"default", "hardened", "idp"} {
+	for _, profile := range []string{"default", "hardened", "platform"} {
 		detected, asOf := profileDetection(t, profile)
 		flags := append(slices.Clone(base), "--detected", detected)
 		// installed is whether the cluster serves delivery; "" is no --delivery.

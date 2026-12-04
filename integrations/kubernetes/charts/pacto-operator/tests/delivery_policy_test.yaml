@@ -35,19 +35,19 @@ tests:
   - it: the environment floor publishes the unattended targets and the owner cap
     set:
       delivery.enabled: true
-      profile: idp
-      idp.environments.unattendedTargets: [in-cluster]
-      idp.environments.maxUnattendedPerOwner: 5
+      profile: platform
+      platform.environments.unattendedTargets: [in-cluster]
+      platform.environments.maxUnattendedPerOwner: 5
     asserts:
       - matchRegex:
           path: data["policy.json"]
           pattern: '"environmentMaxUnattendedPerOwner":5,"environmentUnattendedTargets":\["in-cluster"\]'
         documentIndex: 0
 
-  - it: under profile idp by default no target is unattended and an owner holds three
+  - it: under profile platform by default no target is unattended and an owner holds three
     set:
       delivery.enabled: true
-      profile: idp
+      profile: platform
     asserts:
       - matchRegex:
           path: data["policy.json"]

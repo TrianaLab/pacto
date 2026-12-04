@@ -27,7 +27,7 @@ func TestCapabilitiesInstallationServedOverMCP(t *testing.T) {
 	m := composedModes(t, false)
 	m.Transport = "http"
 	m.Fleet.Opts.InstallationConfig = func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
-		return &fleet.InstallationDeclared{Profile: []string{"idp"}, ClusterID: "elsewhere"}, fleet.SourceState{Status: fleet.SourceAvailable}
+		return &fleet.InstallationDeclared{Profile: []string{"platform"}, ClusterID: "elsewhere"}, fleet.SourceState{Status: fleet.SourceAvailable}
 	}
 	inst := installationOf(t, m)
 	// The fleet holds no Installation row of that cluster: the caller's view

@@ -1,8 +1,8 @@
 # Delivery reference: plan, propose and approve
 
 How a change is planned, proposed and approved, for
-[Pacto delivery](delivery.md). Setting up a Stage is in
-[Delivery reference: setup and gates](delivery-setup.md). To see first where
+[Pacto delivery](delivery.md); Stage setup is in
+[Delivery reference: setup and gates](delivery-setup.md). To see where
 each Stage stands and why a version cannot move yet, run
 `pacto delivery status --service <service> --why`; see
 [status, progress and lifecycle](delivery-status.md).
@@ -54,7 +54,7 @@ versions still pass every gate. See
 
 ## Provision an offering
 
-Under profile idp, the promoter raises an Operation of type
+Under profile platform, the promoter raises an Operation of type
 `delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
 when the revision running in the Stage's environment asks an accepted offering
 for a change. Its plan lists every create, update, replace and delete, and its
@@ -99,12 +99,23 @@ re-checks, rollbacks and history cite it. Only the promoter (after
 namespace controller remove it. With the recorder off, history names any seq
 whose Operation is gone. Names ending in `-rollback`, `-freeze` or `-stepdown`,
 and `<stage>-auto-` or `<stage>-witnessed-` names, are the promoter's own:
-admission refuses them to everyone else, so nobody can take the name of a
-rollback before the promoter raises it.
+admission refuses them to everyone else, so nobody can take a rollback's name
+first.
 
 `pacto mcp --delivery` gives agents the tools
 [Which tools exist](../../mcp-integration.md#which-tools-exist) lists, with
 propose and cancel only when the apiserver says the caller is an agent.
+
+## Adopt and release
+
+Two operation types move a declared application between Git and its signed
+bundle. Only the promoter raises them, from the declaration: `adopt`
+(`delivery.pacto.trianalab.io/adopt`) when `pacto.trianalab.io/delivery: oci`
+appears, and `release` when it is removed. Each needs one person's approval
+whatever the Stage's autonomy, and an agent's approval never counts. The
+intent digest binds the exact source switch, and the plan shows the objects
+diff. Preview one with `pacto block plan adoption/<name>`; see
+[From GitOps to OCIOps](../../gitops-to-ociops.md).
 
 ## When another service must move first
 
@@ -134,16 +145,20 @@ placed counts everywhere and, as a consumer, asks a person.
 
 Admission requires an Approval's `spec.by` and `spec.groups` to match the
 requesting user, and a `spec.authTime` to match its login time. The promoter
-does not count a login older than `delivery.promoter.authFreshness` when you
-[set one](delivery-identity.md#a-recent-sign-in-to-decide), an approval from
-the operation's own actor or
-whoever it acts for, one from someone who may not update the Stage's
-workload, one from outside the teams asked when team narrowing is on, one given before the
-question was last asked, an accepted unknown where an approval is needed or an
-approval once the version shipped. The operation's `status.message` says why
-an Approval does not count. Once given, an Approval's spec cannot
-change; the promoter makes its operation its owner, so deleting the operation
-deletes its Approvals. A break-glass edit of the pointer is never undone: it
+does not count:
+
+- a login older than `delivery.promoter.authFreshness` when you
+  [set one](delivery-identity.md#a-recent-sign-in-to-decide);
+- an approval from the operation's own actor or whoever it acts for;
+- one from someone who may not update the Stage's workload;
+- one from outside the teams asked when team narrowing is on;
+- one given before the question was last asked;
+- an accepted unknown where an approval is needed;
+- an approval once the version shipped.
+
+The operation's `status.message` says why an Approval does not count. Once
+given, an Approval's spec cannot change; the promoter makes its operation its
+owner, so deleting the operation deletes its Approvals. A break-glass edit of the pointer is never undone: it
 is recorded as a witnessed override and the Stage freezes.
 
 Only the promoter may create an `autonomy-ramp` operation, the

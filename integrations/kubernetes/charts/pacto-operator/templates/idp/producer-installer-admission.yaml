@@ -13,7 +13,7 @@ or one a provider Pacto installed writes (its ServiceAccount pacto-<provider>
 in the Crossplane namespace), is never an RBAC, admission, CRD, certificate
 signing, Namespace or ServiceAccount object: a ClusterRole inside an Object
 composes nothing. The release's own ServiceAccounts (<fullname>*) are no
-provider: with idp.crossplane.install the Crossplane namespace is the
+provider: with platform.crossplane.install the Crossplane namespace is the
 release namespace, where the operator writes the dashboard's ServiceAccount
 and RBAC. ponytail: name-prefix match, so a producer named after the
 release's fullname runs unguarded; a distinct runtime config prefix closes it. Providers installed outside Pacto run under generated names

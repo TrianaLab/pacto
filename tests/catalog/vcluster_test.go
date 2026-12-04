@@ -121,13 +121,13 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 		t.Errorf("member release depends on %v", deps)
 	}
 	values := hr["values"].(map[string]any)
-	idp := values["idp"].(map[string]any)
-	if values["profile"] != "idp" || values["image"].(map[string]any)["pullPolicy"] != "Never" {
+	platform := values["platform"].(map[string]any)
+	if values["profile"] != "platform" || values["image"].(map[string]any)["pullPolicy"] != "Never" {
 		t.Errorf("member values %v", values)
 	}
 	for _, k := range []string{"flux", "gateway", "certManager"} {
-		if idp[k].(map[string]any)["install"] != true {
-			t.Errorf("member values do not install %s: %v", k, idp)
+		if platform[k].(map[string]any)["install"] != true {
+			t.Errorf("member values do not install %s: %v", k, platform)
 		}
 	}
 	chartSrc := r.byName("OCIRepository", "preview-env-vcluster")["spec"].(map[string]any)
@@ -154,10 +154,10 @@ const (
 	memberBaseline = "apiVersion: apiextensions.crossplane.io/v1beta1\nkind: EnvironmentConfig\nmetadata: {name: pacto-member-baseline}\n" +
 		"data: {hubURL: 'https://hub.acme.io', registry: reg.acme.io/pacto, caConfigMap: hub-ca, chartVersion: 7.1.0, registryPullSecret: pull, " +
 		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: 'ghcr.io/acme/policy:current', policySigners: 'keys: []'}, " +
-		"trustedRootRef: {secret: pacto-trusted-root}}"
+		"trustedRootRef: {secret: member-trusted-root}}"
 	// trustedRootSecret is the Secret the baseline names, as the organization
 	// provisions it in the XR's namespace: trusted_root.json is {"mediaType":"root"}.
-	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: pacto-trusted-root, namespace: pacto-environments}\n" +
+	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: member-trusted-root, namespace: pacto-environments}\n" +
 		"data: {trusted_root.json: eyJtZWRpYVR5cGUiOiJyb290In0=}"
 	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-environments}\ndata: {config: a3ViZWNvbmZpZw==}"
 	memberUID       = "0b6f2c1e-1111-4222-8333-444455556666"
@@ -223,7 +223,7 @@ func TestVClusterProducesCluster(t *testing.T) {
 	if hub["url"] != "https://hub.acme.io" || hub["caConfigMap"] != "hub-ca" || values["registry"] != "reg.acme.io/pacto" || values["registryPullSecret"] != "pull" ||
 		pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "trunk" || pubs["policy"] != "ghcr.io/acme/policy:current" ||
 		pubs["policySigners"] != "keys: []" || pubs["trustedRoot"] != `{"mediaType":"root"}` || !slices.Equal(envs, []any{"pr-482"}) ||
-		values["idp"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
+		values["platform"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
 		t.Errorf("member values %v", values)
 	}
 	vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
@@ -257,8 +257,8 @@ func TestVClusterProducesCluster(t *testing.T) {
 // namespace is created with the vcluster, so the synced key and the member
 // chart never race for it. Without either, the member gets neither.
 func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
-	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: pacto-trusted-root}",
-		"trustedRootRef: {secret: pacto-trusted-root}, recorderKeyRef: {secret: member-recorder-key}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
+	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}, evidenceTrustRef: {secret: member-evidence-trust}", 1)
 	for _, c := range []string{"vcluster-small", "vcluster-standard"} {
 		xr := strings.Replace(envXR, "vcluster-small", c, 1)
 		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: xr,
@@ -284,8 +284,8 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 		}
 	}
 	// Only one of the two named: nothing is synced and the member gets neither.
-	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: pacto-trusted-root}",
-		"trustedRootRef: {secret: pacto-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
+	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, recorderKeyRef: {secret: member-recorder-key}", 1)
 	for _, b := range []string{memberBaseline, half} {
 		r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
 			required: []string{member(""), b, trustedRootSecret, adminKubeconfig}})

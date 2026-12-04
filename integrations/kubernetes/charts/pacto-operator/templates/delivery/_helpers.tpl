@@ -41,10 +41,10 @@ once let delivery run without its policies fail with their replacement.
 {{- end }}
 {{- if not $ap.skipCapabilityCheck }}
 {{- if not (semverCompare ">=1.30.0-0" .Capabilities.KubeVersion.Version) }}
-{{- fail (printf "Pacto delivery (delivery.enabled or profile idp) needs Kubernetes 1.30 or later for its admission policies, and this cluster is %s. Upgrade the cluster, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster" .Capabilities.KubeVersion.Version) }}
+{{- fail (printf "Pacto delivery (delivery.enabled or profile platform) needs Kubernetes 1.30 or later for its admission policies, and this cluster is %s. Upgrade the cluster, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster" .Capabilities.KubeVersion.Version) }}
 {{- end }}
 {{- if not (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") }}
-{{- fail "Pacto delivery (delivery.enabled or profile idp) needs the admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy API, and this cluster does not serve it. Enable it, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster (with helm template, pass --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy)" }}
+{{- fail "Pacto delivery (delivery.enabled or profile platform) needs the admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy API, and this cluster does not serve it. Enable it, or set delivery.admissionPolicies.skipCapabilityCheck=true to render for another cluster (with helm template, pass --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy)" }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -125,9 +125,10 @@ issuer vouches for approve, so it fails the render. */ -}}
 {{- range $i.signers }}{{ if not .subjects }}{{ fail (printf "delivery.identities.signers: the signer for issuer %q needs subjects, the regular expression an approver's whole email must match" .issuer) }}{{ end }}{{ end -}}
 {{- if $i.signers }}{{ $_ := set $p "signers" $i.signers }}{{ end -}}
 {{- if include "pacto-operator.delivery.manifestInspector" . }}{{ $_ := set $p "manifestInspector" true }}{{ end -}}
-{{- /* Under profile idp infrastructure reaches a cluster only as a dependency
+{{- if .Values.delivery.breakGlass.enabled }}{{ $_ := set $p "breakGlassMinutes" (int .Values.delivery.breakGlass.windowMinutes) }}{{ end -}}
+{{- /* Under profile platform infrastructure reaches a cluster only as a dependency
 on an offering: the inspector refuses raw infrastructure in a deploy artifact. */ -}}
-{{- if and (include "pacto-operator.delivery.manifestInspector" .) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}{{ $_ := set $p "refuseRawInfra" true }}{{ end -}}
+{{- if and (include "pacto-operator.delivery.manifestInspector" .) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}{{ $_ := set $p "refuseRawInfra" true }}{{ end -}}
 {{- /* Production is canonical production and the last rung of the
 installation ladder: the readiness gate and the provisioning floor read it. */ -}}
 {{- $prod := list "production" -}}
@@ -135,8 +136,8 @@ installation ladder: the readiness gate and the provisioning floor read it. */ -
 {{- $_ := set $p "productionEnvironments" $prod -}}
 {{- /* The floor of environments built from offerings: the targets that need
 no person and how many one owner holds with none. */ -}}
-{{- if include "pacto-operator.idp" . }}
-{{- with dig "environments" dict (.Values.idp | default dict) }}
+{{- if include "pacto-operator.platform" . }}
+{{- with dig "environments" dict (.Values.platform | default dict) }}
 {{- with .unattendedTargets }}{{ $_ := set $p "environmentUnattendedTargets" . }}{{ end -}}
 {{- $_ := set $p "environmentMaxUnattendedPerOwner" (int (dig "maxUnattendedPerOwner" 3 .)) -}}
 {{- end -}}
@@ -207,9 +208,9 @@ rendered.
 */}}
 {{- define "pacto-operator.delivery.flux" -}}
 {{- $v := dig "flux" "enabled" nil .Values.delivery }}
-{{- /* Under idp, auto is true: Flux may arrive with a later upgrade of this
-release (idp.flux.install), and RBAC on a group not served yet is valid. */}}
-{{- if and (include "pacto-operator.idp" .) (eq (toString $v) "auto") }}true
+{{- /* Under platform, auto is true: Flux may arrive with a later upgrade of this
+release (platform.flux.install), and RBAC on a group not served yet is valid. */}}
+{{- if and (include "pacto-operator.platform" .) (eq (toString $v) "auto") }}true
 {{- else }}
 {{- include "pacto-operator.delivery.applierAPI" (list . $v "source.toolkit.fluxcd.io/v1/OCIRepository" true) }}
 {{- end }}
@@ -224,7 +225,7 @@ served, so a release reused without that API renders what it rendered.
 {{- $v := dig "flux" "enabled" nil .Values.delivery }}
 {{- if and (kindIs "bool" $v) $v }}true
 {{- else if not (include "pacto-operator.delivery.flux" .) }}
-{{- else if or (include "pacto-operator.idp" .) (include "pacto-operator.apiServed" (list . "helm.toolkit.fluxcd.io/v2/HelmRelease")) }}true
+{{- else if or (include "pacto-operator.platform" .) (include "pacto-operator.apiServed" (list . "helm.toolkit.fluxcd.io/v2/HelmRelease")) }}true
 {{- end }}
 {{- end }}
 
@@ -319,29 +320,29 @@ trusted root and the pin signer, each only when set. Empty when none is.
 
 {{/*
 The namespace guard (templates/delivery/namespace-guard.yaml). Every helper
-reads idp through `default dict`, so a release upgraded with --reuse-values
-from before idp.namespaceGuard, or with idp: null, renders.
+reads platform through `default dict`, so a release upgraded with --reuse-values
+from before platform.namespaceGuard, or with platform: null, renders.
 
 The Crossplane namespace whose ServiceAccounts the guard exempts: the release
 namespace when this release installs Crossplane, else
-idp.namespaceGuard.crossplaneNamespace. There is no default such as
+platform.namespaceGuard.crossplaneNamespace. There is no default such as
 crossplane-system: whoever could create that namespace and a ServiceAccount in
 it would be exempt.
 */}}
 {{- define "pacto-operator.namespaceGuard.crossplaneNamespace" -}}
-{{- $idp := .Values.idp | default dict }}
+{{- $idp := .Values.platform | default dict }}
 {{- if dig "crossplane" "install" false $idp }}{{ .Release.Namespace }}{{ else }}{{ dig "namespaceGuard" "crossplaneNamespace" "" $idp }}{{ end }}
 {{- end }}
 
 {{/*
 Whether the namespace guard runs, and why not: on, off
-(idp.namespaceGuard.enabled=false), hardened, adapter-disabled (no adapter
+(platform.namespaceGuard.enabled=false), hardened, adapter-disabled (no adapter
 ServiceAccount and rights to tell infrastructure apart) or
-crossplane-namespace-unset. Empty outside profile idp.
+crossplane-namespace-unset. Empty outside profile platform.
 */}}
 {{- define "pacto-operator.namespaceGuardState" -}}
-{{- if include "pacto-operator.idp" . }}
-{{- $idp := .Values.idp | default dict }}
+{{- if include "pacto-operator.platform" . }}
+{{- $idp := .Values.platform | default dict }}
 {{- if include "pacto-operator.hardened" . }}hardened
 {{- else if not (dig "namespaceGuard" "enabled" true $idp) }}off
 {{- else if not (include "pacto-operator.crossplaneAdapter" .) }}adapter-disabled

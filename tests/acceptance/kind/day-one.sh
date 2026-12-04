@@ -35,7 +35,7 @@
 #      job's keyless signature covers the bundle and the deploy artifact;
 #   9. payments reads declared at 1.0.0, linked by its running image digest,
 #      with no inferred row left and still no Pacto CR;
-#  10. delivery turns on with the opt-in (profile idp, idp.flux.install): the
+#  10. delivery turns on with the opt-in (profile platform, platform.flux.install): the
 #      budget reads delivery values 1 (registry) and the opt-in, with no
 #      recorder key;
 #  11. carol, of team-payments, may approve in staging and production;
@@ -508,21 +508,21 @@ if [ "$MODE" = agent ]; then
   pass "the agent's ${AGENT_FLEET_TOOLS[1]} reads payments declared at 1.0.0, with asOf and completeness"
 fi
 
-section "STEP 10: delivery on with the opt-in: profile idp and its Flux"
-# No recorder key: with delivery.recorder.enabled unset, profile idp and no
+section "STEP 10: delivery on with the opt-in: profile platform and its Flux"
+# No recorder key: with delivery.recorder.enabled unset, profile platform and no
 # signing method, the recorder stays off (values.yaml), and the publisher rule
 # derived from delivery.publishers.registry needs none. The rest are harness
 # keys (budgetcheck harnessKeys): the images, the plain-HTTP registry, the
 # private Sigstore root, the namespaces it is copied to and time.
 DNS=pacto-delivery
-helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=idp --set idp.flux.install=true \
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=platform --set platform.flux.install=true \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set "delivery.publishers.trustedRootNamespaces={staging,production}" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-  --wait --timeout 300s >/dev/null || fail "helm upgrade pacto with profile idp and its Flux did not roll out"
+  --wait --timeout 300s >/dev/null || fail "helm upgrade pacto with profile platform and its Flux did not roll out"
 OPTIN="$(helm get values pacto -n "$NS" -o json | "$BUDGET" values)" || fail "$OPTIN"
-[ "$OPTIN" = "budget: observation values 0, delivery values 1 (registry), opt-in profile=idp idp.flux.install=true" ] \
+[ "$OPTIN" = "budget: observation values 0, delivery values 1 (registry), opt-in profile=platform platform.flux.install=true" ] \
   || fail "the opt-in reads another budget: $OPTIN"
 pass "$OPTIN"
 dl_args="$(kubectl -n "$DNS" get deploy pacto-operator-delivery -o json | jq -c '[.spec.template.spec.containers[].args[]?]')"

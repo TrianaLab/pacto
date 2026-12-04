@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Helpers the IDP-mode starter catalog scenarios share (idp-starter.sh and the
+# Helpers the platform-mode starter catalog scenarios share (idp-starter.sh and the
 # journeys that reuse it): a test certificate authority, the registry proxy,
 # publishing a signed catalog pack as an upstream would and copying it into the
 # organization's registry through the catalog start of pacto block plan and
@@ -64,9 +64,21 @@ repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tag
 # idp_catalog_push BASE VERSION KEY — build the catalog tree with
 # cmd/gencatalogpack and push its entries and the pack under BASE, as an
 # upstream publishes it, signed with KEY. Prints the pack reference.
+# With IDP_CATALOG_MIRROR=1 the chart mirrors the Compositions pin by digest
+# (release/mirror) are pushed byte for byte to $LREG/mirror, and the tree is
+# built from a copy whose Compositions read them from $REG_HOST/mirror at the
+# same digest: the release mirror under ghcr.io exists only once released.
 idp_catalog_push() {
-  local out
-  out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
+  local out dir="$_PACTO_ROOT/catalog/starter"
+  if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
+    bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    dir="$WORK/starter-mirrored"
+    rm -rf "$dir" && cp -R "$_PACTO_ROOT/catalog/starter" "$dir"
+    grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
+      perl -pi -e 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/mirror/(.*)$|$1url: oci://'"$REG_HOST"'/mirror/$2\n$1insecure: true|' "$f"
+    done
+  fi
+  out="$(cd "$_PACTO_ROOT" && reg go run ./cmd/gencatalogpack push --dir "$dir" --base "$1" --version "$2" --sign-key "$3" 2>&1)" \
     || { echo "$out" >&2; fail "gencatalogpack push to $1 failed"; }
   echo "$1/starter-catalog:$2"
 }
@@ -253,7 +265,7 @@ dump_starter() {
 
 # idp_starter_install — tools, images and pacto, the kind cluster, MetalLB,
 # CloudNativePG, the registry, the run's certificate authority and keys, and
-# one helm install of $IDP_CHART (default $PACTO_CHART) with profile idp, its
+# one helm install of $IDP_CHART (default $PACTO_CHART) with profile platform, its
 # Flux, Crossplane, Envoy Gateway and cert-manager, Dex and the allowed lists.
 # Sets WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG and REG_PF_PID.
 idp_starter_install() {
@@ -363,7 +375,7 @@ dashboard:
       clientID: pacto-dashboard
       clientSecretRef: {name: pacto-dashboard-oidc, key: client-secret}
       redirectURL: http://localhost:3000/auth/callback
-idp:
+platform:
   flux: {install: true}
   crossplane: {install: true}
   gateway: {install: true}
@@ -378,7 +390,7 @@ idp:
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS]
 YAML
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=idp -f "$WORK/values.yaml" \
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" \
     --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
     --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
     --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
@@ -387,8 +399,8 @@ YAML
     --set delivery.publishers.registry=ghcr.io/acme \
     --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
     --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
-    --wait --timeout 420s >/dev/null || fail "the one helm install with profile idp did not roll out"
-  pass "one helm install of $IDP_RELEASE with profile idp, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
+    --wait --timeout 420s >/dev/null || fail "the one helm install with profile platform did not roll out"
+  pass "one helm install of $IDP_RELEASE with profile platform, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
 }
 
 # hr_ready NAME — the operator's HelmRelease NAME reads Ready, run as the
@@ -457,7 +469,7 @@ idp_starter_platform() {
   wait_ready pacto-operator >/dev/null || fail "the restarted operator is not Ready"
   eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pacto-evidence"
   wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
-  eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
+  eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile platform with Crossplane served"
   wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
   wait_evidence_trusts_adapter
   wait_ready pacto-dex 180s >/dev/null || fail "Dex is not Ready"

@@ -5,9 +5,9 @@ of the installation's identity providers.
 
 ## Before you use it
 
-The platform team runs Envoy Gateway (`idp.gateway.install` in the Pacto
+The platform team runs Envoy Gateway (`platform.gateway.install` in the Pacto
 operator chart installs it) and lists each identity provider in
-`idp.allowed.identityProviders` with its issuer, client ID, client Secret
+`platform.allowed.identityProviders` with its issuer, client ID, client Secret
 and the namespaces whose services may use it, then applies the `oidc-auth`
 Configuration package of this catalog. A route that admits users by claims
 needs the provider's `jwksURI` too.

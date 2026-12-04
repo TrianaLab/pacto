@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+	"log"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -16,19 +20,25 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-containerregistry/pkg/registry"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // parityPlanner plans a change as the change itself: its declarations are
@@ -62,6 +72,10 @@ func (parityRegistry) Resolve(context.Context, block.Ref) (block.Block, error) {
 	return parityBlock, nil
 }
 
+func (parityRegistry) Head(context.Context, string) (string, error) { return "", nil }
+
+func (parityRegistry) Previous(_ context.Context, r block.Ref) (block.Ref, error) { return r, nil }
+
 func (parityRegistry) List(context.Context, block.ListQuery) (block.ListPage, error) {
 	return block.ListPage{}, nil
 }
@@ -93,18 +107,23 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 // else parityPlanner.
 func newBlockSurfacesOver(t *testing.T, o block.Options, mcpArgs ...string) *blockSurfaces {
 	t.Helper()
-	old := initDynamic
-	t.Cleanup(func() { initDynamic = old })
-	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
 	planners := map[block.Kind]block.Planner{}
 	for _, s := range block.Kinds() {
 		planners[s.Kind] = cmp.Or[block.Planner](o.Planners[s.Kind], parityPlanner{})
 	}
 	o.Planners = planners
-	k := block.NewKernel(o)
+	return newBlockSurfacesAt(t, app.NewService(nil, nil), block.NewKernel(o), "reg.io/acme", mcpArgs...)
+}
+
+// newBlockSurfacesAt is the three surfaces over kernel k of svc, the
+// dashboard on registry and pacto mcp started with mcpArgs.
+func newBlockSurfacesAt(t *testing.T, svc *app.Service, k *block.Kernel, registry string, mcpArgs ...string) *blockSurfaces {
+	t.Helper()
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
 	d := defaultDeps()
 	d.blockKernel = func(*app.Service) *block.Kernel { return k }
-	svc := app.NewService(nil, nil)
 
 	cmd := newMCPCommand(svc, "v", d)
 	cmd.SetContext(t.Context())
@@ -126,7 +145,7 @@ func newBlockSurfacesOver(t *testing.T, o block.Options, mcpArgs ...string) *blo
 	t.Cleanup(func() { _ = session.Close() })
 
 	v := viper.New()
-	v.Set("dashboard.registry", "reg.io/acme")
+	v.Set("dashboard.registry", registry)
 	id := identityFor(t, v, "127.0.0.1", nil)
 	id.state = func(context.Context) authn.State { return authn.State{Person: authn.Person{User: "ana"}} }
 	declarer, err := newDashboardDeclarer(v, svc, id, nil)
@@ -374,11 +393,25 @@ func conformanceKinds(t *testing.T) []string {
 	return kinds
 }
 
-// Head and Previous read no history: no version precedes another here.
-func (parityRegistry) Head(context.Context, string) (string, error) { return "", nil }
-
-func (parityRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
-	return block.Ref{}, nil
+// TestExceptionParity: accepting a vulnerability until a date gives the same
+// change, so the same intent digest, from pacto block plan,
+// pacto_block_plan and POST /api/block/plan.
+func TestExceptionParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	v := map[string]any{"id": "CVE-2026-0001", "until": "2026-12-31", "reason": "not reachable"}
+	cli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--until", "2026-12-31", "--reason", "not reachable")
+	args := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme"}
+	route := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme", "acceptVulnerability": v}
+	args["accept_vulnerability"] = v
+	same(t, "exception", cli, s.mcp(t, args), s.route(t, route))
+	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"2026-12-31"`) {
+		t.Fatalf("%+v", cli)
+	}
+	// With ranges too, the CLI sends both, and the accept engine refuses the pair.
+	both := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--proposed")
+	if !strings.Contains(both.Declarations, `"Accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {
+		t.Fatalf("%+v", both)
+	}
 }
 
 // TestImportParity: an import with an overlay hands the kernel the same
@@ -630,5 +663,105 @@ func TestOfferingSecretBindingParity(t *testing.T) {
 		if got != refused {
 			t.Errorf("outputs %s: refused %v, want %v: %+v", keys, got, refused, cli.Refusals)
 		}
+	}
+}
+
+// TestLadderRefusalParity: the platform map's own codes, and
+// GateAlreadyOnStep by the gates the installation published, reach pacto
+// block plan, pacto_block_plan and POST /api/block/plan from the service's
+// own ladder planner as the same refusals.
+func TestLadderRefusalParity(t *testing.T) {
+	noKube(t)
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	reg := host + "/acme"
+	svc := app.NewService(nil, nil)
+	publishGates(t, reg)
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), reg)
+	for name, m := range map[string]string{
+		"EnvironmentSelfUpstream": `{"environments":[{"name":"dev","upstreams":["dev"]}],"ladders":[{"name":"web","path":["dev"]}]}`,
+		"LadderNotLinear":         `{"environments":[{"name":"dev"}],"ladders":[{"name":"web","path":["dev","qa"]}]}`,
+		"LadderCycle":             `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"a","path":["dev","prod"]},{"name":"b","path":["prod","dev"]}]}`,
+		"GateAlreadyOnStep":       `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"web","path":["dev","prod"],"gates":{"dev>prod":["release","cab"]}}]}`,
+	} {
+		var values map[string]any
+		_ = json.Unmarshal([]byte(m), &values)
+		args := map[string]any{"kind": "ladder", "name": "acme", "registry": reg, "values": values}
+		cli := s.cli(t, "ladder/acme", "--registry", reg, "--values-json", m)
+		// A refused plan over HTTP answers its refusals alone (422).
+		if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
+			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", name, cli, mcp, route)
+		}
+		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != name {
+			t.Errorf("%s: %+v", name, cli.Refusals)
+		}
+	}
+}
+
+// publishGates writes two approval gates, release and cab, under reg as
+// the gate publish does, signed by a key: readers take the gate types
+// unverified.
+func publishGates(t *testing.T, reg string) {
+	t.Helper()
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	r, err := remote.NewRepository(reg + "/" + oci.GatesRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PlainHTTP = true
+	for _, name := range []string{"release", "cab"} {
+		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [team:" + name + "]\n", Kind: "policy"})
+		if err == nil {
+			err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), name+"-1")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestGateInUseParity: deleting a gate a step of the published platform
+// map references is BlockInUse naming that step on pacto block plan,
+// pacto_block_plan and POST /api/block/plan; with no map published no
+// step references it.
+func TestGateInUseParity(t *testing.T) {
+	noKube(t)
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	reg := host + "/acme"
+	svc := app.NewService(nil, nil)
+	publishGates(t, reg)
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	r, err := remote.NewRepository(reg + "/" + oci.LadderRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PlainHTTP = true
+	m := "environments: [{name: dev}, {name: prod}]\nladders: [{name: web, path: [dev, prod], gates: {dev>prod: [release]}}]\n"
+	bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: m, Kind: "ladder"})
+	if err == nil {
+		err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), delivery.LadderTagPrefix+"1")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), reg)
+	args := map[string]any{"kind": "policy", "name": "release", "registry": reg, "action": "delete"}
+	cli := s.cli(t, "policy/release", "--registry", reg, "--action", "delete")
+	if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli.Refusals, mcp.Refusals) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
+		t.Errorf("\n cli   %+v\n mcp   %+v\n route %+v", cli, mcp, route)
+	}
+	if len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.BlockInUse || !strings.Contains(cli.Refusals[0].Message, "in use by ladders.web.gates.dev>prod") {
+		t.Fatalf("%+v", cli.Refusals)
+	}
+	other := host + "/other"
+	if a := s.cli(t, "policy/release", "--registry", other, "--action", "delete"); slices.ContainsFunc(a.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.BlockInUse }) {
+		t.Fatalf("no map published: %+v", a.Refusals)
 	}
 }

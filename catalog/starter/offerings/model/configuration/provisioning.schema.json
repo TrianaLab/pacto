@@ -10,7 +10,7 @@
   "properties": {
     "class": {
       "type": "string",
-      "description": "The model, from the offering's allowlist: granite-3-1-8b and gpt-oss-20b run in the cluster, claude-sonnet-4-5 goes to Anthropic. An environment allows only the models its installation lists in idp.allowed.models.",
+      "description": "The model, from the offering's allowlist: granite-3-1-8b and gpt-oss-20b run in the cluster, claude-sonnet-4-5 goes to Anthropic. An environment allows only the models its installation lists in platform.allowed.models.",
       "enum": [
         "claude-sonnet-4-5",
         "gpt-oss-20b",

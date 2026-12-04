@@ -11,6 +11,7 @@ import (
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 
@@ -31,6 +32,7 @@ type K8sSource struct {
 	cluster    *fleet.Cluster // nil when the cluster identity could not be read
 	client     k8sclient.K8sClient
 	namespaces []string // sorted, deduplicated; empty means all namespaces
+	observe    bool     // the cluster's operator runs under profile observe
 }
 
 // NewK8sSource returns a live cluster source reading Pacto CRs in namespaces
@@ -39,6 +41,15 @@ type K8sSource struct {
 // unknown.
 func NewK8sSource(id string, cluster *fleet.Cluster, client k8sclient.K8sClient, namespaces []string) *K8sSource {
 	return &K8sSource{id: cmp.Or(id, "k8s"), cluster: cluster, client: client, namespaces: normalizeNamespaces(namespaces)}
+}
+
+// WithObserveProfile says the cluster's operator runs under profile observe: it
+// reconciles no Pacto, so every Pacto reads unknown with
+// [fleet.LimitationObserveProfile], whatever an earlier profile left in its
+// status.
+func (s *K8sSource) WithObserveProfile(observe bool) *K8sSource {
+	s.observe = observe
+	return s
 }
 
 // ContractRefs returns the contract references the Pacto CRs in namespaces
@@ -147,12 +158,39 @@ func (s *K8sSource) Collect(ctx context.Context) (*fleet.Collection, error) {
 	if len(read) == 0 {
 		return nil, listErr
 	}
+	col.StageTies = s.stageTies(ctx, read)
 	col.Providers = append(col.Providers, crdServedRow(disc, col.Limitations))
 	// One row from every namespace's Pactos, never one per namespace.
 	if row, ok := KernelEgressRow(s.id, views, time.Now()); ok {
 		col.Providers = append(col.Providers, row)
 	}
 	return scoped(s.id, s.namespaces, col, read), nil
+}
+
+// stagesGVR is the delivery Stage, at v1.
+var stagesGVR = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
+
+// stageTies lists the Stages of the namespaces read ("" for all). A Stage only
+// widens what a namespaced caller sees, so one the source cannot list ties
+// nothing and is no limitation. ponytail: first page only (500 Stages per
+// namespace); page on when one namespace holds more.
+func (s *K8sSource) stageTies(ctx context.Context, namespaces []string) []fleet.StageTie {
+	var ties []fleet.StageTie
+	for _, ns := range namespaces {
+		items, _, err := listItems[struct {
+			Metadata struct{ Namespace string }            `json:"metadata"`
+			Spec     struct{ Service delivery.ServiceRef } `json:"spec"`
+		}](ctx, s.client, stagesGVR, ns, "")
+		if err != nil {
+			continue
+		}
+		for _, it := range items {
+			if it.Spec.Service.Name != "" {
+				ties = append(ties, fleet.StageTie{Namespace: it.Metadata.Namespace, Domain: it.Spec.Service.Domain, Service: it.Spec.Service.Name})
+			}
+		}
+	}
+	return ties
 }
 
 // crdServedRow is the Pacto CRD row of a served CRD. Its evidence carries no
@@ -225,6 +263,11 @@ func (s *K8sSource) collectList(data []byte, resource string, col *fleet.Collect
 			t.Limitations = s.runtimeLimitations(v, t.ReconciledAt)
 		} else if c := item.Status.Contract; c != nil && c.ServiceName != "" {
 			t.Limitations = unreadableLimitations(s.id, c.ServiceName)
+		}
+		if s.observe {
+			t.Compliance, t.Readiness = "", nil
+			t.Limitations = append(t.Limitations, fleet.Limitation{Code: fleet.LimitationObserveProfile, Source: s.id,
+				Message: "profile observe evaluates no contract: use profile default"})
 		}
 		col.Targets = append(col.Targets, t)
 	}

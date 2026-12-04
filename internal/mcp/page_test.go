@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -362,6 +363,74 @@ func TestStatusInstallationFilter(t *testing.T) {
 	}
 	if res := callFull(t, server, "pacto_fleet_status", map[string]any{"installation": "nope"}); !res.IsError {
 		t.Fatal("an unknown child is refused")
+	}
+}
+
+// installationServer is a fleet server over child eu, which answers three
+// services, and child us, which did not answer.
+func installationServer(t *testing.T) *mcpsdk.Server {
+	t.Helper()
+	answer := &fleet.FederationAnswer{Installation: "key-eu", Completeness: fleet.CompletenessComplete, Total: 3,
+		Services: []fleet.FederatedService{{Domain: "a", Name: "x1"}, {Domain: "a", Name: "x2"}, {Domain: "b", Name: "z", Status: "Compliant"}}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return pinNow }},
+		fleet.NewMemorySource("pacto-installation:eu", fleet.SourceKindInstallation, &fleet.Collection{Installation: answer}),
+		fleet.NewMemorySource("pacto-installation:us", fleet.SourceKindInstallation, &fleet.Collection{State: &fleet.SourceState{Status: fleet.SourceUnavailable,
+			Error: &fleet.SourceError{Code: fleet.InstallationUnread, Message: "installation us is unreachable"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}})
+}
+
+// TestFleetToolsInstallation (A5, E77): pacto_fleet_search, get, graph and
+// explain read one child installation's services by domain; search pages
+// by text with the cursor, graph and explain are partial with
+// INSTALLATION_SUMMARY_ONLY, an unread child answers its error.
+func TestFleetToolsInstallation(t *testing.T) {
+	server := installationServer(t)
+	type page struct {
+		fleet.InstallationsResult
+		NextCursor string `json:"nextCursor"`
+	}
+	var p1, p2 page
+	decode(t, callFull(t, server, "pacto_fleet_search", map[string]any{"installation": "eu", "text": "x", "page_size": 1}), &p1)
+	decode(t, callFull(t, server, "pacto_fleet_search", map[string]any{"installation": "eu", "text": "x", "page_size": 1, "cursor": p1.NextCursor}), &p2)
+	if p1.NextCursor == "" || p1.Items[0].Domains[0].Services[0].Name != "x1" || p2.Items[0].Domains[0].Services[0].Name != "x2" || p2.NextCursor != "" {
+		t.Fatalf("search %+v %+v", p1, p2)
+	}
+	var got page
+	decode(t, callFull(t, server, "pacto_fleet_get", map[string]any{"installation": "eu", "service": "b/z"}), &got)
+	if got.Completeness != fleet.CompletenessComplete || got.Items[0].Domains[0].Services[0].Status != "Compliant" {
+		t.Fatalf("get %+v", got)
+	}
+	for tool, args := range map[string]map[string]any{"pacto_fleet_graph": {"installation": "eu", "service": "z"}, "pacto_fleet_explain": {"installation": "eu", "subject": "z"}} {
+		var d page
+		decode(t, callFull(t, server, tool, args), &d)
+		if d.Completeness != fleet.CompletenessPartial || !slices.ContainsFunc(d.Meta.Limitations, func(l fleet.Limitation) bool { return l.Code == fleet.LimitationInstallationSummary }) {
+			t.Fatalf("%s is partial: %+v", tool, d)
+		}
+	}
+	var unread page
+	decode(t, callFull(t, server, "pacto_fleet_get", map[string]any{"installation": "us", "service": "z"}), &unread)
+	if unread.Items[0].Error.Code != fleet.InstallationUnread || unread.Completeness != fleet.CompletenessPartial {
+		t.Fatalf("an unread child answers its error: %+v", unread)
+	}
+}
+
+// TestFleetToolsInstallationRefused (E77): an absent child service, an
+// unknown child and a get with no service are refused.
+func TestFleetToolsInstallationRefused(t *testing.T) {
+	server := installationServer(t)
+	for tool, args := range map[string]map[string]any{
+		"pacto_fleet_get": {"installation": "eu", "service": "nope"}, "pacto_fleet_explain": {"installation": "nope", "subject": "z"},
+		"pacto_fleet_search": {"installation": "nope"},
+	} {
+		if res := callFull(t, server, tool, args); !res.IsError {
+			t.Errorf("%s %v is refused", tool, args)
+		}
+	}
+	if res := callFull(t, server, "pacto_fleet_get", map[string]any{"installation": "eu"}); !res.IsError || !strings.Contains(contentText(res), "service") {
+		t.Fatalf("get with installation names a service: %s", contentText(res))
 	}
 }
 

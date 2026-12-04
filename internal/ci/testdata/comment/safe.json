@@ -66,7 +66,8 @@
         "after": 86,
         "min": 70
       },
-      "compliance": "compliant"
+      "compliance": "compliant",
+      "vulnerabilities": {"status": "notAffected", "revision": "1.4.0", "lastScan": "2026-11-20T10:00:00Z"}
     },
     {
       "service": "ledger",
