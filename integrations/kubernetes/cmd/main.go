@@ -11,7 +11,6 @@ import (
 	"cmp"
 	"context"
 	"crypto"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -49,8 +48,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
-	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
-	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
@@ -66,6 +63,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/linker"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/member"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/nodeagent"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
@@ -118,16 +116,13 @@ func init() {
 
 // options holds every command-line setting of the operator.
 type options struct {
-	metricsAddr                                      string
-	metricsCertPath, metricsCertName, metricsCertKey string
-	enableLeaderElection                             bool
-	probeAddr                                        string
-	secureMetrics                                    bool
-	enableHTTP2                                      bool
-	showVersion                                      bool
-	watchNamespace                                   string // deprecated --watch-namespace, merged into namespaces
-	watchNamespacesRaw                               string
-	namespaces                                       []string
+	metrics              managerx.Metrics
+	enableLeaderElection bool
+	probeAddr            string
+	showVersion          bool
+	watchNamespace       string // deprecated --watch-namespace, merged into namespaces
+	watchNamespacesRaw   string
+	namespaces           []string
 
 	enableDashboard          bool
 	dashboardOCISecrets      string
@@ -267,20 +262,11 @@ func bindDashboardDeclareFlags(fs *flag.FlagSet, o *options) {
 
 // bindFlags registers every operator flag on fs.
 func bindFlags(fs *flag.FlagSet, o *options) {
-	fs.StringVar(&o.metricsAddr, "metrics-bind-address", ":8080", "The address the metrics endpoint binds to. "+
-		"Use :8443 for HTTPS or :8080 for HTTP, or set to 0 to disable the metrics service.")
+	o.metrics.Bind(fs)
 	fs.StringVar(&o.probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	fs.BoolVar(&o.enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
-	fs.BoolVar(&o.secureMetrics, "metrics-secure", false,
-		"If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=true to enable HTTPS.")
-	fs.StringVar(&o.metricsCertPath, "metrics-cert-path", "",
-		"The directory that contains the metrics server certificate.")
-	fs.StringVar(&o.metricsCertName, "metrics-cert-name", "tls.crt", "The name of the metrics server certificate file.")
-	fs.StringVar(&o.metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
-	fs.BoolVar(&o.enableHTTP2, "enable-http2", false,
-		"If set, HTTP/2 will be enabled for the metrics server")
 	fs.BoolVar(&o.enableDashboard, "enable-dashboard", false,
 		"Enable the managed Pacto dashboard deployment. Disabled by default.")
 	fs.StringVar(&o.watchNamespacesRaw, "watch-namespaces", "",
@@ -956,63 +942,10 @@ func gatewayLogs(mode string, cfg *rest.Config) *observer.GatewayLogs {
 	return observer.NewGatewayLogs(c)
 }
 
-// metricsOptions are the options of the operator's metrics server: TLS
-// with Go's default key exchange, which negotiates the hybrid
-// X25519MLKEM768, when --metrics-secure.
-func metricsOptions(o *options) metricsserver.Options {
-	// if the enable-http2 flag is false (the default), http/2 should be disabled
-	// due to its vulnerabilities. More specifically, disabling http/2 will
-	// prevent from being vulnerable to the HTTP/2 Stream Cancellation and
-	// Rapid Reset CVEs. For more information see:
-	// - https://github.com/advisories/GHSA-qppj-fm5r-hxr3
-	// - https://github.com/advisories/GHSA-4374-p667-p6c8
-	var tlsOpts []func(*tls.Config)
-	if !o.enableHTTP2 {
-		tlsOpts = append(tlsOpts, func(c *tls.Config) {
-			setupLog.Info("Disabling HTTP/2")
-			c.NextProtos = []string{"http/1.1"}
-		})
-	}
-
-	// The Metrics options configure the metrics server.
-	// More info:
-	// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.1/pkg/metrics/server
-	// - https://book.kubebuilder.io/reference/metrics.html
-	metricsServerOptions := metricsserver.Options{
-		BindAddress:   o.metricsAddr,
-		SecureServing: o.secureMetrics,
-		TLSOpts:       tlsOpts,
-	}
-
-	if o.secureMetrics {
-		// FilterProvider is used to protect the metrics endpoint with authn/authz.
-		// These configurations ensure that only authorized users and service accounts
-		// can access the metrics endpoint. The chart grants the RBAC they need. More info:
-		// https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.23.1/pkg/metrics/filters#WithAuthenticationAndAuthorization
-		metricsServerOptions.FilterProvider = filters.WithAuthenticationAndAuthorization
-	}
-
-	// If the certificate is not specified, controller-runtime will automatically
-	// generate self-signed certificates for the metrics server. While convenient for development and testing,
-	// this setup is not recommended for production: mount managed certificates (cert-manager, for one)
-	// and point --metrics-cert-path at them.
-	if len(o.metricsCertPath) > 0 {
-		setupLog.Info("Initializing metrics certificate watcher using provided certificates",
-			"metrics-cert-path", o.metricsCertPath, "metrics-cert-name", o.metricsCertName, "metrics-cert-key", o.metricsCertKey)
-
-		metricsServerOptions.CertDir = o.metricsCertPath
-		metricsServerOptions.CertName = o.metricsCertName
-		metricsServerOptions.KeyName = o.metricsCertKey
-	}
-	return metricsServerOptions
-}
-
 func newManager(o *options) (ctrl.Manager, error) {
-	metricsServerOptions := metricsOptions(o)
-
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
-		Metrics:                metricsServerOptions,
+		Metrics:                o.metrics.Options(),
 		HealthProbeBindAddress: o.probeAddr,
 		LeaderElection:         o.enableLeaderElection,
 		LeaderElectionID:       "a4917283.pacto.io",

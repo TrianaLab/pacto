@@ -54,6 +54,9 @@ spec:
           args:
             - promoter
             - --leader-elect={{ .Values.delivery.promoter.leaderElect }}
+            {{- if .Values.delivery.metrics.secure }}
+            - --metrics-secure
+            {{- end }}
             - --poll={{ .Values.delivery.promoter.poll }}
             - --resync={{ .Values.delivery.promoter.resync }}
             - --workers={{ .Values.delivery.promoter.workers }}

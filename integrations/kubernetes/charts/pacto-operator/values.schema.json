@@ -2706,6 +2706,9 @@
             "enabled": {
               "type": "boolean"
             },
+            "secure": {
+              "type": "boolean"
+            },
             "serviceMonitor": {
               "$ref": "#/$defs/serviceMonitor"
             }

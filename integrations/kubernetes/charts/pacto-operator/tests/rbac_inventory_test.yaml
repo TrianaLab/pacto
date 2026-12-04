@@ -93,6 +93,9 @@ templates:
   - templates/delivery/linked-rbac.yaml
   - templates/delivery/uninstall-hook.yaml
   - templates/delivery/member-intake-rbac.yaml
+  # secure delivery metrics, rendered only with delivery.metrics.secure; its
+  # rules and bindings are pinned in metrics_auth_test.yaml
+  - templates/delivery/metrics-auth.yaml
   # break-glass, rendered only with delivery.breakGlass.enabled
   - templates/delivery/break-glass.yaml
   - templates/dashboard-signin.yaml

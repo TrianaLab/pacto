@@ -378,7 +378,8 @@ The chart and the controller image are signed keyless with Sigstore. [Published 
 | delivery.imagePullSecrets | list | `[]` | Image pull secrets of the promoter and the recorder, after `global.imagePullSecrets` |
 | delivery.insecureRegistries | list | `[]` | Registry hosts (`host:port`) the promoter and the recorder reach over plain HTTP. An OCIRepository with `spec.insecure: true` is read over HTTP anyway. |
 | delivery.manifestInspector | bool or `auto` | `"auto"` | Refuse a version that carries a cluster-scoped kind, an object outside the Stage namespace or a RoleBinding to a ClusterRole, before the promoter writes its pointer. `auto` is on wherever delivery is enabled; `false` opts out. |
-| delivery.metrics.enabled | bool | `true` | Expose the promoter's metrics (plain HTTP, port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring` |
+| delivery.metrics.enabled | bool | `true` | Expose the promoter's metrics (port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring` |
+| delivery.metrics.secure | bool | `false` | Serve the promoter's and the recorder's metrics over HTTPS (HTTP/2 off), each scrape authenticated and authorized with a TokenReview and a SubjectAccessReview: the scraper's ServiceAccount needs `get` on the `/metrics` URL, which the `<fullname>-<namespace>-metrics-reader` ClusterRole grants (bind it to your Prometheus). Off serves plain HTTP |
 | delivery.metrics.serviceMonitor.enabled | bool | `false` | Create a Prometheus Operator ServiceMonitor for that Service |
 | delivery.metrics.serviceMonitor.interval | string | `""` | Scrape interval (empty uses Prometheus' default) |
 | delivery.metrics.serviceMonitor.scrapeTimeout | string | `""` | Scrape timeout (empty uses Prometheus' default) |

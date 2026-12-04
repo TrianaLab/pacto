@@ -46,11 +46,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
-	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
@@ -81,8 +81,8 @@ func main() {
 
 func runPromoter(args []string) error {
 	fs := flag.NewFlagSet("promoter", flag.ExitOnError)
-	metricsAddr := fs.String("metrics-bind-address", ":8080",
-		"The address the metrics endpoint binds to, or 0 to disable it.")
+	var metrics managerx.Metrics
+	metrics.Bind(fs)
 	probeAddr := fs.String("health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	leaderElect := fs.Bool("leader-elect", true, "Elect one active promoter.")
 	controllerUser := fs.String("controller-user", "",
@@ -219,7 +219,7 @@ func runPromoter(args []string) error {
 	}
 
 	watches := &delivery.WatchHealth{Now: time.Now}
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst,
+	mgr, err := newManager(metrics, *probeAddr, *leaderElect, "pacto-delivery-promoter", float32(*qps), *burst,
 		watches.Handler())
 	if err != nil {
 		return err
@@ -633,8 +633,8 @@ func addStats(mgr manager.Manager, repository, dockerConfig string, kc authn.Key
 
 func runRecorder(args []string) error {
 	fs := flag.NewFlagSet("recorder", flag.ExitOnError)
-	metricsAddr := fs.String("metrics-bind-address", ":8080",
-		"The address the metrics endpoint binds to, or 0 to disable it.")
+	var metrics managerx.Metrics
+	metrics.Bind(fs)
 	probeAddr := fs.String("health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	leaderElect := fs.Bool("leader-elect", true, "Elect one active recorder.")
 	poll := fs.Duration("poll", 30*time.Second, "How long a registry or signer failure backs off.")
@@ -701,7 +701,7 @@ func runRecorder(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr, err := newManager(*metricsAddr, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil)
+	mgr, err := newManager(metrics, *probeAddr, *leaderElect, "pacto-delivery-recorder", 0, 0, nil)
 	if err != nil {
 		return err
 	}
@@ -807,11 +807,12 @@ func newScheme() *runtime.Scheme {
 	return scheme
 }
 
-// newManager builds a manager whose client makes qps requests a second,
+// newManager builds a manager serving metrics as the operator does (HTTP/2
+// off, authenticated under --metrics-secure) whose client makes qps requests a second,
 // bursting to burst; zero keeps client-go's 20 and 30. Its client reads
 // unstructured objects live (Cluster.Client). onWatchError, when set, sees
 // every watch its cache drops with an error.
-func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
+func newManager(metrics managerx.Metrics, probeAddr string, leaderElect bool, id string,
 	qps float32, burst int, onWatchError toolscache.WatchErrorHandlerWithContext) (ctrl.Manager, error) {
 	scheme := newScheme()
 	cfg := ctrl.GetConfigOrDie()
@@ -820,7 +821,7 @@ func newManager(metricsAddr, probeAddr string, leaderElect bool, id string,
 	}
 	return ctrl.NewManager(cfg, ctrl.Options{
 		Scheme:                 scheme,
-		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
+		Metrics:                metrics.Options(),
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         leaderElect,
 		LeaderElectionID:       id,
