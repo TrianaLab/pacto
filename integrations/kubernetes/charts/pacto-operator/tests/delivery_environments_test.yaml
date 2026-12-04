@@ -367,6 +367,16 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --environment-offerings=/etc/pacto/environment-offerings/offerings.yaml
 
+  - it: a produced member provisions no environment under profile platform
+    template: templates/delivery/deployment.yaml
+    set:
+      profile: platform
+      delivery.environments.provision: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-provision
+
   - it: outside platform no environment is provisioned
     template: templates/delivery/deployment.yaml
     asserts:

@@ -90,7 +90,7 @@ spec:
             {{- with dig "environments" "retireAfter" "" .Values.delivery }}
             - --environment-retire-after={{ . }}
             {{- end }}
-            {{- if include "pacto-operator.platform" . }}
+            {{- if and (include "pacto-operator.platform" .) (dig "environments" "provision" true .Values.delivery) }}
             - --environment-provision
             {{- end }}
             {{- if dig "environments" "offerings" dict .Values.delivery }}

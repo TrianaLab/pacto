@@ -29,7 +29,9 @@
 # when the baseline names one (trustedRootRef.secret), the Sigstore trusted
 # root read from that Secret (key trusted_root.json) in the XR's namespace,
 # which the organization provisions there; the member's Pacto-created
-# OCIRepositories then verify against it (spec.verify.trustedRootSecretRef).
+# OCIRepositories then verify against it (spec.verify.trustedRootSecretRef),
+# the promoter copying it into the environment's namespace
+# (delivery.publishers.trustedRootNamespaces).
 # When the baseline also names the recorder key (recorderKeyRef.secret, key
 # key.pem) and the Evidence Server trust (evidenceTrustRef.secret) Secrets the
 # organization provisions in the XR's namespace, vcluster syncs both into the
@@ -166,10 +168,15 @@ spec:
                   "hub" (dict "url" (dig "hubURL" "" $hub) "caConfigMap" (dig "caConfigMap" "" $hub))
                   "delivery" (dict "publishers" (dict "registry" (dig "publisherIdentities" "registry" "" $hub) "defaultBranch" (dig "publisherIdentities" "defaultBranch" "main" $hub)
                     "policy" (dig "publisherIdentities" "policy" "" $hub) "policySigners" (dig "publisherIdentities" "policySigners" "" $hub) "trustedRoot" $trustedRoot)) }}
+            {{- /* The member places its environment's services in the namespace named after it: the promoter copies the root there for the pointers it creates. */}}
+            {{- if and $env $trustedRoot }}
+            {{- $_ := set (get (get $fromHub "delivery") "publishers") "trustedRootNamespaces" (list $env) }}
+            {{- end }}
             {{- end }}
             {{- if $env }}
             {{- $_ := set $idp "crossplane" (dict "install" true) }}
-            {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env)))) }}
+            {{- /* The hub provisions this environment: the member it produced never raises a provision of its own (delivery.environments.provision). */}}
+            {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env))) "environments" (dict "provision" false)) }}
             {{- end }}
             {{- if $provisions }}
             {{- $_ := set (get $baseline "delivery") "namespace" "pacto-delivery" }}

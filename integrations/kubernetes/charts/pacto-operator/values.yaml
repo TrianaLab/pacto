@@ -972,6 +972,10 @@ delivery:
     # the promoter plans each one as a provision operation, and a person approves it, since a rung is
     # persistent. Empty builds none
     offerings: {}
+    # -- Under profile platform, raise the provision operation of each environment an accepted
+    # revision or a rung declares on an offering. Off in a member an environment offering produced:
+    # the hub that produced it provisions its environment, so the member never provisions it again
+    provision: true
 
   uninstall:
     # -- How long helm uninstall waits for the recorder to record concluded operations before it

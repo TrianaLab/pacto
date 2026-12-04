@@ -2362,6 +2362,9 @@
             "createNamespaces": {
               "type": "boolean"
             },
+            "provision": {
+              "type": "boolean"
+            },
             "retireAfter": {
               "type": "string",
               "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
