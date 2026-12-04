@@ -151,7 +151,7 @@ unchanged() {
   [ "$now" = "$1" ] || fail "$2 changed the cluster: before $(tr '\n' ' ' <<<"$1"), after $(tr '\n' ' ' <<<"$now")"
   echo "  $2: cluster unchanged"
 }
-clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --output-format json; }
+clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --output-format json; }
 # member_row UID — the row of UID in pacto cluster list.
 member_row() { clusters 2>/dev/null | jq -c --arg u "$1" 'first(.clusters[]? | select(.uid == $u)) // {}'; }
 row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
@@ -159,12 +159,16 @@ row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
 # it: the plan verifies the CI's signatures as the hub does.
 signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
 # block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
-# JSON, read with the operator's detection; prints it, failing or not.
+# JSON, read with the operator's detection; prints it, failing or not. Its
+# stderr follows only on a failure, where a refusal names its code: on
+# success client-go's throttling lines would land ahead of the JSON.
 block_plan() {
-  local name="$1" root; shift
+  local name="$1" root err; shift
   mapfile -t root < <(signing_root)
+  err="$(mktemp)"
   (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>&1) || true
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || cat "$err"
+  rm -f "$err"
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
@@ -266,7 +270,11 @@ trust() {
   kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   member_values
+  # The hub's snapshot names the recorder key that judges a member's
+  # automatic join; the chart publishes it from the public key.
+  openssl pkey -in "$KEYS/recorder.pem" -pubout -out "$KEYS/recorder.pub" 2>/dev/null || fail "openssl could not derive the recorder's public key"
   helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+    --set-file delivery.recorder.signing.publicKey="$KEYS/recorder.pub" \
     --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
     "$@" --wait --timeout 300s >/dev/null || fail "helm upgrade with the trusted root, the member chart and the environment settings did not roll out"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
@@ -387,11 +395,14 @@ member_up() {
 # admin kubeconfig; only the composition's installer holds it: the chart
 # renders pacto-composition-installer in pacto-environments for the
 # compositions, which compose no RBAC, and it installs the vcluster there.
+# The Flux controllers the chart vendors are not Pacto accounts: the member
+# HelmRelease's spec.kubeConfig is read by helm-controller itself, as Flux
+# reads every remote kubeconfig, before it impersonates the installer.
 kubeconfig_private() {
   local s who ns sa ans
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vx "$ENVNS:pacto-composition-installer") "$APP_NS:default"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vx "$ENVNS:pacto-composition-installer" | grep -v '^flux-system:') "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
       ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
         --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
@@ -475,7 +486,7 @@ member_provisioning() {
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{idp: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
 # member_platform — what the platform team adds in the member, as on the hub:
@@ -543,7 +554,7 @@ phase_retire() {
   TIMING_PHASE=hold
   member_plan() {
     (cd "$WORK" && reg "$PACTO" delivery plan --service payments --environment "$ENV" --to "$DEPLOY_0_9_0" \
-      --registry "$REG_HOST/acme" --output-format json 2>/dev/null) || true
+      --registry "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --output-format json 2>/dev/null) || true
   }
   held_unready() { member_plan | jq -e '.members | tostring | contains("READINESS_UNKNOWN")' >/dev/null; }
   eventually 60 held_unready || fail "the hub's member plan does not hold payments in $ENV with READINESS_UNKNOWN: $(member_plan | jq -c .members)"

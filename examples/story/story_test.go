@@ -569,8 +569,9 @@ func TestB10FrozenStageShipsNothingAndOnlyAPersonUnfreezes(t *testing.T) {
 	if p := plan(t, agent); p.Predicted != delivery.PredictRejected || refusalOf(p) != "NotPermitted" {
 		t.Fatalf("an agent may not unfreeze: %+v", p)
 	}
+	// B1 with 2.3.0 verified in prod: a change that would ship with nobody asked.
 	frozen := beat(t, "B1")
-	frozen.Frozen = true
+	frozen.Frozen, frozen.Accepted = true, false
 	if p := plan(t, frozen); p.Predicted != delivery.PredictWaits {
 		t.Fatalf("a frozen Stage ships not even a compatible change: %+v", p)
 	}

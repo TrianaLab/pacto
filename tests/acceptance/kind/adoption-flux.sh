@@ -109,6 +109,9 @@ infra "download Flux $FLUX_VERSION" curl -fsSL --max-time 60 -o "$FLUX_MANIFEST"
   "https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}/install.yaml"
 kubectl apply --server-side -f "$FLUX_MANIFEST" >/dev/null
 kubectl -n flux-system scale deploy helm-controller --replicas=0 >/dev/null 2>&1 || true
+# A served ImageUpdateAutomation means Flux owns promotion and Pacto only
+# gates: payments is promoted by Pacto here, as delivery.sh sets up.
+infra "drop Flux image automation" kubectl delete crd imageupdateautomations.image.toolkit.fluxcd.io --ignore-not-found >/dev/null
 infra "roll out Flux's source-controller" kubectl -n flux-system rollout status deploy/source-controller --timeout=240s
 infra "roll out Flux's kustomize-controller" kubectl -n flux-system rollout status deploy/kustomize-controller --timeout=240s
 kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
@@ -136,8 +139,6 @@ ks_json() { kubectl -n "$APP_NS" get kustomization payments -o json 2>/dev/null;
 ks_source() { ks_json | jq -r '"\(.spec.sourceRef.kind)/\(.spec.sourceRef.name):\(.spec.path)"'; }
 ks_ready() { [ "$(ks_json | jq -r '[.status.conditions[]? | select(.type == "Ready")][0].status')" = True ]; }
 ks_spec() { ks_json | jq -cS '{l: .metadata.labels, a: (.metadata.annotations // {} | with_entries(select(.key | startswith("pacto.trianalab.io/")))), s: .spec}' | openssl dgst -sha256 | awk '{print $NF}'; }
-eventually 90 ks_ready || fail "Flux never applied payments from Git: $(ks_json | jq -c '.status.conditions')"
-pass "Flux applies payments from $GIT_URL/payments.git ./deploy"
 
 section "Pacto with delivery on (profile default), the installation ladder off until payments runs"
 helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
@@ -150,6 +151,10 @@ helm upgrade --install pacto-operator "$OP_CHART" -n "$NS" \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set "delivery.publishers.trustedRootNamespaces={$APP_NS}" \
   --wait --timeout 300s >/dev/null || fail "the pacto-operator chart did not roll out"
+# deploy/ carries a Pacto, and Flux dry-runs the whole set: it applies once
+# the chart has served the Pacto CRD.
+eventually 90 ks_ready || fail "Flux never applied payments from Git: $(ks_json | jq -c '.status.conditions')"
+pass "Flux applies payments from $GIT_URL/payments.git ./deploy"
 pacto_reads() { [ "$(kubectl -n "$APP_NS" get pacto payments -o jsonpath='{.status.contract.version}' 2>/dev/null)" = 1.4.0 ]; }
 eventually 60 pacto_reads || fail "the Pacto payments never read its 1.4.0 contract: $(kubectl -n "$APP_NS" get pacto payments -o jsonpath='{.status}')"
 helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values --set delivery.environments.enabled=true --wait --timeout 300s >/dev/null \
@@ -172,6 +177,7 @@ adoptions() {
 }
 stated() { adoptions | jq -c --arg n "$APP_NS" '[.adoptions[]? | select(.object.kind == "Kustomization" and .object.namespace == $n and .object.name == "payments")][0] // {}'; }
 kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/gate=impact --overwrite >/dev/null
+republish
 gated() { stated | jq -e '.step == "gate"' >/dev/null; }
 eventually 60 gated || fail "the adoptions statement does not list the Kustomization at the gate: $(stated)"
 not_held() { [ -z "$(ks_json | jq -r '.metadata.annotations["pacto.trianalab.io/held"] // empty')" ] && [ "$(ks_json | jq -r '.spec.suspend // false')" = false ]; }

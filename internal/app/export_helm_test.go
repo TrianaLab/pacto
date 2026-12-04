@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // exportKinds is what the fake clusters serve: the kinds the export reads,
@@ -437,7 +438,12 @@ func TestPushExportSignsAndRecords(t *testing.T) {
 	e := newPushEnv(t, plainRegistry())
 	ctx := context.Background()
 	res := exportedChart(t)
-	opts := ExportPushOptions{Ref: "oci://" + e.host + "/acme/charts", Signer: edSigner(e.priv), Verify: keyPolicy(e.pub)}
+	kp, err := signing.FromPrivateKey(e.priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, verify := KeyedExportSigning(kp)
+	opts := ExportPushOptions{Ref: "oci://" + e.host + "/acme/charts", Signer: signer, Verify: verify}
 	out, err := e.svc.PushExport(ctx, res, opts)
 	if err != nil || out.Ref != e.host+"/acme/charts/pacto-installation:"+res.Version {
 		t.Fatalf("%+v: %v", out, err)

@@ -205,3 +205,11 @@ mcp_delivery_status() {
       "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"pacto_delivery_status\",\"arguments\":{\"service\":\"$1\",\"namespace\":\"$2\"}}}"
     sleep 10; } | "$PACTO" mcp --delivery 2>/dev/null | jq -r 'select(.id == 2) | .result.content[0].text // empty'
 }
+
+# republish — restart the operator, which publishes the adoptions statement at
+# once: otherwise it publishes every TargetSnapshotInterval (5m), and a new
+# declaration waits for the next one.
+republish() {
+  kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
+  kubectl -n "$NS" rollout status deploy/pacto-operator --timeout=180s >/dev/null || fail "the operator did not roll out again"
+}

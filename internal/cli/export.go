@@ -244,7 +244,8 @@ func exportSigning(cmd *cobra.Command, v *viper.Viper, d deps) (func() (publish.
 			return nil, refusal.New(refusal.ArgumentInvalid, "--sign-key", err.Error())
 		}
 		return func() (publish.Signer, publish.BundleVerifier, error) {
-			return signing.Keyed(kp, ""), publish.PolicyVerifier(signing.Policy{Key: kp.GetPublicKey()}), nil
+			s, verify := app.KeyedExportSigning(kp)
+			return s, verify, nil
 		}, nil
 	}
 	ns, _ := f.GetString("delivery-namespace")

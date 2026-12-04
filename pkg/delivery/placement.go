@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
@@ -319,6 +320,16 @@ func rungEnvironment(in PlacementInput, ns string) bool {
 	})
 }
 
+// otherRung reports whether Pacto p is tied to another rung the cluster
+// hosts, by its environment label or its namespace: it runs there, so it is
+// no candidate for in.Rung and needs no note.
+func otherRung(in PlacementInput, p PactoView) bool {
+	ns, label := p.Metadata.Namespace, p.Metadata.Labels[EnvironmentLabel]
+	return slices.ContainsFunc(in.HostedRungs, func(r string) bool {
+		return r != in.Rung && (label == r || ns == r || strings.HasSuffix(ns, "-"+r))
+	})
+}
+
 func unresolved(ns, rung, what string) string {
 	return what + " namespace " + ns + " is not tied to " + rung + ": label its Pacto " + EnvironmentLabel + "=" + rung
 }
@@ -362,14 +373,15 @@ func placeByPacto(in PlacementInput) (Placement, bool, string) {
 		if c == nil || c.ServiceName != in.Service.Name || c.Owner == nil || c.Owner.Team != in.Owner {
 			continue
 		}
-		if repo, _, _ := strings.Cut(strings.TrimPrefix(c.ResolvedRef, "oci://"), "@"); repo != in.BundleRepository {
+		if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.ResolvedRef)); repo != in.BundleRepository {
 			continue
 		}
-		if !rungEnvironment(in, ns) {
+		switch {
+		case rungEnvironment(in, ns):
+			found[ns] = true
+		case !otherRung(in, p):
 			notes = append(notes, unresolved(ns, in.Rung, "the Pacto"))
-			continue
 		}
-		found[ns] = true
 	}
 	switch nss := slices.Sorted(maps.Keys(found)); len(nss) {
 	case 0:

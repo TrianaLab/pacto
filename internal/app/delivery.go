@@ -802,12 +802,7 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 	var p delivery.Params
 	switch {
 	case delivery.IsDay2(t.ID):
-		if req.Params != nil {
-			p = *req.Params
-		}
-		if t.ID == delivery.TypeBreakGlass && p.Namespace == "" {
-			p.Namespace = stage.Metadata.Namespace // it elevates only there
-		}
+		p = day2Params(req, stage, t)
 	case t.ID == delivery.TypeRollback:
 		cited, err := d.Get(ctx, req.Namespace, req.Undoes)
 		if err != nil {
@@ -831,14 +826,34 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		p.Restore = req.Restore
 		return p, err
 	case t.Facet == delivery.FacetPointer:
-		to, err := d.digest(ctx, stage, req.To)
-		if err != nil {
-			return delivery.Params{}, err
-		}
-		p = delivery.Params{From: stage.Status.Pointer, To: to}
-		if req.From != "" {
-			p.From = req.From
-		}
+		return d.pointerParams(ctx, req, stage)
+	}
+	return p, nil
+}
+
+// day2Params are a day-2 operation's parameters, as the request names them;
+// a break-glass elevates in the Stage's namespace unless it names another.
+func day2Params(req delivery.Request, stage *delivery.StageObject, t delivery.OperationType) delivery.Params {
+	var p delivery.Params
+	if req.Params != nil {
+		p = *req.Params
+	}
+	if t.ID == delivery.TypeBreakGlass && p.Namespace == "" {
+		p.Namespace = stage.Metadata.Namespace // it elevates only there
+	}
+	return p
+}
+
+// pointerParams are a pointer move's parameters: to is the digest the
+// request names, from defaults to where the Stage points now.
+func (d *Delivery) pointerParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	to, err := d.digest(ctx, stage, req.To)
+	if err != nil {
+		return delivery.Params{}, err
+	}
+	p := delivery.Params{From: stage.Status.Pointer, To: to}
+	if req.From != "" {
+		p.From = req.From
 	}
 	return p, nil
 }
