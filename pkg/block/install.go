@@ -30,15 +30,18 @@ const (
 	LevelObserve = "observe"
 )
 
-// LevelOf is the level the installation facts f describe: platform under
-// profile platform (idp until the rename lands), observe when the facts
-// were read whole under profile hardened (no delivery, no write path) and
-// govern otherwise.
+// LevelOf is the level the installation facts f describe: platform when
+// the profile names platform, observe when the facts were read whole under
+// profile observe (no delivery, no write path) and govern otherwise. The
+// profile is the chart's comma-separated list; idp and hardened, the
+// spellings before 511-S9 an older member may still report, read as
+// platform and observe.
 func LevelOf(f Facts) string {
+	p := strings.Split(f.Profile, ",")
 	switch {
-	case f.Profile == "platform" || f.Profile == "idp":
+	case slices.Contains(p, LevelPlatform) || slices.Contains(p, "idp"):
 		return LevelPlatform
-	case f.Read && f.Profile == "hardened":
+	case f.Read && (slices.Contains(p, LevelObserve) || slices.Contains(p, "hardened")):
 		return LevelObserve
 	}
 	return LevelGovern

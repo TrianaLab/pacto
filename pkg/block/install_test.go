@@ -104,7 +104,9 @@ func TestKernelInstallRefusals(t *testing.T) {
 // TestInstallDetailByLevel (Decision 7): platform answers the plan that
 // publishes, govern the manifests, observe the prompt only.
 func TestInstallDetailByLevel(t *testing.T) {
-	for profile, want := range map[string]string{"platform": LevelPlatform, "idp": LevelPlatform, "hardened": LevelObserve, "": LevelGovern} {
+	for profile, want := range map[string]string{"platform": LevelPlatform, "idp": LevelPlatform, "hardened": LevelObserve, "": LevelGovern,
+		// the chart's own spellings since 511-S9, alone or in a list
+		"observe": LevelObserve, "govern": LevelGovern, "govern,platform": LevelPlatform} {
 		in, err := installKernel(t, Facts{Read: true, Profile: profile}).Install(t.Context(), installRef, "eu-prod", time.Now())
 		if err != nil || in.Level != want {
 			t.Fatalf("%s: %+v %v", profile, in, err)
@@ -125,7 +127,7 @@ func TestInstallDetailByLevel(t *testing.T) {
 			}
 		}
 	}
-	if LevelOf(Facts{Profile: "hardened"}) != LevelGovern {
+	if LevelOf(Facts{Profile: "hardened"}) != LevelGovern || LevelOf(Facts{Profile: "observe"}) != LevelGovern {
 		t.Fatal("facts not read whole are no observe level")
 	}
 }
