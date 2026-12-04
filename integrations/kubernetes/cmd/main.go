@@ -330,7 +330,6 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.dashboardAuth.ClientID, "dashboard-oidc-client-id", "", "The dashboard's OpenID Connect client id.")
 	fs.StringVar(&o.dashboardAuth.RedirectURL, "dashboard-oidc-redirect-url", "",
 		"The dashboard's /auth/callback as browsers reach it; TLS must terminate in front of it.")
-	bindDashboardDeclareFlags(fs, o)
 	fs.StringVar(&o.fleetReadSecret, "fleet-read-token-secret", "",
 		"Mint a pacto-viewer token for the pacto-dashboard audience (24h, renewed at half its life) into this Secret "+
 			"in the operator namespace, for a parent installation to read this fleet with. Empty mints none.")
@@ -600,9 +599,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	flagx.List(fs, &o.allowStaticCredentials, "allow-static-credentials",
 		"Comma-separated ProviderConfig names that may use static keys under profile platform "+
 			"(platform.environments.allowStaticCredentials); each reads as a risk.")
-	bindAdapterFlags(fs, &o.adapter)
-	bindInstallerFlags(fs, &o.producerInstaller)
-	bindIdpInstallFlags(fs, &o.idpInstalls)
+	bindComponentFlags(fs, o)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
 		"Take member requests: the elected leader reads this cluster's request stream in <registry>/pacto-targets and "+
 			"raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's "+
@@ -848,10 +845,6 @@ func registerControllers(mgr ctrl.Manager, o *options, namespace string, kc, loa
 			return fmt.Errorf("failed to add the storage migration: %w", err)
 		}
 	}
-	addIdpInstalls(mgr, o, namespace)
-	if err := addFluxGate(mgr, o); err != nil {
-		return err
-	}
 	// +kubebuilder:scaffold:builder
 	return addComponents(mgr, o, namespace, kc, loaderKC, rec)
 }
@@ -929,165 +922,6 @@ func managerSettings(o *options) managerx.Settings {
 	return managerx.Settings{Scheme: scheme, Metrics: o.metrics, ProbeAddr: o.probeAddr,
 		LeaderElect: o.enableLeaderElection, LeaderElectionID: "a4917283.pacto.io",
 		Cache: scope.CacheOptions(o.namespaces, o.kernelEvidenceNamespace, o.enableKernelEvidence)}
-}
-
-// addComponents validates the dashboard, Evidence Server and node agent configurations and registers each
-// sub-component with the manager. A disabled component is still registered: its first sync is its cleanup.
-// kc is the target snapshot publisher's keychain, loaderKC the contract loader's; rec judges linked workloads.
-func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC authn.Keychain,
-	rec *controller.PactoReconciler) error {
-	if o.enableDashboard && dashboardImage == "" {
-		return fmt.Errorf("dashboard enabled but no dashboard image was set at build time: " +
-			"this binary was not built with the required -ldflags for dashboard support")
-	}
-
-	ownerRef := operatorOwnerRef(mgr, namespace)
-
-	recorder, err := detection.ParseRecorderState(o.idpRecorder)
-	if err != nil {
-		return err
-	}
-	guard, err := detection.ParseNamespaceGuardState(o.idpNamespaceGuard)
-	if err != nil {
-		return err
-	}
-
-	// The controller and the workloads it manages resolve contract refs against
-	// the same registries, so the plain-HTTP allowance is inherited from the
-	// operator's own environment rather than configured three times.
-	insecureRegistries := os.Getenv(loader.InsecureRegistriesEnvVar)
-
-	// The cluster id names the cluster in Evidence Server reports and in what
-	// detection writes; read once.
-	ident := readClusterIdentity(mgr)
-	// While the Evidence Server runs, the dashboard and the target snapshot read
-	// its internal Service, so the dashboard consumes the evidence Operational
-	// Graph contribution read-only over HTTP (it never touches the evidence bucket).
-	gate, adapter, evidenceSourceURL, err := evidenceComponents(mgr, o, namespace, ident, kc)
-	if err != nil {
-		return err
-	}
-	// Detection proposes what the cluster provides in one ConfigMap; it never
-	// changes an argument, a rule or a feature. The managed dashboard mounts it
-	// as a file. It is built before the publishers, so the inferred publisher
-	// reads its last Result in process.
-	d := newDetector(mgr, o, namespace, ident)
-	inst, offerings, err := addPublishers(mgr, o, namespace, ident, evidenceSourceURL, kc, loaderKC, rec)
-	if err != nil {
-		return err
-	}
-
-	dashCfg := dashboard.Config{
-		Enabled:               o.enableDashboard,
-		Image:                 dashboardImage,
-		ImagePullSecrets:      o.imagePullSecrets,
-		Namespace:             namespace,
-		WatchNamespaces:       o.namespaces,
-		OCISecrets:            flagx.SplitList(o.dashboardOCISecrets),
-		OwnerRef:              ownerRef,
-		EvidenceSourceURL:     evidenceSourceURL,
-		InsecureRegistries:    insecureRegistries,
-		Observation:           o.dashboardObservation,
-		Resources:             o.dashboardResources,
-		Auth:                  o.dashboardAuth,
-		DeliveryNamespace:     o.dashboardDeliveryNS,
-		MiraURL:               o.dashboardMiraURL,
-		BackstageURL:          o.dashboardBackstageURL,
-		BackstageToken:        o.dashboardBackstageToken,
-		StatsRegistry:         o.dashboardStatsRegistry,
-		Badges:                o.dashboardBadges,
-		Index:                 dashboardIndex(o.dashboardIndex, inst),
-		DeliveryTrust:         o.dashboardDeliveryTrust,
-		Repositories:          o.dashboardRepositories,
-		ExternalCatalog:       o.dashboardExternalCatalog,
-		FingerprintsConfigMap: o.dashboardFingerprints,
-		OwnerPolicyConfigMap:  o.dashboardOwnerPolicy,
-		FulcioURL:             o.dashboardDeclare.FulcioURL,
-		RekorURL:              o.dashboardDeclare.RekorURL,
-		TimestampURL:          o.dashboardDeclare.TimestampURL,
-		TrustedRootConfigMap:  o.dashboardDeclare.TrustedRootConfigMap,
-		Registry:              o.dashboardDeclare.Registry,
-		DeclareRegistrySecret: o.dashboardDeclare.DeclareRegistrySecret,
-		// Profile observe: Helm rendered the dashboard's ClusterRole, so the reconciler applies and prunes none.
-		ChartOwnsClusterRole: o.readOnly(),
-	}
-	if d != nil {
-		d.Installation = inst
-		d.Wake, d.Offerings = pushed, offerings
-		d.Pieces = idpPieces(inst, gate, o.enableEvidence, recorder, adapter,
-			namespaceGuard{r: mgr.GetAPIReader(), state: guard, name: o.idpNamespaceGuardBinding})
-		d.Inventory = o.inventory
-		if err := mgr.Add(d); err != nil {
-			return fmt.Errorf("failed to add detection: %w", err)
-		}
-		dashCfg.DetectedConfigMap = d.Name
-	} else {
-		setupLog.Info("Detection is off: OPERATOR_DEPLOYMENT_NAME is not set, so nothing would own its ConfigMap")
-	}
-	dashCfg.Auth.ExtraScopes = o.dashboardExtraScopes
-	if err := dashCfg.Validate(); err != nil {
-		return fmt.Errorf("invalid dashboard configuration: %w", err)
-	}
-	if err := mgr.Add(&dashboard.Reconciler{
-		Client: mgr.GetClient(),
-		// Uncached reader for cleanup: disabling the dashboard must not start a
-		// cluster-scoped informer whose list/watch RBAC is granted only when the
-		// dashboard is enabled (that would fail cache sync and crashloop).
-		APIReader: mgr.GetAPIReader(),
-		Scheme:    mgr.GetScheme(),
-		Config:    dashCfg,
-		Recorder:  eventRecorder(mgr, o, "pacto-dashboard"),
-	}); err != nil {
-		return fmt.Errorf("failed to add dashboard reconciler: %w", err)
-	}
-	if err := addFleetReadMinter(mgr, o.fleetReadSecret, namespace); err != nil {
-		return err
-	}
-
-	evidenceCfg := evidence.Config{
-		Cluster:            ident,
-		Enabled:            o.enableEvidence,
-		Auto:               gate != nil,
-		Image:              dashboardImage, // the runtime image runs `pacto evidence serve`
-		ImagePullSecrets:   o.imagePullSecrets,
-		Namespace:          namespace,
-		Subjects:           o.evidenceSubjects,
-		SubjectPrefixes:    o.evidenceSubjectPrefixes,
-		TrustSecret:        o.evidenceTrustSecret,
-		TrustConfigKey:     o.evidenceTrustConfigKey,
-		CredentialsSecret:  o.evidenceCredentialsSecret,
-		InsecureRegistries: insecureRegistries,
-		Resources:          o.evidenceResources,
-		OwnerRef:           ownerRef,
-	}
-	if err := evidenceCfg.Validate(); err != nil {
-		return fmt.Errorf("invalid evidence configuration: %w", err)
-	}
-	var adapterSync evidence.AdapterSync
-	if adapter != nil {
-		adapter.Reader, adapter.Client, adapter.Config = mgr.GetAPIReader(), mgr.GetClient(), evidenceCfg
-		adapterSync = adapter
-	}
-	if err := mgr.Add(&evidence.Reconciler{
-		Client:    mgr.GetClient(),
-		APIReader: mgr.GetAPIReader(),
-		Scheme:    mgr.GetScheme(),
-		Config:    evidenceCfg,
-		Gate:      gate,
-		Adapter:   adapterSync,
-		Recorder:  eventRecorder(mgr, o, "pacto-evidence"),
-	}); err != nil {
-		return fmt.Errorf("failed to add evidence reconciler: %w", err)
-	}
-
-	if o.readOnly() {
-		// Profile observe: even off, the node agent reconciler deletes what it left in its own namespace.
-		return nil
-	}
-	if err := addProducerInstaller(mgr, o, namespace, evidenceCfg); err != nil {
-		return err
-	}
-	return addNodeAgent(mgr, o, namespace)
 }
 
 // installerOptions are the producer installer flags (profile platform).

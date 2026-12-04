@@ -43,10 +43,6 @@ func TestComponentsWiringGolden(t *testing.T) {
 			nodeAgentNamespace: "pacto-node-agent", dashboardIndex: dashboardIndexAuto, fleetReadSecret: "fleet-read",
 			adoptionFluxGate: true, evidenceTrustSecret: "evidence-trust",
 			evidenceSubjects: []string{"ghcr.io/acme/payments"}}
-		addIdpInstalls(mgr, o, ns)
-		if err := addFluxGate(mgr, o); err != nil {
-			t.Fatal(err)
-		}
 		if err := addComponents(mgr, o, ns, nil, nil, &controller.PactoReconciler{}); err != nil {
 			t.Fatalf("%s: %v", profile, err)
 		}
