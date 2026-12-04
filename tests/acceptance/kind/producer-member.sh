@@ -199,6 +199,10 @@ mkdir -p "$WORK/kube-secret"
 cp "$FIX/member/xrd.yaml" "$FIX/member/composition.yaml" "$WORK/kube-secret/"
 cp -R "$FIX/offering" "$WORK/offering"
 sed -i.bak 's/kube-config/kube-secret/g; s/One ConfigMap/One connection Secret/' "$WORK/offering/pacto.yaml" && rm -f "$WORK/offering/pacto.yaml.bak"
+# The class selects the Composition: the adapter renders only a class the
+# offering's class enum lists, so the offering offers kube-secret's one.
+SCHEMA="$WORK/offering/configuration/provisioning.schema.json"
+jq '.properties.class = {type: "string", enum: ["kube-secret"]}' "$SCHEMA" >"$SCHEMA.new" && mv "$SCHEMA.new" "$SCHEMA"
 # offering_producer DIGEST — the offering's producers.yaml naming kube-secret
 # at DIGEST for staging, with its connection key.
 offering_producer() {
@@ -226,7 +230,7 @@ environments: [{name: staging}]
 dependencies:
   - {name: kube-secret, ref: "oci://$PREG/kube-secret", required: true, compatibility: ^1.0.0}
 configurations:
-  - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {data: e2e}}
+  - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {class: kube-secret, data: e2e}}
 YAML
 C_REF="oci://$PREG/invoices@$("$PACTO" push "oci://$PREG/invoices:0.1.0" -p "$WORK/invoices" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 tree="$(mktemp -d)"
