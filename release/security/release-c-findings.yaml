@@ -2186,7 +2186,7 @@
   actor: A4
   scenario: An installation that requires post-quantum signatures still accepted a block, a catalog or an offering contribution signed by a classical key or a keyless identity in blocks.publishers, blocks.catalogs, --trust-key or the producer keys, since the requirePostQuantum rule reached only trust config kinds -> a publisher a quantum computer can forge could get a block imported.
   owner: 515-S14
-  files: [pkg/delivery/trust.go, pkg/block/block.go, internal/app/block_import.go, internal/app/block_catalog.go, internal/app/block_catalogs.go, internal/app/declare_offering.go, internal/app/template.go, internal/cli/block_plan.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl]
+  files: [pkg/delivery/trust.go, pkg/block/block.go, internal/app/block_import.go, internal/app/block_catalog.go, internal/app/block_catalogs.go, internal/app/declare_offering.go, internal/app/template.go, internal/cli/block_plan.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl, pkg/detect/installation.go]
   status: fixed
   fix: c18a5029b
   tests:
@@ -2196,6 +2196,7 @@
     - internal/app.TestVerifyTemplateRequiresPostQuantum
     - internal/cli.TestCatalogStartSameAnswerOnEverySurface
     - pkg/block.TestSettingsSchemaCopyMatchesChart
+    - pkg/detect.TestInstallationBlocksRoundTrip
     - chart:tests/blocks_test.yaml#blocks.requirePostQuantum renders into the trust list the operator advertises
   mutation: publisherRule made to answer no rule; TestImportRequiresPostQuantumPublisher went red (a classical publisher imported under --require-post-quantum and blocks.requirePostQuantum), restored green.
 - id: SEC-C-098
