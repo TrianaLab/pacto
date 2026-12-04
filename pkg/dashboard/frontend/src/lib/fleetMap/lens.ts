@@ -51,6 +51,8 @@ export function ribbonCount(r: MapRibbon, lens: Lens): number {
 
 /** groupCount is how many of a group's nodes the lens shows (ghosts count: they are drawn). */
 export function groupCount(g: MapGroup, lens: Lens): number {
+  // The external group holds no service: it opens to its external systems, every lens draws them.
+  if (g.kind === 'external') return g.externals ?? 0;
   if (lens === 'expected') return g.services - g.inferred;
   // An environment's nodes are targets, never expected-only: its expected-only
   // tally counts services that declare it and run elsewhere, which are not drawn.
@@ -73,7 +75,7 @@ export const isSpecial = (g: MapGroup): boolean => SPECIAL.has(g.kind);
 /** summary is the sentence over the map: what the lens shows and how it is grouped. */
 export function summary(a: FleetMapAnswer, lens: Lens): string {
   const gs = a.groups ?? [];
-  const n = gs.reduce((s, g) => s + groupCount(g, lens), 0);
+  const n = gs.reduce((s, g) => s + (g.kind === 'external' ? 0 : groupCount(g, lens)), 0);
   const real = gs.filter((g) => !isSpecial(g));
   let where: string;
   if (a.groupBy === 'team' && a.nested) {

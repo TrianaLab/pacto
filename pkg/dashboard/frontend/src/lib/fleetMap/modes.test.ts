@@ -35,6 +35,18 @@ describe('fleet map modes', () => {
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(2);
   });
 
+  it('the Security lens judges every service Unknown and leaves external systems as context, since no vulnerability source is read', () => {
+    const m: Mode = { kind: 'security' };
+    expect(nodeEmphasis(node({}), m)).toBe(true);
+    expect(nodeEmphasis(node({ inferred: true }), m)).toBe(true);
+    expect(nodeEmphasis(node({ external: true }), m)).toBe(false);
+    expect(edgeEmphasis(edge({ problem: { code: 'BREAKING', severity: 'error' } }), m)).toBe(false);
+    const [payments] = mapAnswer().groups!;
+    expect(groupEmphasis(payments, m)).toBe(true);
+    expect(groupModeLine(payments, m)).toBe('vulnerabilities unknown');
+    expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(0);
+  });
+
   it('gaps chips toggle each kind', () => {
     let gaps = new Set(GAP_KINDS);
     gaps = toggleGap(gaps, 'observed-only');

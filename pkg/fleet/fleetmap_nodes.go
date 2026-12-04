@@ -212,6 +212,11 @@ func (f *nodeFacts) serviceNode(s *ServiceRecord, counts func(AttentionItem) boo
 	q := f.b.q
 	n := MapNode{Key: string(s.Key), Name: s.Name, Status: s.Status, Match: q.serviceMatch(s), Inferred: s.Inferred(),
 		Owner: s.Owner.DisplayString(), In: f.in[s.Key], Out: f.out[s.Key]}
+	if w := s.Workload; s.Inferred() && w != nil {
+		// An inferred service is named after its workload's canonical key, cluster UID included: the map labels it
+		// "namespace/kind/name", as a target's DisplayName reads, and the key stays its identity
+		n.Label = w.Namespace + "/" + w.Kind + "/" + w.Name
+	}
 	n.Severity, n.Worst = worstItem(slices.DeleteFunc(slices.Clone(f.attention[s.Key]), func(it AttentionItem) bool { return !counts(it) }))
 	if rev := q.currentRevision(s); rev != nil {
 		n.Version = rev.Version

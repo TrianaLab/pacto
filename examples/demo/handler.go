@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"log"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
@@ -25,5 +28,38 @@ func demoHandler(opts dashboard.Options) http.Handler {
 	srv := dashboard.NewServer(opts)
 	srv.RegisterOperations(humago.New(mux, dashboard.APIConfig()))
 	srv.RegisterRawRoutes(mux)
-	return mux
+	return recovering(mux)
+}
+
+// reportPanic tells the reader's console that the engine failed; the tab sets
+// it to console.error, where the browser suites look.
+var reportPanic = func(msg string) { log.Print(msg) }
+
+// recovering answers 500 for a request whose handler panics and reports it, as
+// net/http does on a real server. In the tab nothing else would: the panic
+// would end the Go program, and every later request would fail with "Go
+// program has already exited".
+func recovering(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				reportPanic(fmt.Sprintf("pacto engine: %s %s panicked: %v\n%s", r.Method, r.URL.RequestURI(), v, debug.Stack()))
+				http.Error(w, "the engine failed to answer this request", http.StatusInternalServerError)
+			}
+		}()
+		h.ServeHTTP(w, r)
+	})
+}
+
+// guarded runs f and reports a panic instead of ending the program: the
+// timers that move the tab's delivery run outside any request.
+func guarded(name string, f func()) func() {
+	return func() {
+		defer func() {
+			if v := recover(); v != nil {
+				reportPanic(fmt.Sprintf("pacto engine: %s panicked: %v\n%s", name, v, debug.Stack()))
+			}
+		}()
+		f()
+	}
 }

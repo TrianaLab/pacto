@@ -110,6 +110,16 @@
     }
     if (e.key === 'g') { gPrefix = Date.now(); return; }
     if (Date.now() - gPrefix < 1200 && 'mof'.includes(e.key)) { location.hash = ({ m: '#/?scope=me', o: '#/', f: '#/feed' } as Record<string, string>)[e.key]; gPrefix = 0; return; }
+    // on Home with your team (me-mode) j and k walk the queue beside the map, from its highlighted item, as the mockup's do
+    if ((e.key === 'j' || e.key === 'k') && document.body.classList.contains('me-mode') && !ui.drill) {
+      const L = [...document.querySelectorAll<HTMLElement>('#me-queue .mq-main')];
+      if (!L.length) return;
+      e.preventDefault();
+      const c = L.indexOf((document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('.mq-main') as HTMLElement);
+      const on = L.findIndex((x) => x.closest('.mq-on'));
+      L[c < 0 ? (e.key === 'j' ? Math.max(0, on) : L.length - 1) : Math.max(0, Math.min(L.length - 1, c + (e.key === 'j' ? 1 : -1)))].focus();
+      return;
+    }
     if (e.key === 'j' || e.key === 'k') {
       const rows = [...document.querySelectorAll<HTMLElement>('.prob-row')];
       if (!rows.length) return;

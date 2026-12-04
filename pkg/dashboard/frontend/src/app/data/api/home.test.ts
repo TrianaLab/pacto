@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
-import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
+import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, readTeams } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -58,7 +58,7 @@ describe('home data: sections', () => {
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null, done: null, blocks: null, installations: null });
   });
 
   it('asks again for Now and what is in flight on every read, as they move without a new snapshot', async () => {
@@ -112,7 +112,9 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
-    expect(palette.items.map((x) => [x.k, x.t, x.h])).toEqual([['Action', 'Approve', 'approve'], ['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    expect(palette.items.filter((x) => x.k !== 'Action').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/owners/shop']]);
+    // the mockup's commands are the palette's actions: places and commands the dashboard runs
+    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(expect.arrayContaining(['#/changes', '#/settings', 'theme', 'scope:fleet', 'ap:page']));
     vi.useRealTimers();
   });
 });
@@ -166,5 +168,18 @@ describe('home data: the teams list and the List fold', () => {
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ viewScope: 'teams', teams: 'team:payments' }));
     expect(spy.mock.calls[0][0]).not.toHaveProperty('scope');
     scope.teams = []; scope.keys = [];
+  });
+});
+
+describe('home data: the teams the Showing filter offers', () => {
+  beforeEach(() => { resetCore(); vi.restoreAllMocks(); });
+
+  it('offers the teams that own a service now, once each, and leaves out an owner only an older revision names (home-22)', async () => {
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [
+      { key: 'team:payments-team', kind: 'owner', label: 'payments-team', href: '/fleet/owners/payments-team', services: 2 },
+      { key: 'team:team/payments', kind: 'owner', label: 'team/payments', href: '/fleet/owners/team%2Fpayments' },
+      { key: 'dri:payments-team', kind: 'owner', label: 'payments-team', href: '/fleet/owners/dri:payments-team', services: 1 },
+    ] } as never);
+    expect(await readTeams()).toEqual(['payments-team']);
   });
 });

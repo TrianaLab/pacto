@@ -25,9 +25,9 @@ describe('public Live Demo links use the canonical Fleet entry', () => {
   }
 });
 
-// next.html opens Home on the whole fleet: boot.js rewrites a bare or empty Home address to #/?show=all before the app
-// reads the hash. An address that already says what it shows, a deep link and the mockup suite's ?live=0 stay as they are.
-describe('demo boot.js on next.html opens Home on the whole fleet', () => {
+// next.html opens Home on the reader's team, as the approved mockup does: boot.js leaves every address as it is (the app
+// lands a bare one on #/), so Showing starts on alice's team and moves to everything from the picker.
+describe('demo boot.js on next.html keeps the address', () => {
   const boot = readFileSync(resolve(repoRoot, 'examples/demo/boot.js'), 'utf8');
   const realFetch = window.fetch;
 
@@ -44,8 +44,8 @@ describe('demo boot.js on next.html opens Home on the whole fleet', () => {
   }
 
   for (const [address, want] of [
-    ['/demo/next.html#/', '#/?show=all'],
-    ['/demo/next.html', '#/?show=all'],
+    ['/demo/next.html#/', '#/'],
+    ['/demo/next.html', ''],
     ['/demo/next.html#/?show=team', '#/?show=team'],
     ['/demo/next.html#/services/x', '#/services/x'],
     ['/demo/next.html?live=0#/', '?live=0#/'],

@@ -55,12 +55,22 @@ export function fromOverview(o: ProductOverview) {
   promptCtx.completeness = o.meta?.completeness ?? '';
 }
 
+// scopeReady settles once the session's teams are read (or the read failed): a page that scopes waits for it, so Home
+// opens on your team rather than on the whole fleet it would show while /api/me has not answered yet.
+export let scopeReady: Promise<void> = Promise.resolve();
+
 // loadFrame reads the frame's figures once at boot; a failed read leaves its figure out.
 export async function loadFrame() {
+  const meRead = api.me().catch(() => null);
+  scopeReady = meRead.then((me) => {
+    const mine = (me?.teams ?? []).filter((t) => t.label);
+    scope.teams = mine.map((t) => t.label);
+    scope.keys = mine.map((t) => t.ownerKey);
+  });
   const [health, session, me, caps] = await Promise.all([
     api.health().catch(() => null),
     api.session().catch(() => null),
-    api.me().catch(() => null),
+    meRead,
     api.capabilities().catch(() => null),
   ]);
   frame.version = versionOf(health?.version);
@@ -68,9 +78,6 @@ export async function loadFrame() {
   frame.caps = caps;
   frame.level = levelOf(caps);
   frame.portal = portalOf(caps);
-  const mine = (me?.teams ?? []).filter((t) => t.label);
-  scope.teams = mine.map((t) => t.label);
-  scope.keys = mine.map((t) => t.ownerKey);
   promptCtx.actor = frame.user?.email ?? '';
   await loadInbox();
 }
