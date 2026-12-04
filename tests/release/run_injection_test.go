@@ -2,6 +2,7 @@ package release
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -127,5 +128,54 @@ func TestReleaseRecoveryValidatesSourceSHAFirst(t *testing.T) {
 	first := steps[0]
 	if !strings.Contains(first.Env["SOURCE_SHA"], "inputs.source_sha") || !strings.Contains(first.Run, `^[0-9a-f]{40}$`) || !strings.Contains(first.Run, "exit 1") {
 		t.Errorf("the detect job's first step must refuse a source_sha that is not 40 hex characters; it is %+v", first)
+	}
+}
+
+// TestCIActionPassesTargetWordsToMake runs the ci composite action's make step
+// with a stand-in make: a target that carries a variable, such as
+// "ci-engine ENGINE_SHARD=app", reaches make as two words, read as data and
+// never as shell code.
+func TestCIActionPassesTargetWordsToMake(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join(repoRoot(t), ".github/actions/ci/action.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var action struct {
+		Runs struct {
+			Steps []struct {
+				Run string            `yaml:"run"`
+				Env map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	if err := yaml.Unmarshal(doc, &action); err != nil {
+		t.Fatal(err)
+	}
+	script := ""
+	for _, s := range action.Runs.Steps {
+		if _, ok := s.Env["TARGET"]; ok {
+			script = s.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("the ci action has no make step that reads TARGET")
+	}
+	bin := t.TempDir()
+	out := filepath.Join(t.TempDir(), "args")
+	if err := os.WriteFile(filepath.Join(bin, "make"), []byte("#!/bin/bash\nprintf '%s\\n' \"$@\" > \""+out+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "TARGET=ci-engine ENGINE_SHARD=app $(touch pwned)")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make step: %v: %s", err, b)
+	}
+	got, _ := os.ReadFile(out)
+	if want := "ci-engine\nENGINE_SHARD=app\n$(touch\npwned)\n"; string(got) != want {
+		t.Fatalf("make got %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(cmd.Dir, "pwned")); err == nil {
+		t.Fatal("the target ran as shell code")
 	}
 }
