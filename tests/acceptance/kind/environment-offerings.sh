@@ -422,6 +422,8 @@ kubeconfig_private() {
 member_diag() {
   echo "  -- member Stages:"; vc get stages.delivery.pacto.trianalab.io -A -o wide 2>&1 | sed 's/^/    /'
   echo "  -- member placement state:"; vc -n pacto-delivery get configmap -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, d: (.data // {} | keys)}]' 2>&1 | sed 's/^/    /'
+  echo "  -- member placement rows:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | map({service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source, confirm})})' 2>&1 | sed 's/^/    /'
+  echo "  -- member namespace candidates and unread:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '{candidates: (.data["namespaces.json"] // "null" | fromjson), unread: (.data["unread.json"] // "null" | fromjson)}' 2>&1 | sed 's/^/    /'
   echo "  -- member promoter log:"; vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=80 2>&1 | sed 's/^/    /'
 }
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
@@ -464,6 +466,7 @@ phase_create() {
 
   section "CREATE (trust): the member verifies what it applies against the hub's trusted root"
   TIMING_PHASE=trust
+  member_namespace
   verified() { vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>/dev/null | jq -e 'any(.items[]; .spec.verify.secretRef == null and .spec.verify.trustedRootSecretRef.name != null)' >/dev/null; }
   eventually 120 verified || { member_diag; fail "the member created no OCIRepository verifying against a trusted root: $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, v: .spec.verify}]')"; }
   pass "the member's OCIRepository $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json | jq -r 'first(.items[] | select(.spec.verify.trustedRootSecretRef != null) | "\(.metadata.namespace)/\(.metadata.name) trustedRootSecretRef \(.spec.verify.trustedRootSecretRef.name)")')"
@@ -501,10 +504,17 @@ member_provisioning() {
   MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }
+# member_namespace — the platform team creates the environment's namespace
+# in the member: Pacto places payments there by the environment's name, a
+# default placement that creates no namespace a person did not confirm.
+member_namespace() {
+  vc create namespace "$ENV" --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "creating namespace $ENV in the member failed"
+}
 # member_platform — what the platform team adds in the member, as on the hub:
 # the copied offerings' Configurations, the ClusterIssuer e2e-ca and the
 # kinds the starter Compositions compose; then the member runs its adapter.
 member_platform() {
+  member_namespace
   idp_configurations "$WORK/catalog-plan.json" | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
   vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
     || fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"
