@@ -2,8 +2,8 @@ package fleetsrc
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/backstage"
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -222,12 +223,12 @@ func (s *BackstageSource) page(ctx context.Context, cursor string, at time.Time)
 	if serr := backstageStatus(resp.StatusCode); serr != nil {
 		return backstage.CatalogRead{}, serr
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBackstageBodyBytes+1))
+	data, err := boundio.ReadAll(resp.Body, maxBackstageBodyBytes)
+	if errors.Is(err, boundio.ErrTooLarge) {
+		return backstage.CatalogRead{}, &fleet.SourceError{Code: "TOO_LARGE", Message: fmt.Sprintf("a catalog page is larger than %d MiB", maxBackstageBodyBytes>>20)}
+	}
 	if err != nil {
 		return backstage.CatalogRead{}, &fleet.SourceError{Code: "UNREACHABLE", Message: "the catalog answer could not be read"}
-	}
-	if len(data) > maxBackstageBodyBytes {
-		return backstage.CatalogRead{}, &fleet.SourceError{Code: "TOO_LARGE", Message: fmt.Sprintf("a catalog page is larger than %d MiB", maxBackstageBodyBytes>>20)}
 	}
 	read, err := backstage.ReadCatalogPage(data, at)
 	if err != nil {

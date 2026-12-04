@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
@@ -85,12 +86,12 @@ const maxFingerprintsBytes = 64 << 10
 // an offer validateOffer refuses are refused. Empty input is no fingerprint.
 func ParseFingerprints(r io.Reader) (Fingerprints, error) {
 	var fp Fingerprints
-	data, err := io.ReadAll(io.LimitReader(r, maxFingerprintsBytes+1))
+	data, err := boundio.ReadAll(r, maxFingerprintsBytes)
 	switch {
+	case errors.Is(err, boundio.ErrTooLarge):
+		return fp, fmt.Errorf("fingerprints exceed %d bytes", maxFingerprintsBytes)
 	case err != nil:
 		return fp, err
-	case len(data) > maxFingerprintsBytes:
-		return fp, fmt.Errorf("fingerprints exceed %d bytes", maxFingerprintsBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)

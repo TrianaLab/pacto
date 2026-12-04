@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
-	"io"
 	"io/fs"
 	"path"
 	"regexp"
@@ -14,6 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
@@ -173,8 +173,8 @@ func ReadBounded(fsys fs.FS, p string) ([]byte, bool) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxInferFileSize {
 		return nil, false
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxInferFileSize+1))
-	return data, err == nil && len(data) <= maxInferFileSize
+	data, err := boundio.ReadAll(f, maxInferFileSize)
+	return data, err == nil
 }
 
 // yamlNames runs pick over every document of every file in paths.

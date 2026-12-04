@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/static"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -122,14 +123,14 @@ func Read(ctx context.Context, c *oci.Client, ref string) ([]byte, error) {
 			return err
 		}
 		defer func() { _ = rc.Close() }()
-		data, err = io.ReadAll(io.LimitReader(rc, MaxFileBytes+1))
+		data, err = boundio.ReadAll(rc, MaxFileBytes)
 		return err
 	})
+	if errors.Is(err, boundio.ErrTooLarge) {
+		return nil, fmt.Errorf("%s: catalog layer is over the %d-byte limit", ref, MaxFileBytes)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if len(data) > MaxFileBytes {
-		return nil, fmt.Errorf("%s: catalog layer is over the %d-byte limit", ref, MaxFileBytes)
 	}
 	return data, nil
 }

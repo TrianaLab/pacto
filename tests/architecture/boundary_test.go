@@ -227,10 +227,11 @@ func deps(t *testing.T, pkg string) []string {
 	return strings.Split(strings.TrimSpace(string(out)), "\n")
 }
 
-// leafPackages are the rule leaves (digest identity, version parsing,
+// leafPackages are the rule leaves (bounded reads, digest identity, version parsing,
 // Kubernetes names) that import no other Pacto package, so the domain model
 // may build on them without inverting the layering.
 var leafPackages = []string{
+	"github.com/trianalab/pacto/v4/pkg/boundio",
 	"github.com/trianalab/pacto/v4/pkg/digest",
 	"github.com/trianalab/pacto/v4/pkg/k8sname",
 	"github.com/trianalab/pacto/v4/pkg/semver",

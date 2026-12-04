@@ -20,6 +20,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -121,12 +122,12 @@ func proxyError(err error) error {
 // readPromBody decodes a Prometheus instant-vector answer of at most
 // maxPromBody bytes.
 func readPromBody(body io.Reader) ([]promSeries, error) {
-	b, err := io.ReadAll(io.LimitReader(body, maxPromBody+1))
+	b, err := boundio.ReadAll(body, maxPromBody)
 	switch {
+	case errors.Is(err, boundio.ErrTooLarge):
+		return nil, errPromTooLarge
 	case err != nil:
 		return nil, err
-	case len(b) > maxPromBody:
-		return nil, errPromTooLarge
 	}
 	var answer struct {
 		Status string `json:"status"`
