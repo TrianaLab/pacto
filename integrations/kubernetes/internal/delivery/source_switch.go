@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -193,7 +194,12 @@ func (r *EnvironmentReconciler) ensurePointer(ctx context.Context, s *managedSta
 	if in == nil {
 		return errors.New("the adoption pass has not read the publisher the pointer of Stage " + stage.Name + " verifies yet")
 	}
-	in.URL = to.URL
+	// The adoption pass keeps the service's deploy input, shared by every
+	// environment: the pointer lives in the Stage's namespace, for its
+	// environment, as ensureAppliers places an applier.
+	in.URL, in.Environment, in.Namespace = to.URL, stage.Spec.Environment, stage.Namespace
+	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
+	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
 	if len(r.TrustedRoot) > 0 {
 		if why := r.ensureTrustedRoot(ctx, s, stage.Namespace); why != "" {
 			return errors.New(why)

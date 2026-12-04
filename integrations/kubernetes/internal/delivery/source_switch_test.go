@@ -204,7 +204,9 @@ func TestAdoptWithoutPersonNeverExecutes(t *testing.T) {
 
 func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns,
+	// The pass keeps the service's deploy input, which names no environment
+	// or namespace: the pointer takes the Stage's.
+	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments",
 		URL: "oci://stale/repo", Publisher: delivery.PublisherIdentity{Issuer: "https://issuer", Subject: "ci@acme"}})
 	to := delivery.SourceRef{Kind: "oci", URL: switchOCI, Revision: dB, Path: "./"}
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: to})
