@@ -7,7 +7,7 @@ BUNDLE_DIR := pactos/pacto-dashboard
 # Pinned Repowise CLI version for the advisory ci-arch architecture-health leg.
 REPOWISE_VERSION ?= 0.36.0
 
-.PHONY: ci ci-static ci-static-engine ci-engine ci-dashboard ci-integration-kubernetes \
+.PHONY: ci ci-static ci-static-engine ci-engine ci-dashboard ci-integration-kubernetes flow-parity \
        ci-e2e-envtest ci-perf-envtest ci-e2e-compose ci-release-version kind-install docs-serve docs-deploy \
        test-acceptance-local-runtime-docker test-acceptance-local-runtime-run test-acceptance-declare-pr \
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
@@ -58,6 +58,14 @@ ci-engine: ci-test
 else
 ci-engine: ci-test test-integration test-acceptance-local test-fleet-budgets
 endif
+
+# Coherence C4: the seven journeys of internal/cli/testdata/flow_parity.yaml,
+# each on the CLI, over MCP and through the dashboard API, with the same
+# answers and refusal codes. TestFlowParityLedger fails when a test the
+# ledger names is not matched here.
+FLOW_PARITY_TESTS := ^(TestFlowParity.*|TestBlockStartParity|TestBlockPlanParity|TestGateCodesParity|TestRefusalParityAcrossSurfaces)$$
+flow-parity:
+	CGO_ENABLED=0 go test ./internal/cli -count=1 -run '$(FLOW_PARITY_TESTS)'
 
 # The distributed Compose demo, end to end from a registry: push the artifact,
 # pull it BY DIGEST into an empty directory outside the checkout, start it there
