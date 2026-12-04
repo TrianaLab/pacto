@@ -120,3 +120,26 @@ func TestProjectReadsWhereWantSets(t *testing.T) {
 		}
 	}
 }
+
+// TestDeclaredPackage: a hosted producer declares no package digest; an
+// artifact that cannot be read, or whose declaration does not parse, is an
+// error, never an empty digest.
+func TestDeclaredPackage(t *testing.T) {
+	files := func(_ context.Context, repo, digest string) (map[string][]byte, error) {
+		switch repo {
+		case "reg.example/platform/producers/team-queue":
+			return hostedArtifact(), nil
+		case "reg.example/bad":
+			return map[string][]byte{producer.File: []byte("kind: [")}, nil
+		}
+		return nil, errors.New("down")
+	}
+	if d, err := DeclaredPackage(context.Background(), files, "oci://"+hostedSrc); err != nil || d != "" {
+		t.Fatalf("hosted: %q %v", d, err)
+	}
+	for _, ref := range []string{"oci://reg.example/bad@sha256:b", "oci://reg.example/gone@sha256:g"} {
+		if _, err := DeclaredPackage(context.Background(), files, ref); err == nil {
+			t.Fatalf("%s read a package", ref)
+		}
+	}
+}

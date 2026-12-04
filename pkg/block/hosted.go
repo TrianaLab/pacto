@@ -126,3 +126,20 @@ func project(v, want any) any {
 	}
 	return v
 }
+
+// DeclaredPackage is the package digest the producer artifact ref declares
+// (its spec.package's digest), "" when it names none: the digest a cluster
+// lists a package producer at once it holds that package.
+func DeclaredPackage(ctx context.Context, files HostedFiles, ref string) (string, error) {
+	r := ParseRef(ref)
+	fs, err := files(ctx, r.Repo, r.Digest)
+	if err != nil {
+		return "", fmt.Errorf("read producer %s@%s: %w", r.Repo, r.Digest, err)
+	}
+	doc, err := producer.Parse(fs[producer.File])
+	if err != nil {
+		return "", fmt.Errorf("producer %s@%s: %w", r.Repo, r.Digest, err)
+	}
+	_, digest, _ := strings.Cut(doc.Spec.Package, "@")
+	return digest, nil
+}

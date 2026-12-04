@@ -153,9 +153,13 @@ type ProvisionInput struct {
 // hub; "" when Pacto cannot tell), and the producer packages each cluster
 // reports installed, by cluster uid (nil when the inventory was not read,
 // which leaves every producer's presence unknown, never installed).
+// Package reads the package digest a producer artifact ref declares (its
+// spec.package's digest, "" for none); nil when Pacto reads no producer
+// artifacts, which leaves a package producer's presence unknown.
 type RenderPlace struct {
 	Cluster, Hub string
 	Producers    map[string][]block.InstalledProducer
+	Package      func(ref string) (string, error)
 }
 
 // renderCluster is the uid of the cluster an offering whose claims render

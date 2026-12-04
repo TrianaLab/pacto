@@ -82,8 +82,23 @@ func TestOwnPlaceReadsTheProducerInventory(t *testing.T) {
 	if p.Cluster != "h" || p.Hub != "h" || len(p.Producers["h"]) != 1 || p.Producers["h"][0].Name != "provider-aws" {
 		t.Fatalf("place %+v", p)
 	}
-	if p := OwnPlace("m", true, packagesClient(nil, "", errors.New("down")), nil)(context.Background()); p.Producers != nil || p.Hub != "" {
+	if p := OwnPlace("m", true, packagesClient(nil, "", errors.New("down")), nil)(context.Background()); p.Producers != nil || p.Hub != "" || p.Package != nil {
 		t.Fatalf("place %+v", p)
+	}
+	// With producer artifacts readable, the place reads the package digest a
+	// producer artifact declares, which the offering gate matches.
+	files := func(_ context.Context, repo, digest string) (map[string][]byte, error) {
+		if repo != "reg.io/producers/provider-aws" || digest != "sha256:p" {
+			return nil, errors.New("no such artifact")
+		}
+		return map[string][]byte{producer.File: []byte("kind: Producer\nname: provider-aws\nversion: 1.0.0\nspec: {type: provider, package: \"xpkg.io/aws@sha256:aa\", install: [{member: h}]}\n")}, nil
+	}
+	p = OwnPlace("h", false, c, files)(context.Background())
+	if d, err := p.Package("oci://reg.io/producers/provider-aws:1.0.0@sha256:p"); err != nil || d != "sha256:aa" {
+		t.Fatalf("package: %q %v", d, err)
+	}
+	if _, err := p.Package("oci://reg.io/producers/other@sha256:x"); err == nil {
+		t.Fatal("an unreadable producer artifact read a package")
 	}
 }
 

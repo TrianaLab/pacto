@@ -231,7 +231,8 @@ func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
 // on it, and it is its own hub unless it is a member, whose hub's uid it
 // does not know. Its producer inventory is read live through c on every
 // plan (InstalledProducers, a hosted producer's artifact read through
-// files); one that cannot be read leaves every producer's presence Unknown.
+// files, as is the package a producer artifact declares); one that cannot
+// be read leaves every producer's presence Unknown.
 // A nil c reads none.
 func OwnPlace(clusterID string, member bool, c client.Reader, files HostedFiles) func(context.Context) delivery.RenderPlace {
 	return func(ctx context.Context) delivery.RenderPlace {
@@ -244,6 +245,9 @@ func OwnPlace(clusterID string, member bool, c client.Reader, files HostedFiles)
 		}
 		if held, err := InstalledProducers(ctx, c, files); err == nil {
 			p.Producers = map[string][]block.InstalledProducer{clusterID: held}
+		}
+		if files != nil {
+			p.Package = func(ref string) (string, error) { return block.DeclaredPackage(ctx, files, ref) }
 		}
 		return p
 	}
