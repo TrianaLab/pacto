@@ -25,7 +25,6 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
@@ -187,21 +186,13 @@ func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
 	args := []string{"--registry=" + i.Registry, "--publishers=" + PublishersMountPath + "/" + PublishersFile,
 		"--trusted-root=" + PublishersMountPath + "/" + TrustedRootFile,
 		"--accepted-configmap=" + i.AcceptedConfigMap(), "--namespace=" + cfg.Namespace}
-	mounts := []*corev1ac.VolumeMountApplyConfiguration{
+	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
+	mounts := append([]*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName(volumePublishers).WithMountPath(PublishersMountPath).WithReadOnly(true),
-	}
-	volumes := []*corev1ac.VolumeApplyConfiguration{
+	}, regMounts...)
+	volumes := append([]*corev1ac.VolumeApplyConfiguration{
 		corev1ac.Volume().WithName(volumePublishers).WithConfigMap(corev1ac.ConfigMapVolumeSource().WithName(i.PublishersConfigMap())),
-	}
-	var env []*corev1ac.EnvVarApplyConfiguration
-	if cfg.InsecureRegistries != "" {
-		env = append(env, corev1ac.EnvVar().WithName(loader.InsecureRegistriesEnvVar).WithValue(cfg.InsecureRegistries))
-	}
-	if cfg.CredentialsSecret != "" {
-		mounts = append(mounts, corev1ac.VolumeMount().WithName(volumeRegistry).WithMountPath(RegistryMountPath).WithReadOnly(true))
-		volumes = append(volumes, registryVolume(cfg.CredentialsSecret))
-		env = append(env, corev1ac.EnvVar().WithName(DockerConfigEnvVar).WithValue(RegistryMountPath))
-	}
+	}, regVolumes...)
 	res := i.Resources.Build(defaultInstallerResources())
 	container := corev1ac.Container().WithName(InstallerComponent).WithImage(i.Image).
 		WithCommand("/producer-installer").WithArgs(args...).WithEnv(env...).WithVolumeMounts(mounts...).
@@ -212,10 +203,7 @@ func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
 			WithStrategy(appsv1ac.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)).
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(component.SelectorLabels(InstallerComponent, i.Name()))).
 			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(labels).
-				WithSpec(corev1ac.PodSpec().WithServiceAccountName(i.Name()).
-					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
-					WithSecurityContext(corev1ac.PodSecurityContext().WithRunAsNonRoot(true).WithRunAsUser(65532).
-						WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault))).
+				WithSpec(component.PodSpec(cfg.ImagePullSecrets).WithServiceAccountName(i.Name()).
 					WithContainers(container).WithVolumes(volumes...))))
 	if cfg.OwnerRef != nil {
 		deploy.WithOwnerReferences(cfg.OwnerRef)

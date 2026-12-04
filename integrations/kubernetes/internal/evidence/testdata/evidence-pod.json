@@ -1,0 +1,133 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/component": "evidence",
+      "app.kubernetes.io/managed-by": "pacto",
+      "app.kubernetes.io/name": "pacto-evidence"
+    }
+  },
+  "spec": {
+    "volumes": [
+      {
+        "name": "trust",
+        "secret": {
+          "secretName": "trust"
+        }
+      },
+      {
+        "name": "registry-credentials",
+        "secret": {
+          "secretName": "creds",
+          "items": [
+            {
+              "key": ".dockerconfigjson",
+              "path": "config.json"
+            }
+          ]
+        }
+      }
+    ],
+    "containers": [
+      {
+        "name": "evidence",
+        "image": "img:v1",
+        "command": [
+          "pacto"
+        ],
+        "args": [
+          "evidence",
+          "serve",
+          "--trust",
+          "/etc/pacto/trust",
+          "--listen-address",
+          ":8686"
+        ],
+        "ports": [
+          {
+            "name": "http",
+            "containerPort": 8686,
+            "protocol": "TCP"
+          }
+        ],
+        "env": [
+          {
+            "name": "PACTO_INSECURE_REGISTRIES",
+            "value": "registry.local:5000"
+          },
+          {
+            "name": "DOCKER_CONFIG",
+            "value": "/etc/pacto/registry"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "memory": "256Mi"
+          },
+          "requests": {
+            "cpu": "25m",
+            "memory": "64Mi"
+          }
+        },
+        "volumeMounts": [
+          {
+            "name": "trust",
+            "readOnly": true,
+            "mountPath": "/etc/pacto/trust"
+          },
+          {
+            "name": "registry-credentials",
+            "readOnly": true,
+            "mountPath": "/etc/pacto/registry"
+          }
+        ],
+        "livenessProbe": {
+          "httpGet": {
+            "path": "/api/evidence/v1/health",
+            "port": 8686
+          },
+          "initialDelaySeconds": 10,
+          "periodSeconds": 20
+        },
+        "readinessProbe": {
+          "httpGet": {
+            "path": "/api/evidence/v1/ready",
+            "port": 8686
+          },
+          "initialDelaySeconds": 2,
+          "periodSeconds": 5
+        },
+        "startupProbe": {
+          "httpGet": {
+            "path": "/api/evidence/v1/ready",
+            "port": 8686
+          },
+          "periodSeconds": 5,
+          "failureThreshold": 60
+        },
+        "securityContext": {
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "readOnlyRootFilesystem": true,
+          "allowPrivilegeEscalation": false
+        }
+      }
+    ],
+    "terminationGracePeriodSeconds": 30,
+    "securityContext": {
+      "runAsUser": 65532,
+      "runAsNonRoot": true,
+      "fsGroup": 65532,
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "imagePullSecrets": [
+      {
+        "name": "regcred"
+      }
+    ]
+  }
+}

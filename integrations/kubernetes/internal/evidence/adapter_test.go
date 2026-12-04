@@ -28,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/yaml"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
@@ -119,7 +120,7 @@ func TestAdapterGateOnMountsRecorderTrust(t *testing.T) {
 			return v.ConfigMap != nil && v.ConfigMap.Name == "pacto-crossplane-adapter-trust"
 		}) ||
 		!slices.ContainsFunc(spec.Spec.Volumes, func(v corev1.Volume) bool { return v.Secret != nil && v.Secret.SecretName == "regcreds" }) ||
-		!slices.ContainsFunc(c.Env, func(e corev1.EnvVar) bool { return e.Name == DockerConfigEnvVar }) ||
+		!slices.ContainsFunc(c.Env, func(e corev1.EnvVar) bool { return e.Name == component.DockerConfigEnvVar }) ||
 		!slices.ContainsFunc(c.Env, func(e corev1.EnvVar) bool { return e.Value == "zot:5000" }) {
 		t.Errorf("pod = %+v", spec.Spec)
 	}

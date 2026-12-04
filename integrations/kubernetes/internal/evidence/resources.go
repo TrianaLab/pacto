@@ -40,17 +40,7 @@ const (
 	// TrustMountPath is where the trusted-producer-keys Secret is mounted.
 	TrustMountPath = "/etc/pacto/trust"
 
-	// RegistryMountPath is where an optional Docker config Secret is mounted. It is
-	// a DOCKER_CONFIG directory, so the server reads the registry through exactly
-	// the same credential policy as `pacto pull` — no second auth model.
-	RegistryMountPath = "/etc/pacto/registry"
-
-	// DockerConfigEnvVar points go-containerregistry's docker keychain at the
-	// mounted Secret.
-	DockerConfigEnvVar = "DOCKER_CONFIG"
-
-	volumeTrust    = "trust"
-	volumeRegistry = "registry-credentials"
+	volumeTrust = "trust"
 )
 
 // Labels returns the standard labels applied to all evidence resources.

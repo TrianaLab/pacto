@@ -35,7 +35,6 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
@@ -334,21 +333,13 @@ func (a *Adapter) deploymentAC(cfg Config, trustSum string) *appsv1ac.Deployment
 	args := []string{"--records-repository=" + a.RecordsRepository, "--records-trust=" + RecordsTrustMountPath,
 		"--evidence-url=" + evidenceURL(cfg), "--key-secret=" + a.KeySecret(), "--state-configmap=" + a.StateConfigMap(),
 		"--namespace=" + cfg.Namespace}
-	mounts := []*corev1ac.VolumeMountApplyConfiguration{
+	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
+	mounts := append([]*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName(volumeRecordsTrust).WithMountPath(RecordsTrustMountPath).WithReadOnly(true),
-	}
-	volumes := []*corev1ac.VolumeApplyConfiguration{
+	}, regMounts...)
+	volumes := append([]*corev1ac.VolumeApplyConfiguration{
 		corev1ac.Volume().WithName(volumeRecordsTrust).WithConfigMap(corev1ac.ConfigMapVolumeSource().WithName(a.TrustConfigMap())),
-	}
-	var env []*corev1ac.EnvVarApplyConfiguration
-	if cfg.InsecureRegistries != "" {
-		env = append(env, corev1ac.EnvVar().WithName(loader.InsecureRegistriesEnvVar).WithValue(cfg.InsecureRegistries))
-	}
-	if cfg.CredentialsSecret != "" {
-		mounts = append(mounts, corev1ac.VolumeMount().WithName(volumeRegistry).WithMountPath(RegistryMountPath).WithReadOnly(true))
-		volumes = append(volumes, registryVolume(cfg.CredentialsSecret))
-		env = append(env, corev1ac.EnvVar().WithName(DockerConfigEnvVar).WithValue(RegistryMountPath))
-	}
+	}, regVolumes...)
 	res := a.Resources.Build(defaultAdapterResources())
 	container := corev1ac.Container().WithName(AdapterComponent).WithImage(a.Image).
 		WithCommand("/crossplane-adapter").WithArgs(args...).WithEnv(env...).WithVolumeMounts(mounts...).
@@ -360,22 +351,12 @@ func (a *Adapter) deploymentAC(cfg Config, trustSum string) *appsv1ac.Deployment
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(component.SelectorLabels(AdapterComponent, a.Name()))).
 			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(labels).
 				WithAnnotations(map[string]string{checksumRecordsTrust: trustSum}).
-				WithSpec(corev1ac.PodSpec().WithServiceAccountName(a.Name()).
-					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
-					WithSecurityContext(corev1ac.PodSecurityContext().WithRunAsNonRoot(true).WithRunAsUser(65532).
-						WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault))).
+				WithSpec(component.PodSpec(cfg.ImagePullSecrets).WithServiceAccountName(a.Name()).
 					WithContainers(container).WithVolumes(volumes...))))
 	if cfg.OwnerRef != nil {
 		deploy.WithOwnerReferences(cfg.OwnerRef)
 	}
 	return deploy
-}
-
-// registryVolume projects the Docker config Secret name as config.json, so
-// the mount is a DOCKER_CONFIG directory.
-func registryVolume(name string) *corev1ac.VolumeApplyConfiguration {
-	return corev1ac.Volume().WithName(volumeRegistry).WithSecret(corev1ac.SecretVolumeSource().WithSecretName(name).
-		WithItems(corev1ac.KeyToPath().WithKey(corev1.DockerConfigJsonKey).WithPath("config.json")))
 }
 
 // evidenceURL is the managed Evidence Server's internal URL.
