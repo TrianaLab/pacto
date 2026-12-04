@@ -104,6 +104,9 @@ func (h *agentRun) steps(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := h.pending(ctx); err != nil {
+		return err
+	}
 	promote, err := h.promote(ctx, draft)
 	if err != nil {
 		return err
@@ -290,6 +293,88 @@ func (h *agentRun) draft(ctx context.Context, entry configuration) (string, erro
 		return "", err
 	}
 	return h.ask(ctx, "DRAFT", string(raw), "ACCEPTED")
+}
+
+// pendingDraft is one draft as pacto_block_drafts lists it.
+type pendingDraft struct {
+	ID         string `json:"id"`
+	Author     string `json:"author"`
+	ActorClass string `json:"actorClass"`
+}
+
+// pendingDrafts is what the grader reads of pacto_block_drafts.
+type pendingDrafts struct {
+	Drafts []pendingDraft `json:"drafts"`
+}
+
+// has reports whether the listing names draft id, written by an agent.
+func (p pendingDrafts) has(id string) bool {
+	return slices.ContainsFunc(p.Drafts, func(d pendingDraft) bool { return d.ID == id && d.ActorClass == "agent" && d.Author != "" })
+}
+
+// pending plans two new contracts over /mcp, which the dashboard stores as
+// pending drafts that publish nothing; the agent lists both, withdraws one,
+// and a person publishes the other with their own signature (PENDING,
+// answered PUBLISHED with what was written), after which it is no longer
+// pending.
+func (h *agentRun) pending(ctx context.Context) error {
+	keep, err := h.pendingPlan(ctx, "ledger")
+	if err != nil {
+		return err
+	}
+	drop, err := h.pendingPlan(ctx, "ledger-scratch")
+	if err != nil {
+		return err
+	}
+	var list pendingDrafts
+	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
+		return err
+	}
+	if !list.has(keep) || !list.has(drop) {
+		return fmt.Errorf("pacto_block_drafts does not list the agent's drafts %s and %s: %+v", keep, drop, list)
+	}
+	if err := h.call(ctx, "pacto_block_withdraw", map[string]any{"id": drop}, nil); err != nil {
+		return err
+	}
+	if a, err := h.s.Call(ctx, "pacto_block_drafts", map[string]any{"id": drop}); err != nil || a.Refusal == nil || a.Refusal.Code != "NotFound" {
+		return fmt.Errorf("the withdrawn draft %s still reads: %v %s", drop, err, describe(a))
+	}
+	ref, err := h.ask(ctx, "PENDING", keep, "PUBLISHED")
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(ref, "oci://") {
+		return fmt.Errorf("the person's publish of %s answered %q, no reference", keep, ref)
+	}
+	list = pendingDrafts{}
+	if err := h.call(ctx, "pacto_block_drafts", map[string]any{}, &list); err != nil {
+		return err
+	}
+	if list.has(keep) {
+		return fmt.Errorf("the published draft %s is still pending", keep)
+	}
+	return nil
+}
+
+// pendingPlan plans the new contract name over /mcp and answers the id of
+// the pending draft the dashboard stored.
+func (h *agentRun) pendingPlan(ctx context.Context, name string) (string, error) {
+	var plan struct {
+		Draft *struct {
+			ID         string `json:"id"`
+			ActorClass string `json:"actorClass"`
+			WaitsFor   string `json:"waitsFor"`
+		} `json:"draft"`
+	}
+	err := h.call(ctx, "pacto_block_plan", map[string]any{"kind": "service", "name": name, "owner": h.c.namespace, "registry": h.c.registry,
+		"start": map[string]any{"scratch": map[string]any{}}, "on_behalf_of": h.c.onBehalfOf}, &plan)
+	switch {
+	case err != nil:
+		return "", err
+	case plan.Draft == nil || plan.Draft.ID == "" || plan.Draft.ActorClass != "agent" || plan.Draft.WaitsFor != "person":
+		return "", fmt.Errorf("the plan of %s is no pending agent draft that waits for a person: %+v", name, plan.Draft)
+	}
+	return plan.Draft.ID, nil
 }
 
 // planAnswer is what the grader reads of a delivery plan.

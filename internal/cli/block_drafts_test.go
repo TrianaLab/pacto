@@ -1,19 +1,25 @@
 package cli
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/trianalab/pacto/v4/internal/app"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -153,5 +159,44 @@ func TestDraftStoresWiring(t *testing.T) {
 	_ = cmd.Flags().Set("drafts-registry", "UPPER CASE")
 	if _, err := mcpDrafts(cmd); err == nil {
 		t.Fatal("a bad --drafts-registry opened")
+	}
+}
+
+// TestAgentDraftAcceptedByAPerson: an agent plans over HTTP MCP, which
+// stores its draft as pending and publishes nothing; a person publishes
+// it with pacto block publish --pending, which publishes the agent's very
+// change as a person (no agent approval) and leaves no pending draft.
+func TestAgentDraftAcceptedByAPerson(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{}
+	svc := app.NewService(nil, nil)
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{"x": {ResolvedRef: "oci://r/x:1@sha256:x"}}})
+	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: pactomcp.FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
+	server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Transport: "http", Fleet: f, Blocks: remoteBlocks(svc, w.deps().blockKernel(svc), f, "", s)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := sessionOn(t, server)
+	text, isErr := callText(t, session, "pacto_block_plan", map[string]any{"kind": "offering", "name": "pg", "start": map[string]any{"inferred": "r/x:1"}})
+	var plan draftAnswer
+	if isErr || json.Unmarshal([]byte(text), &plan) != nil || plan.Draft == nil || !strings.Contains(plan.Draft.Accept, "--pending") {
+		t.Fatalf("%v %s", isErr, text)
+	}
+	if w.published.Name != "" {
+		t.Fatalf("an agent's plan over HTTP published %+v", w.published)
+	}
+	pending, err := s.List(t.Context())
+	if err != nil || len(pending) != 1 || pending[0].Author != "local" || pending[0].ActorClass != pactomcp.ActorAgent {
+		t.Fatalf("%+v %v", pending, err)
+	}
+	if out, _, err := w.run(t, "publish", "--pending", pending[0].ID, "--registry", reg); err != nil || !strings.Contains(out, "published oci://r/acme/pg") ||
+		w.published.Start.Inferred.Repo != "r/x" || w.approval.Agent {
+		t.Fatalf("%v %q %+v", err, out, w.approval)
+	}
+	if text, _ := callText(t, session, "pacto_block_drafts", map[string]any{}); !strings.Contains(text, `"drafts":[]`) {
+		t.Fatalf("a published draft is still listed: %s", text)
 	}
 }

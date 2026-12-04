@@ -390,7 +390,17 @@ platform:
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS]
 YAML
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" \
+  # IDP_DASHBOARD_PUSH set: the dashboard gets a push credential of its own
+  # for the registry, so its /mcp stores the drafts agents plan as pending
+  # in <registry>/pacto-drafts. The run's registry takes any credential.
+  local push=()
+  if [ -n "${IDP_DASHBOARD_PUSH:-}" ]; then
+    jq -n --arg h "$REG_HOST" '{auths: {($h): {auth: ("e2e:e2e" | @base64)}}}' > "$WORK/dashboard-push.json"
+    kubectl -n "$NS" create secret generic pacto-dashboard-push --type=kubernetes.io/dockerconfigjson \
+      --from-file=.dockerconfigjson="$WORK/dashboard-push.json" >/dev/null
+    push=(--set dashboard.declare.registryCredentials.secretName=pacto-dashboard-push)
+  fi
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" "${push[@]}" \
     --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
     --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
     --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
