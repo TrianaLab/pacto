@@ -165,12 +165,6 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 // (set to null).
 var ServiceEditPaths = []string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"}
 
-// withEditPaths is s taking Edit.Set at paths.
-func withEditPaths(s KindSpec, paths []string) KindSpec {
-	s.EditPaths = paths
-	return s
-}
-
 // installationNA is the reasons a row of the installation's own kinds
 // (settings, gates, agent access, the platform map, placements) records:
 // its document takes no parameters and it runs no checks beyond the block
