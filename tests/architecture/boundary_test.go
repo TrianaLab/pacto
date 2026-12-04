@@ -137,6 +137,12 @@ var catalogForbidden = []string{
 var catalogAllowedPacto = map[string]bool{
 	"github.com/trianalab/pacto/v4/pkg/catalog":  true,
 	"github.com/trianalab/pacto/v4/pkg/contract": true,
+	// The leaves pkg/contract parses with: no registry, network or delivery
+	// mechanism in any of them.
+	"github.com/trianalab/pacto/v4/pkg/boundio": true,
+	"github.com/trianalab/pacto/v4/pkg/digest":  true,
+	"github.com/trianalab/pacto/v4/pkg/k8sname": true,
+	"github.com/trianalab/pacto/v4/pkg/semver":  true,
 }
 
 func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
@@ -147,7 +153,7 @@ func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
 			}
 		}
 		if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && !catalogAllowedPacto[dep] {
-			t.Errorf("boundary violation: the catalog core reaches Pacto package %q; it may reuse only pkg/contract, and everything else belongs behind the Resolver port", dep)
+			t.Errorf("boundary violation: the catalog core reaches Pacto package %q; it may reuse only pkg/contract and its leaves, and everything else belongs behind the Resolver port", dep)
 		}
 	}
 }

@@ -57,6 +57,7 @@ var registryWrites = map[string][]string{"oras": {"Copy", "Tag", "PushBytes", "T
 // person's keyless approval) and is a command a person runs.
 var signerCallers = map[string]string{
 	"internal/cli/push.go":                     "pacto push --sign-key signs the bundle digest it pushes",
+	"internal/cli/key.go":                      "pacto key generate reads the algorithm of the key it wrote; it signs nothing",
 	"internal/cli/delivery_targets.go":         "pacto delivery targets publish signs the targets snapshot with the operator's key",
 	"internal/cli/fleet_publish_inferred.go":   "pacto fleet publish-inferred signs an inferred contract for an installation without an operator",
 	"internal/cli/delivery_approve_keyless.go": "pacto delivery approve signs a person's decision keyless, with that person's own login",
