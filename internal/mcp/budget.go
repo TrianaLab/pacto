@@ -360,11 +360,12 @@ func fitItem(m map[string]any, page, path string, limit int, omitted map[string]
 	if len(items) != 1 {
 		return
 	}
-	fits := func() bool {
+	measure := func() int {
 		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
-		return answerBytes(withKey(r, "capped", capped{Bytes: 10 * limit, Cap: limit, Omitted: omitted, Rest: itemRest})) <= limit
+		return answerBytes(withKey(r, "capped", capped{Bytes: 10 * limit, Cap: limit, Omitted: omitted, Rest: itemRest}))
 	}
-	if fits() {
+	size := measure()
+	if size <= limit {
 		return
 	}
 	var parts []answerPart
@@ -378,13 +379,23 @@ func fitItem(m map[string]any, page, path string, limit int, omitted map[string]
 		return cmp.Or(cmp.Compare(ranks[x.path], ranks[y.path]), cmp.Compare(strings.Count(y.path, "."), strings.Count(x.path, ".")),
 			cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
 	})
+	// Each JSON byte costs about wire bytes on the wire (twice, escaped in the
+	// text): the answer is estimated as fields go and measured again only
+	// when the estimate fits, so a large item is not encoded once per field.
+	wire := float64(size) / float64(sizeOf(m, "", nil))
 	for _, p := range parts {
 		if emptiedAbove(strings.ReplaceAll(p.path, "[]", ""), stripItems(omitted)) {
 			continue
 		}
+		cost := sizeOf(p.value, "", nil) - 2
+		if _, ok := omitted[p.path]; !ok {
+			cost -= len(p.path) + 8 // the omitted entry it adds
+		}
 		omitted[p.path] += p.empty()
-		if fits() {
-			return
+		if size -= int(float64(cost) * wire); size <= limit {
+			if size = measure(); size <= limit {
+				return
+			}
 		}
 	}
 }
