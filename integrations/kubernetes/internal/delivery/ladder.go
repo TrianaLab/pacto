@@ -60,11 +60,7 @@ func (r *StageReconciler) shadow(ctx context.Context, stage *dv1.Stage) error {
 		return r.shadowVerify(ctx, stage, now)
 	}
 	set := func(s *dv1.Stage) { keepShadow(s, add, d, reconciled, now) }
-	if err := r.updateStatus(ctx, stage, set); err != nil {
-		return err
-	}
-	set(stage)
-	return nil
+	return r.updateStatus(ctx, stage, set)
 }
 
 // shadowPlans plans the Stage's candidate and what GitOps applied (d), each
@@ -287,11 +283,7 @@ func (r *StageReconciler) shadowVerify(ctx context.Context, stage *dv1.Stage, no
 			}
 		}
 	}
-	if err := r.updateStatus(ctx, stage, set); err != nil {
-		return err
-	}
-	set(stage)
-	return nil
+	return r.updateStatus(ctx, stage, set)
 }
 
 // propose writes the level Pacto proposes next, or why not, when it changed.

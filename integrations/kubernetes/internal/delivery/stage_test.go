@@ -913,3 +913,27 @@ func TestDeliveryPausedWatchFailed(t *testing.T) {
 		}
 	}
 }
+
+// TestStatusWriteRefreshesTheStageInHand (452-R1, operator-02): a status
+// write in one step of a reconcile reaches every later step. A stream
+// conflict freezes the Stage, so the same reconcile raises no automatic
+// promote, and the Stage in hand carries the server's resourceVersion.
+func TestStatusWriteRefreshesTheStageInHand(t *testing.T) {
+	s := stageObj(dA)
+	s.Spec.Candidates.OCIRepositoryRef = &delivery.LocalRef{Name: "payments-candidates"}
+	s.Status.Published = nil
+	s.Status.Conditions = []delivery.Condition{{Type: ConditionRecordStoreReady, Status: "False", Reason: ReasonStreamConflict, Message: "fork"}}
+	e := newEnv(t, s, ociRepo("payments", dA, "latest@"+dA, false), verifiedRepo("payments-candidates", "latest@"+dB))
+	must(t, e.reconcileStage("payments-prod"))
+	if !e.getStage().Status.Frozen {
+		t.Fatal("the stream conflict did not freeze the Stage")
+	}
+	if ops := e.ops(); len(ops) != 0 {
+		t.Fatalf("the reconcile that froze the Stage raised %d operations: %+v", len(ops), ops[0].Spec)
+	}
+	inHand := e.getStage()
+	must(t, e.st.updateStatus(context.Background(), inHand, func(st *dv1.Stage) { st.Status.FrozenReason = "edited" }))
+	if inHand.ResourceVersion != e.getStage().ResourceVersion || inHand.Status.FrozenReason != "edited" {
+		t.Fatalf("the Stage in hand is stale: rv %s, reason %q", inHand.ResourceVersion, inHand.Status.FrozenReason)
+	}
+}

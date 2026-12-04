@@ -338,14 +338,10 @@ func (r *StageReconciler) writePublisher(ctx context.Context, stage *dv1.Stage, 
 		return nil
 	}
 	next.CheckedAt = now.UTC().Format(time.RFC3339)
-	if err := r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
 		s.Status.Published = applyVerdicts(s.Status.Published, verdicts)
 		s.Status.Publisher = &next
-	}); err != nil {
-		return err
-	}
-	stage.Status.Published, stage.Status.Publisher = published, &next
-	return nil
+	})
 }
 
 // publisherStatus is the next status.publisher: what the watch judged

@@ -320,6 +320,10 @@ func (r *StageReconciler) stageDeleted(_ context.Context, e cevent.DeleteEvent, 
 	event(r.Events, stage, false, "EnvironmentDeleted", deletedMessage(stage))
 }
 
+// updateStatus applies fn to a fresh read of stage and writes its status,
+// then writes the object the server returned back into stage, so every later
+// step of the reconcile reads what it wrote (a freeze holds the automatic
+// promote back) and carries the current resourceVersion.
 func (r *StageReconciler) updateStatus(ctx context.Context, stage *dv1.Stage, fn func(*dv1.Stage)) error {
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		fresh := &dv1.Stage{}
@@ -327,7 +331,11 @@ func (r *StageReconciler) updateStatus(ctx context.Context, stage *dv1.Stage, fn
 			return err
 		}
 		fn(fresh)
-		return r.Status().Update(ctx, fresh)
+		if err := r.Status().Update(ctx, fresh); err != nil {
+			return err
+		}
+		fresh.DeepCopyInto(stage)
+		return nil
 	})
 }
 
@@ -481,7 +489,6 @@ func (r *StageReconciler) ready(ctx context.Context, stage *dv1.Stage) (*source,
 	if err := r.updateStatus(ctx, stage, set); err != nil {
 		return nil, nil, err
 	}
-	set(stage)
 	return cand, up, nil
 }
 
@@ -791,13 +798,9 @@ func (r *StageReconciler) recordPublished(ctx context.Context, stage *dv1.Stage,
 	if !a.verified || slices.Contains(stage.Status.Published, d) {
 		return nil
 	}
-	if err := r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
 		s.Status.Published = delivery.AddDigest(s.Status.Published, d, delivery.MaxPublished)
-	}); err != nil {
-		return err
-	}
-	stage.Status.Published = delivery.AddDigest(stage.Status.Published, d, delivery.MaxPublished)
-	return nil
+	})
 }
 
 // showCandidate writes the newest eligible candidate to status.candidate, so
@@ -808,11 +811,7 @@ func (r *StageReconciler) showCandidate(ctx context.Context, stage *dv1.Stage, r
 	if err != nil || cand == stage.Status.Candidate {
 		return err
 	}
-	if err := r.updateStatus(ctx, stage, func(s *dv1.Stage) { s.Status.Candidate = cand }); err != nil {
-		return err
-	}
-	stage.Status.Candidate = cand
-	return nil
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) { s.Status.Candidate = cand })
 }
 
 func (r *StageReconciler) candidate(ctx context.Context, stage *dv1.Stage, remote *delivery.StageStatus) (string, error) {
