@@ -381,6 +381,9 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 		printVerdict(w, "  ", v)
 	}
 	printPlanWaves(w, p.Waves)
+	if p.ErrorBudget != nil {
+		_, _ = fmt.Fprintln(w, "budget:    "+budgetText(*p.ErrorBudget))
+	}
 	printPlanManifests(w, p)
 	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
