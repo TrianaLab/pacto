@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -28,6 +29,17 @@ func composedModes(t *testing.T, writes bool) Modes {
 		Bundle:   &BundleMode{Bundle: shadowBundle(), Opts: CapabilityOptions{BaseURL: "http://x"}, Stderr: io.Discard},
 		Blocks:   &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true},
 	}
+}
+
+// unreachableDrafts is a drafts store no call reaches: opening one dials
+// nothing, so a server registers its tools.
+func unreachableDrafts(t *testing.T) *blockdraft.Store {
+	t.Helper()
+	s, err := blockdraft.Open("reg.invalid/acme", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 // noClusters is a cluster list provider that answers an empty list.

@@ -11,6 +11,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 )
 
@@ -18,7 +19,8 @@ const toolReviewPath = "../../docs/maintainers/mcp-tool-review.md"
 
 // widestTools are the Pacto tools of every server mode: a stdio server with
 // fleet, delivery, blocks, stats and clusters, a server over HTTP, the
-// publish server and the catalog server. A bundle's generated tools are
+// publish server and the catalog server, and an HTTP server that stores
+// drafts. A bundle's generated tools are
 // the service's own and are left out.
 func widestTools(t *testing.T) map[string]*mcpsdk.Tool {
 	t.Helper()
@@ -27,6 +29,7 @@ func widestTools(t *testing.T) map[string]*mcpsdk.Tool {
 	for _, s := range []*mcpsdk.Server{
 		mustNew("test", Authoring{}, composedModes(t, true)),
 		mustNew("test", Authoring{Remote: true}, Modes{}),
+		mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}}),
 		NewPublishServer("test", func(context.Context, PublishArgs, bool) (*publish.Result, error) { return nil, nil }, Authoring{}),
 		NewCatalogServer("test", cat),
 	} {
@@ -123,7 +126,7 @@ func TestToolReviewListsEveryTool(t *testing.T) {
 
 // toolNameRe is the naming pattern: an area, then an optional object and
 // verb, or a contract-file verb.
-var toolNameRe = regexp.MustCompile(`^pacto_((fleet|delivery|catalog|cluster|publish|stats|feedback)(_[a-z]+)*|edit|check|schema|block_(list|get|check|plan|publish|test))$`)
+var toolNameRe = regexp.MustCompile(`^pacto_((fleet|delivery|catalog|cluster|publish|stats|feedback)(_[a-z]+)*|edit|check|schema|block_(list|get|check|plan|publish|test|drafts|withdraw))$`)
 
 // TestToolNamesFollowPattern: every registered name follows the pattern or
 // is one of the review's exceptions, and every exception is registered.

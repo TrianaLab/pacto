@@ -14,6 +14,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -826,7 +827,7 @@ func TestDraftsPlanInTheCallersView(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme"}); !res.IsError {
 		t.Errorf("a view that cannot be read: %s", contentText(res))
 	}
-	if subjectRepo(block.Change{Kind: block.KindLadder, Name: "web"}) != "" || len(pinnedRefs(block.Change{Kind: block.KindService})) != 0 {
+	if blockdraft.Outside(block.Change{Kind: block.KindLadder, Name: "web"}, nil) != "" || blockdraft.Outside(block.Change{Kind: block.KindService}, nil) != "" {
 		t.Error("an installation's document or a change pinning nothing names a block")
 	}
 	tools, _ := s.ListTools(t.Context(), nil)

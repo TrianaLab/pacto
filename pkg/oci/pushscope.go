@@ -39,6 +39,10 @@ const (
 	// PlacementsRepository holds the signed placements, one <placement>-<n>
 	// tag each, written through the block kernel; the promoter reads them.
 	PlacementsRepository = "pacto-placements"
+	// DraftsRepository holds the pending agent drafts, unsigned, one
+	// draft-<id> tag each and a closed-<id> tag once a person publishes or
+	// withdraws one (pkg/blockdraft). Nothing that decides reads it.
+	DraftsRepository = "pacto-drafts"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

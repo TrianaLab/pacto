@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -37,6 +37,10 @@ type BlockMode struct {
 	// reads the caller's view of the fleet (ViewSnapshot) and refuses a
 	// block or a subject outside it.
 	Drafts bool
+	// Pending, on a draft server, stores every draft plan as a pending
+	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
+	// pacto_block_withdraw; nil stores nothing.
+	Pending *blockdraft.Store
 	// view, when set, is the caller's view of the fleet.
 	view func(ctx context.Context, req *mcpsdk.CallToolRequest) (*fleet.Query, error)
 	// scope, when set, is the bundle repositories the caller's view of the
@@ -95,6 +99,9 @@ func blockToolNames(b *BlockMode) []string {
 	}
 	if b.Writes {
 		names = append(names, "pacto_block_publish")
+	}
+	if b.Pending != nil {
+		names = append(names, "pacto_block_drafts", "pacto_block_withdraw")
 	}
 	return names
 }
@@ -212,6 +219,10 @@ type blockDraft struct {
 	WaitsFor     string `json:"waitsFor"`
 	// Accept is what the person runs to accept it.
 	Accept string `json:"accept"`
+	// ID and ExpiresAt name the pending draft a server stored
+	// (BlockMode.Pending), absent on one that stores none.
+	ID        string     `json:"id,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 
 // draftOf is plan p, planned by the caller of req, as a draft that waits
@@ -361,13 +372,16 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 	if b.Writes {
 		registerBlockPublish(server, b, plans)
 	}
+	if b.Pending != nil {
+		registerBlockDrafts(server, b)
+	}
 }
 
 // registerBlockPlan adds pacto_block_plan.
 func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_plan",
-		Annotations: readOnly(true),
+		Annotations: planAnnotations(b),
 		Description: "Plan one change of a building block and write nothing: the exact declarations it would publish, the codes that need " +
 			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
 			"values, environments and accept edit a block, checked against the block they fill (block); edit sets fields of a document kind by " +
@@ -399,6 +413,15 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 	})
 }
 
+// planAnnotations are pacto_block_plan's hints: a write on a server that
+// stores its drafts (BlockMode.Pending), read-only elsewhere.
+func planAnnotations(b *BlockMode) *mcpsdk.ToolAnnotations {
+	if b.Pending != nil {
+		return writes(false, false, true)
+	}
+	return readOnly(true)
+}
+
 // draftsNote is what pacto_block_plan says of its answer on a server that
 // answers drafts (BlockMode.Drafts), "" elsewhere.
 func draftsNote(b *BlockMode) string {
@@ -407,7 +430,16 @@ func draftsNote(b *BlockMode) string {
 	}
 	return " On this server every kind plans against what the registry publishes, read in your view of the fleet, and every plan is a " +
 		"draft: draft names you as its author, actor class agent, and the plan waits for a person. Nothing here applies or publishes it, " +
-		"and nothing here approves: a person accepts it in the dashboard or runs draft.accept. A start that reads a folder is planned over stdio."
+		"and nothing here approves: a person accepts it in the dashboard or runs draft.accept. A start that reads a folder is planned over stdio." + pendingNote(b)
+}
+
+// pendingNote is what pacto_block_plan says of the drafts a server stores.
+func pendingNote(b *BlockMode) string {
+	if b.Pending == nil {
+		return ""
+	}
+	return " This server stores each draft as pending in the registry, unsigned, until a person publishes it with their own signature, " +
+		"it is withdrawn or it expires (draft.expiresAt): draft.id names it; pacto_block_drafts lists the pending drafts and pacto_block_withdraw withdraws yours."
 }
 
 // registerBlockPublish adds pacto_block_publish.
@@ -699,6 +731,11 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	if b.Drafts && err == nil && p.IntentDigest != "" {
 		redacted := p.Change.Redacted()
 		view.Change, view.Draft = &redacted, draftOf(ctx, req, p)
+		if b.Pending != nil {
+			if err := b.storeDraft(ctx, p, &view); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 	if err != nil {
 		r, ok := refusal.As(err)
@@ -772,47 +809,13 @@ func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c b
 	if err != nil {
 		return ctx, err
 	}
-	scope := q.BundleRepos()
-	for _, r := range pinnedRefs(c) {
-		if !scope[r.Repo] && block.DocumentRef(r) == nil {
-			return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
-		}
-	}
-	if repo := subjectRepo(c); repo != "" && !scope[repo] {
+	switch blockdraft.Outside(c, q.BundleRepos()) {
+	case "block":
+		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet")
+	case "name":
 		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet")
 	}
 	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
-}
-
-// pinnedRefs are the blocks change c names by reference: the block its
-// values fill and the block its start reads.
-func pinnedRefs(c block.Change) []block.Ref {
-	var out []block.Ref
-	if c.Edit != nil && c.Edit.Block != nil {
-		out = append(out, *c.Edit.Block)
-	}
-	if s := c.Start; s != nil {
-		for _, r := range []*block.Ref{s.Inferred, s.GoldenPath, s.Catalog, s.Import, s.UpgradeOrigin} {
-			if r != nil && r.Repo != "" {
-				out = append(out, *r)
-			}
-		}
-	}
-	return out
-}
-
-// subjectRepo is the repository of the published block change c changes
-// with no start (an edit, an acceptance, a delete or a retire of a
-// service, offering or golden path), "" for a change that starts a block
-// or changes an installation's own document.
-func subjectRepo(c block.Change) string {
-	if c.Start != nil || c.Name == "" || (c.Kind != block.KindService && c.Kind != block.KindOffering && c.Kind != block.KindGoldenPath) {
-		return ""
-	}
-	if name, ok := strings.CutPrefix(c.Name, "oci://"); ok {
-		return block.ParseRef(name).Repo
-	}
-	return path.Join(c.Registry, c.Name)
 }
 
 // withCaller is ctx with what the planners read of the caller for c.
