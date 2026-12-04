@@ -10,6 +10,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -152,36 +153,6 @@ type blockTestArgs struct {
 type blockPublishArgs struct {
 	IntentDigest string `json:"intent_digest"`
 	OnBehalfOf   string `json:"on_behalf_of"`
-}
-
-// blockPlanView is a plan as pacto_block_plan answers it, the shape pacto
-// block plan prints with -o json.
-type blockPlanView struct {
-	Kind         block.Kind        `json:"kind"`
-	Name         string            `json:"name,omitempty"`
-	Declarations string            `json:"declarations,omitempty"`
-	Files        map[string]string `json:"files,omitempty"`
-	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
-	IntentDigest string            `json:"intentDigest,omitempty"`
-	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed: the test render a person reviews before publishing.
-	Render   []block.Object    `json:"render,omitempty"`
-	Refusals []refusal.Refusal `json:"refusals,omitempty"`
-	Grade    string            `json:"grade,omitempty"`
-	// Detail is the planner's own plan, such as an adoption's.
-	Detail any `json:"detail,omitempty"`
-}
-
-func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
-		Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
-	for name, data := range p.Files {
-		if v.Files == nil {
-			v.Files = map[string]string{}
-		}
-		v.Files[name] = string(data)
-	}
-	return v
 }
 
 // blockPlans are the plans pacto_block_plan answered, by caller and intent
@@ -623,7 +594,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		return nil, nil, err
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
-	view := viewOfPlan(p)
+	view := app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)
 	if err != nil {
 		r, ok := refusal.As(err)
 		if !ok {

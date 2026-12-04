@@ -87,7 +87,7 @@ func TestCatalogStartSameAnswerOnEverySurface(t *testing.T) {
 	err := Execute(ctx, root, []string{"block", "plan", "offering", "--start", "catalog:oci://" + host + "/vendor/platform:1.0.0",
 		"--registry", host + "/acme", "--trust-key", trust, "-o", "json"})
 	out := stdout.String()
-	var view blockPlanView
+	var view app.BlockPlanDoc
 	if err != nil || json.Unmarshal([]byte(out), &view) != nil {
 		t.Fatal(err, out)
 	}
