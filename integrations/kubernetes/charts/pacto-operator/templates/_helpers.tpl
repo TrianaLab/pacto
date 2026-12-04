@@ -1466,21 +1466,27 @@ through so the fail here names platform.
 {{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail "scope namespace renders no ClusterRole and the Flux gate patches declared objects cluster-wide: leave adoption.flux.gate false" }}{{ end }}
 {{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "scope namespace renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
 {{- end }}
-{{- if dig "flux" "install" false (.Values.platform | default dict) }}
-{{- if include "pacto-operator.hardened" . }}{{ fail "scope namespace renders no ClusterRole: leave platform.flux.install false" }}{{ end }}
-{{- if not (include "pacto-operator.platform" .) }}{{ fail "platform.flux.install needs profile platform" }}{{ end }}
-{{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave platform.flux.install false" }}{{ end }}
-{{- end }}
 {{- $allowed := dig "allowed" dict (.Values.platform | default dict) }}
 {{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.allowed needs profile platform" }}{{ end }}
 {{- $envs := dig "environments" dict (.Values.platform | default dict) }}
 {{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials $envs.unattendedTargets) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.environments needs profile platform" }}{{ end }}
-{{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
+{{- /* One loop refuses every platform.<product>.install the same way: under
+scope namespace, outside profile platform, with no Flux to install it
+through (all but Flux and Crossplane, which the chart renders itself) and
+beside a copy already installed (named, but for Flux and Crossplane, whose
+messages predate the name). */}}
+{{- range $p := list (list "certManager" "cert-manager" true) (list "crossplane" "Crossplane" false) (list "externalDNS" "external-dns" true) (list "flux" "Flux" false) (list "gateway" "Envoy Gateway" true) }}
+{{- $key := index $p 0 }}
+{{- $product := index $p 1 }}
+{{- $viaFlux := index $p 2 }}
 {{- if dig $key "install" false ($.Values.platform | default dict) }}
 {{- if include "pacto-operator.hardened" $ }}{{ fail (printf "scope namespace renders no ClusterRole: leave platform.%s.install false" $key) }}{{ end }}
 {{- if not (include "pacto-operator.platform" $) }}{{ fail (printf "platform.%s.install needs profile platform" $key) }}{{ end }}
-{{- if not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2")) }}{{ fail (printf "platform.%s.install installs %s through Flux: set platform.flux.install=true or install Flux first" $key $product) }}{{ end }}
-{{- with include (printf "pacto-operator.%sForeign" $key) $ }}{{ fail (printf "%s is already installed (%s): leave platform.%s.install false" $product . $key) }}{{ end }}
+{{- if and $viaFlux (not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2"))) }}{{ fail (printf "platform.%s.install installs %s through Flux: set platform.flux.install=true or install Flux first" $key $product) }}{{ end }}
+{{- with include (printf "pacto-operator.%sForeign" $key) $ }}
+{{- if $viaFlux }}{{ fail (printf "%s is already installed (%s): leave platform.%s.install false" $product . $key) }}{{ end }}
+{{- fail (printf "%s is already installed: leave platform.%s.install false" $product $key) }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- $dns := dig "externalDNS" dict (.Values.platform | default dict) }}
@@ -1488,11 +1494,6 @@ through so the fail here names platform.
 {{- if $dns.install }}
 {{- if not $dns.provider }}{{ fail "platform.externalDNS.install needs platform.externalDNS.provider" }}{{ end }}
 {{- if not $allowed.domains }}{{ fail "platform.externalDNS.install needs platform.allowed.domains: external-dns manages records only under them" }}{{ end }}
-{{- end }}
-{{- if dig "crossplane" "install" false (.Values.platform | default dict) }}
-{{- if include "pacto-operator.hardened" . }}{{ fail "scope namespace renders no ClusterRole: leave platform.crossplane.install false" }}{{ end }}
-{{- if not (include "pacto-operator.platform" .) }}{{ fail "platform.crossplane.install needs profile platform" }}{{ end }}
-{{- if include "pacto-operator.crossplaneForeign" . }}{{ fail "Crossplane is already installed: leave platform.crossplane.install false" }}{{ end }}
 {{- end }}
 {{- end }}
 
