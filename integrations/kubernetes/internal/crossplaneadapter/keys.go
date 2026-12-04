@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -83,6 +84,13 @@ func LoadVerifier(dir, cluster string) (delivery.Verifier, []string, error) {
 			return nil, nil, fmt.Errorf("%s: %w", HandoffTrustFile, err)
 		}
 		t.Keys = append(t.Keys, members.HandoffKeys(cluster).Keys...)
+		// Either file's requirePostQuantum rule holds: the hand-off entry
+		// carries the hub's record trust rule.
+		for _, kind := range members.RequirePostQuantum {
+			if !slices.Contains(t.RequirePostQuantum, kind) {
+				t.RequirePostQuantum = append(t.RequirePostQuantum, kind)
+			}
+		}
 	}
 	v, err := signing.TrustVerifier(t)
 	return v, t.HandoffKeys(cluster).HandoffStreams(), err

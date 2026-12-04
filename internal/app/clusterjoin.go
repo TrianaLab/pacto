@@ -250,9 +250,19 @@ func producedBy(p *delivery.JoinProvision) *fleet.EnvironmentRef {
 // hub recorder's key its join block names, scoped to the hub's environment
 // streams, and the provisioning reports its evidence section carries. A
 // snapshot that cannot be read or verified, or names no recorder key, says
-// why.
+// why. The recorder key keeps the requirePostQuantum rule of the delivery
+// trust config ($PACTO_DELIVERY_TRUST), so a classical hub record is
+// refused where the reader requires ML-DSA.
 func HubProvisioned(dyn dynamic.Interface, detected, hub, repo string, now func() time.Time) ProvisionedReader {
 	return func(ctx context.Context) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
+		local, err := DeliveryTrust("")
+		if err != nil {
+			return nil, nil, "the delivery trust config could not be read: " + err.Error()
+		}
+		var rule []string
+		if local != nil {
+			rule = local.RequirePostQuantum
+		}
 		res, why := readDetection(ctx, dyn, detected, now)
 		switch {
 		case why != "":
@@ -268,13 +278,14 @@ func HubProvisioned(dyn dynamic.Interface, detected, hub, repo string, now func(
 		if err != nil {
 			return nil, nil, "the hub's snapshot could not be read: " + err.Error()
 		}
-		return hubProvisionedOf(b, hub, res.Installation.SnapshotKey)
+		return hubProvisionedOf(b, hub, res.Installation.SnapshotKey, rule)
 	}
 }
 
 // hubProvisionedOf is HubProvisioned over bundle, the hub's snapshot, and
-// key, the base64 DER of the installation key it must verify under.
-func hubProvisionedOf(bundle []byte, hub, key string) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
+// key, the base64 DER of the installation key it must verify under, with
+// rule the requirePostQuantum rule the recorder key keeps.
+func hubProvisionedOf(bundle []byte, hub, key string, rule []string) (*delivery.TrustConfig, []fleet.RawProvisioning, string) {
 	trust := delivery.JoinTrust([]delivery.ClusterJoinState{{UID: hub, Name: "hub", PublicKey: key, State: delivery.JoinApproved}})
 	snap, err := deliveryrecord.OpenMember(bundle, trust, signing.OpenKey, hub)
 	switch {
@@ -291,7 +302,7 @@ func hubProvisionedOf(bundle []byte, hub, key string) (*delivery.TrustConfig, []
 	}
 	k := *snap.Join.RecorderKey
 	k.Name, k.Role, k.Streams = "hub-recorder", "", []string{"environments/" + url.PathEscape(hub) + "/*"}
-	return &delivery.TrustConfig{Keys: []delivery.TrustedKey{k}}, col.Provisioning, ""
+	return &delivery.TrustConfig{Keys: []delivery.TrustedKey{k}, RequirePostQuantum: rule}, col.Provisioning, ""
 }
 
 // membersOnly is opts reading no candidates, however it resolves: the fleet

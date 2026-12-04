@@ -260,7 +260,7 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
+	if err := addMemberHandoff(mgr, *handoffCM, *member, *recordTrustConfig, peerOptions(*targetsRepo, clusterID, *member, policy,
 		mgr.GetClient(), keychain, insecure)); err != nil {
 		return err
 	}
@@ -560,18 +560,33 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 }
 
 // addMemberHandoff keeps the approved members' hand-off keys in ref (the
-// --handoff-configmap, namespace/name) on a hub that reads joins; nothing
+// --handoff-configmap, namespace/name) on a hub that reads joins, under the
+// requirePostQuantum rule of recordTrust (--record-trust-config); nothing
 // on a member, without a targets repository or with no ref.
-func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
+func addMemberHandoff(mgr manager.Manager, ref string, member bool, recordTrust string, o delivery.PeerOptions) error {
 	ns, name, ok := strings.Cut(ref, "/")
 	if !ok || member || o.Repository == "" {
 		return nil
+	}
+	rule, err := trustRule(recordTrust)
+	if err != nil {
+		return fmt.Errorf("--record-trust-config: %w", err)
 	}
 	c, err := client.New(mgr.GetConfig(), client.Options{})
 	if err != nil {
 		return err
 	}
-	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name})
+	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name, RequirePostQuantum: rule})
+}
+
+// trustRule is the requirePostQuantum rule of the trust config in file,
+// none when file is empty.
+func trustRule(file string) ([]string, error) {
+	t, err := upstreamTrustConfig(file)
+	if t == nil || err != nil {
+		return nil, err
+	}
+	return t.RequirePostQuantum, nil
 }
 
 // peerOptions read the members that joined this cluster from targets, the

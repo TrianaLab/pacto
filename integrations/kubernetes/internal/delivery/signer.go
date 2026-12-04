@@ -237,9 +237,11 @@ func PublishProvisionSigner(ctx context.Context, c client.Client, namespace, nam
 // approved scoped to their hand-off streams (delivery.MemberHandoffKeys), as
 // ProvisionHandoffTrustFile into the recorder's ConfigMap namespace/name, and
 // only that entry, only when it differs; with no key the entry is removed.
+// The entry carries rule, the record trust's requirePostQuantum, so an
+// adapter that reads it alone still refuses a classical member signature.
 // An absent ConfigMap is left for the recorder to create: there is no
 // adapter to tell yet.
-func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name string, keys []delivery.TrustedKey) error {
+func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name string, keys []delivery.TrustedKey, rule []string) error {
 	cm := &corev1.ConfigMap{}
 	if err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cm); err != nil {
 		return client.IgnoreNotFound(err)
@@ -252,7 +254,7 @@ func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name 
 		delete(cm.Data, ProvisionHandoffTrustFile)
 		return c.Update(ctx, cm)
 	}
-	raw, _ := json.Marshal(delivery.TrustConfig{Keys: keys}) // strings only; marshalling cannot fail
+	raw, _ := json.Marshal(delivery.TrustConfig{Keys: keys, RequirePostQuantum: rule}) // strings only; marshalling cannot fail
 	if had && old == string(raw) {
 		return nil
 	}

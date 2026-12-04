@@ -175,6 +175,9 @@ type MemberHandoff struct {
 	// Client reads and updates the ConfigMap, live.
 	Client          client.Client
 	Namespace, Name string
+	// RequirePostQuantum is the record trust's rule (--record-trust-config),
+	// written with the keys.
+	RequirePostQuantum []string
 
 	reader peerReader
 }
@@ -209,5 +212,5 @@ func (m *MemberHandoff) publish(ctx context.Context) error {
 	if list.Completeness != fleet.CompletenessComplete {
 		return errors.New("the joins were read in part, so the published hand-off keys stay as they are")
 	}
-	return PublishMemberHandoff(ctx, m.Client, m.Namespace, m.Name, delivery.MemberHandoffKeys(m.Peers.ClusterID, list.Clusters))
+	return PublishMemberHandoff(ctx, m.Client, m.Namespace, m.Name, delivery.MemberHandoffKeys(m.Peers.ClusterID, list.Clusters), m.RequirePostQuantum)
 }

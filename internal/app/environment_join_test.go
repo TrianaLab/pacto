@@ -8,6 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -213,6 +216,23 @@ func TestHubProvisioned(t *testing.T) {
 	if why != "" || len(trust.Keys) != 1 || trust.Keys[0].Streams[0] != "environments/"+joinHub+"/*" || len(reports) != 1 || reports[0].Cluster.UID != m.uid {
 		t.Fatalf("%+v %+v %q", trust, reports, why)
 	}
+	// The recorder key keeps the delivery trust config's requirePostQuantum
+	// rule, and a trust config that cannot be read uses nothing.
+	pq := filepath.Join(t.TempDir(), "trust.yaml")
+	pqKey, _ := delivery.PublicKeyPEM(rec.Public())
+	pqRaw, _ := json.Marshal(delivery.TrustConfig{RequirePostQuantum: []string{delivery.KindRecord}, Keys: []delivery.TrustedKey{{PublicKey: pqKey}}})
+	if err := os.WriteFile(pq, pqRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(TrustEnv, pq)
+	if trust, _, why := HubProvisioned(dyn(&detect.Installation{Registry: "r", SnapshotKey: key}), "k8s:pacto/det", joinHub, e.repo, now)(t.Context()); why != "" || !slices.Equal(trust.RequirePostQuantum, []string{delivery.KindRecord}) {
+		t.Fatalf("the hub recorder key dropped the requirePostQuantum rule: %+v %q", trust, why)
+	}
+	t.Setenv(TrustEnv, pq+"-gone")
+	if _, _, why := HubProvisioned(dyn(&detect.Installation{Registry: "r", SnapshotKey: key}), "k8s:pacto/det", joinHub, e.repo, now)(t.Context()); !strings.Contains(why, "delivery trust config could not be read") {
+		t.Fatalf("an unreadable trust config: %q", why)
+	}
+	t.Setenv(TrustEnv, "")
 	for name, c := range map[string]struct {
 		dyn  *dynfake.FakeDynamicClient
 		repo string
@@ -256,7 +276,7 @@ func TestHubProvisionedOfRefuses(t *testing.T) {
 		"no evidence":  {bundle(hub.key, hubSnapshot(t, hub, rec, nil)), "carries no provisioning reports"},
 		"bad evidence": {bundle(hub.key, hubSnapshot(t, hub, rec, []byte(`{"schemaVersion":"0"}`))), "were not used"},
 	} {
-		if _, _, why := hubProvisionedOf(c.b, joinHub, key); !strings.Contains(why, c.want) {
+		if _, _, why := hubProvisionedOf(c.b, joinHub, key, nil); !strings.Contains(why, c.want) {
 			t.Errorf("%s: %q", name, why)
 		}
 	}
