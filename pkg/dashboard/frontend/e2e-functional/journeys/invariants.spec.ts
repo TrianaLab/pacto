@@ -168,7 +168,7 @@ test.describe('UC-HOME', () => {
     await open(page, '#/?show=all'); const base = strip(await text(page));
     await open(page, '#/?show=all&lens=inferred');
     await expect(view(page).getByText('Showing inferred services')).toBeVisible();
-    await known('D-217', async () => expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base));
+    expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base);
   });
 });
 

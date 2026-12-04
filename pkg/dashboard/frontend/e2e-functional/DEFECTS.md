@@ -120,11 +120,7 @@ the journeys in `journeys/audit.spec.ts`.
 | id | area | defect | found by |
 |----|------|--------|----------|
 | D-105 | build | Create agent access (`goal=agent`) never calls /api/block/plan or reaches an enabled Publish [build-06]. | gaps UC-BUILD-WRITE edge |
-| D-106 | home | The command palette lists no actions on an empty query, and typing a command (settings) returns no command that Enter runs [metrics-01]. | audit UC-SEARCH happy |
 | D-108 | home | A URL the Agents panel tells a person to paste (`/llms.txt`, `/mcp`) does not answer, and the panel does not say it is unavailable offline [metrics-05]. | audit UC-AGENT happy |
-| D-109 | home | j and k do not walk the queue with an "n of N" status line [home-02]. | audit UC-HOME happy |
-| D-110 | home | Full screen keeps the sidebar, or Escape does not leave it [home-05]. | audit UC-HOME happy |
-| D-111 | home | When /api/me answers late, Home falls back to Showing: Everything instead of your team [home-01]. | audit UC-HOME edge |
 | D-113 | offerings | Steps of an offering request are stubs or have no way forward, while the stepper ticks them done [catalog-01]. | audit UC-OFFER-REQUEST happy |
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
 | D-115 | sources | Connecting Argo CD stops at a stub; step 3 has no enabled Publish [catalog-20]. | audit UC-CONNECT-SOURCE happy |
@@ -143,7 +139,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-133 | services | Deprecate service opens no dialog with a Deprecate confirm [contracts-16]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-134 | services | The remove request opens no dialog with a "Request: remove" confirm [contracts-17]. | audit UC-SERVICE-LIFECYCLE edge |
 | D-135 | offerings | Retire offering opens a dialog with Close only, no Retire confirm [catalog-13, catalog-18]. | audit UC-OFFER-AUTHOR edge |
-| D-137 | home | Picking a domain from search does not filter the map [home-06]. | audit UC-HOME edge |
 | D-139 | offerings | Some offering cards have neither Request nor Review and accept [catalog-07]. | audit UC-OFFER-AUTHOR edge; crawl sibling:link:Request (preview) |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
 | D-141 | copy | Stub copy ("arrives with ...") on a route or in a dialog. [home-12, build-04, build-22, contracts-10, catalog-01, catalog-04, catalog-20, catalog-29, metrics-09] | crawl lint:stub; journey lint (guard in journeys/lib.ts) |
@@ -204,7 +199,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-214 | contracts | The dependency filter counts (in range, out of range, unknown, unresolved) add up to 1 of payments-service's 3 dependencies [contracts-20]. | invariants UC-CONTRACT edge |
 | D-215 | contracts | The contract page says "no target observed" where the service page says "Deployment observed" (payments-ledger) [contracts-31]. | invariants UC-CONTRACT edge |
 | D-216 | contracts | The version picker's "running in production" option opens no compare [contracts-04]. | invariants UC-CONTRACT happy |
-| D-217 | home | The inferred lens (`?lens=inferred`) adds its banner but leaves everything Home lists unchanged [contracts-14]. | invariants UC-HOME edge |
 | D-218 | contracts | Retire version on payments-service lists 1 consumer but refuses with VersionInUse for 5 [contracts-18]. | invariants UC-CONTRACT edge |
 | D-219 | contracts | An infrastructure claim names no digest it is pinned to and shows "phase unknown" [contracts-30]. | invariants UC-CONTRACT happy |
 | D-220 | offerings | An offering's revisions are out of order: postgresql 1.1.0 is the first revision and 1.0.0 is published after 1.2.0 [catalog-11]. | invariants UC-OFFER-AUTHOR edge |
@@ -220,9 +214,7 @@ the journeys in `journeys/audit.spec.ts`.
 | D-230 | metrics | "How long from publish to promotion?" draws dots and lines with no hours axis [metrics-12]. | audit UC-METRICS edge |
 | D-231 | delivery | The delivery Code dialog names environments.yaml and "Published as delivery/environments" but no OCI reference to pull it from [delivery-22]. | audit UC-FEED edge |
 | D-232 | sources | The Pacto installations inspector says "No Pacto installations is connected", the Cloud inventory inspector leaks the chart value "controller.cloudInventory", and the sidebar's "18 of 20" counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
-| D-233 | home | Home's Agent prompts share one label per problem ("Agent prompt: Resolve: Its range excludes the provider's successor") instead of naming their service [catalog-38]. | audit UC-AGENT edge |
 | D-234 | home | The cause drill has no Owner or Provider column, says "2 findings fail" over 3 failing rows and runs "DEPENDENCY_UNDECLARED inprod" [home-08]. | audit UC-EXPLAIN-CAUSE edge |
-| D-235 | home | Home under a team scope heads two blocks "Waiting for you" with different counts (3 and 13) [home-11]. | audit UC-HOME edge |
 | D-236 | service | legacy-billing's header shows two buttons that both read "Agent prompt", and its CLI hint `pacto block publish service ... --intent` names MCP `pacto_fleet_explain`, a tool that does not publish [contracts-12]. | audit UC-DECLARE edge |
 | D-237 | service | The proposal drawing on legacy-billing wraps "dependencies.loyalty-service: unknown" into "dependencies.loyalty-service:unknown", dropping the space after the key [contracts-13]. | audit UC-DECLARE edge |
 | D-238 | changes | payments · Changes draws the raw JSON path "openapi.paths[/payments/{id}].methods[GET]..." as a label that spills out of the card to the left [contracts-23]. | audit UC-CHECK-CHANGE edge |
@@ -247,3 +239,10 @@ a finding a journey title names that is neither in a row nor here.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
 - [metrics-04] The top bar Agents panel names pacto tools on every page: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools`.
+- [metrics-01] The command palette lists actions on an empty query and Enter runs a typed command (settings): audit `[UC-SEARCH] happy: the palette lists commands and Enter runs them`.
+- [home-02] j and k walk the queue with an "n of N" status line: audit `[UC-HOME] happy: j and k walk the queue`.
+- [home-05] Full screen hides the sidebar and Escape leaves it: audit `[UC-HOME] happy: Full screen hides the sidebar`.
+- [home-06] A domain picked from search filters the map: audit `[UC-HOME] edge: a domain from search filters the map`.
+- [catalog-38] Each Agent prompt on Home names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
+- [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
+- [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.

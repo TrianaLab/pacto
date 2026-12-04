@@ -40,6 +40,26 @@ test.describe('UC-HOME', () => {
       await expect(step, `${h} Whole fleet is the fit`).toHaveText(fitted);
     }
   });
+  // the mockup's meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
+  // different read (the session's teams, the attention list, the map, the delivery decisions) at the engine's entry point
+  test('[UC-HOME] edge: Waiting for you stays left of the map whatever answers first', async ({ page }) => {
+    await page.addInitScript(() => {
+      const slow = [/^\/api\/me\b/, /^\/api\/fleet\/attention\b/, /^\/api\/fleet\/map\b/, /^\/api\/delivery\b/][(() => { try { return +(sessionStorage.getItem('wfy-n') || 0) % 5; } catch { return 4; } })()];
+      let real: ((...a: unknown[]) => unknown) | undefined;
+      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => (slow?.test(p) ? new Promise((ok) => setTimeout(ok, 1200)) : Promise.resolve()).then(() => real!(m, p, ...r))), set: (f) => { real = f; } });
+    });
+    for (let n = 0; n < 5; n++) {
+      await page.goto('about:blank');
+      await open(page, '#/');
+      await page.evaluate((i) => sessionStorage.setItem('wfy-n', String(i + 1)), n);
+      const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
+      await expect(q.getByRole('heading', { name: /^Waiting for you/ }), `reload ${n}: Waiting for you is beside the map`).toBeVisible();
+      await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
+      const [a, b] = [await q.boundingBox(), await g.boundingBox()];
+      expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);
+      expect(a && b && a.y < b.y + b.height && b.y < a.y + a.height, `reload ${n}: on the same row`).toBe(true);
+    }
+  });
 });
 
 // maintainer preview 2026-12-04: Waiting for you sits left of the map, as in the mockup, whatever order the reads land in:
