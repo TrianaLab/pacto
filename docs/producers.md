@@ -81,10 +81,11 @@ file each environment names, the same shape on every path that reads one.
 A provision records where each change renders, the Stage's cluster or the
 hub for `control-plane`, and waits for that cluster to hold the
 environment's producer: `ProducerNotInstalled` when its inventory lacks it,
-Unknown while unread. A hosted producer counts as installed only when the
-cluster holds its XRDs and Compositions with the content of the producer
-artifact the offering pins; a label or annotation alone never counts. A control-plane offering names `outputs.secretStore`
-or an `identity` output, since its keys never cross the member link.
+Unknown while unread. A hosted producer is installed only when the cluster
+holds its XRDs and Compositions with the content of the artifact the offering
+pins, never by label alone. A control-plane offering names
+`outputs.secretStore` or an `identity` output, since its keys never cross the
+member link.
 
 The connection Secret lands in the service's namespace. In platform mode
 Pacto adds one patch to the Kustomization it created for a managed Stage,
