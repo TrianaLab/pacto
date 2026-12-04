@@ -706,6 +706,9 @@ func blockRows() []surfaceRow {
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
 		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block plan", "", "", whyRequirePQ, "require-post-quantum"),
+		alike("block publish", "", "", whyRequirePQ, "require-post-quantum"),
+		alike("block test", "", "", whyTestPlan, "require-post-quantum"),
 		alike("block plan", "", "", whyAcceptUnsigned, "accept-unsigned"),
 		alike("block publish", "", "", whyAcceptUnsigned, "accept-unsigned"),
 		alike("block test", "", "", whyTestPlan, "accept-unsigned"),
@@ -768,6 +771,10 @@ func environmentRows() []surfaceRow {
 // MCP and the dashboard judge publishers by the installation's own list
 // (TestImportTrustFlagsNotOnMCP).
 const whyRunTrust = "a person trusts a publisher for one run from the CLI only: MCP and the dashboard judge with the publishers their installation lists, and an agent never names whom to trust"
+
+// whyRequirePQ: a person narrows a run to post-quantum signatures from the
+// CLI; the other surfaces follow the installation's rule.
+const whyRequirePQ = "a person narrows one run to ML-DSA signatures from the CLI: MCP and the dashboard judge with the installation's blocks.requirePostQuantum, which a narrower run never loosens"
 
 // whyAcceptUnsigned: accepting an unsigned producer package's digest is a
 // person's CLI choice, recorded as their signed acceptance.
