@@ -1058,7 +1058,8 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	st.Status.Stream.Seq++
 	seq := st.Status.Stream.Seq
 	o.Status.Phase, o.Status.Outcome, o.Status.Verification = delivery.PhaseConcluded, outcome, verification
-	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(d.clock()), &st.Spec
+	at := d.clock()
+	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(at), &st.Spec
 	done := delivery.Concluded{UID: o.Metadata.UID, Seq: seq, Outcome: outcome, Verification: verification, Reason: o.Status.Reason,
 		Type: o.Spec.Type, Person: len(o.Status.Approvals) > 0 || o.Status.ActorClass == delivery.ClassHuman,
 		ClearedBreaking: delivery.ClearedBreaking(o.Status.Plan)}
@@ -1070,7 +1071,7 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	before := st.Status.Pointer
 	// The promoter's own rules for what the Stage remembers.
 	delivery.ApplyEffects(&st.Status, o.Metadata.Name, o.Metadata.UID, o.Spec, o.Status,
-		delivery.Conclusion{Outcome: outcome, Verification: verification, Reason: o.Status.Reason})
+		delivery.Conclusion{Outcome: outcome, Verification: verification, Reason: o.Status.Reason, At: at})
 	to, from := o.Spec.Params.To, o.Spec.Params.From
 	if o.Spec.Facet == delivery.FacetLevel { // leaving observe adopts the pointer; the record shows it
 		o.Status.Pointer = delivery.PointerChange{}

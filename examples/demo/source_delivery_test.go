@@ -1124,3 +1124,26 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 		}
 	}
 }
+
+// A verified conclusion in the demo stamps status.verifiedAt with the time
+// it finished, as the promoter does, so a waves wait reads it instead of
+// WavesUnknown.
+func TestDemoStampsVerifiedAt(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamped := 0
+	for _, s := range d.stages {
+		if s.Status.VerifiedAt == "" {
+			continue
+		}
+		if _, err := time.Parse(time.RFC3339, s.Status.VerifiedAt); err != nil || len(s.Status.Verified) == 0 {
+			t.Fatalf("%s/%s: verifiedAt %q with verified %v", s.Metadata.Namespace, s.Metadata.Name, s.Status.VerifiedAt, s.Status.Verified)
+		}
+		stamped++
+	}
+	if stamped == 0 {
+		t.Fatal("no Stage the replay verified on carries verifiedAt")
+	}
+}
