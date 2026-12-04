@@ -364,6 +364,7 @@ func TestEveryCommaFlagSplitsTheSameWay(t *testing.T) {
 		"member-allow-namespaces":                  &o.memberAllowNamespaces,
 		"member-allow-environments":                &o.memberAllowEnvironments,
 		"crossplane-adapter-provider-repositories": &o.adapter.providerRepos,
+		"cluster-inventory-namespaces":             &o.inventory.SecretNamespaces,
 	}
 	for name := range lists {
 		if err := fs.Set(name, "a, b,"); err != nil {

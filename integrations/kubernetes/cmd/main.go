@@ -557,7 +557,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Comma-separated namespaces the chart grants Secret list in: the operator reads Argo CD cluster Secrets and "+
 			"Flux kubeconfig Secrets there, metadata only, and nowhere else.",
 		func(v string) error {
-			for ns := range strings.SplitSeq(v, ",") {
+			for _, ns := range flagx.SplitList(v) {
 				if errs := validation.IsDNS1123Label(ns); len(errs) > 0 {
 					return fmt.Errorf("%q is not a namespace name: %s", ns, strings.Join(errs, "; "))
 				}
@@ -941,13 +941,6 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 			"this binary was not built with the required -ldflags for dashboard support")
 	}
 
-	var parsedOCISecrets []string
-	for s := range strings.SplitSeq(o.dashboardOCISecrets, ",") {
-		if trimmed := strings.TrimSpace(s); trimmed != "" {
-			parsedOCISecrets = append(parsedOCISecrets, trimmed)
-		}
-	}
-
 	ownerRef := operatorOwnerRef(mgr, namespace)
 
 	recorder, err := detection.ParseRecorderState(o.idpRecorder)
@@ -990,7 +983,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		ImagePullSecrets:      o.imagePullSecrets,
 		Namespace:             namespace,
 		WatchNamespaces:       o.namespaces,
-		OCISecrets:            parsedOCISecrets,
+		OCISecrets:            flagx.SplitList(o.dashboardOCISecrets),
 		OwnerRef:              ownerRef,
 		EvidenceSourceURL:     evidenceSourceURL,
 		InsecureRegistries:    insecureRegistries,
