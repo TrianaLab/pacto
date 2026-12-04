@@ -199,9 +199,21 @@ type configuration struct {
 	Values        map[string]any `json:"values"`
 }
 
+// consumableProvider is one provider of a consumable offering row.
+type consumableProvider struct {
+	Snippet *struct {
+		YAML string `json:"yaml"`
+	} `json:"snippet"`
+	Classes    []string `json:"classes"`
+	Parameters []struct {
+		Path     string `json:"path"`
+		Required bool   `json:"required"`
+		Default  any    `json:"default"`
+	} `json:"parameters"`
+}
+
 // consumable reads the consumable offerings and builds the database entry
-// from the postgresql row's snippet YAML (the row carries no entries):
-// class small and every required parameter's default.
+// from the postgresql row's snippet YAML (the row carries no entries).
 func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 	var list struct {
 		Meta struct {
@@ -211,17 +223,7 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 		Entities []struct {
 			Label      string `json:"label"`
 			Consumable *struct {
-				Providers []struct {
-					Snippet *struct {
-						YAML string `json:"yaml"`
-					} `json:"snippet"`
-					Classes    []string `json:"classes"`
-					Parameters []struct {
-						Path     string `json:"path"`
-						Required bool   `json:"required"`
-						Default  any    `json:"default"`
-					} `json:"parameters"`
-				} `json:"providers"`
+				Providers []consumableProvider `json:"providers"`
 			} `json:"consumable"`
 		} `json:"entities"`
 	}
@@ -232,33 +234,37 @@ func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
 		return configuration{}, errors.New("the consumable list carries no asOf or completeness")
 	}
 	for _, e := range list.Entities {
-		if e.Label != "postgresql" || e.Consumable == nil || len(e.Consumable.Providers) == 0 {
-			continue
+		if e.Label == "postgresql" && e.Consumable != nil && len(e.Consumable.Providers) > 0 {
+			return databaseEntry(e.Consumable.Providers[0])
 		}
-		p := e.Consumable.Providers[0]
-		var sn struct {
-			Configurations []configuration `yaml:"configurations"`
-		}
-		if p.Snippet != nil {
-			if err := yaml.Unmarshal([]byte(p.Snippet.YAML), &sn); err != nil {
-				return configuration{}, fmt.Errorf("the consumable postgresql row's snippet is not YAML: %w", err)
-			}
-		}
-		if len(sn.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
-			return configuration{}, fmt.Errorf("the consumable postgresql row has no configuration snippet or no class small: %+v", p)
-		}
-		entry := sn.Configurations[0]
-		// ponytail: the golden path names its postgresql configuration database,
-		// so the resource is invoices-database-staging.
-		entry.Name, entry.Values = "database", map[string]any{"class": "small"}
-		for _, param := range p.Parameters {
-			if param.Required && param.Default != nil && entry.Values[param.Path] == nil {
-				entry.Values[param.Path] = param.Default
-			}
-		}
-		return entry, nil
 	}
 	return configuration{}, errors.New("pacto_fleet_entities with consumable true lists no postgresql row with a provider")
+}
+
+// databaseEntry is the database entry p's snippet YAML holds: class small
+// and every required parameter's default.
+func databaseEntry(p consumableProvider) (configuration, error) {
+	var sn struct {
+		Configurations []configuration `yaml:"configurations"`
+	}
+	if p.Snippet != nil {
+		if err := yaml.Unmarshal([]byte(p.Snippet.YAML), &sn); err != nil {
+			return configuration{}, fmt.Errorf("the consumable postgresql row's snippet is not YAML: %w", err)
+		}
+	}
+	if len(sn.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
+		return configuration{}, fmt.Errorf("the consumable postgresql row has no configuration snippet or no class small: %+v", p)
+	}
+	entry := sn.Configurations[0]
+	// ponytail: the golden path names its postgresql configuration database,
+	// so the resource is invoices-database-staging.
+	entry.Name, entry.Values = "database", map[string]any{"class": "small"}
+	for _, param := range p.Parameters {
+		if param.Required && param.Default != nil && entry.Values[param.Path] == nil {
+			entry.Values[param.Path] = param.Default
+		}
+	}
+	return entry, nil
 }
 
 // draft asks for the invoices draft from the golden path. The dashboard's
