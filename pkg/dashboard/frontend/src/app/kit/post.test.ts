@@ -120,6 +120,11 @@ describe('decorateAP', () => {
     expect($('#f').nextElementSibling?.matches('.ap')).toBeFalsy();
     expect($('#d').nextElementSibling!.matches('.ap')).toBe(true);
   });
+  it('gives a page header that has its own prompt no second one beside its delete (Settings)', () => {
+    document.body.innerHTML = '<div id="app"><div class="ph"><span class="ph-actions" id="h"><span class="ap"><button class="apb">Agent prompt</button></span><button class="btn ph-del" data-del="settings:overrides">Reset overrides to default</button></span></div></div>';
+    decorateAP(); flushSync();
+    expect($('#h').querySelectorAll('.ap').length).toBe(1);
+  });
   it('asks the data layer for a data-act button\'s prompt', () => {
     document.body.innerHTML = '<div id="app"><p><button class="btn" data-act="claim:x">Claim x</button></p></div>';
     decorate.act = (id) => ({ kind: 'external system', name: id, goal: 'From the plan', cmd: 'c' });

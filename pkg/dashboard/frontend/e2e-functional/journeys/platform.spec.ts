@@ -183,3 +183,15 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), 'no script ran from the URL').toBeUndefined();
   await s.getByRole('button', { name: 'Cancel' }).click();
 });
+
+// maintainer preview 2026-12-04: Settings as the mockup draws it: one Agent prompt in the header, one Security group (its
+// settings, then where the gates sit), the declaration's version and history, and rows a platform admin edits
+test('[UC-SETTINGS] happy: Settings matches the mockup', async ({ page }) => {
+  await open(page, '#/settings');
+  await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
+  await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
+  await known('D-240', async () => {
+    await expect(page.locator('.ph .n')).toContainText(/version \d+/, { timeout: 3000 });
+    await expect(view(page).locator('details[data-sg="profile"] select, details[data-sg="profile"] [role=combobox]').first()).toBeVisible({ timeout: 3000 });
+  });
+});

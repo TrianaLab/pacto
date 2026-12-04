@@ -157,7 +157,7 @@ export function decorateAP(root: ParentNode = document) {
   // rows of write actions that do not go through data-act (kernel deletes, rename, ladder edits, settings drift): one prompt per row
   for (const w of root.querySelectorAll<HTMLElement>(WRITE_SEL)) {
     const row = (w.closest('.mt-acts, .actions, .r, .ed-acts') || w.parentElement) as HTMLElement;
-    if (!row.closest('#app') || row.closest('.ovm-l, .dlg, .ap, .pager, .cf-wrap, .pe-chip') || row.dataset.apRow) continue; /* a chip's × is not a row of actions: the card's own prompt covers it */
+    if (!row.closest('#app') || row.closest('.ovm-l, .dlg, .ap, .pager, .cf-wrap, .pe-chip') || row.dataset.apRow || row.querySelector(':scope > .ap')) continue; /* a row with its own prompt (a page header) gets no second one */ /* a chip's × is not a row of actions: the card's own prompt covers it */
     row.dataset.apRow = '1'; apAfter(row, null, writeSpec(row));
   }
 }
