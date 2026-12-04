@@ -43,7 +43,12 @@ test.describe('UC-AGENT', () => {
     }
     expect(missing, 'pages whose Agents panel names no pacto_* tool').toEqual([]);
     await open(page, '#/');
+    // the panel's tools are the server's (/api/agent-tools), never a list of the UI's own
+    const served: string[] = (await api(page, 'GET', '/api/agent-tools')).body.tools ?? [];
     await page.locator('#connect-btn').click();
+    expect(served.length, 'the server registers its MCP tools').toBeGreaterThan(20);
+    await expect(dialog(page).locator('.agt .t1').first()).toBeVisible();
+    for (const t of await dialog(page).locator('.agt .t1').allInnerTexts()) expect(served, `${t} is a tool the server registers`).toContain(t.trim());
     const urls = [...(await dialog(page).innerText()).matchAll(/https?:\/\/[^\s]+\/(llms\.txt|mcp)\b/g)].map((m) => m[0]);
     await known('D-108', async () => {
       for (const u of urls) expect((await page.request.get(u)).status(), `${u} answers, or the panel says it is not there offline`).toBe(200);
@@ -593,7 +598,7 @@ test.describe('UC-METRICS', () => {
 // an engine or a chunk that fails to load says so with a retry, on Build and on an offering (as home-19)
 test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] edge: an engine that fails to load on Build says so and offers a retry (build-33)', async ({ page }) => {
-    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine failed to load|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
+    test.info().annotations.push({ type: 'allow-console', description: 'Pacto engine (failed to load|stopped: it did not load)|ERR_CONNECTION_RESET|Failed to load resource|WebAssembly' }, { type: 'allow-lint', description: 'lint:' });
     await page.route(/\/app\.wasm(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.goto(`?live=0#/build`);
     await page.waitForTimeout(4000);

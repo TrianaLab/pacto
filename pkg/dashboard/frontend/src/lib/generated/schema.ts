@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the agent tools
+         * @description Lists every MCP tool this Pacto version registers over its widest composition: the names an agent-access grant binds to.
+         */
+        get: operations["agent-tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit": {
         parameters: {
             query?: never;
@@ -1788,6 +1808,10 @@ export interface components {
             name: string;
             /** @description The prompt text an agent is given */
             prompt: string;
+        };
+        AgentToolsAnswer: {
+            /** @description The registered MCP tool names, sorted */
+            tools: string[] | null;
         };
         AggregatedService: {
             merged: components["schemas"]["ServiceDetails"];
@@ -13770,6 +13794,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentPromptAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "agent-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentToolsAnswer"];
                 };
             };
             /** @description Error */

@@ -573,6 +573,7 @@ client.use({
 export const api = {
   health: (): Promise<GetResponse<'/health'>> => unwrap(client.GET('/health')),
   capabilities: (): Promise<GetResponse<'/api/capabilities'>> => unwrap(client.GET('/api/capabilities')),
+  agentTools: (): Promise<GetResponse<'/api/agent-tools'>> => unwrap(client.GET('/api/agent-tools')),
   sources: (): Promise<GetResponse<'/api/sources'>> => unwrap(client.GET('/api/sources')),
   services: (): Promise<GetResponse<'/api/services'>> => unwrap(client.GET('/api/services')),
   service: (name: string): Promise<GetResponse<'/api/services/{name}'>> =>

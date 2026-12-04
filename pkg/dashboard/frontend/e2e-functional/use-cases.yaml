@@ -294,6 +294,7 @@ usecases:
     routes: [home, service, offerings, build, delivery, settings]
     actions: [Agent prompt, '{ } Code']
     sections: ['Agent prompts', 'Agents:', 'One page header for every route']
+    ops: [agent-tools]
     cli: [pacto agent, pacto mcp, pacto skills]
     mcp: [pacto_capabilities, pacto_skill, pacto_schema, pacto_feedback]
     stories: [473, 510-S9, 510-S10, 515-S12]
