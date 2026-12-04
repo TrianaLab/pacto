@@ -91,5 +91,7 @@ export async function loadInbox() {
   const inbox = await api.deliveryInbox({ limit: 1 }).catch(() => null);
   // the held decisions, plus the installation ladder's proposal when this person may confirm it (Delivery's Needs you lists both)
   const lad = inbox?.ladder; const proposal = lad?.canConfirm && lad.proposal?.length && !lad.unread ? 1 : 0;
-  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal : null;
+  // and the held changes it lists after them: errored operations and frozen Stages of this person's services
+  const held = (inbox?.erroredPage?.total ?? inbox?.errored?.length ?? 0) + (inbox?.frozenPage?.total ?? inbox?.frozen?.length ?? 0);
+  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal + held : null;
 }

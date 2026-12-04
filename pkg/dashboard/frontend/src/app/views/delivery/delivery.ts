@@ -1,12 +1,18 @@
 // Delivery's page logic (#600, phase M8): the mockup's helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ, plural } from '../../kit/kit.ts';
+import { withQ, plural, localStamp } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean };
+// passed: per environment, the changes History lists as verified into it on the map's day (the mockup's "✓ 2 passed")
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
+export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => {
+  const day = localStamp(asOf).slice(0, 10); const out: Record<string, number> = {};
+  for (const e of h) if (e.outcome === 'verified' && e.at.slice(0, 10) === day) out[e.env] = (out[e.env] || 0) + 1;
+  return out;
+};
 
 // a target's glyph by its state
 export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
@@ -17,7 +23,7 @@ export const PV0 = 'Hover a chip, gate or environment for a preview; select it f
 export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
-export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/^held: breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/held by you/.test(w)) return 'held by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
+export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/^held: breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/frozen/.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/held by you/.test(w)) return 'held by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
 
 // the gates on the step from `from` into r (the mockup's edgeGate): the ladder's own when one is asked, else the first ladder's with that step
 export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
@@ -75,7 +81,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'>): Cod
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
   };
-  return { title: 'Environments and ladders', ref: 'delivery/environments', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
+  return { title: 'Environments and ladders', ref: 'the delivery environments read (/api/delivery/environments)', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
 }
 
 // ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a
@@ -126,6 +132,8 @@ export function mtPlace(root: ParentNode = document) {
 // neighbours under the zoomed card keep their shape but not their text
 export function mUnder() { const c = document.querySelector('.mt-card')?.getBoundingClientRect(); if (!c) return; document.querySelectorAll('.mt-wrap.zoomed .mt-st').forEach((el) => { const r = el.getBoundingClientRect(); el.classList.toggle('under', !(r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)); }); }
 // the services a ladder takes, in words (the mockup's ladRule): the read names how many follow it, not the rule
+// where the ladders were read from, in words: a chart value's path stays in the tooltip, never in the line
+export const ladSrc = (src: string) => (/^the chart values? /.test(src) ? 'declared in the installation settings' : src);
 export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
 
 // The mockup's targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
@@ -143,3 +151,9 @@ export function targetWhy(t: Target): { kind: string; text: string; by: string; 
 }
 // The mockup's ladderOf: the ladder a service follows on the map, the one its changes move along as the read places them.
 export const ladderOf = (svc: string, X: Pick<MapX, 'toks' | 'ladders'>) => { const id = X.toks.find((t) => t.svc === svc && t.lad)?.lad; return X.ladders.find((l) => l.id === id) ?? null; };
+
+// Where a service runs, as Delivery's map draws it (delivery-25): every environment a Stage runs any of its versions in,
+// newest first; an environment that runs an older version names it, so Published never says "not running" beside a map
+// that shows the service in production.
+type PubV = { version?: string; stages?: { environment: string; running: boolean }[] | null };
+export const whereRuns = (vs: PubV[]): string[] => [...new Set(vs.flatMap((v, i) => (v.stages ?? []).filter((x) => x.running).map((x) => (i ? `${x.environment} (${v.version || 'older'})` : x.environment))))];

@@ -5,9 +5,10 @@
   let { M }: { M: DlvModel } = $props();
   // the in-flight read counts every Stage the caller can read; without it, the changes on the map
   const c = (s: string) => M.toks.filter((t) => t.st === s).length;
-  const moving = $derived(M.counts ? M.counts.moving : Math.max(M.movingTotal, M.toks.length) - c('waiting') - c('held'));
+  const moving = $derived(M.counts ? M.counts.moving : Math.max(M.movingTotal, M.toks.filter((t) => t.st !== 'held').length) - c('waiting'));
   const gate = $derived(M.counts ? M.counts.atGate : c('waiting'));
-  const held = $derived(M.counts ? M.counts.held : c('held'));
+  // held: the held chips the map draws (frozen Stages and errored changes), so the line and the map always agree
+  const held = $derived(c('held'));
 </script>
 
 <span><span class="g g-run" aria-hidden="true">→</span>{moving} moving</span><span><span class="g g-wait" aria-hidden="true">⧗</span>{gate} at a gate</span><span><span class="g g-warn" aria-hidden="true">▲</span>{held} held</span>{#if M.needs.length}<a href="#/delivery" data-jump="nu-h"><b>{M.needs.length} need you</b></a>{:else}<span><span class="g g-ok" aria-hidden="true">✓</span>nothing needs you</span>{/if}

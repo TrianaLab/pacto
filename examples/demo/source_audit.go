@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
@@ -21,6 +22,19 @@ import (
 type demoAuditRegistry struct {
 	tags map[string]map[string]ociindex.Descriptor
 	down map[string]bool
+}
+
+// refer files d as a referrer of subject under the referrers tag schema, as
+// a registry without the Referrers API holds it: the tag sha256-<hex> is an
+// image index listing the referrers of sha256:<hex>, and a referrer carries
+// no tag of its own, so the Audit log never shows a made-up version.
+func (r demoAuditRegistry) refer(path, subject string, d ociindex.Descriptor) {
+	tag := strings.Replace(subject, ":", "-", 1)
+	idx := r.tags[path][tag]
+	idx.Manifests = append(idx.Manifests, d)
+	idx.MediaType = "application/vnd.oci.image.index.v1+json"
+	idx.Digest = auditDemoDigest(path + "@" + tag + fmt.Sprint(len(idx.Manifests)))
+	r.tags[path][tag] = idx
 }
 
 var errAuditUnreachable = errors.New("dial tcp: connection refused")
@@ -47,6 +61,11 @@ func (r demoAuditRegistry) Manifest(_ context.Context, path, ref string) (ociind
 	for _, d := range r.tags[path] {
 		if d.Digest == ref {
 			return d, nil
+		}
+		for _, m := range d.Manifests {
+			if m.Digest == ref {
+				return m, nil
+			}
 		}
 	}
 	return ociindex.Descriptor{}, fmt.Errorf("%s@%s: not found", path, ref)
@@ -116,7 +135,7 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 			}
 			for k, ref := range refs {
 				d := auditDemoDesc(o.path, fmt.Sprintf("%s-%d", version, k), ref.kind, ref.action, ref.actor, o.name, pub.Digest, at(oi, r, time.Duration(k+1)*17*time.Minute))
-				reg.tags[o.path][fmt.Sprintf("ref-%s-%d", version, k)] = d
+				reg.refer(o.path, pub.Digest, d)
 				verdicts[d.Digest] = auditlog.VerdictVerified
 			}
 		}
@@ -130,7 +149,8 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 		version := fmt.Sprintf("1.%d.0", r)
 		pub := auditDemoDesc(srcPath, version, auditSource, "published", actors[r], demoMeshID, "", at(len(objects), r, 0))
 		sig := auditDemoDesc(srcPath, version+"-sig", auditSignature, "signed", ci, demoMeshID, pub.Digest, at(len(objects), r, 17*time.Minute))
-		reg.tags[srcPath][version], reg.tags[srcPath]["ref-"+version] = pub, sig
+		reg.tags[srcPath][version] = pub
+		reg.refer(srcPath, pub.Digest, sig)
 		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}
 	auditVulnEvidence(reg, verdicts, func(i int) time.Time { return at(len(objects)+1+i, 0, 0) })
@@ -146,16 +166,16 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 		last := fmt.Sprintf("1.%d.0", o.revisions-1)
 		d := auditDemoDesc(o.path, last+"-today", auditDecision, t.action, t.actor, o.name, reg.tags[o.path][last].Digest,
 			day.Add(now.Sub(day)*time.Duration(i+1)/5).Truncate(time.Minute))
-		reg.tags[o.path]["ref-"+last+"-today"] = d
+		reg.refer(o.path, d.Subject, d)
 		verdicts[d.Digest] = auditlog.VerdictVerified
 	}
 	// The deliberate breaks, each on a different object.
 	first := objects[0]
 	verdicts[reg.tags[first.path]["1.1.0"].Digest] = auditlog.VerdictInvalid
-	verdicts[reg.tags[objects[1].path]["ref-1.0.0-0"].Digest] = auditlog.VerdictUntrusted
+	verdicts[reg.tags[objects[1].path][strings.Replace(reg.tags[objects[1].path]["1.0.0"].Digest, ":", "-", 1)].Manifests[0].Digest] = auditlog.VerdictUntrusted
 	verdicts[reg.tags[objects[2].path]["1.1.0"].Digest] = auditlog.VerdictUnsigned
 	lost := auditDemoDesc(objects[3].path, "lost", auditDecision, "approved", actors[3], objects[3].name, auditDemoDigest("deleted"), at(3, 0, time.Hour))
-	reg.tags[objects[3].path]["ref-lost"] = lost
+	reg.refer(objects[3].path, lost.Subject, lost)
 	verdicts[lost.Digest] = auditlog.VerdictVerified
 	paths := []string{"harbor.labs.acme.io/platform/catalogs"}
 	for p := range reg.tags {

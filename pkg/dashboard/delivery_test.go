@@ -631,7 +631,7 @@ func TestPublishedSourceRevision(t *testing.T) {
 func TestPublishedServiceFilter(t *testing.T) {
 	f := sampleCluster("acme:team-payments")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
-	want := "map[firstUnsigned:[] services:1 signed:2 unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
+	want := "map[firstUnsigned:[] running:1 services:1 signed:2 unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	expect(t, fmt.Sprint(pub["counts"]) == want && len(pub["services"].([]any)) == 1, "only payments: %v", pub)
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?service=payments&signed=no", nil)
@@ -1780,6 +1780,20 @@ func TestHistoryUndoOffersEveryStage(t *testing.T) {
 		expect(t, o["available"] == true, "every-Stage offer %v", o)
 	}
 	expect(t, f.cans.Load()-before == 1, "one review for prod, got %d", f.cans.Load()-before)
+}
+
+// TestHistoryEnvironmentFilter: environment keeps only the Stages in that
+// environment, so the page total follows the filter the dashboard draws.
+func TestHistoryEnvironmentFilter(t *testing.T) {
+	f := historyFake(person())
+	f.stages = append(f.stages, stage("test", "payments-test", "payments", delivery.StageStatus{Pointer: dRun}))
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	_, body := call(t, http.MethodGet, base+"/api/delivery/history", nil)
+	all := len(body["histories"].([]any))
+	_, body = call(t, http.MethodGet, base+"/api/delivery/history?environment=test", nil)
+	hs := body["histories"].([]any)
+	expect(t, all > 1 && len(hs) == 1 && hs[0].(map[string]any)["namespace"] == "test", "only the test Stage of %d: %v", all, hs)
+	expect(t, body["page"].(map[string]any)["total"] == float64(1), "the total follows the filter: %v", body["page"])
 }
 
 // TestHistoryTimelineFiltered: the timeline counts only the changes the

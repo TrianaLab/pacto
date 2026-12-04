@@ -7,7 +7,8 @@
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
   import { scope, showCur, LENS_SHOW } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
-  let { teams }: { teams: string[] } = $props();
+  // row: on its own row (Home); false in a page header row, as the mockup's showMount puts it on Delivery and Metrics
+  let { teams, row = true }: { teams: string[]; row?: boolean } = $props();
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
   const mine = $derived(scope.teams);
   const cur = $derived(sh.length ? sh : mine.slice(0, 1));
@@ -16,7 +17,8 @@
   const groups = $derived([['Your teams', mine.map((t) => [t, t])], ['Other teams', teams.filter((t) => !mine.includes(t)).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
 </script>
 
-<div class="show-row" id="show-row"><Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team or installation">
+{#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team or installation">
   {#snippet sum()}Showing: <b>{(nav.hash, showCur())}</b>{/snippet}
   {#snippet after()}{#if sh.length}<a class="show-clear" href={withQ(pathOf(), { show: '' })} onclick={refocus}>· clear</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
-</Lbx></div>
+</Lbx>{/snippet}
+{#if row}<div class="show-row" id="show-row">{@render chip()}</div>{:else}{@render chip()}{/if}

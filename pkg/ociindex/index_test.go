@@ -372,7 +372,7 @@ func TestCaps(t *testing.T) {
 		}, ErrFull},
 		{"index tag", Options{MaxEntries: 1}, func() *fakeRegistry {
 			f := newFake()
-			f.tag(repoPath, "sha256-"+strings.Repeat("a", 64), Descriptor{Digest: digestOf("i"), Manifests: []Descriptor{desc("m", "x", t0)}})
+			f.tag(repoPath, "sha256-"+strings.Repeat("a", 64), Descriptor{Digest: digestOf("i"), Manifests: []Descriptor{desc("m", "x", t0), desc("n", "x", t0)}})
 			return f
 		}, ErrFull},
 	} {
@@ -492,5 +492,23 @@ func TestDefaultFieldsActionFallback(t *testing.T) {
 	}
 	if got := defaultFields(Descriptor{ArtifactType: "application/spdx+json", Annotations: map[string]string{AnnAction: "promote"}}); got.Action != "promote" {
 		t.Errorf("annotated: %+v", got)
+	}
+}
+
+// TestTagSchemaIndexIsNoEntry: the image index under a sha256-<hex> tag is
+// the registry's listing of referrers, so it is never indexed as an artifact.
+func TestTagSchemaIndexIsNoEntry(t *testing.T) {
+	f := newFake()
+	f.noAPI[repoPath] = true
+	f.tag(repoPath, "v1", desc("b1", "bundle", t0))
+	idx := Descriptor{Digest: digestOf("i1"), MediaType: "application/vnd.oci.image.index.v1+json",
+		Manifests: []Descriptor{desc("t1", "signature", t0.Add(time.Hour))}}
+	f.tag(repoPath, "sha256-"+strings.TrimPrefix(digestOf("b1"), "sha256:"), idx)
+	ix := New(f, Options{})
+	if err := ix.Sync(t.Context(), repoPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := digests(all(t, ix, Query{}).Entries); slices.Contains(got, "i1") || !slices.Contains(got, "t1") {
+		t.Fatalf("entries = %v, want t1 and never the index i1", got)
 	}
 }

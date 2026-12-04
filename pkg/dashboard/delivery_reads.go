@@ -1101,6 +1101,7 @@ type PublishedCounts struct {
 	UnsignedServices int      `json:"unsignedServices" doc:"Services with at least one unsigned version"`
 	UnknownServices  int      `json:"unknownServices" doc:"Services with no unsigned version and at least one version whose signature Pacto cannot tell"`
 	FirstUnsigned    []string `json:"firstUnsigned" doc:"Up to 4 of the services with an unsigned version, by name"`
+	Running          int      `json:"running" doc:"Services with a version (any, not only the newest) that a Stage runs, as Delivery's map draws them"`
 }
 
 // deliveryPublished reads the versions from what the Stages remember:
@@ -1194,6 +1195,10 @@ func signatureLane(vs map[string]*PublishedVersion) string {
 	return lane
 }
 
+func runsOnAStage(v *PublishedVersion) bool {
+	return slices.ContainsFunc(v.Stages, func(o PublishedOnStages) bool { return o.Running })
+}
+
 // countPublished counts the versions of byService by their signature.
 func countPublished(byService map[publishedKey]map[string]*PublishedVersion) PublishedCounts {
 	c := PublishedCounts{FirstUnsigned: []string{}}
@@ -1203,6 +1208,9 @@ func countPublished(byService map[publishedKey]map[string]*PublishedVersion) Pub
 			continue
 		}
 		c.Services++
+		if slices.ContainsFunc(slices.Collect(maps.Values(vs)), runsOnAStage) {
+			c.Running++
+		}
 		for _, v := range vs {
 			c.Versions++
 			switch v.Signature {
@@ -1314,12 +1322,14 @@ type historyInput struct {
 	Cluster       string `query:"cluster" doc:"With namespace and stage: the cluster of the Stage, as the answer's cluster names it; empty for the dashboard's own"`
 	Service       string `query:"service" doc:"Without a stage: keep only the Stages of the service with exactly this name"`
 	Domain        string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
+	Environment   string `query:"environment" doc:"Without a stage: keep only the Stages in the environment with exactly this name, so the page, its total and its counts follow the filter"`
 	Since         string `query:"since" doc:"RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept"`
 	Until         string `query:"until" doc:"RFC 3339 time: keep only changes that started at or before it. A change with no time is kept"`
 	Timed         bool   `query:"timed" doc:"With since or until: keep only the changes whose own time (finished, else applied, else since when waiting) is at or after since and before until, as a timeline column counts them. A change with no time, or one that only overlaps the window, is left out"`
 	Cause         string `query:"cause" doc:"Keep only changes whose cause (reason, operation or cited verdict) names this text, ignoring case. A line with no record carries an unsigned cause. It narrows the timeline too"`
 	CorrelationID string `query:"correlationID" doc:"Keep only changes with exactly this correlation id. It narrows the timeline too"`
-	At            string `query:"at" doc:"RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause or correlationID"`
+	At            string `query:"at" doc:"RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause, correlationID or changes"`
+	Changes       bool   `query:"changes" doc:"Without a stage: page the changes of every Stage that matches, newest first (finished, else applied, else since), instead of the Stages. page then counts changes, histories holds only the Stages with a change on this page, each with those changes, and entriesPage says how many of the Stage's changes this page holds out of its total"`
 	// With a Stage, the page is of its changes; without, of Stages, each
 	// with its newest changes.
 	PageQuery
@@ -1372,6 +1382,25 @@ type historyOutput struct {
 type HistoryCounts struct {
 	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
 	Frozen  int `json:"frozen"`
+	// With changes, how every change that matches ended, over every page.
+	Verified   int `json:"verified,omitempty" doc:"With changes: changes that succeeded and were verified, over every page"`
+	Unverified int `json:"unverified,omitempty" doc:"With changes: changes that succeeded and were not verified"`
+	Refused    int `json:"refused,omitempty" doc:"With changes: changes that failed, errored or were rejected"`
+	Unfinished int `json:"unfinished,omitempty" doc:"With changes: changes with no outcome yet"`
+}
+
+// count adds e to the outcome counts, as the History page reads an outcome.
+func (c *HistoryCounts) count(e delivery.HistoryEntry) {
+	switch {
+	case e.Outcome == delivery.Failed || e.Outcome == delivery.Rejected || e.Outcome == delivery.Errored:
+		c.Refused++
+	case e.Verification == delivery.Verified:
+		c.Verified++
+	case e.Outcome == delivery.Succeeded:
+		c.Unverified++
+	default:
+		c.Unfinished++
+	}
 }
 
 // Labels say in words what the identifiers in an answer stand for.
@@ -1410,30 +1439,15 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	var on []digestsOn
 	var ats []delivery.StageAt
 	hs, errs := historiesOf(ctx, api, targets, describe)
+	shs, err := stageHistories(in, targets, hs, errs, since, until, keep, one)
+	if err != nil {
+		return nil, err
+	}
+	if in.Changes && !one {
+		targets, shs, hs, out.Body.Page = pageChanges(targets, shs, hs, out.Body.Counts, in.Offset, in.Limit)
+	}
 	for i, t := range targets {
-		if errs[i] != nil {
-			return nil, errs[i]
-		}
-		window := delivery.WindowEntries
-		if in.Timed {
-			window = delivery.SliceEntries
-		}
-		h := new(delivery.FilterEntries(window(*hs[i], since, until), keep))
-		sh := StageHistory{Cluster: t.Metadata.Cluster, Namespace: t.Metadata.Namespace, History: *h, ProblemCount: len(h.Problems), UnreadableCount: len(h.Unreadable)}
-		entries := slices.Clone(h.Entries)
-		slices.Reverse(entries) // newest first: what a reader looks for is the latest change
-		if one {
-			start, end := delivery.TimelineWindow(since, until, time.Now())
-			sh.Timeline = new(delivery.Timeline(entries, start, end))
-			entries = filter(entries, func(e delivery.HistoryEntry) bool {
-				return matches(in.Q, e.Operation, e.Type, e.Actor, string(e.Outcome), string(e.Phase), string(e.Verification), e.Reason,
-					e.CorrelationID, causeReason(e.Cause))
-			})
-			sh.Entries, sh.EntriesPage = pageOf(entries, in.Offset, in.Limit, historyEntriesPage)
-		} else {
-			sh.Entries, sh.EntriesPage = pageOf(entries, 0, historyRecent, historyRecent)
-			sh.Problems, sh.Unreadable = nil, nil
-		}
+		sh, h := shs[i], hs[i]
 		digests := []string{h.Stage.Pointer}
 		if !at.IsZero() {
 			ats = append(ats, delivery.StateAt(t, *h, at))
@@ -1459,6 +1473,45 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	return out, nil
 }
 
+// stageHistories is the history of each target, read into hs (errs[i] when it
+// could not be), kept to since..until and the change filters, newest first:
+// a page of one Stage's changes, every change when in pages by change, else
+// the newest change. hs[i] becomes the kept history.
+func stageHistories(in *historyInput, targets []delivery.StageObject, hs []*delivery.History, errs []error, since, until time.Time,
+	keep delivery.EntryFilter, one bool) ([]StageHistory, error) {
+	shs := make([]StageHistory, len(targets))
+	for i := range targets {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		window := delivery.WindowEntries
+		if in.Timed {
+			window = delivery.SliceEntries
+		}
+		h := new(delivery.FilterEntries(window(*hs[i], since, until), keep))
+		sh := StageHistory{Cluster: targets[i].Metadata.Cluster, Namespace: targets[i].Metadata.Namespace, History: *h, ProblemCount: len(h.Problems), UnreadableCount: len(h.Unreadable)}
+		entries := slices.Clone(h.Entries)
+		slices.Reverse(entries) // newest first: what a reader looks for is the latest change
+		switch {
+		case one:
+			start, end := delivery.TimelineWindow(since, until, time.Now())
+			sh.Timeline = new(delivery.Timeline(entries, start, end))
+			entries = filter(entries, func(e delivery.HistoryEntry) bool {
+				return matches(in.Q, e.Operation, e.Type, e.Actor, string(e.Outcome), string(e.Phase), string(e.Verification), e.Reason,
+					e.CorrelationID, causeReason(e.Cause))
+			})
+			sh.Entries, sh.EntriesPage = pageOf(entries, in.Offset, in.Limit, historyEntriesPage)
+		case in.Changes:
+			sh.Entries, sh.Problems, sh.Unreadable = entries, nil, nil
+		default:
+			sh.Entries, sh.EntriesPage = pageOf(entries, 0, historyRecent, historyRecent)
+			sh.Problems, sh.Unreadable = nil, nil
+		}
+		shs[i], hs[i] = sh, h
+	}
+	return shs, nil
+}
+
 // historyAtQuery reads the at query parameter as --at reads its value
 // (delivery.ParseAt). It refuses the change filters with it: they would
 // drop the moves the answer reads.
@@ -1466,7 +1519,7 @@ func historyAtQuery(in *historyInput) (time.Time, error) {
 	if in.At == "" {
 		return time.Time{}, nil
 	}
-	if in.Since != "" || in.Until != "" || in.Timed || in.Cause != "" || in.CorrelationID != "" {
+	if in.Since != "" || in.Until != "" || in.Timed || in.Cause != "" || in.CorrelationID != "" || in.Changes {
 		return time.Time{}, huma.Error400BadRequest("at says what each Stage ran at one time; it takes no since, until, timed, cause or correlationID")
 	}
 	t, err := delivery.ParseAt(in.At, time.Now())
@@ -1536,7 +1589,7 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 	}
 	stages = filter(stages, func(st delivery.StageObject) bool {
 		return matches(in.Q, delivery.StageKey(st.Metadata, st.Metadata.Name), st.Spec.Service.Name, st.Spec.Environment) &&
-			delivery.OfService(st, in.Service, in.Domain)
+			delivery.OfService(st, in.Service, in.Domain) && (in.Environment == "" || st.Spec.Environment == in.Environment)
 	})
 	out.Body.Counts = historyCounts(stages, ops)
 	out.Body.Timeline = clusterTimeline(stages, ops, since, until, keep)
@@ -1547,9 +1600,51 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 	out.Body.Listing = l
 	// Only the page's histories are read: each one reads and verifies a
 	// whole record stream.
+	if in.Changes {
+		return stages, true, f, nil // ponytail: paging by change reads every Stage's records; cache histories if a fleet makes that slow
+	}
 	var targets []delivery.StageObject
 	targets, out.Body.Page = pageOf(stages, in.Offset, in.Limit, historyStagesPage)
 	return targets, true, f, nil
+}
+
+// pageChanges pages the changes of every history in shs, newest first (an
+// untimed change last), and keeps only the Stages with a change on the page,
+// each with its changes there, and counts how every change ended. targets
+// and hs stay aligned with shs.
+func pageChanges(targets []delivery.StageObject, shs []StageHistory, hs []*delivery.History, counts *HistoryCounts, offset, limit int) (
+	[]delivery.StageObject, []StageHistory, []*delivery.History, Page) {
+	type change struct {
+		i    int
+		e    delivery.HistoryEntry
+		when time.Time
+	}
+	var all []change
+	for i, sh := range shs {
+		for _, e := range sh.Entries {
+			when, _ := time.Parse(time.RFC3339, cmp.Or(e.Finished, e.Applied, e.Since))
+			all = append(all, change{i, e, when})
+			counts.count(e)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b change) int { return b.when.Compare(a.when) })
+	onPage, p := pageOf(all, offset, limit, historyStagesPage)
+	var ts []delivery.StageObject
+	var ss []StageHistory
+	var hh []*delivery.History
+	at := map[int]int{}
+	for _, c := range onPage {
+		j, ok := at[c.i]
+		if !ok {
+			j, at[c.i] = len(ss), len(ss)
+			s := shs[c.i]
+			s.EntriesPage, s.Entries = Page{Total: len(s.Entries)}, nil
+			ts, ss, hh = append(ts, targets[c.i]), append(ss, s), append(hh, hs[c.i])
+		}
+		ss[j].Entries = append(ss[j].Entries, c.e)
+		ss[j].EntriesPage.Limit++
+	}
+	return ts, ss, hh, p
 }
 
 // causeReason is the reason of c, empty when there is none.

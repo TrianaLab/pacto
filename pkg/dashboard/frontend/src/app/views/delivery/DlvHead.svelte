@@ -1,10 +1,15 @@
 <script lang="ts">
-  // The mockup's dlvHead(): Delivery's header, its purpose and its tabs (Now, History, Published).
+  // The mockup's dlvHead(): Delivery's header, its purpose and its tabs (Now, History, Published). The Showing filter, when
+  // the page draws it, sits in the header row (the mockup's showMount); the tabs keep it, so Now shows the same teams after
+  // a visit to History or Published.
+  import type { Snippet } from 'svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Tabs from '../../kit/Tabs.svelte';
   import { dlvTabs } from './delivery.ts';
-  import type { CodeSpec } from '../../ui.svelte.ts';
-  let { cur, purpose, asOf, code = null }: { cur: string; purpose: string; asOf?: string; code?: CodeSpec | null } = $props();
+  import { lbxSel } from '../../kit/kit.ts';
+  import { nav, type CodeSpec } from '../../ui.svelte.ts';
+  let { cur, purpose, asOf, code = null, show }: { cur: string; purpose: string; asOf?: string; code?: CodeSpec | null; show?: Snippet } = $props();
+  const items = $derived.by(() => { void nav.hash; const s = lbxSel('show').join(','); return dlvTabs.map(([l, h, n, k]) => [l, s ? `${h}?show=${encodeURIComponent(s)}` : h, n, k] as [string, string, null, string]); });
 </script>
 
-<PageHeader title="Delivery" {asOf} {code} /><p class="purpose">{purpose}</p><Tabs items={dlvTabs} {cur} />
+<PageHeader title="Delivery" {asOf} {code} mid={show} /><p class="purpose">{purpose}</p><Tabs {items} {cur} />
