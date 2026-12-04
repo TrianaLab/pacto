@@ -12,6 +12,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
@@ -82,24 +87,43 @@ func TestBlockDraftsPublishPending(t *testing.T) {
 	expect(t, isCode(err, refusal.NotFound), "publishing a closed draft: %v", err)
 }
 
-// TestBlockDraftsWithdraw: a person withdraws a pending draft; an agent the
-// run is marked for withdraws nothing here; a closed draft withdraws as a
+// whoDyn is a cluster whose apiserver says the caller is user.
+func whoDyn(user string) dynamic.Interface {
+	c := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	c.PrependReactor("create", "selfsubjectreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"userInfo": map[string]any{"username": user}}}}, nil
+	})
+	return c
+}
+
+// TestBlockDraftsWithdraw: a withdraw records the caller the apiserver
+// names, never $USER: a person withdraws any draft, an agent (a service
+// account, or a run PACTO_AGENT marks) only its own, and with no cluster
+// to say who runs it nothing is withdrawn. A closed draft withdraws as a
 // missing one.
 func TestBlockDraftsWithdraw(t *testing.T) {
 	noKube(t)
-	t.Setenv("USER", "ana")
-	reg, s := draftsRegistry(t, nil)
-	w := &blockWorld{}
-	d := pgDraft(t, s, "system:serviceaccount:agents:other")
-	t.Setenv("PACTO_AGENT", "bot")
-	_, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
-	expect(t, isCode(err, refusal.NotAllowed), "an agent's run withdrew a draft: %v", err)
-	expect(t, cliPerson() == "agent:bot", "%s", cliPerson())
+	t.Setenv("USER", "mallory")
 	t.Setenv("PACTO_AGENT", "")
-	out, _, err := w.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
-	expect(t, err == nil && out == "withdrew "+d.ID+"\n", "%v %q", err, out)
-	out, _, err = w.run(t, "drafts", "--registry", reg, "--withdraw", d.ID, "-o", "json")
+	reg, s := draftsRegistry(t, nil)
+	d := pgDraft(t, s, "system:serviceaccount:agents:other")
+	_, _, err := (&blockWorld{}).run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	expect(t, isCode(err, refusal.NotAllowed) && strings.Contains(err.Error(), "apiserver"), "a withdraw with no cluster: %v", err)
+	bot := &blockWorld{dyn: whoDyn("system:serviceaccount:agents:bot")}
+	_, _, err = bot.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	expect(t, isCode(err, refusal.NotAllowed) && strings.Contains(err.Error(), "only its own"), "an agent withdrew another's draft: %v", err)
+	ana := &blockWorld{dyn: whoDyn("ana@acme.com")}
+	t.Setenv("PACTO_AGENT", "bot")
+	_, _, err = ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	expect(t, isCode(err, refusal.NotAllowed), "a run marked for an agent withdrew another's draft: %v", err)
+	t.Setenv("PACTO_AGENT", "")
+	out, _, err := ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	expect(t, err == nil && out == "withdrew "+d.ID+" as ana@acme.com\n", "%v %q", err, out)
+	out, _, err = ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID, "-o", "json")
 	expect(t, isCode(err, refusal.NotFound) && strings.Contains(out, `"withdrawn": false`), "withdrawing twice: %v %s", err, out)
+	own := pgDraft(t, s, "system:serviceaccount:agents:bot")
+	out, _, err = bot.run(t, "drafts", "--registry", reg, "--withdraw", own.ID, "-o", "json")
+	expect(t, err == nil && strings.Contains(out, `"by": "system:serviceaccount:agents:bot"`), "an agent's own draft: %v %s", err, out)
 }
 
 func TestBlockDraftsRefusals(t *testing.T) {
@@ -118,10 +142,6 @@ func TestBlockDraftsRefusals(t *testing.T) {
 	}
 	if _, _, err := w.run(t, "drafts", "--registry", "UPPER CASE"); err == nil {
 		t.Fatal("opened a bad registry")
-	}
-	t.Setenv("USER", "")
-	if cliPerson() != "unknown" {
-		t.Fatal(cliPerson())
 	}
 }
 

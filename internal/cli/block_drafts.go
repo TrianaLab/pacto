@@ -1,10 +1,8 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -13,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -30,16 +29,26 @@ func openDrafts(registry string) (*draftstore.Store, error) {
 	return draftstore.Open(registry, oci.NewKeychain(oci.EnvCredentialOptions()), oci.EnvInsecureRegistries())
 }
 
-// cliPerson names who runs this command for a draft's record: the agent
-// PACTO_AGENT names, else the local user. A label only.
-func cliPerson() string {
-	if agent, _ := pactoAgent(); agent != "" {
-		return "agent:" + agent
+// draftCaller is who runs a withdraw, as the apiserver says through the
+// kubeconfig (a SelfSubjectReview), and whether they withdraw as an agent:
+// the delivery identity policy classes them so, or PACTO_AGENT marks the
+// run. With no cluster to say it the withdraw is refused: a draft's record
+// names a verified identity, never $USER.
+func draftCaller(cmd *cobra.Command, d deps) (string, bool, error) {
+	c, _, err := deliveryClient(cmd, d)
+	var who delivery.Caller
+	if err == nil {
+		who, err = c.WhoAmI(cmd.Context())
 	}
-	return cmp.Or(os.Getenv("USER"), "unknown")
+	if err != nil {
+		return "", false, refusal.New(refusal.NotAllowed, "--withdraw", "a withdraw records who you are as the apiserver says it through your kubeconfig, and it could not: "+err.Error()).
+			WithCLI("kubectl auth whoami")
+	}
+	agent, _ := pactoAgent()
+	return who.User, who.Class == delivery.ClassAgent || agent != "", nil
 }
 
-func newBlockDraftsCommand(v *viper.Viper) *cobra.Command {
+func newBlockDraftsCommand(v *viper.Viper, d deps) *cobra.Command {
 	var registry, output, withdraw string
 	cmd := &cobra.Command{
 		Use:   "drafts",
@@ -48,7 +57,12 @@ func newBlockDraftsCommand(v *viper.Viper) *cobra.Command {
 pacto mcp --transport http), newest first: each unsigned, written by its
 author as an agent, never applied. A draft stays pending until a person
 publishes it with their own signature (pacto block publish --pending <id>),
-its author or a person withdraws it (--withdraw <id>), or it expires.`,
+its author or a person withdraws it (--withdraw <id>), or it expires.
+
+A withdraw records who you are as the apiserver says it through your
+kubeconfig, never a local user name: a person withdraws any draft, and an
+agent (classed so by the delivery identity policy, or a run PACTO_AGENT
+marks) only its own.`,
 		Example: `  # List the pending drafts
   pacto block drafts --registry ghcr.io/acme
 
@@ -61,7 +75,7 @@ its author or a person withdraws it (--withdraw <id>), or it expires.`,
 				return err
 			}
 			if withdraw != "" {
-				return withdrawDraft(cmd, v, output, s, withdraw)
+				return withdrawDraft(cmd, v, d, output, s, withdraw)
 			}
 			ds, err := s.List(cmd.Context())
 			if err != nil {
@@ -77,24 +91,30 @@ its author or a person withdraws it (--withdraw <id>), or it expires.`,
 	return cmd
 }
 
-// withdrawDraft withdraws draft id as the person running the command; an
-// agent the run is marked for withdraws over MCP, only its own.
-func withdrawDraft(cmd *cobra.Command, v *viper.Viper, output string, s *draftstore.Store, id string) error {
-	if agent, _ := pactoAgent(); agent != "" {
-		return refusal.New(refusal.NotAllowed, "--withdraw", "a person withdraws any draft here, and this run is marked for the agent "+agent+
-			": an agent withdraws only its own draft, with pacto_block_withdraw")
+// withdrawDraft withdraws draft id as the caller the apiserver names: a
+// person withdraws any draft, an agent only its own.
+func withdrawDraft(cmd *cobra.Command, v *viper.Viper, d deps, output string, s *draftstore.Store, id string) error {
+	who, agent, err := draftCaller(cmd, d)
+	if err == nil && agent {
+		var dr blockdraft.Draft
+		if dr, err = s.Get(cmd.Context(), id); err == nil && dr.Author != who {
+			err = refusal.New(refusal.NotAllowed, "--withdraw", "an agent withdraws only its own draft, and "+id+" is "+dr.Author+"'s, not "+who+"'s: a person withdraws it")
+		}
 	}
-	err := s.Close(cmd.Context(), id, blockdraft.StateWithdrawn, cliPerson(), "")
+	if err == nil {
+		err = s.Close(cmd.Context(), id, blockdraft.StateWithdrawn, who, "")
+	}
 	if blockJSON(v, output) {
 		rf, _ := refusal.As(err)
 		return printJSONExit(cmd, struct {
 			ID        string           `json:"id"`
 			Withdrawn bool             `json:"withdrawn"`
+			By        string           `json:"by,omitempty"`
 			Refusal   *refusal.Refusal `json:"refusal,omitempty"`
-		}{id, err == nil, rf}, err)
+		}{id, err == nil, who, rf}, err)
 	}
 	if err == nil {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "withdrew %s\n", id)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "withdrew %s as %s\n", id, who)
 	}
 	return err
 }

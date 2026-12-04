@@ -34,7 +34,7 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 --from call the same kernel.`,
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
-		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v))
+		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d))
 	return cmd
 }
 

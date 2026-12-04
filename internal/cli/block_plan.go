@@ -1011,7 +1011,9 @@ func (a *blockArgs) afterPublish(ctx context.Context, pr *exportPR, bc app.Block
 }
 
 // publishPending publishes the pending draft id stored under --registry,
-// with the arguments' signer, then closes it as published by the person.
+// with the arguments' signer, then closes it as published by whoever
+// signed what was written: the record names the signed reference, never a
+// local user name.
 func (a *blockArgs) publishPending(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, id string, approval block.Approval) error {
 	if approval.Agent {
 		return errPendingAndDraft
@@ -1021,7 +1023,7 @@ func (a *blockArgs) publishPending(cmd *cobra.Command, svc *app.Service, v *vipe
 		return err
 	}
 	a.published = func(r block.Ref) error {
-		return s.Close(cmd.Context(), id, blockdraft.StatePublished, cliPerson(), refText(r))
+		return s.Close(cmd.Context(), id, blockdraft.StatePublished, "the signer of "+refText(r), refText(r))
 	}
 	return a.publish(cmd, svc, v, d, p, approval)
 }
