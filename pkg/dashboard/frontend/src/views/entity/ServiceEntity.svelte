@@ -639,6 +639,10 @@
             <span class="se-none">No source</span>
           {/if}
         </div>
+        {#if d.security}{@const w = d.security.running?.[0]?.security ?? d.security.newest?.security}<div class="se-fact" data-testid="service-security" data-field={df(P, 'security.newest', 'security.running', 'security.runningTotal')}>
+          <h3 class="t-subsection-title se-h">Security <span class="se-note">{countOf(d.security.runningTotal, 'running revision')}</span></h3>
+          <p class="t-body-2">{#if !w}No revision's vulnerability state is read.{:else if w.status === 'unknown'}Unknown ({w.reason}): never clean.{:else}{w.open.critical} critical, {w.open.high} high open in the worst revision.{/if}</p>
+        </div>{/if}
         <div class="se-fact" data-testid="service-capabilities" data-field={previewFields(P, 'capabilities')}>
           <h3 class="t-subsection-title se-h">Declared capabilities <span class="se-note">{formatCount(caps.total ?? 0)}</span></h3>
           <HelpTip label="Declared capabilities" text="Health, metrics and extension assertions this service's contract makes about itself." />

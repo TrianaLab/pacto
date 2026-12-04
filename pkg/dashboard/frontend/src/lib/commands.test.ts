@@ -8,10 +8,10 @@ const services = [
 ];
 
 describe('buildCommands', () => {
-  it('offers Settings, which has no sidebar item, only where the host serves the block routes', () => {
+  it('offers Settings wherever the sidebar lists it: one route, one view (511-S9)', () => {
     const labels = (blocks: boolean) => flattenCommands(buildCommands('settings', services, true, false, {}, blocks)).map((c) => c.label);
     expect(labels(true)).toContain('Settings');
-    expect(labels(false)).not.toContain('Settings');
+    expect(labels(false)).toContain('Settings');
   });
   it('empty query shows Views and Actions only', () => {
     const groups = buildCommands('', services);

@@ -28,7 +28,7 @@
   const lic = $derived(licenceBars(sbom));
   const artifacts = $derived(publish?.artifacts ?? []);
   const PUBLISH_FIELDS = ['publish.bundle', 'publish.deploy', ...['keyless', 'identity', 'issuer', 'key', 'kms', 'transparencyLog'].map((k) => `publish.sign.${k}`), df(P, 'publish.bundle', 'publish.deploy', 'publish.sign')].join(' ');
-  const ARTIFACT_FIELDS = ['name', 'type', 'ref', 'build.dockerfile.context', 'build.dockerfile.file', 'build.dockerfile.platforms[]', 'build.command[]', 'sbom']
+  const ARTIFACT_FIELDS = ['name', 'type', 'ref', 'build.dockerfile.context', 'build.dockerfile.file', 'build.dockerfile.platforms[]', 'build.command[]', 'sbom', 'scan']
     .map((f) => `publish.artifacts[].${f}`).concat(df(P, 'publish.artifacts')).join(' ');
   const buildWords = (b) => (b?.dockerfile ? `Dockerfile ${b.dockerfile.file || 'Dockerfile'} in ${b.dockerfile.context}` : b?.command?.length ? `command ${b.command.join(' ')}` : 'build detected at publish');
 </script>

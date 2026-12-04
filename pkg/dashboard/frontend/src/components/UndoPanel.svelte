@@ -60,6 +60,7 @@
             <dl class="up-dl t-body-2">
               <dt>Change</dt><dd data-field="{df(U, 'operation', 'revisions')} {P('type', 'from', 'toVersion')}"><bdi>{typeLabel(pl.type)}</bdi> undoing <bdi>{undo.operation}</bdi>, {versionLabel(pl.from, undo.versions) || 'nothing'} to {pl.toVersion || versionLabel(pl.to, undo.versions) || 'nothing'}{#if pl.to && undo.revisions?.[pl.to]}{' '}(<a href={fleetEntityUrl('revision', undo.revisions[pl.to])}>revision</a>){/if}</dd>
               <dt>Digests</dt><dd data-field={P('intentDigest', 'impactDigest')}>intent <code class="up-mono" title={pl.intentDigest}>{shortDigest(pl.intentDigest)}</code>{#if pl.impactDigest}, impact <code class="up-mono" title={pl.impactDigest}>{shortDigest(pl.impactDigest)}</code>{/if}</dd>
+              {#if pl.objects || pl.source}<dt>Writes</dt><dd data-field={P('objects', 'source')}>{[pl.source ? 'switches the source the cluster applies' : '', pl.objects ? 'changes the objects the plan lists' : ''].filter(Boolean).join('; ')}</dd>{/if}
               {#if pl.members}<dt>Members</dt><dd data-field={P('members')}>{pl.members.members?.length ?? 0} in <bdi>{pl.members.environment}</bdi>{#if pl.members.hidden}, {pl.members.hidden} hidden{/if}</dd>{/if}
             </dl>
             <!-- Mounted once opened: the live plan is the only propose panel a closed fold holds. -->

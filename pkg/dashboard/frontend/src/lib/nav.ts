@@ -101,7 +101,7 @@ export function navGroups(capabilities: any): NavGroup[] {
         item('sources', 'Data sources', fleetSourcesUrl(), 'source', ['source']),
         // Amendment 26i: pinned beside Data sources once the host serves it.
         ...(capabilities?.auditLog === true ? [item('audit', 'Audit log', '#/audit', 'audit')] : []),
-        // ponytail: an "arrives with" page until 511-S9 P15 builds #/settings.
+        // Settings (511-S9): the installation's chart values, the same page the palette opens.
         item('settings', 'Settings', '#/settings', 'settings'),
       ],
     },

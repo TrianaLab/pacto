@@ -163,6 +163,9 @@
           <ProvenanceMark label={st.frozen ? 'Why this Stage is frozen' : 'Why this Stage holds changes'} text={st.frozen ? st.frozenReason || 'No reason recorded.' : 'Its policy holds every change until a person approves it.'} />
         </p>
       {/if}
+      {#if st?.unplannedChange}
+        <p class="sv-facts t-body-2" data-field={df(H, 'stage.unplannedChange')}>Changed without a plan: {st.unplannedChange.manager} edited {st.unplannedChange.workload} at {timeLabel(st.unplannedChange.at)}.</p>
+      {/if}
       {#if st?.verified?.length || st?.failedDigests?.length || st?.lastCheck}
         <p class="sv-facts t-body-2" data-field={df(H, 'stage.verified', 'stage.failedDigests', 'stage.lastCheck')}>
           {formatCount(st.verified?.length ?? 0)} verified {(st.verified?.length ?? 0) === 1 ? 'digest' : 'digests'}{st.failedDigests?.length ? `, ${formatCount(st.failedDigests.length)} failed` : ''}{st.lastCheck?.at ? `; last checked ${timeLabel(st.lastCheck.at)}` : ''}.

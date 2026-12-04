@@ -214,7 +214,7 @@
   .sv-h { font-size: var(--text-md); margin: 0; }
   .sv-rows { margin: 0; padding-left: var(--sp-4); overflow-wrap: anywhere; }
   .sv-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-  .sv-tag { font-size: var(--text-sm); border: 1px dashed var(--c-border); border-radius: 999px; padding: 0 var(--sp-2); color: var(--c-text-2); }
+  .sv-tag { font-size: var(--text-sm); border: 1px dashed var(--c-border); border-radius: var(--radius-pill); padding: 0 var(--sp-2); color: var(--c-text-2); }
   .sv-plan, .sv-confirm { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
   .sv-pre { max-height: 24rem; overflow: auto; background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-2); font-size: var(--text-sm); white-space: pre; }
   .sv-find { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; margin: var(--sp-3) 0; }
@@ -223,8 +223,8 @@
   .sv-gt { display: inline; font-size: var(--text-md); margin: 0 var(--sp-2) 0 0; overflow-wrap: anywhere; }
   .sv-help { display: block; overflow-wrap: anywhere; }
   .sv-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-border); }
-  .sv-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-  .sv-c { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .sv-l { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; }
+  .sv-c { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .sv-c input[type='text'], .sv-c input[type='number'], .sv-c select { max-width: 100%; min-width: 0; }
   .sv-mark { color: var(--c-warn); font-size: var(--text-sm); }
   .sv-ro { overflow-wrap: anywhere; }

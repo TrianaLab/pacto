@@ -84,7 +84,7 @@
         {/if}
         {#if st}
           <dt>Stage</dt><dd data-field={df(B, 'stage.name', 'stage.environment', 'stage.service', 'stage.serviceFrom', 'stage.pointer')}><bdi>{namespace}/{st.name}</bdi>{#if st.environment}, environment <bdi>{st.environment}</bdi>{/if}{#if st.service?.name}, service <bdi>{st.service.name}</bdi>{#if st.serviceFrom}{' '}(from {st.serviceFrom}){/if}{/if}, points at {versionLabel(st.pointer, blame.versions) || 'nothing'}</dd>
-          <dt>Checks</dt><dd data-field={df(B, 'stage.verified', 'stage.failedDigests', 'stage.lastCheck', 'stage.frozen', 'stage.frozenReason', 'stage.autoHold')}>{st.verified?.length ?? 0} verified, {st.failedDigests?.length ?? 0} failed{#if st.lastCheck?.at}; last checked <time datetime={st.lastCheck.at}>{timeLabel(st.lastCheck.at)}</time>{/if}{#if st.frozen}; frozen{#if st.frozenReason}: <bdi>{st.frozenReason}</bdi>{/if}{:else if st.autoHold}; holds every change for a person{/if}</dd>
+          <dt>Checks</dt><dd data-field={df(B, 'stage.verified', 'stage.failedDigests', 'stage.lastCheck', 'stage.frozen', 'stage.frozenReason', 'stage.autoHold', 'stage.unplannedChange')}>{st.verified?.length ?? 0} verified, {st.failedDigests?.length ?? 0} failed{#if st.lastCheck?.at}; last checked <time datetime={st.lastCheck.at}>{timeLabel(st.lastCheck.at)}</time>{/if}{#if st.frozen}; frozen{#if st.frozenReason}: <bdi>{st.frozenReason}</bdi>{/if}{:else if st.autoHold}; holds every change for a person{/if}{#if st.unplannedChange}; changed without a plan by <bdi>{st.unplannedChange.manager}</bdi>{/if}</dd>
         {/if}
         <dt>Read</dt><dd data-field={df(B, 'asOf')}><time datetime={blame.asOf}>{timeLabel(blame.asOf)}</time></dd>
       </dl>

@@ -78,7 +78,7 @@ const START: Command[] = [
   { kind: 'action', label: 'Create a building block', hint: 'Build', href: buildUrl(), keywords: ['new block', 'offering', 'golden path'] },
 ];
 
-// Settings has no sidebar item: the palette reaches it where the host serves the block routes.
+// Settings sits after Data sources, as in the sidebar: one route, one view (511-S9's settings page).
 const SETTINGS: Command = { kind: 'view', label: 'Settings', href: settingsUrl(), keywords: ['installation', 'chart values', 'configuration', 'profile', 'level'] };
 
 const LEGACY_VIEWS: Command[] = [
@@ -140,7 +140,7 @@ export function buildCommands(query: string, services: any[], fleet = false, del
     if (ents.found?.length) groups.push({ label: 'Found', items: ents.found });
   }
 
-  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, ...FLEET_TAIL, ...(blocks ? [SETTINGS] : [])] : LEGACY_VIEWS).filter(hit);
+  const views = (fleet ? [...FLEET_HEAD, ...(delivery ? DELIVERY_VIEWS : []), METRICS, FLEET_TAIL[0], SETTINGS, ...FLEET_TAIL.slice(1)] : LEGACY_VIEWS).filter(hit);
   if (views.length) groups.push({ label: 'Views', items: views });
 
   // The legacy service/owner search links to legacy detail routes, which are superseded
