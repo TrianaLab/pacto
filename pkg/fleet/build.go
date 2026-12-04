@@ -3005,13 +3005,14 @@ func (f *edgeFold) count(k observedEdgeKey, oi observedInput, match string) {
 	a.add(oi)
 }
 
-// emit calls fn for every aggregated edge, sorted by key.
-func (f *edgeFold) emit(snap *FleetSnapshot, fn func(*FleetSnapshot, observedEdgeKey, *observedEdgeAgg)) {
+// emit appends every aggregated edge to snap with provenance (see
+// [emitAggregated]), sorted by key.
+func (f *edgeFold) emit(snap *FleetSnapshot, provenance string) {
 	slices.SortFunc(f.order, func(a, b observedEdgeKey) int {
 		return cmp.Or(cmp.Compare(a.from, b.from), cmp.Compare(a.to, b.to), cmp.Compare(a.ext, b.ext))
 	})
 	for _, k := range f.order {
-		fn(snap, k, f.edges[k])
+		emitAggregated(snap, k, f.edges[k], provenance)
 	}
 }
 
@@ -3027,7 +3028,7 @@ func (f *edgeFold) emit(snap *FleetSnapshot, fn func(*FleetSnapshot, observedEdg
 // keeping the declared graph declared while making observed-only (shadow)
 // callers reachable in the operational graph. An edge with an inferred end
 // and no unresolved one is an inferred relationship (see
-// emitInferredRelationship); an inferred caller of a declared service also
+// emitAggregated); an inferred caller of a declared service also
 // stays an uncontracted caller.
 func foldObservedRelationships(snap *FleetSnapshot, observed []observedInput) {
 	if len(observed) == 0 {
@@ -3085,23 +3086,27 @@ func foldObservedRelationships(snap *FleetSnapshot, observed []observedInput) {
 		}
 	}
 	setUncontractedCallers(snap, uncontracted)
-	edges.emit(snap, emitObservedRelationship)
-	inferred.emit(snap, emitInferredRelationship)
+	edges.emit(snap, ProvenanceObserved)
+	inferred.emit(snap, ProvenanceInferred)
 }
 
-// emitObservedRelationship appends the observed relationship of one
-// aggregated edge. A service edge extends the observed adjacency indexes; an
-// edge to an external system records its caller on the system's record
-// instead.
-func emitObservedRelationship(snap *FleetSnapshot, k observedEdgeKey, a *observedEdgeAgg) {
-	rel := aggregatedRelationship(k, a, ProvenanceObserved)
-	snap.Relationships = append(snap.Relationships, rel)
+// emitAggregated appends the relationship of one aggregated runtime edge. An
+// observed edge goes to Relationships and the observed adjacency; an edge with
+// an inferred end goes to InferredRelationships and the inferred adjacency,
+// never to Relationships. An edge to an external system records its caller on
+// the system's record instead of extending an adjacency.
+func emitAggregated(snap *FleetSnapshot, k observedEdgeKey, a *observedEdgeAgg, provenance string) {
+	rels, fwd, rev := &snap.Relationships, snap.observedForward, snap.observedReverse
+	if provenance == ProvenanceInferred {
+		rels, fwd, rev = &snap.InferredRelationships, snap.inferredForward, snap.inferredReverse
+	}
+	*rels = append(*rels, aggregatedRelationship(k, a, provenance))
 	if k.ext != "" {
-		recordObservedExternal(snap, k.from, k.ext, a.match, ProvenanceObserved)
+		recordObservedExternal(snap, k.from, k.ext, a.match, provenance)
 		return
 	}
-	snap.observedForward[k.from] = appendUnique(snap.observedForward[k.from], k.to)
-	snap.observedReverse[k.to] = appendUnique(snap.observedReverse[k.to], k.from)
+	fwd[k.from] = appendUnique(fwd[k.from], k.to)
+	rev[k.to] = appendUnique(rev[k.to], k.from)
 }
 
 // aggregatedRelationship is the dependency relationship of one aggregated

@@ -198,29 +198,64 @@ func provisioningUse(rel *Relationship) bool {
 // name, with one counted limitation per source that names no service, then
 // keeps the newest MaxProvisioningRecords.
 func matchProvisioning(snap *FleetSnapshot) {
+	snap.Provisioning = keepUsed(snap, snap.Provisioning, LimitationProvisioningUnmatched, "provisioning")
+	snap.Provisioning, snap.provisioningDropped = boundNewest(snap, snap.Provisioning, MaxProvisioningRecords, LimitationProvisioningTruncated, "provisioning")
+}
+
+// usedReport is a provider report about one consumer entry.
+type usedReport[T any] interface {
+	*T
+	reportRecord
+	use() provisioningKey
+	source() string
+}
+
+// keepUsed drops the reports that name no use of snap ([useKeys]), with one
+// counted limitation per source that names no service.
+func keepUsed[T any, P usedReport[T]](snap *FleetSnapshot, recs []T, code, noun string) []T {
 	uses := useKeys(snap)
 	unmatched := map[string]int{}
-	snap.Provisioning = slices.DeleteFunc(snap.Provisioning, func(rec ProvisioningRecord) bool {
-		if uses[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}] {
+	recs = slices.DeleteFunc(recs, func(rec T) bool {
+		if uses[P(&rec).use()] {
 			return false
 		}
-		unmatched[rec.Source]++
+		unmatched[P(&rec).source()]++
 		return true
 	})
 	for _, src := range slices.Sorted(maps.Keys(unmatched)) {
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationProvisioningUnmatched, Source: src,
-			Message: fmt.Sprintf("%d provisioning reports name no contract revision in this snapshot or a use it resolves", unmatched[src])})
+		snap.Limitations = append(snap.Limitations, Limitation{Code: code, Source: src,
+			Message: fmt.Sprintf("%d %s reports name no contract revision in this snapshot or a use it resolves", unmatched[src], noun)})
 	}
-	if len(snap.Provisioning) > MaxProvisioningRecords {
-		slices.SortStableFunc(snap.Provisioning, func(a, b ProvisioningRecord) int { return b.at().Compare(a.at()) })
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationProvisioningTruncated,
-			Message: fmt.Sprintf("%d provisioning reports exceed the limit of %d; the oldest were dropped", len(snap.Provisioning), MaxProvisioningRecords)})
-		snap.provisioningDropped = map[ServiceKey]int{}
-		for _, rec := range snap.Provisioning[MaxProvisioningRecords:] {
-			snap.provisioningDropped[rec.ServiceKey]++
-		}
-		snap.Provisioning = snap.Provisioning[:MaxProvisioningRecords]
+	return recs
+}
+
+// boundNewest keeps the newest limit reports (ties keep their order), with one
+// limitation for the fleet-wide drop, and counts the dropped reports per
+// consumer service so a restricted view can say how many of its own were
+// dropped. dropped is nil when nothing was.
+func boundNewest[T any, P usedReport[T]](snap *FleetSnapshot, recs []T, limit int, code, noun string) (kept []T, dropped map[ServiceKey]int) {
+	if len(recs) <= limit {
+		return recs, nil
 	}
+	slices.SortStableFunc(recs, func(a, b T) int { return P(&b).at().Compare(P(&a).at()) })
+	snap.Limitations = append(snap.Limitations, Limitation{Code: code,
+		Message: fmt.Sprintf("%d %s reports exceed the limit of %d; the oldest were dropped", len(recs), noun, limit)})
+	dropped = map[ServiceKey]int{}
+	for i := range recs[limit:] {
+		dropped[P(&recs[limit+i]).use().service]++
+	}
+	return recs[:limit], dropped
+}
+
+// indexByUse groups recs by the consumer entry they are about, so each use
+// looks up its own instead of scanning every report.
+func indexByUse[T any, P usedReport[T]](recs []T) map[provisioningKey][]P {
+	idx := map[provisioningKey][]P{}
+	for i := range recs {
+		rec := P(&recs[i])
+		idx[rec.use()] = append(idx[rec.use()], rec)
+	}
+	return idx
 }
 
 // useKeys is every consumer entry of snap a provider may report on.
@@ -264,15 +299,9 @@ func sortProvisioning(recs []ProvisioningRecord) {
 }
 
 // provisioningIndex groups the snapshot's reports by the consumer entry they
-// are about, so each use looks up its own instead of scanning every report.
+// are about.
 func (q *Query) provisioningIndex() map[provisioningKey][]*ProvisioningRecord {
-	idx := map[provisioningKey][]*ProvisioningRecord{}
-	for i := range q.snap.Provisioning {
-		rec := &q.snap.Provisioning[i]
-		k := provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}
-		idx[k] = append(idx[k], rec)
-	}
-	return idx
+	return indexByUse(q.snap.Provisioning)
 }
 
 // provisioningSlot is one status of a use: an environment and the consumer
@@ -638,7 +667,11 @@ func newestReport[R reportRecord](recs []R) R {
 }
 
 func (r *ProvisioningRecord) origin() string { return r.Source + "\x00" + r.Producer }
-func (r *ProvisioningRecord) env() string    { return r.Environment }
+func (r *ProvisioningRecord) source() string { return r.Source }
+func (r *ProvisioningRecord) use() provisioningKey {
+	return provisioningKey{r.ServiceKey, r.Digest, r.Kind, r.Name}
+}
+func (r *ProvisioningRecord) env() string { return r.Environment }
 
 // staleReport reports whether r is older than the provisioning window.
 func (q *Query) staleReport(r *ProvisioningRecord) bool {
