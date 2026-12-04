@@ -553,3 +553,16 @@ func TestParseLabels(t *testing.T) {
 		}
 	}
 }
+
+// TestSourceLabelNamesItsCluster: a per-cluster source reads with its cluster's
+// display name, never the kube-system UID; the key stays the id.
+func TestSourceLabelNamesItsCluster(t *testing.T) {
+	uid := "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34"
+	ref := sourceEntityRef(SourceState{ID: "targets-" + uid, Cluster: &Cluster{ID: uid, Name: "eu-prod"}})
+	if ref.Key != "targets-"+uid || ref.Label != "targets-eu-prod" {
+		t.Fatalf("got key %q label %q", ref.Key, ref.Label)
+	}
+	if l := sourceLabel(SourceState{ID: "k8s", Cluster: &Cluster{ID: uid}}); l != "k8s" {
+		t.Fatalf("an unnamed cluster keeps the id, got %q", l)
+	}
+}
