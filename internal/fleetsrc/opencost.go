@@ -42,9 +42,9 @@ type OpenCostSource struct {
 	now    func() time.Time
 }
 
-// NewOpenCostSource reads spec with client (http.DefaultClient when nil).
+// NewOpenCostSource reads spec with client (sourceClient when nil).
 func NewOpenCostSource(spec OpenCostSpec, client *http.Client, now func() time.Time) *OpenCostSource {
-	return &OpenCostSource{spec: spec, client: cmp.Or(client, http.DefaultClient), now: now}
+	return &OpenCostSource{spec: spec, client: cmp.Or(client, sourceClient()), now: now}
 }
 
 // ID implements [fleet.Source].

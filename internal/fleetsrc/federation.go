@@ -39,9 +39,19 @@ type InstallationSource struct {
 
 // NewInstallationSource reads spec on behalf of the installations on path
 // (root first, this installation last; its identity when it has one) with
-// client (http.DefaultClient when nil).
+// client (sourceClient when nil).
 func NewInstallationSource(spec InstallationSpec, path []string, client *http.Client, now func() time.Time) *InstallationSource {
-	return &InstallationSource{spec: spec, path: path, client: cmp.Or(client, http.DefaultClient), now: now}
+	return &InstallationSource{spec: spec, path: path, client: cmp.Or(client, sourceClient()), now: now}
+}
+
+// sourceClient is the client a source reads its configured URL with when
+// none is injected: 10 s timeout, redirects refused, so a source answers
+// from the address a person set and never waits forever.
+func sourceClient() *http.Client {
+	return &http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
 // ID implements [fleet.Source].

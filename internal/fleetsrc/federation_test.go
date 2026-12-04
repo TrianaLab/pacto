@@ -65,3 +65,19 @@ func TestInstallationSourceUnread(t *testing.T) {
 		t.Fatalf("%+v", col.State)
 	}
 }
+
+// TestSourceClientRefusesRedirects: a source read with no injected client
+// never follows a redirect away from the address a person set.
+func TestSourceClientRefusesRedirects(t *testing.T) {
+	away := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the redirect was followed") }))
+	defer away.Close()
+	child := httptest.NewServer(http.RedirectHandler(away.URL, http.StatusFound))
+	defer child.Close()
+	if c := sourceClient(); c.Timeout == 0 {
+		t.Fatal("sourceClient has no timeout")
+	}
+	col, _ := NewOpenCostSource(OpenCostSpec{Name: "eu", URL: child.URL, Currency: "EUR"}, nil, fedNow).Collect(context.Background())
+	if col.State == nil || col.State.Status != fleet.SourceUnavailable {
+		t.Fatalf("state = %+v, want unavailable", col.State)
+	}
+}

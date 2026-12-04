@@ -180,7 +180,7 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `delivery.recorder.signing.allowOperatorReadableKey` | `false` | Say yes to an Ed25519 key in a Secret the operator may read. The operator reads Secrets in the release namespace, in each of `controller.watchNamespaces` and the ones `controller.secretGrants` names, so the chart refuses `ed25519.secretName` unless this is true when `delivery.namespace` is the release namespace, is watched, or the key is granted by name: the recorder would not be the key's only holder. Prefer KMS or keyless signing |
 | `delivery.recorder.signing.ed25519.generate` | `false` | Generate that Secret at install, with a new Ed25519 key kept across upgrades (for evaluation) |
 | `delivery.recorder.signing.ed25519.key` | `key.pem` | The key in that Secret |
-| `delivery.recorder.signing.ed25519.secretName` | `""` | A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests) |
+| `delivery.recorder.signing.ed25519.secretName` | `""` | A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one (`pacto key generate --algorithm ml-dsa-65`) under a `requirePostQuantum` trust |
 | `delivery.recorder.signing.keyless.enabled` | `false` | Sign keyless with a Fulcio certificate for the recorder's workload identity, presented as a projected service account token for the `sigstore` audience. Rekor upload is off; a timestamp authority dates each signature. |
 | `delivery.recorder.signing.keyless.fulcioURL` | `""` | The Fulcio that issues the certificate |
 | `delivery.recorder.signing.keyless.identity` | `""` | The certificate identity keyless signing produces |
