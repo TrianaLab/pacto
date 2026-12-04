@@ -105,4 +105,4 @@
 <Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
 <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
 <CostSection scope={m.name} asOf={m.meta.asOf} rows={[[`Workloads of ${m.name}`, null, 'pods labelled pacto.trianalab.io/service=' + m.name]]} unknownWhy="Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one." />
-<OpsGroup svc={m.name} consumers={m.consumers.length} />
+<OpsGroup svc={m.name} consumers={m.consumers.length} claims={[...new Set(m.claims.map((c) => c.offering))]} />
