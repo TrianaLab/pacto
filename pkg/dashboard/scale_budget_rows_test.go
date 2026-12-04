@@ -73,6 +73,8 @@ var httpBudgets = []httpBudget{
 		return "/api/audit?action=approved,promoted&object=" + url.QueryEscape(k.service)
 	}},
 	{"export-audit", 4_000_000, 1000, 3000, func(scaleKeys) string { return "/api/audit/export?action=promoted" }},
+	// The vulnerability page's read: one page of the revisions an advisory affects.
+	{"fleet-affected", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/affected?query=CVE-2026-0001&pageSize=50" }},
 	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
 	// Delivery reads, behind the large fake world of scale_test.go.
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},
@@ -119,6 +121,7 @@ var notPageReads = map[string]string{
 	"block-get":                  "one building block by reference, no fleet volume",
 	"fleet-related":              "its time and byte budget is TestFleetRelatedBudget, over the same fleet sizes",
 	"agent-prompt":               "one copy-ready prompt for one problem or scope, no fleet volume",
+	"delivery-adoptions":         "the GitOps objects that declare a step, read from the cluster: sized by declared objects, never by services",
 }
 
 // TestEveryDashboardReadHasABudgetRow: every GET operation of the dashboard

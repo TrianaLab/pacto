@@ -216,7 +216,13 @@ type ProductOverview struct {
 // ProductRiskLine is a first-risks line whose items carry hrefs.
 type ProductRiskLine struct {
 	fleet.RiskLine
-	Items []ProductRef `json:"items,omitempty"`
+	Items []ProductRiskItem `json:"items,omitempty"`
+}
+
+// ProductRiskItem is a first-risks item with its canonical dashboard href.
+type ProductRiskItem struct {
+	fleet.RiskItem
+	Href string `json:"href"`
 }
 
 // ProductFirstRisks is [fleet.FirstRisks] with navigable items.
@@ -229,8 +235,8 @@ type ProductFirstRisks struct {
 // productRiskLine adds an href to every item of l.
 func productRiskLine(l fleet.RiskLine) ProductRiskLine {
 	out := ProductRiskLine{RiskLine: l}
-	if len(l.Items) > 0 {
-		out.Items = Refs(l.Items)
+	for _, it := range l.Items {
+		out.Items = append(out.Items, ProductRiskItem{RiskItem: it, Href: Entity(it.Kind, it.Key)})
 	}
 	return out
 }

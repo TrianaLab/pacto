@@ -33,9 +33,20 @@ func (f *testBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error
 	return block.Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
 }
 
-func (f *testBlocks) Head(context.Context, string) (string, error) { return "", nil }
+// Head is the newest digest of repo; the dashboard tests publish nothing.
+func (f *testBlocks) Head(_ context.Context, repo string) (string, error) {
+	for i := len(f.blocks) - 1; i >= 0; i-- {
+		if f.blocks[i].Ref.Repo == repo {
+			return f.blocks[i].Ref.Digest, nil
+		}
+	}
+	return "", nil
+}
 
-func (f *testBlocks) Previous(_ context.Context, r block.Ref) (block.Ref, error) { return r, nil }
+// Previous is no earlier version: the dashboard tests compare none.
+func (f *testBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
+}
 
 func (f *testBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	if f.err != nil {
@@ -198,6 +209,38 @@ func TestBlockGetNarrowsItsDetail(t *testing.T) {
 	}
 	for _, q := range []string{"&detail=install", "&detail=schema&cluster=hub", "&path=storageGi", "&detail=code&path=storageGi",
 		"&detail=schema&path=region&cursor=" + url.QueryEscape(first.Next), "&detail=schema&path=nope"} {
+		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
+	}
+}
+
+// TestBlockGetConsumersInTheViewersView (A39): on a shared dashboard a
+// consumer outside the viewer's view, and a place, is counted, never named;
+// the consumers and the history page by cursor, and path pages neither.
+func TestBlockGetConsumersInTheViewersView(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{testBlock(t, "reg.io/acme/seen")}}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}, "orders@x": {ResolvedRef: "oci://reg.io/acme/orders@sha256:o"}}})
+	uses := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+		return []block.Use{{Service: "orders"}, {Service: "seen"}, {Service: "payroll"}, {Place: "ladder main"}}, nil
+	}
+	base := mapServer(t, Options{Fleet: fleetOf(q), View: func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil },
+		Blocks: block.NewKernel(block.Options{Registry: reg, Uses: uses})})
+	get := func(q string) BlockDetail {
+		var d BlockDetail
+		getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusOK, &d)
+		return d
+	}
+	first := get("&detail=consumers&limit=1").Consumers
+	if first == nil || len(first.Consumers) != 1 || first.Consumers[0].Service != "orders" || first.Hidden != 2 || first.Next == "" {
+		t.Fatalf("consumers = %+v", first)
+	}
+	if d := get("&detail=consumers&cursor=" + url.QueryEscape(first.Next)).Consumers; len(d.Consumers) != 1 || d.Consumers[0].Service != "seen" || d.Next != "" {
+		t.Fatalf("consumers page 2 = %+v", d)
+	}
+	if d := get("&detail=history").History; d == nil || len(d.Versions) != 1 || d.Head != "sha256:d" || d.Completeness != "complete" {
+		t.Fatalf("history = %+v", d)
+	}
+	for _, q := range []string{"&detail=consumers&path=x", "&detail=history&cursor=" + url.QueryEscape(first.Next), "&detail=code&limit=1"} {
 		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
 	}
 }

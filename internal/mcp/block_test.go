@@ -44,7 +44,7 @@ func (f *fakeBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error
 
 func (f *fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
 
-func (f *fakeBlocks) Previous(_ context.Context, r block.Ref) (block.Ref, error) { return r, nil }
+func (f *fakeBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
 func (f *fakeBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
 	if f.err != nil {
@@ -487,6 +487,43 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 	f.Src = func(context.Context) (*fleet.Query, error) { return nil, errors.New("no fleet") }
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef}); !res.IsError {
 		t.Errorf("get with no fleet: %s", contentText(res))
+	}
+}
+
+// TestBlockGetConsumersOverHTTPHideOutsideTheView (A39): over HTTP a
+// consumer outside the caller's view, and a place, is counted in hidden,
+// never named; over stdio every use is named. The consumers page by a
+// cursor no other detail takes, and history answers the block's version.
+func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
+	uses := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+		return []block.Use{{Service: "postgresql"}, {Service: "payroll"}, {Place: "ladder main"}}, nil
+	}
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}, Uses: uses})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	http := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: ViewedBlocks(k, &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})}))
+	got := blockAnswer(t, blockCall(t, http, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers"}))["consumers"].(map[string]any)
+	if c := got["consumers"].([]any); len(c) != 1 || c[0].(map[string]any)["service"] != "postgresql" || got["hidden"] != float64(2) {
+		t.Fatalf("http consumers: %v", got)
+	}
+	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
+	first := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "page_size": 2}))["consumers"].(map[string]any)
+	if c := first["consumers"].([]any); len(c) != 2 || first["hidden"] != nil || first["next"] == nil {
+		t.Fatalf("stdio consumers: %v", first)
+	}
+	next := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "cursor": first["next"]}))["consumers"].(map[string]any)
+	if c := next["consumers"].([]any); len(c) != 1 || c[0].(map[string]any)["place"] != "ladder main" {
+		t.Fatalf("stdio consumers page 2: %v", next)
+	}
+	for _, args := range []map[string]any{{"detail": "history", "cursor": first["next"]}, {"detail": "schema", "cursor": first["next"]}, {"detail": "consumers", "path": "x"}} {
+		args["ref"] = pgRef
+		if res := blockCall(t, stdio, "pacto_block_get", args); !res.IsError {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+	h := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "history"}))["history"].(map[string]any)
+	if v := h["versions"].([]any); len(v) != 1 || v[0].(map[string]any)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
+		t.Fatalf("history: %v", h)
 	}
 }
 

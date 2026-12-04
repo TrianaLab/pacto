@@ -2753,8 +2753,8 @@ export function installScaleFixture(): void {
       if (e) { e.objects = objects; (e.spec as Record<string, unknown>).source = source; }
     }
     if (route === '/api/fleet/overview' && !generated) { // a generated fleet's first risks are its own
-      const items = (n: number, inferred: boolean) => Array.from({ length: n }, (_, i) => ({ kind: 'service', key: `default/k8s:${longName(`risk-${n}-${i}`)}`, label: longName(`risk-${n}-${i}`),
-        href: `/fleet/services/${encodeURIComponent(`default/k8s:${longName(`risk-${n}-${i}`)}`)}`, declaration: inferred && i > 0 ? 'inferred' : 'declared' }));
+      const items = (n: number, inferred: boolean) => Array.from({ length: n }, (_, i) => ({ kind: 'service', key: `default/k8s:${longName(`risk-${n}-${i}`)}`,
+        href: `/fleet/services/${encodeURIComponent(`default/k8s:${longName(`risk-${n}-${i}`)}`)}`, code: inferred && i > 0 ? 'UNOWNED_INFERRED' : 'UNOWNED_SERVICE' }));
       doc.firstRisks = { undeclaredCalls: { count: 0, unknown: 'no trace source' }, outOfRange: { count: 1840, items: items(3, false) }, unowned: { count: 1060, items: items(2, true) } };
     }
   }

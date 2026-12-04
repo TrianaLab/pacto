@@ -2285,6 +2285,35 @@ tests:
           resources: [environments]
           verbs: [update]
       documentIndex: 8
+  # The trusted-root Role renders whenever the installation ladder is on, under
+  # any profile: an adopt's pointer verifies against pacto-trusted-root, so the
+  # promoter keeps it in each namespace delivery.publishers.trustedRootNamespaces
+  # lists (values.yaml documents them). The one Secret by name, plus create
+  # (which cannot be scoped by name); no list or watch, no other namespace.
+  - it: 'delivery with trustedRootNamespaces: the trusted-root Role renders without profile platform'
+    template: templates/delivery/rbac.yaml
+    set: {delivery.enabled: true, delivery.publishers.trustedRoot: trusted-root-json, 'delivery.publishers.trustedRootNamespaces': [payments-staging]}
+    asserts:
+    - hasDocuments: {count: 11}
+    - equal: {path: kind, value: Role}
+      documentIndex: 3
+    - equal: {path: metadata.namespace, value: payments-staging}
+      documentIndex: 3
+    - equal:
+        path: rules
+        value:
+        - {apiGroups: [''], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}
+        - {apiGroups: [''], resources: [secrets], verbs: [create]}
+      documentIndex: 3
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 4
+    - equal: {path: metadata.namespace, value: payments-staging}
+      documentIndex: 4
+  - it: 'delivery with trustedRootNamespaces and no installation ladder: no trusted-root Role'
+    template: templates/delivery/rbac.yaml
+    set: {delivery.enabled: true, delivery.environments.enabled: false, delivery.publishers.trustedRoot: trusted-root-json, 'delivery.publishers.trustedRootNamespaces': [payments-staging]}
+    asserts:
+    - hasDocuments: {count: 9}
   - it: 'delivery: every rule, roleRef and subject of delivery/recorder.yaml is pinned'
     template: templates/delivery/recorder.yaml
     set: *id003
@@ -9129,6 +9158,12 @@ tests:
         value:
         - apiGroups: [pkg.crossplane.io]
           resources: [providers, functions, configurations]
+          verbs: [get, list]
+        # Read-only XRDs and Compositions: a hosted producer reads installed
+        # only when their content digest matches the artifact the offering
+        # pins, so a spoofed label is no install.
+        - apiGroups: [apiextensions.crossplane.io]
+          resources: [compositeresourcedefinitions, compositions]
           verbs: [get, list]
       documentIndex: 9
     - equal: {path: kind, value: ClusterRoleBinding}

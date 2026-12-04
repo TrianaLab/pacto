@@ -114,7 +114,25 @@ func (h *agentRun) steps(ctx context.Context) error {
 	if err := h.provision(ctx); err != nil {
 		return err
 	}
+	if err := h.touched(ctx); err != nil {
+		return err
+	}
 	return followed(prompt, h.s.Calls)
+}
+
+// touched asks for the objects Pacto manages, one per page. Over HTTP the
+// server reads them with its own cluster credentials, which the agent would
+// borrow, so it refuses with the next step: the person pages them with
+// pacto block list --touched (day-one.sh STEP 15).
+func (h *agentRun) touched(ctx context.Context) error {
+	a, err := h.s.Call(ctx, "pacto_block_list", map[string]any{"touched": true, "relation": "managed", "page_size": 1})
+	if err != nil {
+		return err
+	}
+	if a.Refusal == nil || a.Refusal.Code != "ExecuteNeedsStdio" || !a.Refusal.HasNext() {
+		return fmt.Errorf("pacto_block_list touched over HTTP was not refused ExecuteNeedsStdio with its next step: %s", describe(a))
+	}
+	return nil
 }
 
 // promptTools reads the prompt and the tool list: every tool the prompt

@@ -481,7 +481,7 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return out, nil
 	}
 	if rel := BlockCallerOf(ctx).Release; rel != nil {
-		if m := workloadmanager.Detect(*rel); gitopsManagers[m.Name] {
+		if m, ok := workloadmanager.GitOps(*rel); ok {
 			d.OwnedBy = m.Product + " " + m.OwnerKind + " " + path.Join(m.OwnerNamespace, m.OwnerName)
 			out.Declarations = settingsAsCode(*rel, d, values)
 		}
@@ -520,10 +520,6 @@ func levelPlan(ctx context.Context, was, values map[string]any, d *DocumentPlan,
 // drift.
 // ponytail: the w8 kernel adds Start.AdoptLive; route it here on merge.
 func adoptsLive(c block.Change) bool { return c.Start == nil && c.Edit == nil }
-
-// gitopsManagers are the managers that apply a release from Git: a change
-// to it is code to commit there, never applied by Pacto.
-var gitopsManagers = map[string]bool{workloadmanager.ArgoCD: true, workloadmanager.FluxHelmRelease: true, workloadmanager.FluxKustomization: true}
 
 // values are the values c sets, or those of the declaration its revision
 // start pins and that declaration's digest.

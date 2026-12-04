@@ -75,10 +75,13 @@ type Target struct {
 
 // Use is one place that uses a block: a service in an environment, or a
 // place named otherwise (a ladder, a cluster). A Hidden use is one the
-// caller may not see: it is counted, never named.
+// caller may not see: it is counted, never named. Revision is the block's
+// version the use was made from, when the kind records one (a golden
+// path's service.origin).
 type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
+	Revision                    string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing
@@ -226,8 +229,11 @@ type Facts struct {
 }
 
 // InstalledProducer is one package a member's inventory reports installed,
-// Pacto's or not: its name, package, digest and health.
-type InstalledProducer struct{ Name, Package, Digest, Health string }
+// Pacto's or not: its name, package, digest and health. A hosted producer
+// carries Source instead, the producer artifact (repository@digest) whose
+// CompositeResourceDefinitions and Compositions the cluster holds with the
+// same content.
+type InstalledProducer struct{ Name, Package, Digest, Health, Source string }
 
 // Input is everything one check needs: the block, the values a consumer
 // sets once and per environment, the facts and the consumer's other

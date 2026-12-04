@@ -18,13 +18,27 @@ const (
 	RiskNoDeclaredRange = "no declared range"
 )
 
+// RiskUnownedInferred is the code of a first-risks item that names an
+// inferred service no source knows an owner for: no attention item, since
+// no contract describes it.
+const RiskUnownedInferred = "UNOWNED_INFERRED"
+
+// RiskItem is one item of a first-risks line: the entity it names (what
+// pacto_fleet_entity reads) and the code of the attention item it comes
+// from. pacto_fleet_entity answers the rest.
+type RiskItem struct {
+	Kind EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment"`
+	Key  string     `json:"key"`
+	Code string     `json:"code" doc:"The code of the attention item the entity comes from; UNOWNED_INFERRED for an inferred service no source knows an owner for"`
+}
+
 // RiskLine is one first risk: how many attention items it holds, up to three
-// of the entities they name (declared before inferred), or why Pacto cannot
-// tell.
+// of the entities they name (declared before inferred), each as a ref plus
+// code, or why Pacto cannot tell.
 type RiskLine struct {
-	Count   int         `json:"count" doc:"How many attention items of this risk the fleet holds; 0 with unknown set means Pacto cannot tell"`
-	Items   []EntityRef `json:"items,omitempty" doc:"Up to three entities the items name, declared before inferred"`
-	Unknown string      `json:"unknown,omitempty" doc:"Why Pacto cannot tell this risk, such as no trace source; unknown is never zero"`
+	Count   int        `json:"count" doc:"How many attention items of this risk the fleet holds; 0 with unknown set means Pacto cannot tell"`
+	Items   []RiskItem `json:"items,omitempty" doc:"Up to three entities the items name, declared before inferred, each its kind, key and code"`
+	Unknown string     `json:"unknown,omitempty" doc:"Why Pacto cannot tell this risk, such as no trace source; unknown is never zero"`
 }
 
 // FirstRisks names the three risks a platform engineer reads first, with no
@@ -39,7 +53,7 @@ type FirstRisks struct {
 // firstRisks reads the three lines from the overview's attention items, so
 // each count is the count of the list its entry point opens.
 func (q *Query) firstRisks(items []AttentionItem) FirstRisks {
-	var undeclared, outOfRange, unowned []EntityRef
+	var undeclared, outOfRange, unowned []riskRef
 	for _, it := range items {
 		switch {
 		case it.Category == categoryUndeclared:
@@ -47,18 +61,18 @@ func (q *Query) firstRisks(items []AttentionItem) FirstRisks {
 			if it.Caller != nil {
 				ref = *it.Caller // the inferred caller is the risk, not the service it calls
 			}
-			undeclared = append(undeclared, ref)
+			undeclared = append(undeclared, riskRef{ref, it.Code})
 		case it.Category == categoryOutOfRange:
-			outOfRange = append(outOfRange, it.Entity)
+			outOfRange = append(outOfRange, riskRef{it.Entity, it.Code})
 		case it.Code == "UNOWNED_SERVICE":
-			unowned = append(unowned, it.Entity)
+			unowned = append(unowned, riskRef{it.Entity, it.Code})
 		}
 	}
 	// An inferred service is no attention item, but with no contract written
 	// the workloads are the fleet: one no source names an owner for is a risk.
 	for _, s := range q.snap.Services {
 		if s.Inferred() && s.OwnerProvenance != OwnerProvenanceInferred {
-			unowned = append(unowned, serviceEntityRef(s))
+			unowned = append(unowned, riskRef{serviceEntityRef(s), RiskUnownedInferred})
 		}
 	}
 	fr := FirstRisks{UndeclaredCalls: riskLine(undeclared), OutOfRange: riskLine(outOfRange), Unowned: riskLine(unowned)}
@@ -71,11 +85,17 @@ func (q *Query) firstRisks(items []AttentionItem) FirstRisks {
 	return fr
 }
 
+// riskRef is an entity a first risk names, with the code it comes from.
+type riskRef struct {
+	EntityRef
+	code string
+}
+
 // riskLine counts refs and keeps the first three distinct ones, declared
 // before inferred, then by label and key (the items come from map walks).
-func riskLine(refs []EntityRef) RiskLine {
+func riskLine(refs []riskRef) RiskLine {
 	l := RiskLine{Count: len(refs)}
-	slices.SortFunc(refs, func(a, b EntityRef) int {
+	slices.SortFunc(refs, func(a, b riskRef) int {
 		return cmp.Or(b2i(a.Declaration == DeclarationInferred)-b2i(b.Declaration == DeclarationInferred),
 			cmp.Compare(a.Label, b.Label), cmp.Compare(a.Key, b.Key))
 	})
@@ -83,8 +103,8 @@ func riskLine(refs []EntityRef) RiskLine {
 		if len(l.Items) == firstRiskItems {
 			break
 		}
-		if !slices.ContainsFunc(l.Items, func(o EntityRef) bool { return o.Kind == r.Kind && o.Key == r.Key }) {
-			l.Items = append(l.Items, r)
+		if !slices.ContainsFunc(l.Items, func(o RiskItem) bool { return o.Kind == r.Kind && o.Key == r.Key }) {
+			l.Items = append(l.Items, RiskItem{Kind: r.Kind, Key: r.Key, Code: r.code})
 		}
 	}
 	return l

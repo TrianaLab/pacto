@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func riskRev(name, version, owner string, deps ...contract.Dependency) RawRevisi
 func riskKeys(l RiskLine) []string {
 	var out []string
 	for _, r := range l.Items {
-		out = append(out, r.Label)
+		out = append(out, r.Key[strings.LastIndex(r.Key, "/")+1:]) // the name, past the domain
 	}
 	return out
 }
@@ -111,7 +112,7 @@ func TestFirstRisksInferredSortAfterDeclared(t *testing.T) {
 	if l.Count < 2 || len(l.Items) != 2 {
 		t.Fatalf("undeclared calls %+v", l)
 	}
-	if l.Items[0].Declaration != DeclarationDeclared || l.Items[0].Label != "orders" || l.Items[1].Declaration != DeclarationInferred {
+	if !strings.HasSuffix(l.Items[0].Key, "/orders") || l.Items[0].Code == "" || l.Items[1].Code != "UNCONTRACTED_CALLER" {
 		t.Errorf("items %+v, want orders (declared) before cart (inferred)", l.Items)
 	}
 }
@@ -127,11 +128,11 @@ func TestFirstRisksUnownedNamesInferredServicesWithNoOwner(t *testing.T) {
 	}})
 	q := NewQuery(buildClusterSnap(t, wl))
 	l := q.Overview().FirstRisks.Unowned
-	if l.Count != 2 || l.Unknown != "" || !slices.Equal(riskKeys(l), []string{"k8s:ops/Deployment/batch", "k8s:shop/Deployment/web"}) {
+	if l.Count != 2 || l.Unknown != "" || !slices.Equal(riskKeys(l), []string{"k8s:ops%2FDeployment%2Fbatch", "k8s:shop%2FDeployment%2Fweb"}) {
 		t.Fatalf("unowned %+v, want the two workloads with no team label", l)
 	}
 	for _, r := range l.Items {
-		if r.Declaration != DeclarationInferred {
+		if r.Code != RiskUnownedInferred {
 			t.Errorf("item %+v is not marked inferred", r)
 		}
 	}
@@ -142,7 +143,7 @@ func TestFirstRisksUnownedNamesInferredServicesWithNoOwner(t *testing.T) {
 	}
 	// A declared unowned service sorts before the inferred ones.
 	q = riskFleet(t, []RawRevision{riskRev("a", "1.0.0", "")}, wl)
-	if l := q.Overview().FirstRisks.Unowned; l.Count != 3 || l.Items[0].Label != "a" || l.Items[0].Declaration != DeclarationDeclared {
+	if l := q.Overview().FirstRisks.Unowned; l.Count != 3 || !strings.HasSuffix(l.Items[0].Key, "/a") || l.Items[0].Code != "UNOWNED_SERVICE" {
 		t.Errorf("unowned %+v, want a (declared) first", l)
 	}
 }

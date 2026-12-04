@@ -103,7 +103,9 @@ rules:
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" $recorderTrust "namespace" $deliveryNS "labels" $labels "serviceAccount" (include "pacto-operator.delivery.recorderServiceAccountName" .) "serviceAccountNamespace" $deliveryNS) }}
 ---
-# The promoter reads which producer packages this cluster holds.
+# The promoter reads which producer packages this cluster holds, and the
+# XRDs and Compositions a hosted producer installs: it compares their content
+# with the producer artifact the offering pins, never trusting a label.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -113,6 +115,9 @@ metadata:
 rules:
   - apiGroups: [pkg.crossplane.io]
     resources: [providers, functions, configurations]
+    verbs: [get, list]
+  - apiGroups: [apiextensions.crossplane.io]
+    resources: [compositeresourcedefinitions, compositions]
     verbs: [get, list]
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-producers-read" (include "pacto-operator.delivery.fullname" .)) "labels" $labels "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" .) "serviceAccountNamespace" $deliveryNS) }}

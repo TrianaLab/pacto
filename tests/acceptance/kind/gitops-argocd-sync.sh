@@ -433,9 +433,12 @@ always 10 held || fail "the selected namespace's breaking change reached the clu
 pass "annotation_removed_in_selected_namespace_still_gates: $(app_error)"
 kubectl label namespace "$ARGO_NS" pacto.trianalab.io/gated- >/dev/null
 
-section "old_plugin_new_operator: the 4.6 plugin image renders as in 4.6"
+section "old_plugin_new_operator: the 4.6 plugin fails closed on this operator's snapshot"
 # The published patch pins the 4.6 image; with no PACTO_GATE_SCOPE the snippet
-# passes no --gate-of, and the 4.6 binary reads this operator's snapshot.
+# passes no --gate-of. The 4.6 binary decodes the target snapshot strictly and
+# this operator's snapshot carries fields it does not know, so it reads
+# TARGET_SNAPSHOT_INVALID and answers UNVERIFIED: it never passes a change.
+# The docs say to upgrade the plugin with the operator.
 OLD_PLUGIN_IMG="$(awk '/name: pacto-install/ { f = 1 } f && $1 == "image:" { print $2; exit }' "$FIXTURES/argocd-repo-server-pacto-patch.yaml")"
 [ -n "$OLD_PLUGIN_IMG" ] || fail "the repo-server patch pins no pacto-install image"
 kubectl -n "$ARGO_NS" set image deployment/argocd-repo-server pacto-install="$OLD_PLUGIN_IMG" >/dev/null
@@ -443,15 +446,19 @@ gate_scope PACTO_GATE_SCOPE-
 declare_gate
 republish
 eventually 40 listed YES || fail "the adoptions statement never listed payments again: $(adoptions)"
-refresh payments
-eventually 60 blocked || fail "the 4.6 plugin did not block the breaking change: $(app_error)"
-always 10 held || fail "the 4.6 plugin let the breaking change through: sync=$(app_sync) ref=$(cluster_ref)"
-retarget clear
-eventually 60 synced_at 1.1.0 || fail "the 4.6 plugin did not render the clear change: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
-pass "the 4.6 image blocks the breaking change and renders the clear one, as in 4.6"
+unverified() { error_has "pacto impact: UNVERIFIED"; }
+for change in breaking clear; do
+  retarget "$change"
+  eventually 60 unverified || fail "the 4.6 plugin did not fail closed on the $change change: $(app_error)"
+  always 10 held || fail "the 4.6 plugin let the $change change through: sync=$(app_sync) ref=$(cluster_ref)"
+done
+grep -q TARGET_SNAPSHOT_INVALID <<<"$(sidecar_log)" || fail "the 4.6 plugin's UNVERIFIED does not come from the snapshot it cannot read: $(sidecar_log | tail -5)"
+pass "the 4.6 image reads UNVERIFIED on the breaking and the clear change and passes neither"
 undeclare_gate
 kubectl -n "$ARGO_NS" set image deployment/argocd-repo-server pacto-install="$DASH_IMG" >/dev/null
 kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s >/dev/null
+refresh payments
+eventually 60 synced_at 1.1.0 || fail "the upgraded plugin did not render the clear change: sync=$(app_sync) ref=$(cluster_ref) error=$(app_error)"
 
 section "mismatch: the rendered contractRef disagrees with pacto.yaml"
 retarget mismatch

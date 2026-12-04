@@ -110,6 +110,8 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_block_list touched` | 8192 | 100 | 100 | with touched: the first and the last page of an inventory of 2000 objects; the cluster read is bounded by the API server's own paging |
 | mcp | `pacto_block_list source=catalogs` | 8192 | 100 | 100 | 16 catalogs of 64 entries each, whatever the fleet holds |
 | mcp | `pacto_block_get` | 8192 | 100 | 100 |  |
+| mcp | `pacto_block_get consumers` | 16384 | 100 | 100 | with detail consumers: the first page (50 consumers with long names) of a block used by every service of the fleet; the uses read is the kind's in-use rule, bounded by the fleet read |
+| mcp | `pacto_block_get history` | 8192 | 100 | 100 | with detail history: one page of at most 20 versions; each version is one registry tag listing and one manifest read, bounded apart |
 | mcp | `pacto_block_plan` | 8192 | 100 | 150 | measured for kind environment-offering: the planner reads every newest accepted revision's declarations |
 | mcp | `pacto_stats` | 8192 | 100 | 100 | with metric: one page of the records behind a number; the registry read is bounded apart |
 | mcp | `pacto_export` | 262144 | 100 | 100 | the installation's chart, read from its clusters and not from the fleet: capped at 256 KiB, past it the file list and the command that writes the files |

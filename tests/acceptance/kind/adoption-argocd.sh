@@ -354,7 +354,9 @@ apiVersion: delivery.pacto.trianalab.io/v1
 kind: Operation
 metadata: {name: forged-adopt, finalizers: [delivery.pacto.trianalab.io/record]}
 spec:
-  actor: {user: alice}
+  # The groups kubectl --as=alice sends: the actor is alice as admission
+  # sees her, so only the adopt rule is left to refuse it.
+  actor: {user: alice, groups: [system:authenticated]}
   type: $ADOPT
   stage: $STAGE
   facet: source

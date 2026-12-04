@@ -238,8 +238,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // the installation's own kinds, day-2 parameters) raised it by 10 KB; the
 // merge of 515-S15 raised it by 15 KB: pacto_fleet_affected (about 8 KB) and
 // four refusal codes in the refusal schema every tool repeats (about 100 bytes
-// on each of 55 tools).
-const toolsListCeiling = 450_000
+// on each of 55 tools); the #600 integration raised it by 10 KB: the
+// pacto_block detail consumers and history (wave 8) and the refusal codes
+// the fix lines added, repeated on each of 56 tools.
+const toolsListCeiling = 460_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

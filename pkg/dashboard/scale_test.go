@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -185,46 +186,84 @@ func TestLargeFleetBudget(t *testing.T) {
 	}
 }
 
-// slowHistory answers a history after a cluster's round trips.
-type slowHistory struct{ *countingDelivery }
+// inFlight is a barrier over concurrent reads: each read holds until want
+// reads are in flight at once, so the most it saw says whether the handler
+// reads side by side, with no wall-clock budget for -race to flake. A
+// handler that reads one at a time never fills it; the hold then lets go
+// after a guard so the test fails instead of hanging.
+type inFlight struct {
+	want     int
+	mu       sync.Mutex
+	now, max int
+	done     bool
+	full     chan struct{}
+}
 
-func (s slowHistory) History(ctx context.Context, ns, stage string, listed *delivery.StageObject) (*delivery.History, error) {
-	time.Sleep(20 * time.Millisecond)
+func newInFlight(want int) *inFlight { return &inFlight{want: want, full: make(chan struct{})} }
+
+func (b *inFlight) hold() {
+	b.mu.Lock()
+	b.now++
+	b.max = max(b.max, b.now)
+	if b.now == b.want && !b.done {
+		b.done = true
+		close(b.full)
+	}
+	b.mu.Unlock()
+	select {
+	case <-b.full:
+	case <-time.After(5 * time.Second): // ponytail: a deadlock guard, never a budget
+	}
+	b.mu.Lock()
+	b.now--
+	b.mu.Unlock()
+}
+
+// barrierHistory holds each history read on a barrier.
+type barrierHistory struct {
+	*countingDelivery
+	b *inFlight
+}
+
+func (s barrierHistory) History(ctx context.Context, ns, stage string, listed *delivery.StageObject) (*delivery.History, error) {
+	s.b.hold()
 	return s.countingDelivery.History(ctx, ns, stage, listed)
 }
 
-// A page of every Stage's history reads the histories side by side: 25 slow
-// reads one after another would take half a second.
+// A page of every Stage's history reads the histories side by side, as many
+// at once as delivery.DescribeParallel allows.
 func TestHistoryPageReadsInParallel(t *testing.T) {
 	c, q := largeCluster(t)
-	srv := NewServer(Options{UI: testUI(), Fleet: q, Delivery: func(*http.Request) (DeliveryAPI, error) { return slowHistory{c}, nil }})
+	b := newInFlight(delivery.DescribeParallel)
+	srv := NewServer(Options{UI: testUI(), Fleet: q, Delivery: func(*http.Request) (DeliveryAPI, error) { return barrierHistory{c, b}, nil }})
 	mux := http.NewServeMux()
 	srv.registerAPI(mux)
-	start := time.Now()
 	serveScale(t, withRequest(mux), "/api/delivery/history")
-	took := time.Since(start)
-	expect(t, c.histories.Load() == 25 && took < 250*time.Millisecond, "25 histories took %v (%d read)", took, c.histories.Load())
+	expect(t, c.histories.Load() == 25 && b.max == b.want, "25 histories: %d read, at most %d at once, want %d", c.histories.Load(), b.max, b.want)
 }
 
-// slowDescribe reads an artifact the way a registry does, after a round trip.
-type slowDescribe struct{ *countingDelivery }
+// barrierDescribe holds each artifact read on a barrier.
+type barrierDescribe struct {
+	*countingDelivery
+	b *inFlight
+}
 
-func (s slowDescribe) Describe(ctx context.Context, st *delivery.StageObject, d string) delivery.Revision {
-	time.Sleep(5 * time.Millisecond)
+func (s barrierDescribe) Describe(ctx context.Context, st *delivery.StageObject, d string) delivery.Revision {
+	s.b.hold()
 	return s.countingDelivery.Describe(ctx, st, d)
 }
 
-// A board page reads all of its artifacts at once, each digest once: about
-// 200 cold reads two at a time, Stage by Stage, took half a second.
+// A board page reads its artifacts at once, each digest once, as many at
+// once as delivery.DescribeParallel allows: Stage by Stage, two at a time,
+// never fills the barrier.
 func TestEnvironmentsPageReadsArtifactsTogether(t *testing.T) {
 	c, q := largeCluster(t)
-	srv := NewServer(Options{UI: testUI(), Fleet: q, Delivery: func(*http.Request) (DeliveryAPI, error) { return slowDescribe{c}, nil }})
+	b := newInFlight(delivery.DescribeParallel)
+	srv := NewServer(Options{UI: testUI(), Fleet: q, Delivery: func(*http.Request) (DeliveryAPI, error) { return barrierDescribe{c, b}, nil }})
 	mux := http.NewServeMux()
 	srv.registerAPI(mux)
-	start := time.Now()
 	serveScale(t, withRequest(mux), "/api/delivery/environments")
-	took := time.Since(start)
-	expect(t, c.describes.Load() >= 40 && took < 200*time.Millisecond, "%d artifact reads took %v", c.describes.Load(), took)
+	expect(t, c.describes.Load() >= 40 && b.max == b.want, "%d artifact reads, at most %d at once, want %d", c.describes.Load(), b.max, b.want)
 }
 
 // go test ./pkg/dashboard -run '^$' -bench LargeFleet

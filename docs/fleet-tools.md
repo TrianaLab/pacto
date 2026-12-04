@@ -167,10 +167,11 @@ delivery records read with your credentials; see
 
 `pacto fleet overview` prints the answer the dashboard overview draws: the
 first risks (undeclared calls, dependencies outside their range and services
-with no owner, each a count with up to three items or `unknown` with the
-reason), target compliance with its stale Compliant subset, operational
-health, knowledge gaps, ownership, evaluation coverage, the business domains
-and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. With
+with no owner, each a count with up to three items, a `kind`, `key` and
+`code` each, or `unknown` with the reason), target compliance with its stale
+Compliant subset, operational health, knowledge gaps, ownership, evaluation
+coverage, the business domains and where to look next.
+`pacto_fleet_overview` returns the same answer. With
 no contract written the workloads are the fleet: an inferred service with no
 `team` label and no catalog owner counts as a service with no owner, listed
 after the declared ones. On the demo fixture, abridged:

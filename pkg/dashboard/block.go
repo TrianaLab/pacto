@@ -108,27 +108,29 @@ type blockListOutput struct{ Body BlockList }
 
 type blockGetInput struct {
 	Ref      string `query:"ref" required:"true" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
-	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite,install" doc:"The one view to answer; the summary when absent"`
+	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite,install,consumers,history" doc:"The one view to answer; the summary when absent"`
 	Provider string `query:"provider" maxLength:"64" doc:"With detail setup: the provider whose setup steps to answer"`
 	Cluster  string `query:"cluster" maxLength:"253" doc:"With detail install: the one member to read"`
 	Path     string `query:"path" maxLength:"512" doc:"With detail schema: the field to explain and the fields under it"`
-	Cursor   string `query:"cursor" maxLength:"4096" doc:"With detail schema: the next page of schemaFields, as schemaFields.next gave it, with the same ref and path"`
-	Limit    int    `query:"limit" minimum:"0" maximum:"500" doc:"With detail schema: the most fields per page (0 = the default)"`
+	Cursor   string `query:"cursor" maxLength:"4096" doc:"With detail schema, consumers or history: the next page, as its next gave it, with the same ref, detail and path"`
+	Limit    int    `query:"limit" minimum:"0" maximum:"500" doc:"With detail schema, consumers or history: the most entries per page (0 = the default)"`
 }
 
 // BlockDetail is one block: its summary, or the one view detail names.
 type BlockDetail struct {
 	BlockView
-	Schema       map[string]any       `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
-	InputSchema  map[string]any       `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
-	Provider     string               `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
-	Steps        string               `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
-	AgentPrompt  string               `json:"agentPrompt,omitempty" doc:"With detail setup and a provider: the prompt that has an agent do the steps"`
-	Readiness    []string             `json:"readiness,omitempty" doc:"With detail setup and a provider: the readiness claims that check the setup once done"`
-	Declarations string               `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
-	Suite        []contract.Check     `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
-	SchemaFields *block.SchemaDetail  `json:"schemaFields,omitempty" doc:"With detail schema: one page of field details from the kind's schema at the block's version"`
-	Install      *block.InstallDetail `json:"install,omitempty" doc:"With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential"`
+	Schema       map[string]any         `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
+	InputSchema  map[string]any         `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	Provider     string                 `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
+	Steps        string                 `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
+	AgentPrompt  string                 `json:"agentPrompt,omitempty" doc:"With detail setup and a provider: the prompt that has an agent do the steps"`
+	Readiness    []string               `json:"readiness,omitempty" doc:"With detail setup and a provider: the readiness claims that check the setup once done"`
+	Declarations string                 `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
+	Suite        []contract.Check       `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
+	SchemaFields *block.SchemaDetail    `json:"schemaFields,omitempty" doc:"With detail schema: one page of field details from the kind's schema at the block's version"`
+	Install      *block.InstallDetail   `json:"install,omitempty" doc:"With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential"`
+	Consumers    *block.ConsumersDetail `json:"consumers,omitempty" doc:"With detail consumers: one page of who uses any revision of the block; one outside your view is counted, never named"`
+	History      *block.HistoryDetail   `json:"history,omitempty" doc:"With detail history: one page of the block's published versions with their digests, newest first"`
 }
 
 type blockGetOutput struct{ Body BlockDetail }
@@ -317,7 +319,7 @@ func (s *Server) registerBlockOperations(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "block-get", Method: http.MethodGet, Path: "/api/block/get", Tags: []string{"Blocks"},
 		Summary:     "Read one building block",
-		Description: "Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph or suite). Detail schema answers one page of the block's fields, narrowed by path.",
+		Description: "Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph, suite, install, consumers or history). Detail schema answers one page of the block's fields, narrowed by path; consumers one page of who uses the block; history one page of its published versions.",
 	}, func(ctx context.Context, in *blockGetInput) (*blockGetOutput, error) { return s.blockGet(ctx, k, in) })
 	huma.Register(api, huma.Operation{
 		OperationID: "block-check", Method: http.MethodPost, Path: "/api/block/check", Tags: []string{"Blocks"},
@@ -560,9 +562,11 @@ func (s *Server) blockTouched(ctx context.Context, k *block.Kernel, q block.List
 }
 
 // narrowsItsDetail says each narrowing in names goes with its detail:
-// cluster with install, path, cursor and limit with schema.
+// cluster with install, path with schema, cursor and limit with schema,
+// consumers and history.
 func (in *blockGetInput) narrowsItsDetail() bool {
-	return (in.Cluster == "" || in.Detail == "install") && (in.Path == "" && in.Cursor == "" && in.Limit == 0 || in.Detail == "schema")
+	paged := in.Detail == "schema" || in.Detail == "consumers" || in.Detail == "history"
+	return (in.Cluster == "" || in.Detail == "install") && (in.Path == "" || in.Detail == "schema") && (in.Cursor == "" && in.Limit == 0 || paged)
 }
 
 func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInput) (*blockGetOutput, error) {
@@ -571,7 +575,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		return nil, err
 	}
 	if !in.narrowsItsDetail() {
-		return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "cluster narrows detail install; path, cursor and limit page detail schema")
+		return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "cluster narrows detail install, path detail schema; cursor and limit page detail schema, consumers and history")
 	}
 	b, idx, err := k.Get(ctx, r)
 	if err != nil {
@@ -579,6 +583,10 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	}
 	out := BlockDetail{BlockView: blockViewOf(b)}
 	switch in.Detail {
+	case "consumers", "history":
+		if err := s.readPaged(ctx, k, r, in, &out); err != nil {
+			return nil, blockError(err)
+		}
 	case "schema", "install":
 		if err := readDetail(ctx, k, r, b, in, &out); err != nil {
 			return nil, blockError(err)
@@ -628,6 +636,41 @@ func readDetail(ctx context.Context, k *block.Kernel, r block.Ref, b block.Block
 		d.Next = fleet.EncodeCursor(d.Next, 0, digest)
 	}
 	out.Schema, out.SchemaFields = b.Params, &d
+	return err
+}
+
+// readPaged fills out with one page of the consumers or the history of
+// the block r pins. On a shared dashboard a consumer outside the viewer's
+// view is counted, never named: the uses are read with its credentials.
+func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in *blockGetInput, out *BlockDetail) error {
+	// a cursor pages only the ref and detail it came from ("detail" is a paging key to QueryDigest)
+	digest := fleet.QueryDigest(map[string]string{"ref": in.Ref, "view": in.Detail})
+	pos, limit, err := livePage(in.Cursor, in.Limit, digest)
+	if err != nil {
+		return err
+	}
+	p := block.Page{Cursor: pos, Limit: limit}
+	if in.Detail == "history" {
+		h, err := k.History(ctx, r, p, time.Now())
+		if h.Next != "" {
+			h.Next = fleet.EncodeCursor(h.Next, 0, digest)
+		}
+		out.History = &h
+		return err
+	}
+	scope, err := s.blockScope(ctx)
+	if err != nil {
+		return err
+	}
+	var visible func(block.Use) bool
+	if scope != nil {
+		visible = block.UseIn(scope)
+	}
+	c, err := k.Consumers(ctx, r, p, visible, time.Now())
+	if c.Next != "" {
+		c.Next = fleet.EncodeCursor(c.Next, 0, digest)
+	}
+	out.Consumers = &c
 	return err
 }
 

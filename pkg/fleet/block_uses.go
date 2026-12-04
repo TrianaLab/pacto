@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"path"
 	"slices"
 
@@ -145,20 +146,19 @@ func onlyVersion(rng, version string, all []string) bool {
 // one whose origin reference names repo though no revision in the view
 // resolves it, sorted, then the services the caller cannot see counted.
 func originUses(snap *FleetSnapshot, key ServiceKey, repo string) []block.Use {
-	var names []string
+	revision := map[string]string{}
 	for _, s := range snap.Services {
 		if s.Template || s.Inferred() || s.Origin == nil {
 			continue
 		}
-		at, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Origin.Ref))
+		at, version, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Origin.Ref))
 		if s.Origin.GoldenPath == key || at == repo {
-			names = append(names, s.Name)
+			revision[s.Name] = version
 		}
 	}
-	slices.Sort(names)
-	out := make([]block.Use, 0, len(names))
-	for _, n := range slices.Compact(names) {
-		out = append(out, block.Use{Service: n})
+	out := make([]block.Use, 0, len(revision))
+	for _, n := range slices.Sorted(maps.Keys(revision)) {
+		out = append(out, block.Use{Service: n, Revision: revision[n]})
 	}
 	if path := snap.Services[key]; path != nil {
 		for range path.HiddenCreated {

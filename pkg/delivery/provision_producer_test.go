@@ -58,6 +58,16 @@ func TestProvisionProducerNotInstalledFails(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
 		t.Fatalf("installed: got %+v", v)
 	}
+	// A hosted producer whose objects match another artifact's content is not
+	// the one the offering pins; one matching the pinned artifact is.
+	in.Place.Producers["c1"] = []block.InstalledProducer{{Name: "provider-sql", Source: "reg.example/platform/producers/provider-sql@sha256:other"}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.ProducerNotInstalled) {
+		t.Fatalf("another artifact: got %+v", v)
+	}
+	in.Place.Producers["c1"][0].Source = "reg.example/platform/producers/provider-sql@" + c1
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
+		t.Fatalf("hosted installed: got %+v", v)
+	}
 }
 
 // TestProvisionProducerInventoryUnreadIsUnknown: an unread inventory, or a

@@ -177,13 +177,15 @@ rules:
   {{- end }}
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-promoter" (include "pacto-operator.delivery.fullname" .)) "labels" (include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-promoter")) "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" .) "serviceAccountNamespace" (include "pacto-operator.delivery.namespace" .)) }}
-{{- if include "pacto-operator.delivery.createAppliers" . }}
+{{- if include "pacto-operator.delivery.environments" . }}
 {{- $trustedRoot := dig "publishers" "trustedRoot" "" .Values.delivery }}
 {{- range $ns := dig "publishers" "trustedRootNamespaces" list .Values.delivery | sortAlpha }}
 ---
 # The copy of delivery.publishers.trustedRoot the pointers Pacto creates in
 # this namespace verify against, the one Secret pacto-trusted-root: a Role
-# here, since no ClusterRole names Secrets. The promoter reads, rotates and
+# here, since no ClusterRole names Secrets. It renders whenever the
+# installation ladder is on, under any profile: an adopt's pointer verifies
+# against it too, not only the appliers profile platform creates. The promoter reads, rotates and
 # retires that one by name (create cannot be scoped by name), and lists or
 # watches no Secret. Reading and retiring stay once the root is removed, so
 # the last pointer of the namespace still retires the copy it recorded.
@@ -207,6 +209,8 @@ rules:
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-trusted-root" (include "pacto-operator.delivery.fullname" $)) "namespace" $ns "labels" (include "pacto-operator.delivery.labels" (dict "ctx" $ "component" "delivery-promoter")) "serviceAccount" (include "pacto-operator.delivery.serviceAccountName" $) "serviceAccountNamespace" (include "pacto-operator.delivery.namespace" $)) }}
 {{- end }}
+{{- end }}
+{{- if include "pacto-operator.delivery.createAppliers" . }}
 ---
 # What a service's deployer account may touch in its own namespace: the
 # promoter binds it there with a RoleBinding when it creates the Flux objects

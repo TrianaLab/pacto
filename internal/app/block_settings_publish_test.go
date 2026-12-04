@@ -358,11 +358,12 @@ func TestSettingsWriteRefusesATakenNumber(t *testing.T) {
 
 // TestSettingsGitOpsOwnedReturnsCode: when Argo CD or Flux applies Pacto's
 // release, the plan is the change as code (the values, the keys it changes
-// and the Helm, Flux and Argo CD snippets) and its publish writes nothing.
+// and the Helm, Flux and Argo CD snippets) and its publish writes nothing,
+// a Helm release Argo CD took over (Helm's annotations kept) included.
 func TestSettingsGitOpsOwnedReturnsCode(t *testing.T) {
 	e := newSettingsEnv(t)
 	rel := &workloadmanager.Object{Group: "apps", Kind: "Deployment", Namespace: "pacto", Name: "pacto-operator",
-		Annotations: map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:pacto/pacto-operator", "meta.helm.sh/release-name": "pacto"}}
+		Annotations: map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:pacto/pacto-operator", "meta.helm.sh/release-name": "pacto", "meta.helm.sh/release-namespace": "pacto"}}
 	bc := e.agent
 	bc.Release = rel
 	p, _, err := e.publish(t, bc, block.Approval{Agent: true}, settingsValues(map[string]any{"replicaCount": 2}))

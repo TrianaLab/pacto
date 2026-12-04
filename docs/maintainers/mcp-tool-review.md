@@ -19,7 +19,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 55 | 1 |
+| After the review | 56 | 1 |
 
 ## Naming pattern
 

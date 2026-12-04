@@ -181,6 +181,7 @@ schema:
   "publish.artifacts[].name": {today: "none", home: {page: revision, section: provenance}}
   "publish.artifacts[].type": {today: "none", home: {page: revision, section: provenance}}
   "publish.artifacts[].ref": {today: "none", home: {page: revision, section: provenance}}
+  "publish.artifacts[].scan": {today: "none", home: {page: revision, section: provenance}}
   "publish.artifacts[].build": {container: its fields have their own entries}
   "publish.artifacts[].build.dockerfile": {container: its fields have their own entries}
   "publish.artifacts[].build.dockerfile.context": {today: "none", home: {page: revision, section: provenance}}
@@ -209,6 +210,10 @@ schema:
   "environments[].offering.values": {today: "EnvironmentList", home: {page: revision, section: environments}}
 api:
   ProductServiceDetail:
+    "security": {container: its fields have their own entries}
+    "security.newest": {today: "none", home: {page: service, section: evidence}}
+    "security.running": {today: "none", home: {page: service, section: evidence}}
+    "security.runningTotal": {today: "none", home: {page: service, section: evidence}}
     "activeRevisions": {container: its fields have their own entries}
     "activeRevisions.count": {today: "ServiceEntity", home: {page: service, section: where-it-runs}}
     "activeRevisions.items": {today: "ServiceEntity", home: {page: service, section: where-it-runs}}
@@ -1686,6 +1691,7 @@ api:
     "problems": {today: "DeliveryHistoryView", home: {page: stage, section: problems}}
     "source": {today: "DeliveryHistoryView", home: {page: stage, section: header}}
     "stage": {container: its fields have their own entries}
+    "stage.unplannedChange": {today: "none", home: {page: stage, section: header}}
     "stage.autoHold": {today: "parent: DeliveryHistoryView", home: {page: stage, section: header}}
     "stage.environment": {today: "parent: DeliveryHistoryView", home: {page: stage, section: header}}
     "stage.failedDigests": {today: "parent: DeliveryHistoryView", home: {page: stage, section: header}}
@@ -1881,6 +1887,7 @@ api:
     "revisions": {today: "none", home: {page: stage, section: blame}}
     "source": {today: "none", home: {page: stage, section: blame}}
     "stage": {container: its fields have their own entries}
+    "stage.unplannedChange": {today: "none", home: {page: stage, section: header}}
     "stage.autoHold": {today: "BlamePanel", home: {page: stage, section: blame}}
     "stage.environment": {today: "BlamePanel", home: {page: stage, section: blame}}
     "stage.failedDigests": {today: "BlamePanel", home: {page: stage, section: blame}}
@@ -1912,6 +1919,8 @@ api:
     "plan.floor": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.from": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.impactDigest": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.objects": {today: "none", home: {page: stage, section: undo}}
+    "plan.source": {today: "none", home: {page: stage, section: undo}}
     "plan.intentDigest": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.members": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.next": {today: "UndoPanel", home: {page: stage, section: undo}}

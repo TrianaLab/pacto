@@ -74,7 +74,9 @@ func (parityRegistry) Resolve(context.Context, block.Ref) (block.Block, error) {
 
 func (parityRegistry) Head(context.Context, string) (string, error) { return "", nil }
 
-func (parityRegistry) Previous(_ context.Context, r block.Ref) (block.Ref, error) { return r, nil }
+func (parityRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
+}
 
 func (parityRegistry) List(context.Context, block.ListQuery) (block.ListPage, error) {
 	return block.ListPage{}, nil
