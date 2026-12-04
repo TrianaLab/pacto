@@ -216,10 +216,10 @@ type TargetSnapshotVerdict struct {
 // snapshot's cluster are tried first, then the other record keys that cover
 // its stream; when none verifies, the error says why. A bundle that is not
 // one signed target-snapshot/v1 statement, or a snapshot Check refuses, is an
-// error.
+// error; a field this reader does not know is ignored (openTolerantStatement).
 func OpenTargetSnapshot(bundle []byte, trust *TrustConfig, open func(TrustedKey) (func([]byte) error, error)) (TargetSnapshotStatement, TargetSnapshotVerdict, error) {
 	var st TargetSnapshotStatement
-	if _, err := openStatement(bundle, PredicateTargetSnapshot, &st); err != nil {
+	if _, err := openTolerantStatement(bundle, PredicateTargetSnapshot, &st); err != nil {
 		return TargetSnapshotStatement{}, TargetSnapshotVerdict{}, err
 	}
 	if err := st.Predicate.Check(); err != nil {
