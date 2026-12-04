@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 )
 
 // The signed settings declaration: the installation's whole values
@@ -14,7 +16,7 @@ import (
 // settings-<n> tag of <registry>/pacto-settings. The operator reconciles the
 // newest one it verifies.
 const (
-	PredicateSettings    = "delivery.pacto.trianalab.io/settings/v1"
+	PredicateSettings    = predicate.Settings
 	SettingsArtifactType = "application/vnd.pacto.settings.v1+yaml"
 	SettingsTagPrefix    = "settings-"
 	// LadderTagPrefix tags each platform map declaration, ladder-<n> of

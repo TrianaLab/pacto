@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -75,7 +76,7 @@ func TestKindsRegisterFourteen(t *testing.T) {
 func TestEnvironmentKindSpecRow(t *testing.T) {
 	i := slices.IndexFunc(Kinds(), func(s KindSpec) bool { return s.Kind == KindEnvironmentOffering })
 	s := Kinds()[i]
-	if s.Pending != "" || s.Adapter != "crossplane" || !s.Consumed || len(s.Document) == 0 || s.AuditPredicate != predicateProvision || s.InUseCode != refusal.EnvironmentInUse {
+	if s.Pending != "" || s.Adapter != "crossplane" || !s.Consumed || len(s.Document) == 0 || s.AuditPredicate != predicate.ProvisionIntent || s.InUseCode != refusal.EnvironmentInUse {
 		t.Fatalf("%+v", s)
 	}
 	for action, want := range map[Action][]refusal.Code{ActionDelete: {refusal.EnvironmentDeleteNeedsPerson}, ActionRetire: {refusal.EnvironmentDeleteNeedsPerson}, ActionEdit: nil} {

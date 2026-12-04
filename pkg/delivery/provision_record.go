@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -17,7 +18,7 @@ import (
 // PredicateProvisionIntent is a signed provision intent: the resource changes
 // a provision operation was approved for, handed to the provider's adapter.
 // It is the only thing an adapter acts on.
-const PredicateProvisionIntent = "delivery.pacto.trianalab.io/provision-intent/v1"
+const PredicateProvisionIntent = predicate.ProvisionIntent
 
 // ProvisionIntentChange is one planned change with the values the consumer
 // renders for it: contract values, never Secret data. It is never part of a

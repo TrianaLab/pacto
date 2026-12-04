@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -65,18 +66,9 @@ type KindSpec struct {
 	Pending string
 }
 
-// The predicates the publishes of the kernel's kinds write, spelled here
-// so the kernel imports no delivery package.
-const (
-	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
-	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
-	predicateProvision  = "delivery.pacto.trianalab.io/provision-intent/v1"
-	// predicateSettings is the signed declaration of the installation's
-	// own kinds: settings, which the operator applies to its settings
-	// ConfigMap, and the platform map, gates, agent access and placements
-	// the promoter and the agent tools read.
-	predicateSettings = "delivery.pacto.trianalab.io/settings/v1"
-)
+// predicateSigned is the cosign signature predicate; the delivery
+// predicates the kernel's kinds write live in pkg/predicate.
+const predicateSigned = "https://sigstore.dev/cosign/sign/v1"
 
 // The reasons the kernel's rows record for fields their owners fill.
 const (
@@ -104,21 +96,21 @@ func Kinds() []KindSpec {
 			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateProvision,
+			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.ProvisionIntent,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
 				"InUse":  "an environment is deleted once no accepted revision or rung declares it, or its expiry passes; never by a delete of its own",
 				"Writes": "the composite kind comes from the offering's producer"}},
 		{Kind: KindLadder, Document: ladderDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings, Schema: embedded(ladderDocument),
-			InUseCode: refusal.LadderInUse, AuditPredicate: predicateSettings, EditPaths: LadderEditPaths, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
+			InUseCode: refusal.LadderInUse, AuditPredicate: predicate.Settings, EditPaths: LadderEditPaths, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
 				"the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
-			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSettings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
+			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), AuditPredicate: predicateSettings, NA: installationNA("revoked or replaced, never in use",
+			Schema: embedded(agentAccessDocument), AuditPredicate: predicate.Settings, NA: installationNA("revoked or replaced, never in use",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
 			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},
-			AuditPredicate: predicateSettings, Live: true, NA: installationNA("revoked or replaced, never in use", "")},
+			AuditPredicate: predicate.Settings, Live: true, NA: installationNA("revoked or replaced, never in use", "")},
 		{Kind: KindAdoption, Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
 			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
 				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
@@ -136,12 +128,12 @@ func Kinds() []KindSpec {
 				"RBAC": "the installer's ClusterRole is fixed by the chart (KB-S5-2); the generated grant is the cloud policy"}},
 		{Kind: KindClusterMember, Document: memberDocument, Adapter: "operator", Person: destructive, SchemaSource: SchemaChartValues,
 			Schema: func(context.Context, *Kernel, Target) ([]byte, string, error) { return memberDocument, "1", nil }, Bindings: unbound,
-			InUse: usesOf(KindClusterMember), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateClusterJoin,
+			InUse: usesOf(KindClusterMember), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.ClusterJoin,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
 				"Writes": "the hub writes nothing to a member: the member joins with its own signed snapshot and leaves by a person's signed removal"}},
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
 		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
+			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.Settings,
 			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
 			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
@@ -164,7 +156,7 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 // (settings, gates, agent access, the platform map, placements) records:
 // its document takes no parameters and it runs no checks beyond the block
 // suite, plus who uses a block of it and what it writes. Each publishes a
-// signed settings-format declaration (predicateSettings).
+// signed settings-format declaration (predicate.Settings).
 // An empty inUse is a row that fills InUse.
 func installationNA(inUse, writes string) map[string]string {
 	na := map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,

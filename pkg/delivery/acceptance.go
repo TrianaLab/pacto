@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
@@ -22,7 +23,7 @@ import (
 // service, or a break a provider announced, with one signed statement
 // attached to the accepting service's published bundle.
 const (
-	PredicateAcceptance    = "delivery.pacto.trianalab.io/acceptance/v1"
+	PredicateAcceptance    = predicate.Acceptance
 	AcceptanceArtifactType = "application/vnd.pacto.acceptance.v1+json"
 	// AcceptanceDraftArtifactType is an acceptance a person has not signed
 	// yet: an agent, CI or a key wrote it on someone's behalf.

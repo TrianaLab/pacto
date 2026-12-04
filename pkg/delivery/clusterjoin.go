@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/k8sname"
+	"github.com/trianalab/pacto/v4/pkg/predicate"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and
@@ -246,7 +247,7 @@ func AdvertisedEnvironments(pactos []PactoView, name, nameSource string) []Adver
 
 // PredicateClusterJoin is the predicate of a person's signed decision to
 // approve a cluster as a member of a hub, or to remove it.
-const PredicateClusterJoin = "delivery.pacto.trianalab.io/cluster-join/v1"
+const PredicateClusterJoin = predicate.ClusterJoin
 
 // MaxJoinRecords bounds the distinct join records a hub reads per cluster.
 const MaxJoinRecords = 20
