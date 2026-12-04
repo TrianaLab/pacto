@@ -1118,6 +1118,14 @@ func bindInstallerFlags(fs *flag.FlagSet, p *installerOptions) {
 	bindResourceFlags(fs, &p.resources, "producer-installer", "producer installer")
 }
 
+// installerWorkload is what --producer-installer-auto needs.
+func installerWorkload(p installerOptions, registry, fullname string) component.Workload {
+	return component.Workload{Name: "producer installer", Enabler: "--producer-installer-auto", Image: p.image,
+		Resources: p.resources, Requires: []component.Input{{Name: "--producer-installer-image", Value: p.image},
+			{Name: "--producer-installer-publishers", Value: p.publishers}, {Name: "--registry", Value: registry},
+			{Name: "OPERATOR_DEPLOYMENT_NAME", Value: fullname}}}
+}
+
 // addProducerInstaller adds the producer installer gate: on under --producer-installer-auto, else an Off one that
 // removes the Deployment an earlier configuration applied (none without OPERATOR_DEPLOYMENT_NAME). The operator
 // reads the trusted publishers and the verified producers, and writes the accepted ConfigMap; the installer writes
@@ -1133,13 +1141,8 @@ func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg ev
 		return nil
 	case !p.auto:
 		return mgr.Add(in)
-	case p.image == "" || p.publishers == "" || o.registry == "" || fullname == "":
-		return errors.New("--producer-installer-auto needs --producer-installer-image, --producer-installer-publishers, " +
-			"--registry and OPERATOR_DEPLOYMENT_NAME")
-	case component.HasLatestTag(p.image):
-		return fmt.Errorf("producer installer image must not use 'latest' tag: %s", p.image)
 	}
-	if err := p.resources.Validate("producer installer"); err != nil {
+	if err := installerWorkload(p, o.registry, fullname).Validate(); err != nil {
 		return err
 	}
 	key, err := installkey.Read(context.Background(), mgr.GetAPIReader(), namespace, installkey.SecretName(fullname))
@@ -1354,14 +1357,15 @@ func newAdapter(mgr ctrl.Manager, o *options) (*adapterworkload.Adapter, error) 
 		return nil, nil
 	}
 	ns, name, ok := strings.Cut(a.trust, "/")
-	switch {
-	case a.image == "" || a.records == "" || !ok || fullname == "":
-		return nil, errors.New("--crossplane-adapter-auto needs --crossplane-adapter-image, " +
-			"--crossplane-adapter-records-repository, --crossplane-adapter-recorder-trust and OPERATOR_DEPLOYMENT_NAME")
-	case component.HasLatestTag(a.image):
-		return nil, fmt.Errorf("crossplane adapter image must not use 'latest' tag: %s", a.image)
+	trust := ""
+	if ok {
+		trust = a.trust
 	}
-	if err := a.resources.Validate("crossplane adapter"); err != nil {
+	if err := (component.Workload{Name: "crossplane adapter", Enabler: "--crossplane-adapter-auto", Image: a.image,
+		Resources: a.resources, Requires: []component.Input{{Name: "--crossplane-adapter-image", Value: a.image},
+			{Name: "--crossplane-adapter-records-repository", Value: a.records},
+			{Name: "--crossplane-adapter-recorder-trust", Value: trust}, {Name: "OPERATOR_DEPLOYMENT_NAME", Value: fullname}},
+	}).Validate(); err != nil {
 		return nil, err
 	}
 	return &adapterworkload.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
