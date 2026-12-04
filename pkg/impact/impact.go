@@ -508,7 +508,7 @@ func (r *Result) gate() (string, string) {
 	default:
 		return GateClear, "the change is " + r.Classification
 	}
-	if hasCode(r.Limitations, "SERVICE_NOT_IN_FLEET") {
+	if hasCode(r.Limitations, LimitationServiceNotInFleet) {
 		return GateUnverified, "the change is BREAKING, but " + r.Service + " is not in the fleet snapshot, so its consumers are unknown. " +
 			"Add the directory or registry that holds the services depending on it as a fleet source and run the analysis again"
 	}
@@ -645,7 +645,7 @@ func (r *Result) policyUnchecked() string {
 		why = append(why, strconv.Itoa(h)+" "+words.Plural(h, "service you may not see", "services you may not see")+" may reference "+r.Service+
 			", so "+words.Plural(h, "it", "they")+" could not be checked against its new policy")
 	}
-	if hasCode(r.Limitations, "POLICY_REF_CONSUMERS_UNRESOLVED") {
+	if hasCode(r.Limitations, LimitationPolicyRefConsumersUnresolved) {
 		why = append(why, "policy references that name "+r.Service+" are not digest-pinned or locked, so Pacto cannot tell which revision they check against")
 	}
 	if len(why) == 0 {
@@ -752,6 +752,30 @@ func (r *Result) unmetNote() string {
 // LimitationServiceNameInferred marks an answer about a service whose name was
 // inferred (see [Options.NameInferredFrom]).
 const LimitationServiceNameInferred = "SERVICE_NAME_INFERRED"
+
+// Limitation codes of a contract change answer.
+const (
+	// LimitationServiceNotInFleet: no fleet source holds the changed service, so
+	// its consumers may be missed.
+	LimitationServiceNotInFleet = "SERVICE_NOT_IN_FLEET"
+	// LimitationObservedEvidenceAbsent: an observed view was asked for and no
+	// source observes runtime traffic.
+	LimitationObservedEvidenceAbsent = "OBSERVED_EVIDENCE_ABSENT"
+	// LimitationGraphTruncated: the consumer walk hit its bound.
+	LimitationGraphTruncated = "GRAPH_TRUNCATED"
+	// LimitationConsumerEvidenceStale: a consumer's evidence is older than the
+	// freshness window.
+	LimitationConsumerEvidenceStale = "CONSUMER_EVIDENCE_STALE"
+	// LimitationConfigRefConsumersUnresolved, LimitationPolicyRefConsumersUnresolved
+	// and LimitationDerivedNameConsumersUnresolved: references or dependency names
+	// that are not pinned to a revision may consume the changed service too.
+	LimitationConfigRefConsumersUnresolved   = "CONFIG_REF_CONSUMERS_UNRESOLVED"
+	LimitationPolicyRefConsumersUnresolved   = "POLICY_REF_CONSUMERS_UNRESOLVED"
+	LimitationDerivedNameConsumersUnresolved = "DERIVED_NAME_CONSUMERS_UNRESOLVED"
+	// LimitationPolicyReferrersUnchecked: services that reference the changed
+	// service's policy could not be checked against the new one.
+	LimitationPolicyReferrersUnchecked = "POLICY_REFERRERS_UNCHECKED"
+)
 
 // LimitationConsumerNotIndexed marks an answer with a declared direct consumer
 // the fleet holds but the organization index lists no entry for: a consumer
@@ -889,7 +913,7 @@ func (r *Result) noteRangeOnlyMatches() {
 	for i := range r.Consumers {
 		c := &r.Consumers[i]
 		// With no range the verdict came from checking configuration values,
-		// and configRefVerdict already wrote its note.
+		// and worstPerRevision already wrote its note.
 		if c.CompatibilityVerdict != CompatibilityCompatible || c.Compatibility == "" {
 			continue
 		}
@@ -920,7 +944,7 @@ func Analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 		res.newRevisionRuns = opts.NewRevisionRuns
 		if opts.NotInFleet {
 			res.Limitations = append(res.Limitations, fleet.Limitation{
-				Code: "SERVICE_NOT_IN_FLEET", Source: limitationSource,
+				Code: LimitationServiceNotInFleet, Source: limitationSource,
 				Message: res.Service + " is in no fleet domain, so consumers that depend on it by registry ref cannot be found",
 			})
 		}
@@ -1032,7 +1056,7 @@ func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 		// Only when no edge was supplied at all: unresolved trace edges already
 		// carry their own limitation, and traces did see calls.
 		if len(opts.ObservedEdges) == 0 && len(resolvedObserved) == 0 {
-			res.Limitations = append(res.Limitations, fleet.Limitation{Code: "OBSERVED_EVIDENCE_ABSENT", Source: limitationSource,
+			res.Limitations = append(res.Limitations, fleet.Limitation{Code: LimitationObservedEvidenceAbsent, Source: limitationSource,
 				Message: "observed evidence was asked for, but no observation source and no traces file saw any call, so consumers that call " +
 					string(changed) + " without declaring it cannot be found"})
 		}
@@ -1153,7 +1177,7 @@ func (r *Result) dependents(snap *fleet.FleetSnapshot, q *fleet.Query, key fleet
 		// as "nothing breaks" when it means "I could not tell".
 		r.Completeness = fleet.CompletenessPartial
 		r.Limitations = append(r.Limitations, fleet.Limitation{
-			Code: "SERVICE_NOT_IN_FLEET", Source: limitationSource,
+			Code: LimitationServiceNotInFleet, Source: limitationSource,
 			Message: "the service is not present in the operational graph; consumers cannot be determined",
 		})
 		return nil
@@ -1165,7 +1189,7 @@ func (r *Result) dependents(snap *fleet.FleetSnapshot, q *fleet.Query, key fleet
 		// whichever consumers happened to sort first.
 		r.Completeness = fleet.CompletenessPartial
 		r.Limitations = append(r.Limitations, fleet.Limitation{
-			Code: "GRAPH_TRUNCATED", Source: limitationSource,
+			Code: LimitationGraphTruncated, Source: limitationSource,
 			Message: "the dependents traversal hit the " + strconv.Itoa(fleet.MaxGraphNodes) +
 				"-node cap; the consumer list is a prefix of the blast radius, not the whole of it",
 		})
@@ -1193,7 +1217,7 @@ func (r *Result) noteStaleConsumers() {
 	if n == 0 {
 		return
 	}
-	r.Limitations = append(r.Limitations, fleet.Limitation{Code: "CONSUMER_EVIDENCE_STALE", Source: limitationSource,
+	r.Limitations = append(r.Limitations, fleet.Limitation{Code: LimitationConsumerEvidenceStale, Source: limitationSource,
 		Message: strconv.Itoa(n) + " " + words.Plural(n, "consumer has", "consumers have") +
 			" target or traffic evidence older than 24h before asOf, so " + words.Plural(n, "its", "their") + " confidence is unknown"})
 }
@@ -1240,15 +1264,15 @@ func (r *Result) noteUnresolvedRefs(snap *fleet.FleetSnapshot, changed fleet.Ser
 			Message: strconv.Itoa(n) + " " + what + " name " + string(changed) +
 				" but are not digest-pinned or locked, so Pacto cannot tell which revision they " + verb})
 	}
-	note("CONFIG_REF_CONSUMERS_UNRESOLVED", fleet.RelationshipConfigRef, "configuration references", "consume")
+	note(LimitationConfigRefConsumersUnresolved, fleet.RelationshipConfigRef, "configuration references", "consume")
 	if n := fleet.UnresolvedRefCount(snap, []fleet.ServiceKey{changed}, fleet.RelationshipDependency); n > 0 {
 		r.Completeness = fleet.CompletenessPartial
-		r.Limitations = append(r.Limitations, fleet.Limitation{Code: "DERIVED_NAME_CONSUMERS_UNRESOLVED", Source: limitationSource,
+		r.Limitations = append(r.Limitations, fleet.Limitation{Code: LimitationDerivedNameConsumersUnresolved, Source: limitationSource,
 			Message: strconv.Itoa(n) + " " + words.Plural(n, "dependency names", "dependencies name") + " " + string(changed) +
 				" only by a ref that did not resolve, so Pacto cannot tell whether " + words.Plural(n, "it consumes", "they consume") + " it"})
 	}
 	if withPolicy {
-		note("POLICY_REF_CONSUMERS_UNRESOLVED", fleet.RelationshipPolicyRef, "policy references", "check against")
+		note(LimitationPolicyRefConsumersUnresolved, fleet.RelationshipPolicyRef, "policy references", "check against")
 	}
 }
 
@@ -1431,46 +1455,67 @@ func unionConsumers(graph *fleet.GraphResult, changed fleet.ServiceKey, observed
 }
 
 // consumerImpact builds the affected-consumer record for one consumer of the
-// changed service's new revision.
+// changed service's new revision. Its path is the shortest walk to changed.
 func consumerImpact(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newBundle *contract.Bundle, observedEdges []resolvedObservedEdge) AffectedConsumer {
 	newVersion := newBundle.Contract.Service.Version
-	c, stale := consumerBase(snap, node.key, changed, observedEdges)
-	c.Service, c.Depth, c.Direct, c.Path = node.name, node.depth, node.depth == 1, pathConsumerFirst(node.path)
+	c, _, _ := consumerEdges(snap, changed, node, newVersion, observedEdges, func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (string, string) {
+		verdict := compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared)
+		if len(refs) == 0 {
+			return verdict, ""
+		}
+		// Pacto judges the consumer's configuration-reference values against
+		// the new revision's schema itself; with a dependency too, the check
+		// that accepts the change least speaks, so a range match never masks
+		// values the new schema rejects.
+		v, note := worstPerRevision(snap, refs, newBundle, revisionConfigRefVerdict)
+		if !hasDeclared || verdictRank(v) > verdictRank(verdict) {
+			verdict = v
+		}
+		return verdict, note
+	})
+	c.Path = pathConsumerFirst(node.path)
+	return c
+}
 
-	rel, hasDeclared, observed, seen, refs := edgeEvidence(snap, node.key, changed, newVersion, observedEdges)
+// consumerEdges is the part of a consumer's record the contract change and
+// the event answers share: who the consumer is ([consumerBase]), the edges
+// that make it one (Via, Compatibility, Required), and how much they say
+// (Provenance, Confidence). judge grades the declared edges into the verdict
+// and note before inferred evidence is weighed, so an inferred-only consumer
+// still reads unknown. declared and seen report a declared edge (dependency or
+// configuration reference) and a runtime call. Required is the direct declared edge's flag; Path is
+// left to the caller, because the two answers justify it differently.
+func consumerEdges(snap *fleet.FleetSnapshot, changed fleet.ServiceKey, node consumerNode, newVersion string, observedEdges []resolvedObservedEdge,
+	judge func(rel fleet.Relationship, hasDeclared bool, refs []fleet.Relationship) (verdict, note string)) (c AffectedConsumer, declared, seen bool) {
+	c, stale := consumerBase(snap, node.key, changed, observedEdges)
+	c.Service, c.Depth, c.Direct = node.name, node.depth, node.depth == 1
+	var hasDeclared, observedFresh bool
+	var rel fleet.Relationship
+	var refs []fleet.Relationship
 	// The observedEdges slice is empty unless the caller opted in and the endpoints
 	// resolved to unique domain-qualified keys, so `observed` is already gated.
 	// Only a fresh observed call corroborates; a stale one still makes the
 	// caller a consumer (seen) and lowers its confidence below.
-	observedCounted := observed
-	c.Required = rel.Required
-	c.Compatibility = rel.Compatibility
-	c.CompatibilityVerdict = compatibilityVerdict(rel.Compatibility, newVersion, hasDeclared)
+	rel, hasDeclared, observedFresh, seen, refs = edgeEvidence(snap, node.key, changed, newVersion, observedEdges)
+	c.Required, c.Compatibility = rel.Required, rel.Compatibility
+	c.CompatibilityVerdict, c.Note = judge(rel, hasDeclared, refs)
 	if hasDeclared {
 		c.Via = append(c.Via, fleet.RelationshipDependency)
 	}
 	if len(refs) > 0 {
 		c.Via = append(c.Via, fleet.RelationshipConfigRef)
-		// Pacto judges the consumer's configuration-reference values against
-		// the new revision's schema itself; with a dependency too, the check
-		// that accepts the change least speaks, so a range match never masks
-		// values the new schema rejects.
-		v, note := configRefVerdict(snap, refs, newBundle)
-		if !hasDeclared || verdictRank(v) > verdictRank(c.CompatibilityVerdict) {
-			c.CompatibilityVerdict = v
-		}
-		c.Note, hasDeclared = note, true
 	}
 	if seen {
 		c.Via = append(c.Via, fleet.ProvenanceObserved)
 	}
-	c.Provenance = provenance(hasDeclared, seen)
-	c.Confidence = confidence(node.depth, hasDeclared, contract.IsRange(rel.Compatibility), observedCounted)
-	inferredOnly(snap, &c, node, hasDeclared || seen)
+	declared = hasDeclared || len(refs) > 0
+	c.Provenance = provenance(declared, seen)
+	c.Confidence = confidence(node.depth, declared, contract.IsRange(rel.Compatibility), observedFresh)
+	inferredOnly(snap, &c, node, declared || seen)
 	if stale {
 		c.Confidence = ConfidenceUnknown
 	}
-	return c
+	return c, declared, seen
 }
 
 // inferredOnly adds the inferred evidence of node to c: it is listed in Via,

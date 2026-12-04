@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/words"
 )
@@ -376,26 +375,10 @@ func observationSources(snap *fleet.FleetSnapshot, traces bool) []string {
 // eventConsumer is the record for one consumer of an event's subject.
 func eventConsumer(snap *fleet.FleetSnapshot, subject fleet.ServiceKey, node consumerNode, observed []resolvedObservedEdge,
 	effects map[fleet.ServiceKey]effectPath, uses []fleet.OfferingUse) AffectedConsumer {
-	c, stale := consumerBase(snap, node.key, subject, observed)
-	c.Service, c.Depth, c.Direct = node.name, node.depth, node.depth == 1
-	rel, hasDeclared, observedFresh, seen, refs := edgeEvidence(snap, node.key, subject, "", observed)
-	c.Compatibility, c.CompatibilityVerdict = rel.Compatibility, CompatibilityUnknown
-	if hasDeclared {
-		c.Via = append(c.Via, fleet.RelationshipDependency)
-	}
-	if len(refs) > 0 {
-		c.Via = append(c.Via, fleet.RelationshipConfigRef)
-	}
-	if seen {
-		c.Via = append(c.Via, fleet.ProvenanceObserved)
-	}
-	declared := hasDeclared || len(refs) > 0
-	c.Provenance = provenance(declared, seen)
-	c.Confidence = confidence(node.depth, declared, contract.IsRange(rel.Compatibility), observedFresh)
-	inferredOnly(snap, &c, node, declared || seen)
-	if stale {
-		c.Confidence = ConfidenceUnknown
-	}
+	c, declared, seen := consumerEdges(snap, subject, node, "", observed, func(fleet.Relationship, bool, []fleet.Relationship) (string, string) {
+		// An event changes no contract, so no range can be checked against it.
+		return CompatibilityUnknown, ""
+	})
 	ep, ok := effects[node.key]
 	if !ok || (seen && !declared && effectRank(EffectUnknown) > effectRank(ep.effect)) {
 		// An observed call no declared edge explains is a path too: nothing
@@ -407,7 +390,8 @@ func eventConsumer(snap *fleet.FleetSnapshot, subject fleet.ServiceKey, node con
 	for i, k := range ep.path {
 		c.Path[i] = string(k)
 	}
-	// The shortest breaks path is the direct hop exactly when it is required.
+	// The shortest breaks path is the direct hop exactly when it is required,
+	// which is consumerEdges' Required read off the graph walk instead.
 	c.Required = c.Effect == EffectBreaks && len(ep.path) == 2
 	c.Note = effectNote(c.Effect, len(ep.path) == 2)
 	c.Resources, c.ResourcesTotal = resourcesOf(uses, string(node.key))

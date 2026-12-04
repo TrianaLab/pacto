@@ -1131,10 +1131,10 @@ func TestConfigRefVerdict(t *testing.T) {
 		"a": rev(map[string]any{"size": "small"}), "b": rev(map[string]any{"size": "medium"}),
 	}}
 	edge := func(rk fleet.RevisionKey) fleet.Relationship { return fleet.Relationship{FromRevision: rk, To: "db"} }
-	if v, note := configRefVerdict(snap, []fleet.Relationship{edge("a"), edge("b")}, provider); v != CompatibilityIncompatible || !strings.Contains(note, "/size") {
+	if v, note := worstPerRevision(snap, []fleet.Relationship{edge("a"), edge("b")}, provider, revisionConfigRefVerdict); v != CompatibilityIncompatible || !strings.Contains(note, "/size") {
 		t.Errorf("worst revision: %s %q", v, note)
 	}
-	if v, _ := configRefVerdict(snap, []fleet.Relationship{edge("a"), edge("a")}, provider); v != CompatibilityCompatible {
+	if v, _ := worstPerRevision(snap, []fleet.Relationship{edge("a"), edge("a")}, provider, revisionConfigRefVerdict); v != CompatibilityCompatible {
 		t.Errorf("one revision with two edges: %s", v)
 	}
 

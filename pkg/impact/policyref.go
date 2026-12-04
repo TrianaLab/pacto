@@ -29,28 +29,6 @@ func policyReferrers(snap *fleet.FleetSnapshot, changed fleet.ServiceKey) map[fl
 	return out
 }
 
-// policyRefVerdict checks each referring revision's contract against the
-// policy the provider's new revision publishes. The revision that accepts it
-// least speaks for the referrer, as with dependency ranges.
-func policyRefVerdict(snap *fleet.FleetSnapshot, refs []fleet.Relationship, provider *contract.Bundle) (verdict, note string) {
-	byRev := map[fleet.RevisionKey][]string{}
-	var order []fleet.RevisionKey
-	for _, r := range refs {
-		if byRev[r.FromRevision] == nil {
-			order = append(order, r.FromRevision)
-		}
-		byRev[r.FromRevision] = append(byRev[r.FromRevision], r.To)
-	}
-	slices.Sort(order)
-	for i, rk := range order {
-		v, n := revisionPolicyVerdict(snap.Revisions[rk], byRev[rk], provider)
-		if i == 0 || verdictRank(v) > verdictRank(verdict) {
-			verdict, note = v, n
-		}
-	}
-	return verdict, note
-}
-
 // revisionPolicyVerdict checks rev's contract document against the policies
 // it names that reference provider, resolved to provider's new revision. It
 // is unknown when the document or the policy cannot be read, and says why.
@@ -113,7 +91,7 @@ func (r *Result) addPolicyReferrers(snap *fleet.FleetSnapshot, changed fleet.Ser
 			c.Confidence = ConfidenceUnknown
 		}
 		c.Via = []string{fleet.RelationshipPolicyRef}
-		c.CompatibilityVerdict, c.Note = policyRefVerdict(snap, refs[k], provider)
+		c.CompatibilityVerdict, c.Note = worstPerRevision(snap, refs[k], provider, revisionPolicyVerdict)
 		c.policyVerdict = c.CompatibilityVerdict
 		if c.policyVerdict == CompatibilityUnknown {
 			unchecked++
@@ -121,7 +99,7 @@ func (r *Result) addPolicyReferrers(snap *fleet.FleetSnapshot, changed fleet.Ser
 		r.mergeConsumer(c)
 	}
 	if unchecked > 0 {
-		r.Limitations = append(r.Limitations, fleet.Limitation{Code: "POLICY_REFERRERS_UNCHECKED", Source: limitationSource,
+		r.Limitations = append(r.Limitations, fleet.Limitation{Code: LimitationPolicyReferrersUnchecked, Source: limitationSource,
 			Message: strconv.Itoa(unchecked) + " " + words.Plural(unchecked, "service that references", "services that reference") + " " + string(changed) +
 				" could not be checked against its new policy, so whether the change breaks " + words.Plural(unchecked, "it", "them") + " is unknown"})
 	}
