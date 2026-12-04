@@ -417,6 +417,13 @@ kubeconfig_private() {
   pass "no Pacto ServiceAccount and nothing in $APP_NS may read $* in $ENVNS"
 }
 # vc ARGS... — kubectl against the virtual cluster through the port-forward.
+# member_diag — what the member's promoter did: its Stages, its placement
+# state and the tail of its log, printed before a member check fails.
+member_diag() {
+  echo "  -- member Stages:"; vc get stages.delivery.pacto.trianalab.io -A -o wide 2>&1 | sed 's/^/    /'
+  echo "  -- member placement state:"; vc -n pacto-delivery get configmap -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, d: (.data // {} | keys)}]' 2>&1 | sed 's/^/    /'
+  echo "  -- member promoter log:"; vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=80 2>&1 | sed 's/^/    /'
+}
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
 
 # joined ENV OP — the member joined with no person: pacto cluster list reads
@@ -458,7 +465,7 @@ phase_create() {
   section "CREATE (trust): the member verifies what it applies against the hub's trusted root"
   TIMING_PHASE=trust
   verified() { vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>/dev/null | jq -e 'any(.items[]; .spec.verify.secretRef == null and .spec.verify.trustedRootSecretRef.name != null)' >/dev/null; }
-  eventually 120 verified || fail "the member created no OCIRepository verifying against a trusted root: $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, v: .spec.verify}]')"
+  eventually 120 verified || { member_diag; fail "the member created no OCIRepository verifying against a trusted root: $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, v: .spec.verify}]')"; }
   pass "the member's OCIRepository $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json | jq -r 'first(.items[] | select(.spec.verify.trustedRootSecretRef != null) | "\(.metadata.namespace)/\(.metadata.name) trustedRootSecretRef \(.spec.verify.trustedRootSecretRef.name)")')"
   payments_publish 0.9.1 "$(env_entry "$ENV" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')"
   never_applied() {
