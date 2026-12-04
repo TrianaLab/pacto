@@ -44,4 +44,4 @@
 <Fig question="What changed from {a} to {b}?" {answer} long>
   <div class="vdiff">{#each sections as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{text(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<span class="more">{arr.length - 8} more in the table view</span>{/if}{#if !arr.length}<span class="more">none</span>{/if}</section>{/each}</div>
 </Fig>
-<Tv n="{rows.length} changes"><Table {cols} {rows} {page} label="Changes in range" /></Tv>
+<Tv n={plural(rows.length, 'change')}><Table {cols} {rows} {page} label="Changes in range" /></Tv>

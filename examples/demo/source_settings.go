@@ -1,9 +1,16 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // The demo installation's settings history (511-S9): three signed settings
@@ -41,4 +48,81 @@ func demoSettingsHistory() []block.Block {
 			Provenance: block.Provenance{Signer: demoSettingsSigners[i]}}
 	}
 	return out
+}
+
+// demoAgentAccess is the installation's agent access (511-S9): one signed
+// document per set of agent identities, as GET /api/block/list?kind=agent-access
+// answers them. Settings lists each with its Revoke, which plans the
+// document's removal through the kernel.
+func demoAgentAccess() []block.Block {
+	docs := []struct{ name, doc string }{
+		{"read-only", "identities: [agent:claude@northwind.example, agent:copilot@northwind.example]\ntools: [pacto_block_list, pacto_block_get, pacto_fleet_search]\nnamespaces: [\"*\"]\n"},
+		{"authoring", "identities: [agent:claude@northwind.example]\ntools: [pacto_block_list, pacto_block_get, pacto_block_plan, pacto_fleet_search]\nnamespaces: [payments]\n"},
+	}
+	out := make([]block.Block, len(docs))
+	for i, d := range docs {
+		tag := d.name + "-1"
+		out[i] = block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.AgentAccessRepository, Version: tag, Digest: makerDigest("agent-access " + tag)},
+			Kind: block.KindAgentAccess, Name: d.name, Version: tag, Files: map[string][]byte{"agent-access.yaml": []byte(d.doc)},
+			Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+	}
+	return out
+}
+
+// demoDocumentNoPublish is why the tab publishes no settings or agent access
+// for an agent: an agent's draft needs a person to sign it, and nobody signs
+// in the demo.
+const demoDocumentNoPublish = "the demo publishes the installation's own documents only with a person's signature, and nobody signs in the demo"
+
+// demoDocumentPlanner plans one of the installation's own documents in the
+// tab (settings, agent access) as a real installation does: the document's
+// own checks, the keys it changes against the newest one in the tab's
+// history and those only a person changes (SettingNeedsPerson); a removal
+// the kernel lets through plans the empty declaration. The tab signs nothing.
+type demoDocumentPlanner struct{ kind block.Kind }
+
+// demoDocDetail is the plan detail the dashboard reads by its JSON shape.
+type demoDocDetail struct {
+	Changed     []string `json:"changed"`
+	NeedsPerson []string `json:"needsPerson,omitempty"`
+}
+
+func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
+		return block.Plan{Name: c.Name, IntentDigest: digestOf("removed " + string(p.kind) + "/" + c.Name), Detail: demoDocDetail{Changed: []string{}}}, nil
+	}
+	if c.Edit == nil || c.Edit.Values == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else")
+	}
+	doc := block.DocumentOf(p.kind)
+	changed := block.ChangedKeys(p.was(c.Name), c.Edit.Values)
+	who := block.Covered(block.SensitiveKeys(doc), changed)
+	decl, _ := yaml.Marshal(c.Edit.Values) // decoded values always marshal
+	out := block.Plan{Name: c.Name, Declarations: decl, IntentDigest: digestOf(string(p.kind) + "\n" + string(decl)),
+		Refusals: block.CheckDocument(ctx, doc, c.Edit.Values), Detail: demoDocDetail{Changed: changed, NeedsPerson: who}}
+	if len(who) > 0 {
+		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
+	}
+	return out, nil
+}
+
+// was is the newest document of the kind named name in the tab's history.
+func (p demoDocumentPlanner) was(name string) map[string]any {
+	var out map[string]any
+	for _, b := range append(demoSettingsHistory(), demoAgentAccess()...) {
+		if b.Kind == p.kind && (p.kind == block.KindSettings || b.Name == name) {
+			// decoded as the values a plan carries (JSON numbers), so an unchanged number is not a change
+			var doc map[string]any
+			_ = yaml.Unmarshal(b.Files[string(p.kind)+".yaml"], &doc) // the demo's own documents decode
+			raw, _ := json.Marshal(doc)
+			_ = json.Unmarshal(raw, &out)
+			return out
+		}
+	}
+	return nil
+}
+
+// Publish writes nothing: the tab signs nothing.
+func (demoDocumentPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoDocumentNoPublish)
 }

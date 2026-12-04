@@ -41,7 +41,7 @@ func TestStageChainsForkCycleAndDepth(t *testing.T) {
 		got[fmt.Sprint(c.envs)] = true
 	}
 	expect(t, len(got) == 4 && got["[test prod-eu]"] && got["[test prod-us]"] && got["[edge/staging prod]"] && got["[elsewhere prod]"], "chains: %v", got)
-	ls, on := deliveryLadders([]delivery.StageObject{notify}, nil, nil)
+	ls, on := deliveryLadders([]delivery.StageObject{notify}, nil, nil, nil)
 	expect(t, len(ls) == 1 && ls[0].Services == 1 && ls[0].Segments[0].Stages == 1 && len(on) == 1, "remote ladder: %+v %v", ls, on)
 
 	var deep []delivery.StageObject
@@ -83,7 +83,7 @@ func TestDeliveryLaddersProvenanceOrderAndColour(t *testing.T) {
 	v := &delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "test", Source: "the chart value"}, {Name: "prod", Upstream: "test", Source: "the chart value"},
 		{Name: "edge", Upstream: "prod"}},
 		Confirmed: []delivery.LadderRung{{Name: "preview", Upstream: "test", Source: "namespaces *-preview", Provenance: delivery.RungConfirmed}}}
-	ls, on := deliveryLadders(stages, nil, v)
+	ls, on := deliveryLadders(stages, nil, v, nil)
 	var ids []string
 	for i, l := range ls {
 		ids = append(ids, l.ID)
@@ -111,7 +111,7 @@ func TestDeliveryLaddersCapped(t *testing.T) {
 	for i := range maxLadders + 2 {
 		many = append(many, ladderStage("s", fmt.Sprintf("a%d", i), ""), ladderStage("s", fmt.Sprintf("b%d", i), fmt.Sprintf("a%d", i)))
 	}
-	ls, _ := deliveryLadders(many, nil, nil)
+	ls, _ := deliveryLadders(many, nil, nil, nil)
 	expect(t, len(ls) == maxLadders, "capped: %d", len(ls))
 }
 
@@ -136,7 +136,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "old"}, Spec: delivery.OperationSpec{Stage: "orders"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Verdicts: []delivery.Verdict{{Gate: delivery.GateContract, Result: delivery.Fail}}}},
 	}
-	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops))
+	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops), nil)
 	var types []string
 	got := map[string]SegmentGate{}
 	for _, g := range seg.Gates {
@@ -150,10 +150,29 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	expect(t, got[GateTypeVuln].Rule == "No open vulnerability at or above critical in a signed scan no older than 168h (on 1 of 3 Stages)", "vuln: %+v", got[GateTypeVuln])
 	expect(t, got[GateTypeSoak].Rule == "Judged over 2h after release (on 1 of 3 Stages)" && got[GateTypeReadiness].Stages == 3, "soak and readiness: %+v", got)
 
-	expect(t, stageGates(&loose, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil))
-	expect(t, stageGates(&newer, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil))
+	// The readiness gate names the minimum the Stages' contracts declare (D-82.1); one that differs says so
+	key := func(st *delivery.StageObject) string { return delivery.StageKey(st.Metadata, st.Metadata.Name) }
+	mins := map[string]int{key(&strict): 70, key(&loose): 70, key(&newer): 70}
+	readiness := func() SegmentGate {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, nil, mins).Gates {
+			if g.Type == GateTypeReadiness {
+				return g
+			}
+		}
+		return SegmentGate{}
+	}
+	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70", "readiness names its minimum: %+v", readiness())
+	mins[key(&newer)] = 80
+	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70 to 80, by Stage", "differing minimums name their range: %+v", readiness())
+	// a contract with no readiness is unknown there and leaves the minimum the others declare
+	mins[key(&newer)] = 70
+	delete(mins, key(&loose))
+	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70; unknown on the 1 whose contract declares no readiness", "an undeclared readiness: %+v", readiness())
+
+	expect(t, stageGates(&loose, nil, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil, nil))
+	expect(t, stageGates(&newer, nil, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil, nil))
 	auto := ladderStage("x", "test", "")
-	expect(t, len(stageGates(&auto, nil)) == 2 && stageGates(&auto, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil))
+	expect(t, len(stageGates(&auto, nil, nil)) == 2 && stageGates(&auto, nil, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil, nil))
 }
 
 func TestGateTypeOfVerdict(t *testing.T) {
@@ -262,4 +281,20 @@ func TestEnvironmentsFoldPactoItselfApart(t *testing.T) {
 	none := startDeliveryWith(t, f, Options{Auth: auth}, true, nil)
 	_, body = call(t, http.MethodGet, none+"/api/delivery/environments", nil)
 	expect(t, body["pacto"] == nil, "no namespace known: %v", body["pacto"])
+}
+
+// TestReadinessMinimums: a production Stage's gate names the minimum its
+// contract declares, 100 when readiness has no minScore; a Stage outside
+// production, or whose contract declares no readiness, names none.
+func TestReadinessMinimums(t *testing.T) {
+	prod, test, bare := ladderStage("payments", "prod", ""), ladderStage("payments", "test", ""), ladderStage("orders", "prod", "")
+	prod.Status.Pointer, test.Status.Pointer, bare.Status.Pointer = dRun, dRun, "sha256:other"
+	key := func(st delivery.StageObject) string { return delivery.StageKey(st.Metadata, st.Metadata.Name) }
+	seventy := 70
+	f := &fakeDelivery{readiness: &contract.Readiness{MinScore: &seventy}}
+	got := readinessMinimums(context.Background(), f, []delivery.StageObject{prod, test, bare}, []string{"prod"})
+	expect(t, len(got) == 1 && got[key(prod)] == 70, "only the production Stage whose contract declares readiness: %v", got)
+	f.readiness = &contract.Readiness{}
+	got = readinessMinimums(context.Background(), f, []delivery.StageObject{prod}, []string{"prod"})
+	expect(t, got[key(prod)] == 100, "no minScore is 100: %v", got)
 }

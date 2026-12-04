@@ -1080,6 +1080,9 @@ type publishedInput struct {
 	Service string `query:"service" doc:"Keep only the versions of the service with exactly this name; it narrows counts too"`
 	Domain  string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Signed  string `query:"signed" enum:"yes,no,unknown" doc:"yes: keep only the services whose every version is signed; no: keep only the services with an unsigned version, and only those versions; unknown: keep only the services with no unsigned version and a version whose signature Pacto cannot tell, and only those versions"`
+	// The Showing filter of Delivery's Now page, so Published keeps the
+	// teams the reader chose there.
+	ShowingInput
 }
 
 type publishedOutput struct {
@@ -1088,6 +1091,7 @@ type publishedOutput struct {
 		Services []PublishedService `json:"services"`
 		Page     Page               `json:"page" doc:"Which services this page holds; offset and limit count services"`
 		Counts   PublishedCounts    `json:"counts" doc:"Over every page after q, service and domain, before signed"`
+		Showing
 	}
 }
 
@@ -1117,10 +1121,13 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	if err != nil {
 		return nil, err
 	}
+	out := &publishedOutput{}
+	if stages, _, out.Body.Showing, err = s.showing(ctx, in.ShowingInput, stages, nil); err != nil {
+		return nil, err
+	}
 	// First where each digest stands, which costs nothing; then only the
 	// page's artifacts are read.
 	byService, readFrom := publishedDigests(stages, in.Q, in.Service, in.Domain)
-	out := &publishedOutput{}
 	out.Body.Counts = countPublished(byService)
 	for svc, vs := range byService {
 		if in.Signed != "" {
@@ -1330,6 +1337,9 @@ type historyInput struct {
 	CorrelationID string `query:"correlationID" doc:"Keep only changes with exactly this correlation id. It narrows the timeline too"`
 	At            string `query:"at" doc:"RFC 3339 time, or a duration before now such as 2h: also say which revision each Stage on this page ran at that time, from its signed records (see at in the answer); the histories keep only changes at or before it. It takes no since, until, timed, cause, correlationID or changes"`
 	Changes       bool   `query:"changes" doc:"Without a stage: page the changes of every Stage that matches, newest first (finished, else applied, else since), instead of the Stages. page then counts changes, histories holds only the Stages with a change on this page, each with those changes, and entriesPage says how many of the Stage's changes this page holds out of its total"`
+	// Without a stage: the Showing filter of Delivery's Now page, so History
+	// keeps the teams the reader chose there.
+	ShowingInput
 	// With a Stage, the page is of its changes; without, of Stages, each
 	// with its newest changes.
 	PageQuery
@@ -1374,6 +1384,7 @@ type historyOutput struct {
 		// Repositories with versions give each digest's pull reference.
 		Repositories map[string]string `json:"repositories,omitempty" doc:"The repository (no scheme, no tag) each artifact digest named here was read from, when it could be told"`
 		Labels
+		Showing
 	}
 }
 
@@ -1585,6 +1596,9 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 	}
 	stages, ops, l, f, err := s.listsAll(ctx, api, true)
 	if err != nil {
+		return nil, false, nil, err
+	}
+	if stages, ops, out.Body.Showing, err = s.showing(ctx, in.ShowingInput, stages, ops); err != nil {
 		return nil, false, nil, err
 	}
 	stages = filter(stages, func(st delivery.StageObject) bool {

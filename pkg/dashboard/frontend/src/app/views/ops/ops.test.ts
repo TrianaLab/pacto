@@ -30,6 +30,8 @@ describe('ops helpers', () => {
     expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX recorded', 'published', 'stored']);
     expect(actGroup('vexAttached')).toBe('pub');
     expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
+    expect(audObjHref({ kind: 'application/vnd.pacto.settings.v1+yaml', object: 'pacto-settings', repository: 'pacto-settings' } as never)).toBe('#/settings');
+    expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As');
   });
 });
 

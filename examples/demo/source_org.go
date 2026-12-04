@@ -113,7 +113,7 @@ func orgTarget(s orgSvc, namespace, env, region string, m int, at time.Time) fle
 		ResolvedRef: orgRegistry + s.Name + ":" + v, Compliance: fleet.StatusCompliant,
 		Coverage: &fleet.Coverage{Evaluated: 5, Required: 5}, EvidenceAt: &at, ReconciledAt: &at,
 		Labels:          map[string]string{"env": env, "region": region, "app.kubernetes.io/name": s.Name, "team": s.Team, fleet.TargetEnvironmentLabel: env},
-		ObservedRuntime: map[string]any{"replicas": 1 + (s.I+m)%4, "image": "registry.example/" + s.Domain + "/" + s.Name + ":" + v}}
+		ObservedRuntime: map[string]any{"replicas": 1 + (s.I+m)%4, "image": "ghcr.io/acme/" + s.Domain + "/" + s.Name + ":" + v}}
 }
 
 // orgStats are the run records of the generated services over the last two

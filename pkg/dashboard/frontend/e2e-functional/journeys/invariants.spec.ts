@@ -12,12 +12,14 @@ const between = (t: string, a: string, b: string) => { const i = t.indexOf(a); i
 const moves = (t: string) => [...t.matchAll(/^([a-z][\w-]*) (\d+\.\d+\.\d+) → ([\w./-]+)/gm)].map((m) => `${m[1]} ${m[2]} → ${m[3]}`);
 const semver = (v: string) => v.split('.').map(Number).reduce((a, n) => a * 1000 + n, 0);
 
-// every History row over every page
-async function historyRows(page: Page, hash = '#/delivery/history') {
+// a History entry still in flight says so ("svc 1.2.0 → env · ⧗ not finished yet"): it is listed, never as shipped
+const finished = (t: string) => t.replace(/^.* → .*\n\s*⧗\s*\n\s*not finished yet$/gm, '');
+// every History row over every page; shipped: only the changes that ended
+async function historyRows(page: Page, hash = '#/delivery/history', shipped = false) {
   await open(page, hash);
   const rows: string[] = [];
   for (let i = 0; i < 10; i++) {
-    rows.push(...moves(await text(page)));
+    rows.push(...moves(shipped ? finished(await text(page)) : await text(page)));
     const next = view(page).locator('button[aria-label="Next page"]:not([disabled])').filter({ visible: true }).first();
     if (!(await next.count())) break;
     const before = await text(page);
@@ -34,8 +36,8 @@ test.describe('UC-FEED', () => {
     const t = await text(page);
     const needs = moves(between(t, '\nNeeds you', '\nJust now'));
     expect(needs.length, 'Needs you lists versioned changes').toBeGreaterThan(0);
-    const shipped = new Set([...moves(between(t, '\nJust now', 'All history')), ...(await historyRows(page))]);
-    await known('D-207', async () => expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in Just now or History').toEqual([]));
+    const shipped = new Set([...moves(between(t, '\nJust now', 'All history')), ...(await historyRows(page, '#/delivery/history', true))]);
+    expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in Just now or History').toEqual([]);
   });
   test('[UC-FEED] edge: the History environment filter keeps the rows of that environment (delivery-08)', async ({ page }) => {
     const all = await historyRows(page);
@@ -48,18 +50,17 @@ test.describe('UC-FEED', () => {
       const kept = moves(await text(page));
       if (!kept.length || kept.some((r) => !r.endsWith(`→ ${e}`))) lost.push(`${e}: ${all.filter((r) => r.endsWith(`→ ${e}`)).length} rows, its first page shows ${kept.length}`);
     }
-    await known('D-208', async () => expect(lost, 'environments whose filter loses their rows').toEqual([]));
+    expect(lost, 'environments whose filter loses their rows').toEqual([]);
   });
   test('[UC-FEED] edge: the History pager range equals the rows on the page and counts changes (delivery-09)', async ({ page }) => {
     await open(page, '#/delivery/history');
     const t = await text(page);
-    const m = t.match(/(\d+)–(\d+) of (\d+) (\w+)/);
+    // the range alone, as the mockup's History pager reads it, or with the word it counts
+    const m = t.match(/(\d+)–(\d+) of (\d+)(?: (\w+))?/);
     expect(m, 'History shows a pager range').toBeTruthy();
     const rows = moves(t).length + [...t.matchAll(/^[a-z][\w-]* → [\w./-]+/gm)].length;
-    await known('D-209', async () => {
-      expect(rows, `the page shows the ${+m![2] - +m![1] + 1} rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
-      expect(m![4], 'the pager counts changes').not.toMatch(/Stages?/);
-    });
+    expect(rows, `the page shows the ${+m![2] - +m![1] + 1} rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
+    expect(m![4] ?? '', 'the pager counts changes').not.toMatch(/Stages?/);
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');
@@ -67,7 +68,7 @@ test.describe('UC-FEED', () => {
     for (const tab of ['History', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(`/delivery/${tab.toLowerCase()}`));
-      await known('D-210', async () => expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 }));
+      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 });
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
@@ -87,23 +88,24 @@ test.describe('UC-FEED', () => {
       if (miss.length) bad.push(`${k} lacks ${miss.join(', ')}`);
       if (/As far as it goes/.test(t)) bad.push(`${k} waits yet says "As far as it goes"`);
     }
-    await known('D-211', async () => expect(bad, 'waiting chips whose preview is incomplete or says it went as far as it goes').toEqual([]));
+    expect(bad, 'waiting chips whose preview is incomplete or says it went as far as it goes').toEqual([]);
   });
   test('[UC-FEED] edge: Delivery names its ladder rule in words, never a raw chart path (delivery-18)', async ({ page }) => {
     await open(page, '#/delivery');
-    await known('D-212', async () => expect((await text(page)).match(/the chart value [a-z]+(?:\.[a-zA-Z]+)+/g) ?? [], 'raw config paths').toEqual([]));
+    expect((await text(page)).match(/the chart value [a-z]+(?:\.[a-zA-Z]+)+/g) ?? [], 'raw config paths').toEqual([]);
   });
 });
 
 // ---- Contracts ----
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: every version the Audit log names opens its revision (contracts-05)', async ({ page }) => {
-    await open(page, '#/audit');
+    // the publishes name each version as name@version
+    await open(page, '#/audit?act=published');
     const named = [...new Set([...(await text(page)).matchAll(/\b([a-z][a-z0-9-]+)@(?:ref-)?(\d+\.\d+\.\d+)/g)].map((m) => `${m[1]}/v/${m[2]}`))].slice(0, 5);
     expect(named.length, 'the Audit log names versions').toBeGreaterThan(0);
     const closed: string[] = [];
     for (const n of named) { await open(page, `#/services/${n}`); const t = await text(page); if (/not found|No service named/i.test(t) || !t.includes(n.split('/v/')[1])) closed.push(n); }
-    await known('D-213', async () => expect(closed, 'Audit log versions that do not open').toEqual([]));
+    expect(closed, 'Audit log versions that do not open').toEqual([]);
   });
   test('[UC-CONTRACT] edge: the dependency filter counts add up to the dependencies (contracts-20)', async ({ page }) => {
     await open(page, '#/services/payments-service/contract');
@@ -112,7 +114,7 @@ test.describe('UC-CONTRACT', () => {
     const total = +(t.match(/^(\d+) ·/)?.[1] ?? NaN);
     const counts = ['in range', 'out of range', 'unknown', 'unresolved'].map((k) => +(t.match(new RegExp(`${k}\\n(\\d+)`))?.[1] ?? NaN));
     expect(total, 'the fold names its dependency count').toBeGreaterThan(0);
-    await known('D-214', async () => expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total));
+    expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
   });
   test('[UC-CONTRACT] edge: the contract page and the service page agree on what is observed (contracts-31)', async ({ page }) => {
     const obs = (t: string, h: string) => (between(t, h, '\n').match(/· ([^·]*?(?:observed|nothing observed))/)?.[1] ?? '').trim();
@@ -123,7 +125,7 @@ test.describe('UC-CONTRACT', () => {
       expect(v, `${s}: the service page says what is observed`).not.toBe('');
       if (c !== v) off.push(`${s}: contract "${c}", service "${v}"`);
     }
-    await known('D-215', async () => expect(off, 'services whose two pages disagree').toEqual([]));
+    expect(off, 'services whose two pages disagree').toEqual([]);
   });
   test('[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare (contracts-04)', async ({ page }) => {
     await open(page, '#/services/payments-service/contract');
@@ -136,27 +138,31 @@ test.describe('UC-CONTRACT', () => {
       const a = view(page).locator('input[name="a"]').first();
       await a.fill(o); await a.press('Enter');
       await expect(page).toHaveURL(/compare=/);
-      if (!(await view(page).getByText(/What changed from/).first().isVisible({ timeout: 3000 }).catch(() => false))) dead.push(o);
+      // isVisible does not wait: the compare draws after the hash changes
+      if (!(await view(page).getByText(/What changed from/).first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) dead.push(o);
     }
-    await known('D-216', async () => expect(dead, 'picker options that open no compare').toEqual([]));
+    expect(dead, 'picker options that open no compare').toEqual([]);
   });
   test('[UC-CONTRACT] edge: Retire refuses with VersionInUse counting the same consumers it lists (contracts-18)', async ({ page }) => {
     await open(page, '#/services/payments-service');
     await view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first().click();
     await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire version/ }).first().click();
+    // the plan is read after the dialog opens: wait for its refusal
+    await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
     const t = await dialog(page).innerText();
-    expect(t, 'Retire refuses with VersionInUse').toContain('VersionInUse');
     const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
-    await known('D-218', async () => expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed));
+    // uses Pacto could not read are unknown: the dialog then claims no count
+    if (/could not be read/.test(t)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);
+    else expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed);
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
     await unfold(page);
     const t = between(await text(page), 'Infrastructure', 'To request another');
-    const claims = [...t.matchAll(/^([a-z][\w-]*) \^\d/gm)].map((m) => m[1]);
-    expect(claims.length, 'the service has claims').toBeGreaterThan(0);
+    const claims = await view(page).locator('#svc-infra li').count();
+    expect(claims, 'the service has claims').toBeGreaterThan(0);
+    expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims);
     await known('D-219', async () => {
-      expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims.length);
       expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);
     });
   });
@@ -168,7 +174,7 @@ test.describe('UC-HOME', () => {
     await open(page, '#/?show=all'); const base = strip(await text(page));
     await open(page, '#/?show=all&lens=inferred');
     await expect(view(page).getByText('Showing inferred services')).toBeVisible();
-    await known('D-217', async () => expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base));
+    expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base);
   });
 });
 
@@ -180,7 +186,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
     const revs = [...(await text(page)).matchAll(/^postgresql@(\d+\.\d+\.\d+)\npublished · (\d{4}-\d\d-\d\d \d\d:\d\d)/gm)].map((m) => ({ v: m[1], at: m[2] }));
     expect(revs.length, 'the offering lists its revisions').toBeGreaterThan(1);
     const byDate = [...revs].sort((a, b) => a.at.localeCompare(b.at)).map((r) => r.v);
-    await known('D-220', async () => expect(byDate, 'versions in publish order').toEqual([...byDate].sort((a, b) => semver(a) - semver(b))));
+    expect(byDate, 'versions in publish order').toEqual([...byDate].sort((a, b) => semver(a) - semver(b)));
   });
 });
 
@@ -192,7 +198,7 @@ test.describe('UC-MAP', () => {
     expect(groups.length, 'the map answers groups').toBeGreaterThan(0);
     expect(groups.reduce((a, g) => a + g.services, 0), 'the groups hold every service').toBe(r.body?.totals?.services);
     const catchAll = groups.filter((g) => /^\(/.test(g.key) && g.key !== '(external)' && g.services > 0).map((g) => g.label);
-    await known('D-221', async () => expect(catchAll.length, `catch-all domain groups (${catchAll.join(', ')})`).toBeLessThanOrEqual(1));
+    expect(catchAll.length, `catch-all domain groups (${catchAll.join(', ')})`).toBeLessThanOrEqual(1);
   });
 });
 
@@ -201,7 +207,7 @@ test.describe('UC-METRICS', () => {
     await open(page, '#/metrics');
     const t = await text(page);
     expect(t, 'the tiles show match and completeness').toMatch(/Declared ↔ observed match\n\d+%[^]*Contract completeness\n\d+%/);
-    await known('D-222', async () => expect(between(t, 'Is the fleet getting easier to check?', 'How long'), 'the chart has the records its tiles read').not.toMatch(/No coverage record/));
+    expect(between(t, 'Is the fleet getting easier to check?', 'How long'), 'the chart has the records its tiles read').not.toMatch(/No coverage record/);
   });
   test('[UC-METRICS] edge: the table view covers every change the chart counts (metrics-15)', async ({ page }) => {
     await open(page, '#/metrics');
@@ -210,7 +216,7 @@ test.describe('UC-METRICS', () => {
     await view(page).getByText('Search / table view').first().click();
     const rows = await view(page).locator('table tbody tr').filter({ visible: true }).evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => +(td.textContent || 0)).reduce((a, b) => a + b, 0)));
     expect(rows.length, 'the table has rows').toBeGreaterThan(0);
-    await known('D-223', async () => expect(rows.reduce((a, b) => a + b, 0), `the table's changes equal the chart's ${n}`).toBe(n));
+    expect(rows.reduce((a, b) => a + b, 0), `the table's changes equal the chart's ${n}`).toBe(n);
   });
 });
 

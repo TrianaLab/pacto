@@ -26,6 +26,8 @@
 //	         bundles and plan carried inline as configs, and evidence payloads
 //	         pinned to digests computed from the bundle bytes rather than read
 //	         back from a registry
+//
+//	index-tags  the entry count the demo's organization index holds once seeded
 package main
 
 import (
@@ -41,7 +43,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		exit(fmt.Errorf("usage: project bundles|helm|cluster|demo [flags]"))
+		exit(fmt.Errorf("usage: project bundles|helm|cluster|demo|index-tags [flags]"))
 	}
 	s := scenario.OperationalGraph
 	switch os.Args[1] {
@@ -53,8 +55,14 @@ func main() {
 		cluster(s, os.Args[2:])
 	case "demo":
 		demo(s, os.Args[2:])
+	case "index-tags":
+		n, err := s.ComposeIndexTags()
+		if err != nil {
+			exit(err)
+		}
+		fmt.Println(n)
 	default:
-		exit(fmt.Errorf("unknown subcommand %q: expected bundles, helm, cluster or demo", os.Args[1]))
+		exit(fmt.Errorf("unknown subcommand %q: expected bundles, helm, cluster, demo or index-tags", os.Args[1]))
 	}
 }
 

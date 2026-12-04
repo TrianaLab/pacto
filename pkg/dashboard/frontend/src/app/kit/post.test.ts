@@ -161,7 +161,7 @@ describe('acting safely', () => {
     actions.plan = async () => null;
     actions.confirm = async () => { throw new Error('refused: GATE_HELD'); };
     await openAct('apply:x');
-    expect(ui.dialog).toMatchObject({ kind: 'act', plan: { title: 'apply:x', plan: [], signed: false } });
+    expect(ui.dialog).toMatchObject({ kind: 'act', plan: { title: 'Pacto has no plan for this action', plan: [], signed: false } });
     closeDialog();
     toastAct('Done', 'a'); expect(ui.act).toEqual({ msg: 'Done', id: 'a' });
     await undoAct(); expect(ui.act).toBeNull();

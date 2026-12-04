@@ -8,6 +8,11 @@ export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
+// The kind a producer or source id names (crossplane-<kube-system UID> reads crossplane): the UID is an identity, never copy.
+export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '');
+// A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
+const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
+export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
 // The mockup's asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 // A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.

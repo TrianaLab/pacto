@@ -8,7 +8,7 @@
   import { probSpec, decSpec, fixAllSpec, promptOf, byPayoff, type Decision as KitDecision } from '../../kit/prompts.ts';
   import { scopeLabel } from '../../kit/scope.ts';
   import type { Problem } from '../../kit/prompts.ts';
-  import { reposOf, type Decision } from '../../data/api/home.ts';
+  import { reposOf, listPage, type Decision } from '../../data/api/home.ts';
   import { live } from '../../../lib/live.svelte.ts';
   // onhi is the mockup's meHi: the queue highlights its most important item on the map on arrival, hovering an item
   // highlights it and focusing one flies to it (pan); a decision has no service to show, so it clears the highlight
@@ -44,6 +44,9 @@
   const gapSpec = $derived(promptOf({ kind: 'repositories', name: (gap ?? []).slice(0, 5).join(', ') + (gapN > 5 ? ` and ${gapN - 5} more` : ''), goal: `Connect Pacto CI in ${plural(gapN, 'repository', 'repositories')} that have a contract but no CI run`,
     ev: (gap ?? []).slice(0, 8).map((k) => `${k}: pacto.yaml present, no CI run`), cmd: 'pacto fleet search --kind repository', mcp: 'pacto_fleet_search, pacto_check',
     steps: ['For each repository, add the five-line CI step trianalab/pacto-actions/.github/workflows/pacto.yml@v2 in a pull request.', 'Verify with pacto_check that the contract passes before the pull request merges.'] }));
+  // the mockup's mq-use: a way into the catalog for the first declared service of this scope; a failed read leaves it out
+  let useSvc = $state('');
+  $effect(() => { let gone = false; listPage('', 1).then((r) => { if (!gone) useSvc = r.rows.find((x) => !x.inferred)?.name ?? ''; }, () => {}); return () => { gone = true; }; });
   const kd = (d: Decision): KitDecision => ({ title: d.title, ev: d.why, why: d.why, act: d.act, outcome: d.outcome });
 </script>
 
@@ -54,4 +57,4 @@
    <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide">Decide <span class="more">{dec.length}</span></h3>{#if dec.length}<ol class="mq-l">{#each dec as d, i (d.name)}<li class="mq-i mq-accent" class:mq-on={fix.length + i === cur} data-mq={fix.length + i}><a class="mq-main" href="#/delivery/decisions/{encodeURIComponent(d.name)}" title={d.why}><span class="g g-ok" aria-hidden="true">◆</span><span class="mq-t" title={d.title}><b><bdi>{d.service || d.name}</bdi></b> {rest(d.service || d.name, d.title)}</span>{#if d.why}<span class="mq-why">{d.why}</span>{/if}</a><code class="mq-cmd" title="Next command: pacto delivery status">pacto delivery status</code><div class="mq-acts"><button type="button" class="btn sm primary" data-act={d.act}>{d.outcome.split(':')[0]}</button><AgentPrompt spec={promptOf(decSpec(kd(d)))} /></div></li>{/each}</ol>{:else if decisions}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to decide.</p>{:else}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{/if}</section>
    {#if gapN}<section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review <span class="more">1</span></h3><ol class="mq-l"><li class="mq-i mq-warn" class:mq-on={fix.length + dec.length === cur} data-mq={fix.length + dec.length}><a class="mq-main" href={withQ(pathOf(), { rf: 'gap' })} title="Connect them so every push is checked before it ships"><span class="g g-warn" aria-hidden="true">{G.warn}</span><span class="mq-t" title="{plural(gapN, 'repository', 'repositories')} {gapN === 1 ? 'has' : 'have'} a contract but no CI run"><b><bdi>{plural(gapN, 'repository', 'repositories')}</bdi></b> {gapN === 1 ? 'has' : 'have'} a contract but no CI run</span><span class="mq-why">Add the five-line CI step (pacto-actions v2) so each push publishes and checks</span></a><code class="mq-cmd" title="Next command: pacto fleet search --kind repository">pacto fleet search --kind repository</code><div class="mq-acts"><AgentPrompt spec={gapSpec} /></div></li></ol></section>{/if}
    {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.length}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{d.at.slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
-   <p class="visually-hidden mq-keys">j and k move through the list; a copies the agent prompt of the focused item</p></aside>
+   <p class="visually-hidden mq-keys">j and k move through the list; a copies the agent prompt of the focused item</p>{#if useSvc}<p class="more mq-use"><a href={withQ('#/offerings', { svc: useSvc })}>Use an offering in one of your services</a></p>{/if}</aside>

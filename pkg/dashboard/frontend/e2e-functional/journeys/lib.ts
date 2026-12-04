@@ -20,11 +20,11 @@ const COPY = () => {
   const vis = (x: Element) => (x as HTMLElement).checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
   const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; // .mtx th: a config key name
   const roots = [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean) as Element[];
-  const parts: string[] = [], heads: string[] = [], hrefs: string[] = [];
-  for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = (n.textContent || '').trim(); if (t) parts.push(t); }
+  const parts: string[] = [], prose: string[] = [], heads: string[] = [], hrefs: string[] = [];
+  for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = (n.textContent || '').trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
     for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push((h as HTMLElement).innerText.trim());
     for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href') || ''); }
-  return { text: parts.join(' \u2063 '), heads, hrefs, at: location.hash.split('?')[0] || '#/' };
+  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, at: location.hash.split('?')[0] || '#/' };
 };
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {

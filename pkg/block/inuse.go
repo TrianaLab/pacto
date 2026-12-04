@@ -26,24 +26,44 @@ func keeps(spec KindSpec, c Change) bool { return c.Action == ActionRetire && sp
 
 // inUse refuses deleting or retiring the block c names with the kind's
 // in-use code when anything uses it, when the kind cannot tell yet and
-// when the uses could not be read: unknown is never "not in use".
-func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Refusal {
+// when the uses could not be read: unknown is never "not in use". It
+// returns the uses it refuses for, each as the plan's impact names it.
+func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.Refusal, []Affected) {
 	if keeps(spec, c) {
-		return nil
+		return nil, nil
 	}
 	r := removedRef(c)
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
-		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired")
+		return refusal.New(code, r.String(), "Pacto cannot check what uses a "+string(spec.Kind)+" block yet, so "+r.String()+" is not deleted or retired"), nil
 	}
 	uses, err := spec.InUse(ctx, k, r)
 	switch {
 	case err != nil:
-		return unreadUses(code, r, err)
-	case len(uses) > 0:
-		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
+		return unreadUses(code, r, err), nil
+	case len(uses) == 0:
+		return nil, nil
 	}
-	return nil
+	why := "uses " + r.String()
+	msg := r.String() + " is in use by " + places(uses) + ": move or retire them first"
+	if c.Kind == KindService && c.Action == ActionRetire {
+		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them
+		why = "accepts only " + c.Version
+		msg = countOf(len(uses), "consumer") + " still accept only " + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
+	}
+	impact := make([]Affected, 0, len(uses))
+	for _, u := range uses {
+		impact = append(impact, Affected{Service: places([]Use{u}), Why: why})
+	}
+	return refusal.New(code, r.String(), msg), impact
+}
+
+// countOf is "1 consumer" or "n consumers".
+func countOf(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }
 
 // unreadUses refuses removing r when what uses it could not be read.

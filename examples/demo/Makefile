@@ -112,7 +112,7 @@ wasmexec:
 ## the docs for the same version. Idempotent.
 inject:
 	@bust=$$(git hash-object $(DIST)/app.wasm | cut -c1-12); \
-	  cp tour.js tours.js boot.js engine.js $(DIST)/; \
+	  cp tour.js tours.js boot.js engine.js $(DIST)/; cp ../../docs/llms.txt $(DIST)/llms.txt; \
 	  for page in index next; do f=$(DIST)/$$page.html; [ -f $$f ] || continue; \
 	  grep -q 'boot.js' $$f || { awk -v page="$$page" -v base="$(BASE)" -v bust="$$bust" -v csp="$(DEMO_CSP)" '\
 	    /<meta name="viewport"/ && !csp_done { \

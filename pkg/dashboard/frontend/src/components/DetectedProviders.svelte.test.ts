@@ -78,7 +78,7 @@ describe('DetectedProviders', () => {
   });
 
   it('cloud inventory off row names the opt-in', async () => {
-    const reason = 'set controller.cloudInventory to read the inventory with arn:aws:iam::123456789012:role/pacto-read';
+    const reason = 'the cloud inventory is off; turn it on in the chart to read it with arn:aws:iam::123456789012:role/pacto-read';
     const hint = 'helm upgrade <release> <chart> --reuse-values --set controller.cloudInventory=<cloud>';
     providersFn.mockResolvedValue(resp([
       row('cloud-inventory', { name: 'Cloud inventory', provenance: 'inferred', status: 'unavailable', evidence: 'off', hint,
