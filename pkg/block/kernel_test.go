@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -128,6 +129,18 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 	}
 	if _, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: ActionEdit}); err != nil || len(off.changes) != 1 {
 		t.Fatal(err)
+	}
+}
+
+// A pending kind is refused before any planner runs, even one registered
+// for it: no planner plans a row a later story fills.
+func TestKernelPlanRefusesPendingKind(t *testing.T) {
+	cat := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindCatalog: cat}})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindCatalog, Name: "backstage", Action: ActionEdit})
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "515-S14") || len(cat.changes) != 0 {
+		t.Fatalf("pending kind planned: %v (%d planner calls)", err, len(cat.changes))
 	}
 }
 
