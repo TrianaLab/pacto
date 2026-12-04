@@ -246,7 +246,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
 		gateOnly: r.Cluster.GateOnly()}
 	view.PromotionOwnedBy = st.gateOnly
-	unread = r.usePlatform(ctx, &st, unread)
+	unread = r.platformReader().usePlatform(ctx, &st, unread)
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
@@ -586,7 +586,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 			}
 		}
 	}
-	r.usePlacements(ctx, &st)
+	r.platformReader().usePlacements(ctx, &st)
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
 		rows = append(rows, r.placeService(ctx, &st, e)...)
@@ -617,13 +617,13 @@ func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.
 	r.raiseEnvironments(ctx, st)
 	r.syncTrustedRoot(ctx, st)
 	if len(st.gateOnly) == 0 {
-		r.retireManaged(ctx, st)
+		r.retirer().retireManaged(ctx, st)
 	}
 	st.bound()
 	if err := r.writePlacements(ctx, rows, st); err != nil {
 		return err
 	}
-	r.emitFromState(ctx, st.events)
+	r.retirer().emitFromState(ctx, st.events)
 	return nil
 }
 

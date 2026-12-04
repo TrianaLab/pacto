@@ -60,11 +60,11 @@ func TestReadPlatformVerifiesTheMap(t *testing.T) {
 		return func(context.Context) ([]byte, string, error) { return b, dgst, err }
 	}
 	r := &EnvironmentReconciler{Ladder: []string{"dev", "production"}, Policy: withSigners(delivery.ClassPolicy{}, ss)}
-	if m, why := r.readPlatform(t.Context()); m != nil || why != "" {
+	if m, why := r.platformReader().readPlatform(t.Context()); m != nil || why != "" {
 		t.Fatalf("no reader: %v %q", m, why)
 	}
 	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
-	m, why := r.readPlatform(t.Context())
+	m, why := r.platformReader().readPlatform(t.Context())
 	if why != "" || m == nil || len(m.Ladders) != 2 || slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == "default" }) {
 		t.Fatalf("%+v %q", m, why)
 	}
@@ -78,13 +78,13 @@ func TestReadPlatformVerifiesTheMap(t *testing.T) {
 		"does not check: EnvironmentSelf": serve(signedMap(t, ss, selfUp, "ladder", false), "sha256:d", nil),
 	} {
 		r.Platform, r.kept = read, keptDeclarations{}
-		if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, want) || (want == "") != (why == "") {
+		if m, why := r.platformReader().readPlatform(t.Context()); m != nil || !strings.Contains(why, want) || (want == "") != (why == "") {
 			t.Errorf("%q: %+v %q", want, m, why)
 		}
 	}
 	r.Policy, r.kept = delivery.ClassPolicy{}, keptDeclarations{}
 	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
-	if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, "no approver signer") {
+	if m, why := r.platformReader().readPlatform(t.Context()); m != nil || !strings.Contains(why, "no approver signer") {
 		t.Fatalf("%+v %q", m, why)
 	}
 }
@@ -99,7 +99,7 @@ func TestReadPlatformKeepsTheLastVerifiedMap(t *testing.T) {
 	good := signedMap(t, ss, twoLadders, "ladder", false)
 	r := &EnvironmentReconciler{Ladder: []string{"dev", "production"}, Policy: withSigners(delivery.ClassPolicy{}, ss)}
 	r.Platform = func(context.Context) ([]byte, string, error) { return good, "sha256:a", nil }
-	if m, why := r.readPlatform(t.Context()); m == nil || why != "" {
+	if m, why := r.platformReader().readPlatform(t.Context()); m == nil || why != "" {
 		t.Fatalf("%+v %q", m, why)
 	}
 	for _, read := range []func(context.Context) ([]byte, string, error){
@@ -110,7 +110,7 @@ func TestReadPlatformKeepsTheLastVerifiedMap(t *testing.T) {
 	} {
 		r.Platform = read
 		st := &placementState{}
-		unread := r.usePlatform(t.Context(), st, nil)
+		unread := r.platformReader().usePlatform(t.Context(), st, nil)
 		if st.platform == nil || len(st.ladder) != 4 || len(unread) != 1 || !strings.Contains(unread[0], "last verified platform map sha256:a stays") {
 			t.Fatalf("%v %+v", unread, st)
 		}
@@ -189,12 +189,12 @@ func TestUsePlatformSetsTheLadderOrSaysWhy(t *testing.T) {
 		return signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil
 	}
 	st := &placementState{}
-	if unread := r.usePlatform(t.Context(), st, nil); len(unread) != 0 || st.platform == nil || len(st.ladder) == 0 {
+	if unread := r.platformReader().usePlatform(t.Context(), st, nil); len(unread) != 0 || st.platform == nil || len(st.ladder) == 0 {
 		t.Fatalf("used map: %v %+v", unread, st)
 	}
 	r.Platform = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }
 	st = &placementState{}
-	if unread := r.usePlatform(t.Context(), st, []string{"x"}); len(unread) != 2 || !strings.Contains(unread[1], "could not be read: down") {
+	if unread := r.platformReader().usePlatform(t.Context(), st, []string{"x"}); len(unread) != 2 || !strings.Contains(unread[1], "could not be read: down") {
 		t.Fatalf("unread map: %v", unread)
 	}
 }

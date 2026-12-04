@@ -268,14 +268,14 @@ func TestRetireKeepsWhatIsNotPactos(t *testing.T) {
 	// another UID stands for the Stage Pacto created.
 	o := managedObject{Kind: kindStage, Namespace: "payments-production", Name: "payments-production", UID: "older",
 		Service: "payments", Domain: pe.root, Environment: "production", RetiringSince: "2026-11-01T00:00:00Z"}
-	if err := pe.r.deleteOwned(t.Context(), o); err != nil { // gone: nothing to do
+	if err := pe.r.retirer().deleteOwned(t.Context(), o); err != nil { // gone: nothing to do
 		t.Fatal(err)
 	}
 	s.ResourceVersion = ""
 	if err := pe.c.Create(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.deleteOwned(t.Context(), o); err != nil || !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
+	if err := pe.r.retirer().deleteOwned(t.Context(), o); err != nil || !pe.has(t, &dv1.Stage{}, "payments-production", "payments-production") {
 		t.Fatalf("deleted a Stage not Pacto's: %v", err)
 	}
 }

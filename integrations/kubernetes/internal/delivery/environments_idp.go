@@ -267,7 +267,7 @@ func (r *EnvironmentReconciler) dropTrustedRoots(ctx context.Context, st *placem
 		if o.Kind != kindSecret || o.Name != delivery.TrustedRootSecretName || keep[o.Namespace] {
 			continue
 		}
-		if err := r.deleteOwned(ctx, o); err != nil {
+		if err := r.retirer().deleteOwned(ctx, o); err != nil {
 			st.missed = append(st.missed, "the "+kindSecret+" "+o.Name+" in "+o.Namespace+" could not be deleted: "+err.Error())
 			continue
 		}
