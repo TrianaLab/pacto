@@ -159,23 +159,23 @@
   actor: A4
   scenario: Installing an XRD, a Composition or a provider package needs write on apiextensions.crossplane.io and pkg.crossplane.io; if core held it, whoever held the operator's identity could install code that composes a ClusterRoleBinding -> cluster-admin through Pacto core.
   owner: 515-S5
-  files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml:153, integrations/kubernetes/charts/pacto-operator/templates/idp/crossplane-adapter-rbac.yaml:50, integrations/kubernetes/config/rbac/role.yaml:50]
-  status: open
+  files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml:153, integrations/kubernetes/charts/pacto-operator/templates/idp/crossplane-adapter-rbac.yaml:50, integrations/kubernetes/config/rbac/role.yaml:50, integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer.yaml]
+  status: fixed
   fix: 777b26705
   tests:
     - integrations/kubernetes/internal/controller.TestCoreHoldsNoInstallRBAC
     - 'chart:tests/rbac_inventory_test.yaml#default: every rule, roleRef and subject of clusterrole.yaml is pinned'
-  mutation: create added to the clusterrole.yaml rule on compositeresourcedefinitions and compositions; TestCoreHoldsNoInstallRBAC went red.
-  # Core holds get, list and watch only on the install groups (checked).
-  # Re-check after 515-S5b merges: the pacto-producer-installer
-  # ServiceAccount exists only at level platform, its ClusterRole is exactly
-  # pkg.crossplane.io providers, functions, configurations,
-  # deploymentruntimeconfigs and apiextensions.crossplane.io
-  # compositeresourcedefinitions, compositions, and a VAP limits it to objects
-  # labelled pacto.trianalab.io/block with an accepted digest; write the
-  # helm-unittest cases "installer only at platform" and "installer verbs are
-  # exactly the listed set", run them and add create on providers to core to
-  # show TestCoreHoldsNoInstallRBAC red. Then close as fixed.
+    - integrations/kubernetes/internal/controller.TestInstallGrantsAllowsOnlyTheChartInstaller
+    - chart:tests/producer_installer_test.yaml#installer only at platform
+    - chart:tests/producer_installer_test.yaml#no installer under scope namespace even with platform
+    - chart:tests/producer_installer_test.yaml#installer verbs are exactly the listed set
+  mutation: create added to the clusterrole.yaml rule on compositeresourcedefinitions and compositions turned TestCoreHoldsNoInstallRBAC red; after 515-S5b, deletecollection added to the producer installer's pkg.crossplane.io rule turned it red too.
+  # Core holds get, list and watch only on install resources. The one install
+  # identity is the chart's pacto-producer-installer (KB-S5-2, a maintainer
+  # decision): its own ServiceAccount, only at level platform with a registry
+  # and never at scope namespace, with exactly the listed rules; the test
+  # allows those rules there and nowhere else. An EnvironmentConfig (the
+  # member baseline) carries data, not code, and is not an install resource.
 - id: S-04
   source: kind-baseline
   severity: high
@@ -362,7 +362,7 @@
     - pkg/delivery.TestNamedPersonMayNotApproveUnderAnotherSpelling
     - integrations/kubernetes/internal/delivery.TestAdmissionRefusesAgentWithoutPrincipal
     - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
-    - chart:tests/delivery_environments_test.yaml#under idp the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
+    - chart:tests/delivery_environments_test.yaml#under platform the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
     - kind:delivery-identity#author_cannot_approve
     - kind:delivery-identity#agent_cannot_act_for_itself
   mutation: the AskedBy and samePerson cases disabled in askerMay and AdmitPrincipal turn TestAdmitPrincipal, TestApprovalOwnChangeBeforeAccess and TestNamedPersonMayNotApproveUnderAnotherSpelling red; resourceNames dropped from the bind rule in delivery/rbac.yaml turns the delivery_environments, no_impersonate and rbac_inventory helm cases red.
@@ -796,7 +796,7 @@
   status: refuted
   tests:
     - chart:tests/delivery_chart_test.yaml#grants agents no write but proposing and cancelling operations
-    - chart:tests/delivery_chart_test.yaml#grants agents only reads on the Flux pointers under profile idp
+    - chart:tests/delivery_chart_test.yaml#grants agents only reads on the Flux pointers under profile platform
   mutation: patch added to the agent rules' operations verbs; both chart cases went red.
   refuter: The -agent ClusterRole writes only Operations (create, delete); every other rule is get, list or watch, in the default and the idp profile.
 - id: SEC-C-016
@@ -822,8 +822,11 @@
   tests:
     - tests/architecture.TestOnlyTheBreakGlassHandlerBindsElevatedRoles
     - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
-  mutation: a map literal of kind ClusterRoleBinding added to pkg/delivery/next.go turned TestOnlyTheBreakGlassHandlerBindsElevatedRoles red; a resources ["*"] rule added to leader-election-role.yaml turned TestNoRenderGrantsImpersonate red.
-  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, group or resource. The break-glass operation itself is S-07's re-check after 511-S9.
+    - integrations/kubernetes/internal/controller.TestCompositionInstallerRuleIsExact
+    - "chart:tests/rbac_inventory_test.yaml#platform: idp/composition-installer.yaml renders the same Role in each listed namespace and in no other"
+    - "chart:tests/rbac_inventory_test.yaml#platform under scope namespace: idp/composition-installer.yaml renders nothing, compositionInstaller.namespaces included"
+  mutation: a map literal of kind ClusterRoleBinding added to pkg/delivery/next.go turned TestOnlyTheBreakGlassHandlerBindsElevatedRoles red; a resources ["*"] rule added to leader-election-role.yaml turned TestNoRenderGrantsImpersonate red; apiextensions.k8s.io added to the composition installer's Role turned it red.
+  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, and the only wildcard resource is the namespaced Role of pacto-composition-installer (KB-S13-1, a maintainer decision), exact in groups and verbs, in pacto-environments and the listed namespaces only and in none at scope namespace. The break-glass operation itself is S-07's re-check after 511-S9.
 - id: SEC-C-018
   source: threat-model:A12
   severity: high

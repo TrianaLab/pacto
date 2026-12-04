@@ -321,3 +321,44 @@ func TestReleaseCSecurityLedgerRejectsUnknownFields(t *testing.T) {
 		t.Fatal("want an error for the unknown field stauts")
 	}
 }
+
+// TestLedgerJobsCheckOutFullHistory: every CI job that runs tests/release
+// (make ci-gates, make artifact-drift) checks out the whole history, or the
+// ledger cannot find the fix commits.
+func TestLedgerJobsCheckOutFullHistory(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), ".github/workflows/ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Uses string         `yaml:"uses"`
+				Run  string         `yaml:"run"`
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(data, &wf); err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for name, job := range wf.Jobs {
+		runsLedger, full := false, false
+		for _, s := range job.Steps {
+			runsLedger = runsLedger || strings.Contains(s.Run, "make ci-gates") || strings.Contains(s.Run, "make artifact-drift")
+			if strings.HasPrefix(s.Uses, "actions/checkout@") {
+				full = fmt.Sprint(s.With["fetch-depth"]) == "0"
+			}
+		}
+		if runsLedger {
+			found++
+			if !full {
+				t.Errorf("job %s runs tests/release from a shallow checkout: set fetch-depth: 0", name)
+			}
+		}
+	}
+	if found < 2 {
+		t.Fatalf("found %d jobs that run tests/release, want ci-gates and artifact-drift", found)
+	}
+}
