@@ -347,11 +347,13 @@ for (const x of results) {
 // a field the mockup edits on this route must exist and edit on the real build; "the N consumer(s)" counts the fleet's
 // data, so the plural follows the count (asym.mjs counts)
 const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1');
+// both labels were cut at 48 characters, so the plural the fold removed lets one more character in: compare the shorter
+const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y || (a.length >= 48 && b.length >= 48 && x.slice(0, 46) === y.slice(0, 46)); };
 for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
   if (said.has(key)) continue; said.add(key); // each mockup field is its own finding (one DEFECTS.md row each)
-  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && counts(x.key.split(' > ').pop()) === counts(leaf))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
+  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && sameField(x.key.split(' > ').pop(), leaf))) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
 } }
 const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));

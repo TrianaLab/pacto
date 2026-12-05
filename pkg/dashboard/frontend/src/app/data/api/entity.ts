@@ -293,7 +293,8 @@ export function inferredModel(d: ServiceEntityDetail, name: string, ref: Product
     // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
     // figure's cap never hides its mark
     fields: [...svcFields(declare, 'service.owner'), ...[...(declare?.plan?.ranges ?? [])].sort((a, b) => +!!a.proposed - +!!b.proposed).map((r) => ({ path: `dependencies.${r.dependency}`, accept: r.dependency, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no version observed', accepted: !!r.proposed })), ...svcFields(declare, 'service.domain')],
-    declare, code, aud, consumers: s.dependents?.total,
+    // its consumers: those a contract declares, else the callers Pacto saw (a service nobody declared has no declared ones)
+    declare, code, aud, consumers: s.dependents?.total || new Set((s.relationships?.items ?? []).filter((e) => e.to?.key === d.entity.key).map((e) => e.from?.key)).size,
   };
 }
 
