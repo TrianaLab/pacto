@@ -56,7 +56,7 @@ var paymentsSpec = delivery.StageSpec{Service: delivery.ServiceRef{Name: "paymen
 // wantPatch is the connection patch of payments' db in production.
 func wantPatch() map[string]any {
 	return delivery.ConnectionPatch(paymentsSpec.Service, paymentsSpec.WorkloadOf(),
-		[]string{delivery.ResourceName("", "payments", "db", "production")})
+		[]delivery.Connection{{Secret: delivery.ResourceName("", "payments", "db", "production")}})
 }
 
 // TestMediationAcceptsOnlyPactoConnectionPatch: a Kustomization whose only
@@ -65,7 +65,7 @@ func wantPatch() map[string]any {
 // the revision gives no Secret or cannot be read, still overrides what runs.
 func TestMediationAcceptsOnlyPactoConnectionPatch(t *testing.T) {
 	exact := wantPatch()
-	other := delivery.ConnectionPatch(delivery.ServiceRef{Name: "sidecar"}, paymentsSpec.WorkloadOf(), []string{"x"})
+	other := delivery.ConnectionPatch(delivery.ServiceRef{Name: "sidecar"}, paymentsSpec.WorkloadOf(), []delivery.Connection{{Secret: "x"}})
 	for name, tc := range map[string]struct {
 		patches  []any
 		accepted map[string]any
@@ -110,7 +110,7 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest)))
 	patches, _, _ := unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches")
 	secret := delivery.ResourceName(s.Spec.Service.Domain, "payments", "db", "staging")
-	want := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{secret})
+	want := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []delivery.Connection{{Secret: secret}})
 	if len(patches) != 1 || !reflect.DeepEqual(patches[0], want) || !strings.Contains(want["patch"].(string), `"envFrom":[{"secretRef":{"name":"`+secret+`"}}]`) {
 		t.Fatalf("patches %v, want %v", patches, want)
 	}

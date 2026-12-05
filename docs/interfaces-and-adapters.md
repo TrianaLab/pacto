@@ -31,6 +31,14 @@ adapter and add the platform values the binding sets there. The change
 lists the consumer's other extension keys in `droppedExtensions`, so a
 reviewer sees what this environment renders without.
 
+The workload reads the XR's own connection Secret, the one the platform's
+Composition writes. When the adapter's `outputs.keyMap` renames a key, such
+as `user` from the platform's `username`, the connection patch reads each
+key by name: an env var per canonical key through
+`valueFrom.secretKeyRef`, and a volume named like the Secret whose `items`
+put each platform key at its canonical path. Pacto writes no Secret of its
+own.
+
 The offering gate runs the conformance kit's static leg again and requires
 a proof signed by an identity the trust policy lists with
 `attests: [adapter]`. A missing, untrusted, stale or self-attested proof is
