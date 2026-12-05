@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
 // pathInvalid is every character a mismatch path may not hold.
@@ -30,21 +31,22 @@ const maxPath = 253
 
 // Mismatches are the dot paths, sorted and at most
 // evidence.MaxProvisionMismatches, where the observed object's spec differs
-// from the declared values: a value missing or unequal (numbers compare by
+// from the declared values as Spec lands them for the adapter ad (nil for a
+// standalone offering: a renamed field is compared where it lands, a
+// formatted one formatted): a value missing or unequal (numbers compare by
 // value). Only paths, never values. A path sensitive marks (writeOnly or
-// format password in the offering schema), and everything under it, is
-// skipped, and so is the class, which selects the Composition and is no spec
-// value.
-func Mismatches(declared map[string]any, observed *unstructured.Unstructured, sensitive map[string]bool) []string {
+// format password in the offering or adapter schema, by its source path),
+// and everything under it, is skipped wherever it lands, and so is the
+// class, which selects the Composition and is no spec value.
+func Mismatches(declared map[string]any, ad *producer.Binding, observed *unstructured.Unstructured, sensitive map[string]bool) []string {
 	spec, _, _ := unstructured.NestedMap(observed.Object, "spec")
-	values := map[string]any{}
-	for k, v := range declared {
-		if k != classKey {
-			values[k] = v
-		}
+	values, _ := Spec(declared, ad) // a field mapped under a non-object compares as what it could place
+	landed := make(map[string]bool, len(sensitive))
+	for p := range sensitive {
+		landed[landing(p, ad)] = true
 	}
 	var out []string
-	diff("", values, spec, sensitive, &out)
+	diff("", values, spec, landed, &out)
 	slices.Sort(out)
 	return out[:min(len(out), evidence.MaxProvisionMismatches)]
 }

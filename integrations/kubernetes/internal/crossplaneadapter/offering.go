@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // offeringSchema is what the adapter reads from the offering an intent pins:
@@ -38,6 +40,9 @@ type offeringSchema struct {
 	// doc is the schema, read for the fields that name another of the
 	// consumer's configurations (x-pacto-dependency).
 	doc map[string]any
+	// implements is the interface ref of an offering that implements one,
+	// "" for a standalone offering.
+	implements string
 }
 
 // readOffering reads the configuration schemas the offering bundle b
@@ -45,6 +50,9 @@ type offeringSchema struct {
 // declares one); key them by the consumer's configuration if one declares more.
 func readOffering(b *contract.Bundle) (offeringSchema, error) {
 	out := offeringSchema{sensitive: map[string]bool{}, version: b.Contract.Service.Version}
+	if im := b.Contract.Service.Implements; im != nil {
+		out.implements = im.Ref
+	}
 	read := 0
 	for _, c := range b.Contract.Configurations {
 		if c.Schema == "" {
@@ -70,7 +78,9 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 				}
 			}
 		}
-		sensitivePaths(doc, "", out.sensitive)
+		for _, p := range schemax.SensitivePaths(doc) {
+			out.sensitive[p] = true
+		}
 	}
 	if read == 0 {
 		return offeringSchema{}, errors.New("the offering declares no configuration schema")
@@ -87,22 +97,48 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 	return out, nil
 }
 
-// sensitivePaths adds to out the dot path, under prefix, of every property of
-// node that is writeOnly or of format password.
-func sensitivePaths(node map[string]any, prefix string, out map[string]bool) {
-	props, _ := node["properties"].(map[string]any)
-	for k, v := range props {
-		sub, _ := v.(map[string]any)
-		path := k
-		if prefix != "" {
-			path = prefix + "." + k
-		}
-		if sub["writeOnly"] == true || sub["format"] == "password" {
-			out[path] = true
-			continue
-		}
-		sensitivePaths(sub, path, out)
+// adapterSchema is what the provider adapter reads from the adapter bundle
+// a change renders through: its producers file (target, classes, fields
+// and outputs), the sensitive paths of its extensions as source paths
+// (extensions.<key>.<path>) and the interface it implements.
+type adapterSchema struct {
+	binding    producer.Binding
+	sensitive  []string
+	implements string
+}
+
+// readAdapter reads the adapter bundle b through the one loader of a bound
+// adapter (validation.ReadOfferingAdapter): a bundle that is no adapter or
+// names no target is why the adapter writes nothing.
+func readAdapter(b *contract.Bundle) (adapterSchema, error) {
+	ad, bind, err := validation.ReadOfferingAdapter(b.Contract, b.FS)
+	if err != nil {
+		return adapterSchema{}, err
 	}
+	if bind.Target == nil {
+		return adapterSchema{}, fmt.Errorf("%s: the adapter names no target composite kind in %s", refusal.AdapterInterfaceMismatch, producer.OfferingFile)
+	}
+	out := adapterSchema{binding: bind, implements: b.Contract.Service.Implements.Ref}
+	for _, p := range schemax.SensitivePaths(ad.Ext) {
+		out.sensitive = append(out.sensitive, schemax.ExtensionsProperty+"."+ad.Key+"."+p)
+	}
+	return out, nil
+}
+
+// implementsOf is why the adapter a may not render for an offering that
+// implements iface: the offering implements no interface, or another one
+// than a (another digest, or another slug where either names no digest);
+// "" when it may.
+func (a adapterSchema) implementsOf(iface string) string {
+	arepo, _, ad := contract.SplitOCIRef(contract.TrimOCIScheme(a.implements))
+	orepo, _, od := contract.SplitOCIRef(contract.TrimOCIScheme(iface))
+	switch {
+	case iface == "":
+		return fmt.Sprintf("%s: the change renders through an adapter of %s, and its offering implements no interface", refusal.AdapterInterfaceMismatch, a.implements)
+	case ad != "" && od != "" && ad != od, (ad == "" || od == "") && path.Base(arepo) != path.Base(orepo):
+		return fmt.Sprintf("%s: the adapter implements %s, and its offering implements %s", refusal.AdapterInterfaceMismatch, a.implements, iface)
+	}
+	return ""
 }
 
 // resolveDependencyRefs is values with each value of a field doc closes
