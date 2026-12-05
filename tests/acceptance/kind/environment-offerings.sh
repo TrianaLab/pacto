@@ -231,12 +231,16 @@ published() {
 # pacto_ci ARGS — pacto ci against the run's registry, with the outer CI's
 # pull request base unset: this script plays the pipeline, and a real
 # GitHub pull request run refuses a publish that names no environment the
-# contract declares (RefusedPullRequest).
-pacto_ci() { reg env -u GITHUB_BASE_REF "$PACTO" ci "$@"; }
+# contract declares (RefusedPullRequest). The outer CI's repository is unset
+# too: pacto ci stamps it as the artifacts' source, and acme's CI signs as
+# https://github.com/acme/platform, so the member's publisher check would
+# refuse the deploy artifact for naming another source.
+ci_env=(-u GITHUB_SERVER_URL -u GITHUB_REPOSITORY -u CI_PROJECT_URL)
+pacto_ci() { reg env -u GITHUB_BASE_REF "${ci_env[@]}" "$PACTO" ci "$@"; }
 # pacto_ci_pr ARGS — pacto ci as a GitHub pull request run into main, which
 # publishes only into an environment the contract declares (no event file or
 # token, so it posts nothing on the outer pull request).
-pacto_ci_pr() { reg env -u GITHUB_EVENT_PATH -u GITHUB_TOKEN -u GH_TOKEN GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main "$PACTO" ci "$@"; }
+pacto_ci_pr() { reg env -u GITHUB_EVENT_PATH -u GITHUB_TOKEN -u GH_TOKEN "${ci_env[@]}" GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main "$PACTO" ci "$@"; }
 # payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
 # VERSION and publish it with pacto ci --publish (bundle, deploy artifact and
 # index entry); sets BUNDLE_<version> and DEPLOY_<version>.
@@ -438,6 +442,7 @@ kubeconfig_private() {
 member_diag() {
   echo "  -- member Stages:"; vc get stages.delivery.pacto.trianalab.io -A -o wide 2>&1 | sed 's/^/    /'
   echo "  -- member placement state:"; vc -n pacto-delivery get configmap -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, d: (.data // {} | keys)}]' 2>&1 | sed 's/^/    /'
+  echo "  -- member Stage publisher verdicts:"; vc get stages.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", published: .status.published, verdicts: .status.publisher.verdicts}]' 2>&1 | sed 's/^/    /'
   echo "  -- member placement rows:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | map({service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source, confirm})})' 2>&1 | sed 's/^/    /'
   echo "  -- member namespace candidates and unread:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '{candidates: (.data["namespaces.json"] // "null" | fromjson), unread: (.data["unread.json"] // "null" | fromjson)}' 2>&1 | sed 's/^/    /'
   echo "  -- member promoter log:"; vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=80 2>&1 | sed 's/^/    /'
