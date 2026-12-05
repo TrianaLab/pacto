@@ -141,10 +141,10 @@ func Kinds() []KindSpec {
 				"Writes": "the hub writes nothing to a member: the member joins with its own signed snapshot and leaves by a person's signed removal"}},
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
 		{Kind: KindPlacement, Document: placementDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(placementDocument), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
+			Schema: embedded(placementDocument), InUse: usesOf(KindPlacement), InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateSettings,
 			Writes: []GVK{{Version: "v1", Kind: "Namespace"}, {Version: "v1", Kind: "ResourceQuota"}, {Version: "v1", Kind: "LimitRange"},
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
-			NA: installationNA("the services the promoter places on the target: the environment's own in-use rule (EnvironmentInUse on the ladder plan)", "")},
+			NA: installationNA("", "")},
 	}
 }
 

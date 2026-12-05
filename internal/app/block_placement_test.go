@@ -199,3 +199,46 @@ func TestPlacementPublishSignedForThePromoter(t *testing.T) {
 		t.Fatalf("unreadable: %v", err)
 	}
 }
+
+// TestPlacementDeletePublishesTheEmptyDeclaration: removing where an
+// environment runs is refused (EnvironmentInUse) while the platform map
+// still lists the environment, and unknown with no map read; once the map
+// drops it, a person publishes the empty declaration as the placement's
+// next <name>-<n>, which the promoter reads as no placement.
+func TestPlacementDeletePublishesTheEmptyDeclaration(t *testing.T) {
+	e := newSettingsEnv(t)
+	k := e.svc.BlockKernel()
+	on := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	bc := e.person
+	bc.Map = on
+	ctx := WithBlockCaller(t.Context(), bc)
+	p, err := k.PlanChange(ctx, block.Change{Kind: block.KindPlacement, Name: "staging-team-a", Registry: e.registry,
+		Edit: &block.Edit{Values: map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a"}}}})
+	if err == nil {
+		_, err = k.Publish(ctx, p, block.Approval{})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	del := block.Change{Kind: block.KindPlacement, Name: "staging-team-a", Registry: e.registry, Action: block.ActionDelete}
+	if _, err := k.PlanChange(ctx, del); codeOf(err) != refusal.EnvironmentInUse || !strings.Contains(err.Error(), "staging-team-a") {
+		t.Fatalf("in use: %v", err)
+	}
+	if _, err := k.PlanChange(WithBlockCaller(t.Context(), e.person), del); codeOf(err) != refusal.EnvironmentInUse || !strings.Contains(err.Error(), "platform map was not read") {
+		t.Fatalf("no map: %v", err)
+	}
+	bc.Map = &block.PlatformMap{}
+	ctx = WithBlockCaller(t.Context(), bc)
+	never := del
+	never.Name = "never-published"
+	if p, _ := k.PlanChange(ctx, never); len(p.Refusals) == 0 || p.Refusals[0].Code != refusal.NotFound || p.IntentDigest != "" {
+		t.Fatalf("never published: %+v", p)
+	}
+	p, err = k.PlanChange(ctx, del)
+	if err != nil || p.IntentDigest == "" || len(p.Declarations) != 0 {
+		t.Fatalf("plan: %+v %v", p, err)
+	}
+	if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version != "staging-team-a-2" {
+		t.Fatalf("publish: %+v %v", r, err)
+	}
+}

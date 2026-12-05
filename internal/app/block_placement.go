@@ -33,6 +33,16 @@ type placementPlanner struct {
 // Plan is the document plan of c, checked against the platform map, with
 // the objects its target carries.
 func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
+		// the kernel lets it through only once the map no longer lists its environment; a name no placement was
+		// published under has nothing to remove
+		if c.Registry != "" && c.Name != "" {
+			if doc, _, err := p.s.readDeclaration(ctx, placementStore(c.Registry, c.Name), ""); err == nil && doc == nil {
+				return block.Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.NotFound, "name", "no placement "+c.Name+" is published under "+c.Registry+": there is nothing to remove")}}, nil
+			}
+		}
+		return removalPlan(c), nil
+	}
 	out, err := p.plan(ctx, c, nil)
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
@@ -84,7 +94,11 @@ func (p placementPlanner) Publish(ctx context.Context, pl block.Plan, a block.Ap
 		}
 		fresh.Detail = d
 	}
-	return p.s.publishDeclaration(ctx, st, pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+	var values map[string]any // a removal publishes the empty declaration
+	if pl.Change.Edit != nil {
+		values = pl.Change.Edit.Values
+	}
+	return p.s.publishDeclaration(ctx, st, values, fresh.Detail.(DocumentPlan), a)
 }
 
 var ingressClassGVR = schema.GroupVersionResource{Group: "networking.k8s.io", Version: "v1", Resource: "ingressclasses"}
