@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
 // blockUses is who uses the block r names in the caller's fleet view (the
@@ -45,7 +46,11 @@ func (s *Service) fleetBlockUses(ctx context.Context, kind block.Kind, r block.R
 	snap := BlockCallerOf(ctx).Declare.Fleet
 	if snap == nil {
 		var err error
-		if snap, err = s.Fleet(ctx, FleetOptions{Discover: []string{path.Dir(r.Repo)}}); err != nil {
+		// The registry's services, from its organization index, are who
+		// consumes an offering or a service: its listing alone holds only
+		// offerings and golden paths.
+		dir := path.Dir(r.Repo)
+		if snap, err = s.Fleet(ctx, FleetOptions{ReadIndex: oci.InstallationRepository(dir, oci.IndexRepository), Discover: []string{dir}}); err != nil {
 			return nil, err
 		}
 	}
