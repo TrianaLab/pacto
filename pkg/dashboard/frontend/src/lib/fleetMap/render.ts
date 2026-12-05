@@ -723,22 +723,24 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;
-  // A two-word name wraps onto two lines before it gives up ("Previews (30)" stays whole).
-  const sp = title.indexOf(' ');
-  const tl: [string, string, number, string][] = sp > 0 && title[sp + 1] !== '(' && textW(ctx, title, tf) > R * 1.9
-    ? [[title.slice(0, sp), tf, fs, P.text], [title.slice(sp + 1), tf, fs, P.text]]
-    : [[title, tf, fs, P.text]];
+  // A name too wide for its bubble wraps after a space or a dash, at most three lines, the dash kept on its line
+  // ("partner-integrations", "Orders growth"); "Previews (30)" stays whole.
+  const toks = title.match(/[^\s-]+(?:-|\s+(?!\())?|\s*\([^)]*\)/g) ?? [title];
+  const wrap: string[] = [];
+  if (textW(ctx, title, tf) > R * 1.9) for (const t of toks) { const last = wrap.length ? wrap[wrap.length - 1] : null; if (last !== null && (/^\s*\(/.test(t) || textW(ctx, (last + t).trim(), tf) <= R * 1.9)) wrap[wrap.length - 1] = last + t; else wrap.push(t); }
+  const tl: [string, string, number, string][] = (wrap.length > 1 && wrap.length <= 3 ? wrap.map((x) => x.trim()) : [title]).map((x) => [x, tf, fs, P.text]);
   const lines = tl.concat([[count, cf, cs, P.text2]], third ? [[third, cf, cs, P.text2]] : []);
   const lh = lines.map(([, f]) => (f === tf ? fs * 1.15 : cs * 1.35));
   const nt = tl.length;
-  // The full label inside, then shorter ones; below the bubble only when bubbles are few.
-  const tries: [number, boolean][] = dense ? [[lines.length, true], [nt + 1, true], [nt, true]]
-    : [[lines.length, true], [nt + 1, true], [nt, true], [lines.length, false], [nt, false]];
-  for (const [nl, inside] of tries) {
+  // The full label inside, then shorter ones; below the bubble only when bubbles are few. A bubble too small for its
+  // title still carries it (home-18): the title alone goes under it, then over it, before only the count is drawn.
+  const tries: [number, 0 | 1 | -1][] = dense ? [[lines.length, 0], [nt + 1, 0], [nt, 0], [nt, 1], [nt, -1]]
+    : [[lines.length, 0], [nt + 1, 0], [nt, 0], [lines.length, 1], [nt, 1], [nt, -1]];
+  for (const [nl, at] of tries) {
     const ls = lines.slice(0, nl);
     const w = Math.max(...ls.map(([t, f]) => textW(ctx, t, f))), h = ls.reduce((a, _, i) => a + lh[i], 0);
-    if (inside && !(w < R * 2.05 && h < R * 1.6)) continue;
-    const y0 = inside ? sy - h / 2 : sy + R + 8;
+    if (!at && !(w < R * 2.05 && h < R * 1.6)) continue;
+    const y0 = !at ? sy - h / 2 : at > 0 ? sy + R + 8 : sy - R - 8 - h;
     const box: Rect = [sx - w / 2 - 3, y0, sx + w / 2 + 3, y0 + h];
     if (onDisc(s, box, gr) || !occ.tryAdd(box)) continue;
     let y = y0;

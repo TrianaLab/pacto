@@ -89,12 +89,13 @@ export async function copyRaw(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    const t = document.createElement('textarea');
+    const t = document.createElement('textarea'), was = document.activeElement as HTMLElement | null;
     t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;inset:0';
-    document.body.appendChild(t); t.select();
+    // inside the open modal dialog, if any: everything outside a modal is inert, and an inert textarea selects nothing
+    (document.activeElement?.closest('dialog[open], [role=dialog]') ?? document.querySelector('dialog[open]') ?? document.body).appendChild(t); t.focus(); t.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch { ok = false; }
-    t.remove();
+    t.remove(); was?.focus({ preventScroll: true });
     return ok;
   }
 }

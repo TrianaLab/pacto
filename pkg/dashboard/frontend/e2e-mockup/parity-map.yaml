@@ -748,7 +748,8 @@ routes:
     actions: []
   - id: repository
     mock: '#/repositories/github.com/acme/analytics-batch'
-    dashboard: '#/repositories/github.com/trianalab/payments-service'
+    # like the mockup's analytics-batch, a repository whose service has a problem, so its figure draws a mark
+    dashboard: '#/repositories/github.com/trianalab/orders-service'
     view: repository
     landmarks:
       - id: title

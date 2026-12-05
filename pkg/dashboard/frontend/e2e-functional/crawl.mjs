@@ -78,7 +78,8 @@ const PAGE_LIB = () => {
   // mockup and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
   // the visible view and its overlays count: the mockup keeps every other view in the DOM, the build does not
   const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); return [...s].sort((a, b) => b.length - a.length); };
-  const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) o = o.replace(new RegExp('(?<![\\w-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'g'), '*'); return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
+  // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
+  const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter(Boolean);
   window.__ctl = {
     list(only) {
@@ -118,7 +119,8 @@ const PAGE_LIB = () => {
       for (const r of roots) for (const e of r.querySelectorAll('*')) { if (!vis(e) || e.closest('svg, .visually-hidden, .sr-only, [role=tooltip]')) continue;
         const field = /^(TEXTAREA|INPUT)$/.test(e.tagName); const own = field ? (e.value || '').trim() : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(); if (!own) continue;
         const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
-        if (alpha(cs.color) === 0 || alpha(cs.webkitTextFillColor || 'rgb(0,0,0)') === 0) { out.push({ rule: 'invisible-text', sample: css(e) + ' "' + own.slice(0, 40) + '"' }); continue; }
+        // a code editor's transparent textarea is read through the highlighted copy drawn under it (the mockup's hlYaml)
+        if ((alpha(cs.color) === 0 || alpha(cs.webkitTextFillColor || 'rgb(0,0,0)') === 0) && !(field && e.parentElement?.querySelector(':scope > .cv-hl'))) { out.push({ rule: 'invisible-text', sample: css(e) + ' "' + own.slice(0, 40) + '"' }); continue; }
         if (innerWidth <= 400 && !field && e.closest('.ph, header, h1, h2, [role=dialog], dialog') && e.scrollWidth > e.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && !/auto|scroll/.test(cs.overflowX) && cs.display !== 'inline') out.push({ rule: 'clipped', sample: css(e) + ' "' + own.slice(0, 40) + '"' });
         const b = e.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || b.width < 4 || b.height < 4) continue;
         const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || e.contains(t) || t.contains(e) || t.closest('[role=tooltip], #tip, #chart-tip, #toast, .apl')) continue;
@@ -145,12 +147,17 @@ async function endState(p) {
   for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the mockup's
+  // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
+  // toast, a plan's verdicts or an audit row is not a refusal of this write
+  const r = await p.evaluate(() => [...document.querySelectorAll('.ferr')].filter((e) => e.offsetParent).map((e) => e.innerText.trim()).find((x) => /^Parameter(Required|OutOfRange)\b/.test(x)) || '').catch(() => ''); if (r) return 'named: ' + r.slice(0, 80).replace(/\s+/g, ' ');
   return 'no end: ' + (last || 'no toast and no signed state in the view').slice(0, 100);
 }
 // a toast that says the click did not do its job is a failure, never an effect
 const FAIL_TOAST = /Copy failed|Not done|not available|arrives? with|Copied the command|could not|failed/i;
 // a link target that opened, drew a heading and then says it has nothing there
-const NOT_THERE = /not found|no such|unknown address|does not exist|isn.t (known|in)|cannot find|couldn.t find|\bNo [a-z]+ [a-z0-9-]+-[0-9a-f]{6,}|not on the new dashboard yet|could not load|\[object Object\]|\bundefined\b/i;
+// "if it does not exist" is a condition (the mockup's "Pacto creates it if it does not exist"), never a missing page
+const NOT_THERE = /not found|no such|unknown address|(?<!if it )does not exist|isn.t (known|in)|cannot find|couldn.t find|\bNo [a-z]+ [a-z0-9-]+-[0-9a-f]{6,}|not on the new dashboard yet|could not load|\[object Object\]|\bundefined\b/i;
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|Timeout/.test(e.message);
 const results = []; // { route, vp, key, nth, kind, label, sel, eff, editable, suggest, err, parent }
 const linkTargets = new Map(); // href -> first {route, vp, sel, label}
@@ -321,7 +328,7 @@ for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
   if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
-  if (x.end && x.end !== 'signed') F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
+  if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];

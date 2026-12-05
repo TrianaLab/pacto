@@ -180,10 +180,10 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page the mockup draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['D-31.5', 'cluster', '#/clusters/eu-prod'], ['D-31.6', 'external', '#/externals/stripe'],
-  ['D-31.7', 'golden-path', '#/golden-paths/http-service'], ['D-31.8', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments-team'],
-  ['D-31.10', 'domain', '#/domains/payments'], ['D-31.11', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
-  ['D-31.13', 'repository', '#/repositories/github.com/trianalab/payments-service'], ['', 'service-inferred', `#/services/${INF}`],
+  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments-team'],
+  ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
+  ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
 ];
 test.describe('UC-EXPLAIN-CAUSE', () => {
   for (const [id, r, hash] of MARKS) {
@@ -301,7 +301,7 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, '#/?show=all&lens=security');
     await expect(view(page)).toContainText('Now live');
     { const l = page.locator('#sec-lens, [aria-label^="Colour services by their highest open vulnerabil"]').first(); await expect(l, 'the security lens colouring is shown').toBeVisible({ timeout: 3000 }); expect(await l.evaluate((x) => x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x as HTMLInputElement).checked === true), 'the security lens is the current colouring').toBe(true); }
-    await known('D-15.2', async () => navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 })));
+    await navigates(page, () => view(page).getByRole('link', { name: /critical advisory affects \d+ services/ }).click({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);
@@ -338,8 +338,29 @@ test.describe('UC-BUILD-WRITE', () => {
     }
     { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); }
   });
-  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments
-  for (const [id, at, what] of [['D-43.3', 'goal=offer&step=2', 'an offering'], ['D-43.4', 'goal=golden-path&step=2', 'a golden path'], ['D-43.5', 'goal=environment&step=2', 'an environment'], ['D-43.6', '#/build/environments?step=4', 'a ladder'], ['D-43.7', 'goal=gate&step=2', 'a gate'], ['D-105', 'goal=agent&step=2', 'an agent access']] as const) {
+  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments.
+  // Each walk fills what its goal needs (a pick, a name, a rule, an identity, an edit) and reaches Review and publish,
+  // where the draft is planned through /api/block/plan and the plan can be published.
+  // each Continue waits for the next step to draw before the next one is pressed
+  const cont = async (page: Page, n: number) => { for (let i = 0; i < n; i++) { const at = Number(new URL(page.url()).hash.match(/step=(\d)/)?.[1] ?? 1); await view(page).locator(`[data-cfnext="${at}"]`).click({ timeout: 3000 }); await expect(page, `step ${at + 1} draws`).toHaveURL(new RegExp(`step=${at + 1}`), { timeout: 5000 }); await expect(view(page).locator(`[data-cfstep="${at + 1}"], [data-cfnext="${at + 1}"], [data-cfpublish]`).first()).toBeVisible({ timeout: 5000 }); } };
+  // the first thing Pacto found (the found tab draws once the catalog is read)
+  const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick]').first().click({ timeout: 8000 }); };
+  // reaches Review and publish with the draft planned through /api/block/plan, and the plan can be published
+  const planned = async (page: Page, plans: () => Promise<number>, publish: RegExp) => {
+    await expect(view(page)).toContainText(/Review and publish|Publish the ladders/);
+    await expect.poll(plans, { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
+    await expect(btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
+  };
+  const walks: [string, (page: Page, plans: () => Promise<number>) => Promise<void>][] = [
+    // a found pick names the draft after what it accepts (the kernel refuses another name with OfferingMismatch)
+    ['an offering', async (page, plans) => { await open(page, '#/build/new?goal=offer&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
+    ['a golden path', async (page, plans) => { await open(page, '#/build/new?goal=golden-path&step=1'); await pickFirst(page); await cont(page, 2); await fld(view(page), /^Owner/).fill('payments'); await page.keyboard.press('Escape'); await cont(page, 1); await planned(page, plans, /^Publish /); }],
+    ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await planned(page, plans, /^Publish perf-e2e$/); }],
+    ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="impact"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
+    ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
+    ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the ladders$/); }],
+  ];
+  for (const [what, walk] of walks) {
     test(`[UC-BUILD-WRITE] edge: creating ${what} plans through /api/block/plan before it publishes`, async ({ page }) => {
       // the demo serves the API inside the tab (no network request): count the plans at its engine's entry point too
       await page.addInitScript(() => {
@@ -347,14 +368,7 @@ test.describe('UC-BUILD-WRITE', () => {
         Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => { if (/^\/api\/block\/plan\b/.test(p)) w.__plans = (w.__plans || 0) + 1; return real!(m, p, ...r); }), set: (f) => { real = f; } });
       });
       let netPlans = 0; page.on('request', (q) => { if (/\/api\/block\/plan\b/.test(q.url())) netPlans++; });
-      await open(page, '#/build/new?step=1');
-      await expect(view(page)).toContainText(/What do you want to build|Offer something to teams/);
-      await known(id, async () => {
-        await open(page, at.startsWith('#') ? at : `#/build/new?${at}`);
-        for (const n of [/^Continue/, /^Review/, /^Preview/]) { const b = btn(view(page), n); if (await b.count()) await b.click({ timeout: 3000 }).catch(() => {}); }
-        await expect.poll(async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)), { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
-        await expect(btn(view(page), /^Publish/), 'the plan can be published').toBeEnabled();
-      });
+      await walk(page, async () => netPlans + (await page.evaluate(() => (window as unknown as { __plans?: number }).__plans || 0)));
     });
   }
 });
@@ -373,7 +387,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     // adding a step acts at once and the select goes back to + add a step: the ladder's path is what changes
     { const c = vis(/^Add an environment to /); const lb = await c.getAttribute('aria-controls'); await changes(page, v.locator('[data-edl]').first(), async () => { await c.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`).filter({ hasNotText: /already here|add a step/ }).first().click({ timeout: 3000 }); }); }
     { await btn(v, '+ Add environment').click({ timeout: 3000 }); await edits(fld(v, /^Name$/), 'perf-e2e'); }
-    await known('D-16.6', async () => edits(vis(/^Runs on$/), 'region=eu'));
+    await edits(vis(/^Runs on$/), 'region=eu');
     await selects(vis('Services that follow it'));
     // the Value field is the rule's: it shows once the ladder follows a domain, a team or a label
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }

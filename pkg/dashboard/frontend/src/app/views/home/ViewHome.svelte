@@ -115,8 +115,9 @@
   <!-- the queue beside the map holds Waiting for you on any scope but the fleet's: two lists with one heading and two counts was home-11 -->
   {#if fleet}<WfyMount decisions={extra.inflight?.decisions ?? null} />{/if}{/if}
   <p class="purpose" hidden={fleet}>The whole fleet: what is wrong and where.</p>
-  {#if fleet && !fs}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />
-  <RenderOvLead {extra} />{/if}
+  <!-- full screen hides the lead, never the installations (the mockup's body.fs #ov-lead) -->
+  {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
+  {#if fleet && !fs}<RenderOvLead {extra} />{/if}
   {#snippet answerTiles()}
   <p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} need someone{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
   {/snippet}
