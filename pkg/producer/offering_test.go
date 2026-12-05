@@ -124,3 +124,20 @@ func TestProducerPrivilegedList(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// TestBindingAdopted: a binding adopts what already runs when it wraps a
+// workload or names an observed producer; nil adopts nothing.
+func TestBindingAdopted(t *testing.T) {
+	var none *Binding
+	for name, c := range map[string]struct {
+		b    *Binding
+		want bool
+	}{
+		"nil": {none, false}, "creates": {&Binding{}, false},
+		"wrap": {&Binding{Adopts: true}, true}, "observed": {&Binding{Observed: &Observed{}}, true},
+	} {
+		if got := c.b.Adopted(); got != c.want {
+			t.Errorf("%s: Adopted = %v", name, got)
+		}
+	}
+}
