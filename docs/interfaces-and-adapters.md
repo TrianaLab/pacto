@@ -15,6 +15,12 @@ An environment with no offering for the interface fails with
 with `AdapterInterfaceMismatch`. The provision intent renders the offering
 digest the approved plan names, even after a newer version is published.
 
+The promoter reads the platform map it verifies and each offering's newest
+release at `<registry>/<offering>`. `pacto delivery plan --detected` reads
+the same map and offerings under the registry the operator advertises, so
+its plan predicts the promoter's. Without `--detected` the configuration
+stays unknown and the plan asks a person.
+
 ## How a provision picks the adapter
 
 A provision records the adapter bound for the Stage's environment and class

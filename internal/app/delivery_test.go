@@ -48,6 +48,10 @@ type fakeDeliveryRegistry struct {
 	layer     []byte
 }
 
+func (*fakeDeliveryRegistry) ListTags(context.Context, string) ([]string, error) {
+	return nil, errors.New("no tags")
+}
+
 func (f *fakeDeliveryRegistry) Layer(context.Context, string, int64) (string, []byte, error) {
 	if f.layer == nil {
 		return "", nil, errors.New("no layer")

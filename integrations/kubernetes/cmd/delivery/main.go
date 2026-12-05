@@ -275,6 +275,11 @@ func runPromoter(args []string) error {
 	provisionSources(&cluster, pubs, *evidenceURL)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
+	// Interface references resolve through the platform map envs, set
+	// below, verifies, and the offerings published under --registry.
+	var envs *delivery.EnvironmentReconciler
+	offerings := oci.NewClient(keychain, oci.WithInsecureRegistries(insecure...))
+	cluster.Interfaces = func(ctx context.Context) core.InterfaceReader { return envs.Interfaces(ctx, offerings) }
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {
 		return err
@@ -284,7 +289,7 @@ func runPromoter(args []string) error {
 	if err != nil {
 		return err
 	}
-	envs := &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
+	envs = &delivery.EnvironmentReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
 		Namespace: os.Getenv("POD_NAMESPACE"), ClusterID: clusterID, ClusterName: ident.Name, NameSource: ident.NameSource,
 		Ladder: delivery.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
@@ -724,6 +729,12 @@ func runRecorder(args []string) error {
 	cluster := delivery.Cluster{Client: mgr.GetClient(), Registry: func(hosts ...string) core.Registry {
 		return oci.NewClient(keychain, oci.WithInsecureRegistries(slices.Concat(oci.EnvInsecureRegistries(), hosts)...))
 	}}
+	// An intent reads back the offering the approved plan pinned; it
+	// needs no platform map.
+	offerings := oci.NewClient(keychain, oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
+	cluster.Interfaces = func(context.Context) core.InterfaceReader {
+		return core.RegistryInterfaces(nil, "the recorder reads no platform map", *registry, offerings)
+	}
 	recorder := &delivery.Recorder{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Cluster: cluster, Store: store,
 		Signer: signer, Trust: trust.Digest(), ClusterID: clusterID, Now: time.Now, Poll: *poll, GapGrace: time.Minute,
 		AdmissionPolicies: delivery.SplitList(*admissionPolicies), Policy: policy, IntentVerify: intentVerify}

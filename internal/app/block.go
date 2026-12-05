@@ -303,7 +303,7 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tag := newestTag(tags)
+	tag := semver.Newest(tags)
 	if tag == "" {
 		return "", nil
 	}

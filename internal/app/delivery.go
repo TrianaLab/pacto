@@ -52,12 +52,10 @@ var (
 const recordFinalizer = "delivery.pacto.trianalab.io/record"
 
 // DeliveryRegistry is the registry access a delivery client needs: the
-// promoter's read-only access, plus resolving a tag so a refusal can name the
-// digest it points at. *oci.Client implements it.
-type DeliveryRegistry interface {
-	delivery.Registry
-	Resolve(ctx context.Context, ref string) (string, error)
-}
+// promoter's read-only access, plus listing and resolving tags so a refusal
+// can name the digest a tag points at and an interface reference reads an
+// offering's newest release. *oci.Client implements it.
+type DeliveryRegistry = delivery.OfferingRegistry
 
 // Delivery is the client side of Pacto delivery: plan, propose, get, cancel and
 // approve against a cluster running the pacto-delivery promoter. It computes
@@ -625,6 +623,35 @@ func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, 
 		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
 	}
 	return p.d.AdapterProofs(ctx, refs)
+}
+
+// DetectedInterfaces is Delivery.Interfaces for the installation the
+// operator's detection at ref advertises: its platform map and the
+// offerings published under its registry, read through reg with the
+// promoter's resolver (delivery.RegistryInterfaces); nil without ref.
+func DetectedInterfaces(dyn dynamic.Interface, ref string, reg DeliveryRegistry, now func() time.Time) func(context.Context) delivery.InterfaceReader {
+	if ref == "" {
+		return nil
+	}
+	return func(ctx context.Context) delivery.InterfaceReader {
+		registry, err := AdvertisedRegistry(ctx, dyn, ref, now)
+		switch {
+		case err != nil:
+			return delivery.InterfaceReader{Why: err.Error()}
+		case registry == "":
+			return delivery.InterfaceReader{Why: "the detection " + ref + " advertises no registry"}
+		}
+		// ponytail: the client reads the newest map without checking its
+		// approver signature, which the promoter checks: a forged map can
+		// skew a prediction, never a provision. Verify here if a client
+		// plan ever gates.
+		m, _, err := NewService(nil, nil).InstalledMap(ctx, registry)
+		why := ""
+		if err != nil {
+			why = err.Error()
+		}
+		return delivery.RegistryInterfaces(m, why, registry, reg)
+	}
 }
 
 // Interfaces reads with Delivery.Interfaces; with none every interface

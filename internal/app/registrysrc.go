@@ -371,7 +371,7 @@ func (s *Service) classify(ctx context.Context, c candidate) (ref, kind string, 
 		if err != nil {
 			return "", "", err
 		}
-		if c.ref = newestTag(tags); c.ref == "" {
+		if c.ref = semver.Newest(tags); c.ref == "" {
 			return "", "", nil
 		}
 	}
@@ -429,21 +429,6 @@ func (s *Service) bundleKind(ctx context.Context, r *remote.Repository, ref stri
 		return "", err
 	}
 	return oci.BundleKind(b.Contract), nil
-}
-
-// newestTag is the highest release tag, else the highest prerelease, ""
-// with no version tag: orgindex.Newest's rule.
-func newestTag(tags []string) string {
-	versions := semver.Filter(tags)
-	for _, t := range versions {
-		if core, _, _ := strings.Cut(t, "+"); !strings.Contains(core, "-") {
-			return t
-		}
-	}
-	if len(versions) > 0 {
-		return versions[0]
-	}
-	return ""
 }
 
 // cachedKind is the remembered kind of the bundle with digest d.

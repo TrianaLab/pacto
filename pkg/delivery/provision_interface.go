@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	pactosemver "github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -29,6 +30,49 @@ type InterfaceReader struct {
 	Newest  func(ctx context.Context, offering string) (string, error)
 	Resolve func(ctx context.Context, ref string) validation.ResolvedConfigRef
 	Why     string
+}
+
+// OfferingRegistry is the registry an InterfaceReader reads offerings
+// through: their version tags and bundles. *oci.Client implements it.
+type OfferingRegistry interface {
+	Registry
+	ListTags(ctx context.Context, repo string) ([]string, error)
+	Resolve(ctx context.Context, ref string) (string, error)
+}
+
+// RegistryInterfaces is the InterfaceReader of an installation whose
+// offerings are published under registry (<registry>/<offering>), the one
+// the promoter and every client read: m is the platform map, nil when none
+// is used (why says why, "" when none is published); Newest is the newest
+// release of an offering and Resolve the offering a pinned reference
+// names, both read through reg and bounded like every plan read.
+func RegistryInterfaces(m *block.PlatformMap, why, registry string, reg OfferingRegistry) InterfaceReader {
+	return InterfaceReader{Map: m, Why: why,
+		Newest: func(ctx context.Context, offering string) (string, error) {
+			repo := strings.TrimSuffix(contract.TrimOCIScheme(registry), "/") + "/" + offering
+			bounded, cancel := WithRegistryTimeout(ctx)
+			defer cancel()
+			tags, err := reg.ListTags(bounded, repo)
+			if err != nil {
+				return "", errors.New(registryErr(ctx, err))
+			}
+			tag := pactosemver.Newest(tags)
+			if tag == "" {
+				return "", errors.New("no version of offering " + offering + " is published in " + repo)
+			}
+			dgst, err := reg.Resolve(bounded, repo+":"+tag)
+			if err != nil {
+				return "", errors.New(registryErr(ctx, err))
+			}
+			return repo + "@" + dgst, nil
+		},
+		Resolve: func(ctx context.Context, ref string) validation.ResolvedConfigRef {
+			bounded, cancel := WithRegistryTimeout(ctx)
+			defer cancel()
+			c := &contract.Contract{PactoVersion: contract.Current(), Configurations: []contract.Configuration{{Name: "offering", Ref: contract.OCIScheme + contract.TrimOCIScheme(ref)}}}
+			refs, _ := validation.ResolveConfigRefs(bounded, c, nil, validation.ConfigRefOptions{Resolver: registryResolver{reg}})
+			return refs["offering"]
+		}}
 }
 
 // interfaceRefusals are the resolution refusals that confirm a

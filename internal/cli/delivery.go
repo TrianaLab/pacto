@@ -121,6 +121,8 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if d.revisionEvidence != nil {
 		c.Vulnerabilities = d.revisionEvidence
 	}
+	detected, _ := cmd.Flags().GetString("detected")
+	c.Interfaces = app.DetectedInterfaces(dyn, detected, d.newDeliveryRegistry(), time.Now)
 	return c, ns, nil
 }
 

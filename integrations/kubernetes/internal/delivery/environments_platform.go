@@ -82,6 +82,15 @@ func (r *EnvironmentReconciler) readPlatform(ctx context.Context) (*block.Platfo
 	return nil, ""
 }
 
+// Interfaces is the reader a provision resolves interface references with
+// (Cluster.Interfaces): the platform map readPlatform verifies and the
+// offerings published under Registry, read through reg, the reader every
+// client builds the same way (delivery.RegistryInterfaces).
+func (r *EnvironmentReconciler) Interfaces(ctx context.Context, reg delivery.OfferingRegistry) delivery.InterfaceReader {
+	m, unread := r.readPlatform(ctx)
+	return delivery.RegistryInterfaces(m, unread, r.Registry, reg)
+}
+
 // readNewestPlatform is readPlatform for the newest declaration alone.
 func (r *EnvironmentReconciler) readNewestPlatform(ctx context.Context) (m *block.PlatformMap, dgst, unread string) {
 	if r.Platform == nil {

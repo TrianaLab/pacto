@@ -66,3 +66,15 @@ func TestCompare(t *testing.T) {
 		})
 	}
 }
+
+func TestNewest(t *testing.T) {
+	for want, tags := range map[string][]string{
+		"1.2.0":      {"latest", "1.0.0", "1.2.0", "2.0.0-rc.1"},
+		"2.0.0-rc.2": {"2.0.0-rc.1", "2.0.0-rc.2", "main"},
+		"":           {"latest"},
+	} {
+		if got := Newest(tags); got != want {
+			t.Errorf("%v: %q", tags, got)
+		}
+	}
+}
