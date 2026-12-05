@@ -417,7 +417,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"service":      {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
 			"target":       {Type: "string", Description: "Operational target key or name (use instead of service)"},
 			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name"},
-			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source, asOf, or unknown with why; 'read' says how completely)"},
+			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source and asOf, or unknown with why; 'read' says how completely)"},
 		}, nil),
 	}
 }

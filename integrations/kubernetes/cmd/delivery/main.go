@@ -113,7 +113,7 @@ func runPromoter(args []string) error {
 			"The operation a Stage runs is never deleted.")
 	gateProviders := fs.String("gate-providers", "",
 		`The health gate providers Stages may name, as JSON: `+
-			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval, and the error budget `+
+			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval and the error budget `+
 			`sources prometheus, grafana and openslo (a mira provider with an objective reads one too). `+
 			`Plain http only on loopback or with "allowPlainHTTP": true. `+
 			`A loopback, private or link-local address only with "allowPrivate": true.`)
