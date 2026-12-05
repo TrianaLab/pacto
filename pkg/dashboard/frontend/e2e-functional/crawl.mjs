@@ -323,6 +323,14 @@ if (RECORD) {
 const MOCK = fs.existsSync(MOCKF) ? JSON.parse(fs.readFileSync(MOCKF, 'utf8')) : {};
 const fails = [];
 const F = (x, expected, got) => fails.push({ route: x.route, vp: x.vp, key: x.key, sel: x.sel || '', label: x.label || '', expected, got });
+// the mockup's control for a real key: the same key, or, where the crawler took a word of the real page for the fleet's
+// data (a *: the demo's postgresql names a link on that page, the mockup's does not), the mockup key that word matches
+const mockOf = (rk, key) => {
+  const R = MOCK[rk]; if (!R || R[key] || !key.includes('*')) return R?.[key];
+  const re = new RegExp('^' + key.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$');
+  const k = Object.keys(R).find((c) => re.test(c));
+  return k ? R[k] : undefined;
+};
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
@@ -331,7 +339,7 @@ for (const x of results) {
   if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
-  const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];
+  const m = mockOf(`${x.route}@${x.vp}`, x.key);
   // a link to the page it is on does nothing; where the mockup's same link navigates, that is a finding
   if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the mockup: ${m.eff})`, 'a link to the current page'); continue; }
   if (x.eff === 'fail-toast') { F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', `a failure toast: "${x.toast}"`); continue; }

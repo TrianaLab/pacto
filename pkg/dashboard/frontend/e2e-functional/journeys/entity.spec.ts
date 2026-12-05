@@ -126,6 +126,11 @@ test.describe('UC-CONTRACT', () => {
     await expect(view(page)).toContainText('How has this contract changed over time?');
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
     await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
+    // the revision's Audit log draws the chain of its published bundle (the mockup draws one only when its fleet published
+    // that version): a block opens the Audit log listing exactly that event, as the mockup's data-aev does
+    await open(page, '#/services/payments-service/v/2.1.0');
+    await view(page).locator('.aud-mchain .ch-blk').first().click();
+    await expect.poll(() => page.evaluate(() => location.hash), { message: 'the contract chain block opens its event' }).toMatch(/^#\/audit\?q=sha256:/);
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');

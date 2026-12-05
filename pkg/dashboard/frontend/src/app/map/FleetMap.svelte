@@ -9,6 +9,7 @@
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type Lens, type MapGroup } from '../../lib/fleetMap/lens';
+  import type { GapKind } from '../../lib/fleetMap/modes';
   import RenderRail from './RenderRail.svelte';
   import { focus, focusService, exitFocus } from './focus.svelte.ts';
   import { focusView, renderFocus, hitFocus, edgeTip, type FocusFrame } from '../../lib/fleetMap/focus';
@@ -25,8 +26,8 @@
   // hi is the item the queue beside the map highlights (the mockup's meHi): its service and direct neighbours stand out,
   // and pan (a new number each time) flies to the service; onclearhi drops it (Whole fleet, Escape)
   type Hi = { name: string; label: string; pan: number };
-  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; security?: boolean; fs: boolean; items: Item[]; queue?: Snippet; hi?: Hi | null; onclearhi?: () => void; pick?: string };
-  let { store, groupBy, scope, lens, problems, security = false, fs, items, queue, hi = null, onclearhi, pick = '' }: Props = $props();
+  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; gaps?: ReadonlySet<GapKind> | null; security?: boolean; fs: boolean; items: Item[]; queue?: Snippet; hi?: Hi | null; onclearhi?: () => void; pick?: string };
+  let { store, groupBy, scope, lens, problems, gaps = null, security = false, fs, items, queue, hi = null, onclearhi, pick = '' }: Props = $props();
   let railOpen = $state(false);
   const by = $derived(Object.fromEntries(['error', 'warning', 'info'].map((s) => [s, items.filter((it) => it.severity === s)])) as Record<string, Item[]>);
 
@@ -143,7 +144,7 @@
     if (subj && hi && hi.pan !== panned) { panned = hi.pan; cam.go(viewFor(vp, subj.x, subj.y, clampK(kForGap(56), fitk))); request(); }
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
     const t0 = performance.now();
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: security ? { kind: 'security' } : problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: security ? { kind: 'security' } : problems ? { kind: 'problems' } : gaps ? { kind: 'gaps', gaps } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the first paint of the fleet, for the scale spec (fleet-map-scale.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
@@ -285,7 +286,7 @@
     if (g) { flown = k; flyToGroup(g); }
   }
   $effect(() => { void pick; if (store.answer) untrack(flyToPick); });
-  $effect(() => { void lens; void problems; void security; void railOpen; void hi; request(); });
+  $effect(() => { void lens; void problems; void gaps; void security; void railOpen; void hi; request(); });
   $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
 
   let ro: ResizeObserver | undefined;

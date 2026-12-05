@@ -32,7 +32,9 @@
   // until the address picks groups (gx), the groups holding the page's own revision and the compared pair start open, so
   // their steps and A/B buttons are in view; collapsing one writes gx (none when nothing stays open)
   const pin = $derived(p.has('gx') ? new Set<string>() : new Set([...focus, ...(p.get('compare') || '').split('..')].filter((v) => /^\d/.test(v)).map((v) => v.split('.').slice(0, 2).join('.'))));
-  const signers = $derived([...new Set(groups.flatMap((g) => (g.steps ?? []).flatMap((s) => s.signers ?? [])))]);
+  // the mockup lists every signer of the history; the window answers only its own, so the signer picked stays a choice
+  // even when the filtered window holds none of its revisions (the select keeps its value and the reader can go back)
+  const signers = $derived([...new Set([...(fs ? [fs] : []), ...groups.flatMap((g) => (g.steps ?? []).flatMap((s) => s.signers ?? []))])]);
   // the jump field's suggestions on an empty focus: the window's versions, newest first, then who signed them
   const jumpTo = $derived([...new Map([...groups.flatMap((g) => g.steps ?? []).map((h) => [h.version || h.key, day(h.at) || 'undated'] as [string, string]), ...signers.map((s) => [s, 'signer'] as [string, string])]).entries()]);
   // a chip jumps to its revision: the server pages to it and the group opens
