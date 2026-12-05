@@ -27,6 +27,7 @@
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
   // proposes it as you (delivery-propose) with the plan's intent digest; the operation policy and the Stage's approvals
   // decide. Roll back undoes one change, so it opens from that change. No shell, no exec.
+  import { untrack } from 'svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import { openDialog, closeDialog, toast } from '../../ui.svelte.ts';
@@ -110,6 +111,8 @@
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
     looked = true;
   }
+  // ?op=<id> opens that operation's dialog once (Ask again with changes, after a request is withdrawn)
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => open(o)); });
   const open = (o: Op) => {
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null;
     f = F0();

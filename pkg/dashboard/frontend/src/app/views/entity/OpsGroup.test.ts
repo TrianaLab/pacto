@@ -33,6 +33,15 @@ describe('the day-2 operations dialog', () => {
     expect([...dlg.querySelectorAll('.actions .btn.primary')].map((b) => b.textContent)).toEqual(['Request approval']);
   });
 
+  it('opens the operation ?op= names once, to ask again after a request is withdrawn (M13c2)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    location.hash = '#/services/payments?op=restart';
+    frame();
+    await settle();
+    expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
+    location.hash = '';
+  });
+
   it('picks the prod-tier Stage among several and offers the rest only when none fits', async () => {
     envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod', test: 'test' });
     frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();

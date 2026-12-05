@@ -435,6 +435,10 @@ describe('Delivery pages', () => {
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');
     expect(document.querySelector('.ph-del')).toBeNull();
+    // a withdrawn day-2 request asks again with changes through the service's dialog of the same type (M13c2)
+    const D0 = decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!;
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D0, withdrawn: true, op: { ...D0.op!, spec: { ...D0.op!.spec, type: 'delivery.pacto.trianalab.io/restart' } } }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('[data-askagain]')?.getAttribute('href')).toBe(`#/services/${encodeURIComponent(D0.svc)}?op=restart`);
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: null, id: 'nope' } }); await settle();
     expect(document.querySelector('.empty b')!.textContent).toBe('No decision nope');
   });

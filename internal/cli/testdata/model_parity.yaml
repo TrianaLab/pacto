@@ -447,7 +447,10 @@ crud:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
-      pending: "M13c2: an operation is immutable once proposed; no Edit withdraws the request and reopens its propose dialog prefilled, so the new request supersedes it"
+      # an operation is immutable once proposed: a withdrawn request asks again with changes through the service's
+      # day-2 dialog of the same type (?op=), whose new request supersedes it
+      dashboard: {route: "#/delivery/decisions/<id>", file: views/delivery/DlvDecision.svelte, marker: data-askagain}
+      pending: "M13c3: no journey withdraws a request and asks again with changes"
     delete:
       api: delivery-cancel
       mcp: pacto_delivery_cancel
