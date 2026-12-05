@@ -66,7 +66,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 | D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
-| D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-165 | catalog | A link opens a page that says the entity is not found (a domain named after a registry path, "Domain unknown", pacto-dashboard, k8s-production-mesh, a cluster named prod). [catalog-36, build-18] | crawl link targets |
 | D-168 | navigation | A link points at the page it is on where the mockup navigates. [delivery-03, metrics-06] | crawl |
 | D-180 | home | Home, its groupings and the map: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-10, home-12] | crawl; asym |

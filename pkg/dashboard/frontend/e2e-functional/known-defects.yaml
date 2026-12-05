@@ -20,7 +20,6 @@ crawler:
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
   # ---- M12c (blind audit 2026-12-03): generated from one real crawl; each names its DEFECTS.md row and audit finding ----
-  - { defect: D-160, finding: metrics-16, match: '^(x-contract-2|x-contract-dep)@\d+ (.* > )?layout:page-overflow$' }
   - { defect: D-165, finding: catalog-36 build-18, match: '^(home-security@\d+ link-target:#/domains/ghcr\.io%2Facme%2Fpacto-inferred%2Fcrossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11|delivery@\d+ link-target:#/services/pacto-dashboard|x-delivery-env@\d+ link-target:#/clusters/prod)$' }
   - { defect: D-168, finding: delivery-03 metrics-06, match: '^(offering@\d+ link:\*@#)$' }
   - { defect: D-180, finding: home-10 home-12, match: '^(graph@\d+ button:Declared ↔ observed match #of what Pacto can obs|home-cluster@\d+ button:Fit the whole fleet|home-externals@\d+ button:Fit the whole fleet|home-externals@\d+ button:Groups|home-externals@\d+ button:Services|home-team@\d+ button:Fit the whole fleet|home-team@\d+ button:Groups|home-team@\d+ button:Services|home@\d+ button:Fit the whole fleet|home@\d+ button:Groups|home@\d+ button:Services|me@\d+ button:Fit the whole fleet|me@\d+ button:Groups|me@\d+ button:Services)$' }
