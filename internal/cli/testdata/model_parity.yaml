@@ -130,20 +130,26 @@ crud:
       dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "target = d.where === 'vcluster' ? { offering"}
       pending: "M13c3: no journey adds an environment on a vcluster and plans its environment offering"
     read:
-      api: delivery-environments
-      mcp: pacto_delivery_environments
-      cli: delivery environments
-      pending: "M13c2: no view names an environment's offering: GET /api/delivery/environments carries no published placement's target (PlacementView has no offering), so the backend reads it first"
+      api: block-list
+      mcp: pacto_block_list
+      cli: block list
+      # Build environments names each environment's offering from its published placement (block list --kind placement)
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "data-led-off={e.id} value={e.off ?? offOf(e.id)}"}
+      pending: "M13c3: no journey reads an environment's offering on Build environments"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no control edits an environment offering: it re-plans the placement's target.offering, prefilled once the read above exists"
+      # a new environment offering on the environment's card plans the placement named after it again with that target
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "target: { offering: e.off }"}
+      pending: "M13c3: no journey changes an environment's offering and plans its placement"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: an environment offering goes once no accepted revision or rung declares it (pkg/block kinds.go); Remove environment names no environment offering it releases"
+      # Delete on an environment names the environment offering its placement releases, planned as the placement's delete once the ladders publish
+      dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "releasing the environment offering"}
+      pending: "M13c3: no journey deletes an environment on an environment offering"
 
   environment:
     block: ladder

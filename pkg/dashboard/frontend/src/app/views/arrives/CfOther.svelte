@@ -11,7 +11,7 @@
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, type PlatformMap } from '../../data/api/arrives.ts';
+  import { CF_STEPS, cfHref, refusalOf, mapDoc, slugName, PINNED, type PlatformMap } from '../../data/api/arrives.ts';
 
   type Props = { goal: 'environment' | 'gate' | 'agent'; kind: string; step: number; map?: PlatformMap; clusters?: string[] | null };
   let { goal, kind, step, map = null, clusters = null }: Props = $props();
@@ -54,7 +54,7 @@
     const out: Err[] = [];
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
     if (goal === 'environment' && d.where !== 'vcluster' && !d.cluster) out.push({ step: 1, f: 'cluster', code: 'ParameterRequired', msg: 'Pick a cluster Pacto reads.' });
-    if (goal === 'environment' && d.where === 'vcluster' && !/^[^@\s]+@sha256:[a-f0-9]{64}$/.test(d.envOff.trim())) out.push({ step: 1, f: 'envOff', code: 'BlockRefNotPinned', msg: 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…' });
+    if (goal === 'environment' && d.where === 'vcluster' && !PINNED.test(d.envOff.trim())) out.push({ step: 1, f: 'envOff', code: 'BlockRefNotPinned', msg: 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…' });
     if (goal === 'gate' && !d.seg) out.push({ step: 1, f: 'seg', code: 'ParameterRequired', msg: 'Pick the promotion this gate controls.' });
     if (goal === 'gate' && !d.rules.length) out.push({ step: 2, f: 'rules', code: 'ParameterRequired', msg: 'Add at least one rule.' });
     if (goal === 'gate' && d.edit && d.rules.length > 1) out.push({ step: 2, f: 'rules', code: 'ParameterOutOfRange', msg: `The gate ${d.edit} holds one rule: remove the others, or create a gate for each.` });

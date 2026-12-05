@@ -471,8 +471,12 @@ describe('the arrives-with routes (M10)', () => {
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockPlan.mockImplementation(async (c: { kind: string; action?: string }) => (c.kind === 'placement' ? { kind: 'placement', intentDigest: 'sha256:p', refusals: [] } : { kind: 'ladder', declarations: 'ladders: []', intentDigest: 'sha256:l', refusals: [] }));
     api.blockPublish.mockResolvedValue({ ref: 'oci://r/x:1' });
+    const off = 'reg.io/offerings/vcluster@sha256:' + 'a'.repeat(64);
+    api.blockList.mockResolvedValue({ blocks: [{ kind: 'placement', name: 'qa', ref: 'r', values: { environment: 'qa', target: { offering: off } } }], hidden: 0, pinned: false });
     const three = mount(Page, { target: document.body, props: { route: at('#/build/environments?step=3'), map: m } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-edgone="qa"]')?.textContent).toContain('Retires 3 Stages into qa'));
+    await vi.waitFor(() => expect(document.body.querySelector('[data-edgone="qa"]')?.textContent).toContain('releasing the environment offering ' + off));
+    expect(api.blockList).toHaveBeenCalledWith({ kind: 'placement' });
     expect(document.body.textContent).toContain('Delete environment qa');
     unmount(three);
     document.body.innerHTML = '';
@@ -484,6 +488,33 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'qa', action: 'delete' });
     expect(api.blockPublish.mock.calls.map((c) => c[0].kind)).toEqual(['ladder', 'placement']);
     unmount(four);
+  });
+
+  it('an environment on an environment offering names it from its placement and an edit plans the placement again (M13c2)', async () => {
+    sessionStorage.clear();
+    const m = mapOf({ ...ENV, ...meta } as never);
+    const off = 'reg.io/offerings/vcluster@sha256:' + 'a'.repeat(64), next = 'reg.io/offerings/vcluster@sha256:' + 'b'.repeat(64);
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
+    api.blockList.mockResolvedValue({ blocks: [{ kind: 'placement', name: 'dev', ref: 'r', values: { environment: 'dev', target: { offering: off } } }], hidden: 0, pinned: false });
+    api.blockPlan.mockImplementation(async (c: { kind: string }) => ({ kind: c.kind, declarations: 'x', intentDigest: 'sha256:p', refusals: [] }));
+    const app = mount(Page, { target: document.body, props: { route: at('#/build/environments'), map: m } });
+    const input = () => document.body.querySelector<HTMLInputElement>('[data-led-off="dev"]');
+    await vi.waitFor(() => expect(input()?.value).toBe(off));
+    expect(document.body.querySelector('[data-led-off="prod"]')).toBeNull();
+    input()!.value = 'reg.io/offerings/vcluster:1';
+    input()!.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    expect(document.body.textContent).toContain('BlockRefNotPinned');
+    input()!.value = next;
+    input()!.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).envs[0].off).toBe(next);
+    unmount(app);
+    document.body.innerHTML = '';
+    const plan = mount(Page, { target: document.body, props: { route: at('#/build/environments?step=3'), map: m } });
+    await vi.waitFor(() => expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'dev', values: { environment: 'dev', target: { offering: next } } }));
+    expect(document.body.textContent).toContain('dev runs on the environment offering ' + next);
+    unmount(plan);
   });
 
   it('edits a gate: plans its one gate block again, lists what changes and leaves the platform map (M13c2)', async () => {
@@ -668,6 +699,7 @@ describe('the arrives-with routes (M10)', () => {
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
+    api.blockList.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
     const app = mount(Page, { target: document.body, props: { route: at('#/build/environments'), map: m } });
     flushSync();
     expect(document.body.querySelector<HTMLSelectElement>('[data-ld-rk="web"]')?.value).toBe('');
