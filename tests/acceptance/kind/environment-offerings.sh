@@ -457,6 +457,11 @@ member_placed() {
       'any(.items[]; .spec.service.name == "payments" and .spec.environment == $e and ((.status.published // []) | index($d)))' >/dev/null
   }
   eventually 200 placed "$1" "$2" || { member_diag || true; fail "the member never placed a Stage of payments in $1 that accepted $2"; }
+  # The hub verifies the member's intent records with its recorder key,
+  # scoped to the streams its next detection snapshot advertises: an
+  # approval read before then does not verify.
+  eventually 120 row_is "$M_UID" '(.streams // []) | any(.service.name == "payments" and .environment == "'"$1"'")' \
+    || fail "the hub never read $M_UID advertising the stream of payments in $1: $(member_row "$M_UID" | jq -c '.streams')"
 }
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
 
