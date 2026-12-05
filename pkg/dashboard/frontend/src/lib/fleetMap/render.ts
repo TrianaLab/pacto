@@ -723,11 +723,12 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;
-  // A two-word name wraps onto two lines before it gives up ("Previews (30)" stays whole).
-  const sp = title.indexOf(' ');
-  const tl: [string, string, number, string][] = sp > 0 && title[sp + 1] !== '(' && textW(ctx, title, tf) > R * 1.9
-    ? [[title.slice(0, sp), tf, fs, P.text], [title.slice(sp + 1), tf, fs, P.text]]
-    : [[title, tf, fs, P.text]];
+  // A name too wide for its bubble wraps after a space or a dash, at most three lines, the dash kept on its line
+  // ("partner-integrations", "Orders growth"); "Previews (30)" stays whole.
+  const toks = title.match(/[^\s-]+(?:-|\s+(?!\())?|\s*\([^)]*\)/g) ?? [title];
+  const wrap: string[] = [];
+  if (textW(ctx, title, tf) > R * 1.9) for (const t of toks) { const last = wrap.length ? wrap[wrap.length - 1] : null; if (last !== null && (/^\s*\(/.test(t) || textW(ctx, (last + t).trim(), tf) <= R * 1.9)) wrap[wrap.length - 1] = last + t; else wrap.push(t); }
+  const tl: [string, string, number, string][] = (wrap.length > 1 && wrap.length <= 3 ? wrap.map((x) => x.trim()) : [title]).map((x) => [x, tf, fs, P.text]);
   const lines = tl.concat([[count, cf, cs, P.text2]], third ? [[third, cf, cs, P.text2]] : []);
   const lh = lines.map(([, f]) => (f === tf ? fs * 1.15 : cs * 1.35));
   const nt = tl.length;
