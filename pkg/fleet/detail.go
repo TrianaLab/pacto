@@ -1695,6 +1695,7 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 		case !revisionClaim(q.snap, r).IsKey(key):
 		case q.goldenPath(r.ServiceKey):
 			paths++
+		case q.apart(r.ServiceKey): // an interface's or adapter's revision is that entity's
 		default:
 			claimed[r.ServiceKey] = true
 			revisions = append(revisions, revisionEntityRef(r))
@@ -1707,7 +1708,7 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 		}
 	}
 	for sk, s := range q.snap.Services {
-		if !claimed[sk] || s.Inferred() {
+		if !claimed[sk] || s.Inferred() || !s.listed() {
 			continue
 		}
 		if claims := q.ownerClaimsOf(s); !containsStr(claims.keys, key) {
@@ -1758,7 +1759,7 @@ func (q *Query) domainDetail(key string) (*EntityDetail, error) {
 	owners := map[string]bool{}
 	paths := 0
 	for _, s := range q.snap.Services {
-		if key == "" || s.BusinessDomain != key || s.Inferred() {
+		if key == "" || s.BusinessDomain != key || s.Inferred() || !s.listed() {
 			continue
 		}
 		// A golden path is no part of the estate; it only keeps the page.
@@ -2481,7 +2482,7 @@ func evidenceForTargets(targets []*TargetRecord) []EvidenceItem {
 func (q *Query) entitiesFromSource(key string) []EntityRef {
 	var out []EntityRef
 	for _, s := range q.snap.Services {
-		if containsStr(s.Sources, key) {
+		if containsStr(s.Sources, key) && s.listed() {
 			out = append(out, serviceEntityRef(s))
 		}
 	}

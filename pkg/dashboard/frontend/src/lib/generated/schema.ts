@@ -8504,6 +8504,11 @@ export interface components {
         "Fleet.ServiceRecord": {
             businessDomain?: string;
             businessDomainUnknown?: boolean;
+            /**
+             * @description interface or adapter when the service's newest readable revision is a canonical interface or an adapter: listed as that kind, never as a service
+             * @enum {string}
+             */
+            canonical?: "interface" | "adapter";
             /** @description The newest record a producer contributed for this inferred service, read from its contribution repository; set only when contributions alone describe the service */
             contribution?: components["schemas"]["Fleet.ServiceContribution"];
             /**

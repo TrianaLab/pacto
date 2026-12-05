@@ -55,16 +55,18 @@ func canonicalKind(rev *ContractRevision) EntityKind {
 	return ""
 }
 
-// canonicalListRefs is one row per declared service whose newest readable
-// revision is of kind (an interface or an adapter).
+// listed reports whether s is a service row, tally or count: no canonical
+// interface or adapter, which Build classifies once (see
+// [ServiceRecord.Canonical]) and which lists as its own kind alone.
+func (s *ServiceRecord) listed() bool { return s.Canonical == "" }
+
+// canonicalListRefs is one row per service Build classified as kind (an
+// interface or an adapter).
 func (q *Query) canonicalListRefs(kind EntityKind) []EntityRef {
 	var refs []EntityRef
 	for _, s := range q.snap.Services {
-		if s.Inferred() {
-			continue
-		}
-		if rev := newestReadable(serviceRevisions(q.snap, s)); canonicalKind(rev) == kind {
-			refs = append(refs, q.canonicalRef(s, rev))
+		if s.Canonical == kind {
+			refs = append(refs, q.canonicalRef(s, newestReadable(serviceRevisions(q.snap, s))))
 		}
 	}
 	return refs
@@ -80,10 +82,10 @@ func (q *Query) canonicalRef(s *ServiceRecord, rev *ContractRevision) EntityRef 
 	if ci := c.Interface; ci != nil {
 		ref.Category, ref.Family = ci.Category, ci.Family
 		for _, a := range q.snap.Services {
-			arev := newestReadable(serviceRevisions(q.snap, a))
-			if canonicalKind(arev) != KindAdapter || a.Inferred() {
+			if a.Canonical != KindAdapter {
 				continue
 			}
+			arev := newestReadable(serviceRevisions(q.snap, a))
 			if name, _ := block.InterfaceOf(arev.Contract.Service.Implements.Ref); name == s.Name {
 				facts.Adapters = append(facts.Adapters, string(a.Key))
 			}
@@ -218,14 +220,10 @@ func TaxonomyText() string {
 // service key names: its reference, with the same facts as its list row.
 func (q *Query) canonicalDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	s := q.snap.Services[ServiceKey(key)]
-	if s == nil || s.Inferred() {
+	if s == nil || s.Canonical != kind {
 		return nil, &NotFoundError{Kind: string(kind), ID: key}
 	}
-	rev := newestReadable(serviceRevisions(q.snap, s))
-	if canonicalKind(rev) != kind {
-		return nil, &NotFoundError{Kind: string(kind), ID: key}
-	}
-	return &EntityDetail{Meta: q.productMetaWith(nil), Entity: q.canonicalRef(s, rev)}, nil
+	return &EntityDetail{Meta: q.productMetaWith(nil), Entity: q.canonicalRef(s, newestReadable(serviceRevisions(q.snap, s)))}, nil
 }
 
 // MovesTo is the canonical offering the consumers of offering move to once
@@ -239,8 +237,8 @@ func (q *Query) MovesTo(offering string) string {
 	}
 	var out []string
 	for _, a := range q.snap.Services {
-		if rev := newestReadable(serviceRevisions(q.snap, a)); from[a.offeringFrom] && canonicalKind(rev) == KindAdapter {
-			out = append(out, q.offeringsUsing(KindAdapter, a.Name, rev)...)
+		if from[a.offeringFrom] && a.Canonical == KindAdapter {
+			out = append(out, q.offeringsUsing(KindAdapter, a.Name, newestReadable(serviceRevisions(q.snap, a)))...)
 		}
 	}
 	slices.Sort(out)

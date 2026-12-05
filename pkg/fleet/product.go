@@ -844,7 +844,7 @@ func (q *Query) tallyDomains(sum *OverviewSummary) {
 	}
 	by := map[row]*DomainTally{}
 	for _, s := range q.snap.Services {
-		if s.Template || s.Inferred() {
+		if s.Template || s.Inferred() || !s.listed() {
 			continue
 		}
 		k := row{s.BusinessDomain, s.BusinessDomainUnknown}
@@ -1005,6 +1005,9 @@ func (q *Query) Overview() *Overview {
 	ov := &Overview{Meta: q.productMeta(), EntryPoints: []EntryPoint{}}
 	sum := &ov.Summary
 	for _, s := range q.snap.Services {
+		if !s.listed() {
+			continue // an interface or adapter is no service of the fleet
+		}
 		if s.Inferred() {
 			sum.InferredServices++
 			sum.InferredUnverified += b2i(s.inferredWorkload() && s.Workload.DeclarationUnverified)
@@ -1026,7 +1029,7 @@ func (q *Query) Overview() *Overview {
 
 	var recent []EvidenceItem
 	for _, r := range q.snap.Revisions {
-		if q.goldenPath(r.ServiceKey) {
+		if q.apart(r.ServiceKey) {
 			continue
 		}
 		sum.Revisions++
@@ -1576,7 +1579,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.deployedTemplateAttention()...)
 	items = append(items, q.clusterLinkAttention()...)
 	items = append(items, q.repositoryAttention()...)
-	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.goldenPath(ServiceKey(it.Service)) })
+	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
 }
 
 // undeclaredAttention reports each observed-only runtime call against the
@@ -1626,7 +1629,7 @@ func (q *Query) undeclaredAttention() []AttentionItem {
 func (q *Query) unownedAttention() []AttentionItem {
 	var out []AttentionItem
 	for _, s := range q.snap.Services {
-		if b, _ := q.ownershipBucket(s); b != OwnershipUnowned || s.Inferred() {
+		if b, _ := q.ownershipBucket(s); b != OwnershipUnowned || s.Inferred() || !s.listed() {
 			continue
 		}
 		out = append(out, AttentionItem{

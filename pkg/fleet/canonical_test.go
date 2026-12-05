@@ -1,6 +1,7 @@
 package fleet_test
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
@@ -287,5 +288,53 @@ func TestTaxonomyFilter(t *testing.T) {
 	}
 	if !strings.Contains(fleet.TaxonomyText(), "database (relational, document, keyValue, wideColumn, graph, timeSeries)") {
 		t.Errorf("TaxonomyText = %s", fleet.TaxonomyText())
+	}
+}
+
+// TestCanonicalNeverServiceRows walks every listing the fleet answers:
+// each entity kind, search, the overview, attention, status and the map.
+// No interface or adapter is a service row there, and none counts in a
+// service tally: Build classifies them once, as their own kinds.
+func TestCanonicalNeverServiceRows(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	canonical := list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
+	if len(canonical) != 3 {
+		t.Fatalf("canonical rows = %+v", canonical)
+	}
+	answers := map[string]any{}
+	for _, k := range fleet.EntityKinds() {
+		if kind := fleet.EntityKind(k); kind != fleet.KindInterface && kind != fleet.KindAdapter {
+			answers["entities "+k] = list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{kind}, Limit: fleet.MaxEntityLimit})
+		}
+	}
+	answers["entities"] = list(t, q, fleet.EntityFilter{})
+	search, err := q.Search(fleet.SearchFilter{})
+	answers["search"] = search
+	ov := q.Overview()
+	answers["overview"] = ov
+	att, err2 := q.Attention(fleet.AttentionFilter{})
+	answers["attention"] = att
+	answers["status"] = q.Status(fleet.StatusQuery{})
+	m, err3 := q.Map(fleet.MapQuery{})
+	answers["map"] = m
+	owner, err4 := q.EntityDetail(fleet.KindOwner, "team:platform")
+	answers["owner detail"] = owner
+	if err := errors.Join(err, err2, err3, err4); err != nil {
+		t.Fatal(err)
+	}
+	for name, a := range answers {
+		data, _ := json.Marshal(a)
+		for _, c := range canonical {
+			if strings.Contains(string(data), `"`+c.Key+`"`) {
+				t.Errorf("%s names %s %s", name, c.Kind, c.Label)
+			}
+		}
+	}
+	owners := list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOwner}})
+	if p := row(t, owners, fleet.KindOwner, "platform"); p.Services != 3 {
+		t.Errorf("team platform owns %d services, want its three offerings alone", p.Services)
+	}
+	if search.Total != ov.Summary.Services+ov.Summary.GoldenPaths+ov.Summary.InferredServices {
+		t.Errorf("search %d services, overview %+v", search.Total, ov.Summary)
 	}
 }

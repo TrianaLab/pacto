@@ -144,3 +144,45 @@ func TestFleetOfferingsPrintsImplementation(t *testing.T) {
 	expect(t, slices.Equal(lines[:2], []string{"implements queue, interface not read", "adapters unknown: the producers file does not read: bad"}), "%v", lines)
 	expect(t, implementationLines(nil) == nil, "an offering with no interface prints lines")
 }
+
+// TestCanonicalNeverServiceOnSurfaces walks every listing of the CLI, MCP
+// and the dashboard: each entity kind, search, the overview, attention and
+// the map. None names an interface or adapter, which list as their own
+// kinds alone.
+func TestCanonicalNeverServiceOnSurfaces(t *testing.T) {
+	cli, mcp, dash := canonicalSurfaces(t)
+	type list struct {
+		Entities []rowFacts `json:"entities"`
+	}
+	var keys []string
+	for _, r := range decodeAs[list](t, cli("fleet", "entities", "--kind", "interface")).Entities {
+		keys = append(keys, r.Key)
+	}
+	for _, r := range decodeAs[list](t, cli("fleet", "entities", "--kind", "adapter")).Entities {
+		keys = append(keys, r.Key)
+	}
+	expect(t, len(keys) == 3, "canonical keys %v", keys)
+	answers := map[string]string{
+		"cli search": cli("fleet", "search"), "mcp search": mcp("pacto_fleet_search", map[string]any{}), "dashboard search": dash("/api/fleet/services"),
+		"cli overview": cli("fleet", "overview"), "mcp overview": mcp("pacto_fleet_overview", map[string]any{}), "dashboard overview": dash("/api/fleet/overview"),
+		"cli attention": cli("fleet", "attention"), "mcp attention": mcp("pacto_fleet_attention", map[string]any{}), "dashboard attention": dash("/api/fleet/attention"),
+		"cli map": cli("fleet", "map"), "mcp map": mcp("pacto_fleet_map", map[string]any{}), "dashboard map": dash("/api/fleet/map"),
+		"cli entities": cli("fleet", "entities"), "mcp entities": mcp("pacto_fleet_entities", map[string]any{}), "dashboard entities": dash("/api/fleet/entities"),
+	}
+	for _, k := range fleet.EntityKinds() {
+		if k == string(fleet.KindInterface) || k == string(fleet.KindAdapter) {
+			continue
+		}
+		answers["cli "+k] = cli("fleet", "entities", "--kind", k)
+		answers["mcp "+k] = mcp("pacto_fleet_entities", map[string]any{"kind": k})
+		answers["dashboard "+k] = dash("/api/fleet/entities?kinds=" + k)
+	}
+	for _, name := range []string{"cli search", "mcp search", "dashboard search", "cli service", "mcp service", "dashboard service"} {
+		expect(t, strings.Contains(answers[name], "registry.acme.io/orders"), "%s lists no service at all: %s", name, answers[name])
+	}
+	for name, body := range answers {
+		for _, k := range keys {
+			expect(t, !strings.Contains(body, `"`+k+`"`), "%s names %s", name, k)
+		}
+	}
+}

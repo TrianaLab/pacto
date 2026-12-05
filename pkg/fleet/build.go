@@ -2187,6 +2187,9 @@ func aggregateServices(snap *FleetSnapshot) {
 		snap.Limitations = append(snap.Limitations, deriveOwner(snap, s)...)
 		snap.Limitations = append(snap.Limitations, deriveBusinessDomain(snap, s)...)
 		deriveTemplate(snap, s, placed)
+		if s.Declaration == DeclarationDeclared {
+			s.Canonical = canonicalKind(newestReadable(serviceRevisions(snap, s)))
+		}
 		snap.Limitations = append(snap.Limitations, deriveOffering(snap, s)...)
 	}
 }

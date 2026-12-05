@@ -517,7 +517,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 	if f.BusinessDomain != "" && only(KindOwner) {
 		x.ownersInDomain = map[string]bool{}
 		for k, s := range q.snap.Services {
-			if !s.Template && q.serviceInBusinessDomain(string(k), f.BusinessDomain) {
+			if !s.Template && s.listed() && q.serviceInBusinessDomain(string(k), f.BusinessDomain) {
 				for _, o := range q.ownerClaimsOf(s).keys {
 					x.ownersInDomain[o] = true
 				}
@@ -527,7 +527,7 @@ func (q *Query) crossKindSets(f EntityFilter) crossKind {
 	if f.OwnerKey != "" && only(KindDomain) {
 		x.domainsOfOwner = map[string]bool{}
 		for _, s := range q.snap.Services {
-			if !s.Template && s.BusinessDomain != "" && q.matchOwnerKey(s, f.OwnerKey) {
+			if !s.Template && s.listed() && s.BusinessDomain != "" && q.matchOwnerKey(s, f.OwnerKey) {
 				x.domainsOfOwner[s.BusinessDomain] = true
 			}
 		}
@@ -817,7 +817,9 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 	}
 	if want[KindRevision] {
 		for _, r := range q.snap.Revisions {
-			refs = append(refs, revisionEntityRef(r))
+			if s := q.snap.Services[r.ServiceKey]; s == nil || s.listed() {
+				refs = append(refs, revisionEntityRef(r))
+			}
 		}
 	}
 	if want[KindTarget] {
@@ -878,6 +880,9 @@ func (q *Query) serviceCandidates(inferredOfferings bool) []EntityRef {
 	created := q.createdCounts()
 	refs := make([]EntityRef, 0, len(q.snap.Services))
 	for _, s := range q.snap.Services {
+		if !s.listed() {
+			continue // an interface or adapter lists as its own kind
+		}
 		if inferredOfferings && s.inferredOffering != nil {
 			if !q.snap.unobservedOffering(s) {
 				refs = append(refs, q.inferredOfferingRef(s, accepted))
@@ -922,7 +927,7 @@ func (q *Query) sourceListRefs(sourceHealth string) []EntityRef {
 func (q *Query) domainListRefs() []EntityRef {
 	by := map[string]*EntityRef{}
 	for _, s := range q.snap.Services {
-		if s.BusinessDomain == "" || s.Template || s.Inferred() {
+		if s.BusinessDomain == "" || s.Template || s.Inferred() || !s.listed() {
 			continue
 		}
 		ref := by[s.BusinessDomain]
@@ -1003,8 +1008,8 @@ func (q *Query) ownerListRefs() []EntityRef {
 	// outright, the ones no other owner disputes, so a row and the figure lane
 	// that links to it count the same services.
 	for _, s := range q.snap.Services {
-		if s.Template || s.Inferred() {
-			continue // a golden path is no service of its owner's estate, nor an inferred one
+		if s.Template || s.Inferred() || !s.listed() {
+			continue // a golden path is no service of its owner's estate, nor an inferred one, an interface or an adapter
 		}
 		claims := q.ownerClaimsOf(s)
 		for _, k := range claims.keys {
@@ -1051,12 +1056,12 @@ func (q *Query) owners() []string {
 	// holds only golden paths, an owner that only publishes golden paths has no
 	// row. Its owner page still answers.
 	for _, s := range q.snap.Services {
-		if o := s.Owner.KeyString(); o != "" && !s.Template && !s.Inferred() {
+		if o := s.Owner.KeyString(); o != "" && !s.Template && !s.Inferred() && s.listed() {
 			seen[o] = true
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if o := revisionClaim(q.snap, r).KeyString(); o != "" && !q.goldenPath(r.ServiceKey) {
+		if o := revisionClaim(q.snap, r).KeyString(); o != "" && q.populationService(r.ServiceKey) {
 			seen[o] = true
 		}
 	}
