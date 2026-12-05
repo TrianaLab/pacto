@@ -32,34 +32,54 @@ import (
 // DefaultInterval is the periodic re-sync period when the caller sets none.
 const DefaultInterval = 5 * time.Minute
 
-// Run is the manager.Runnable body: sync once, then re-sync on a ticker while
-// the component is enabled. A failed FIRST sync stops the manager, because a
-// misconfigured component must not come up looking healthy; every later failure
-// is logged and retried on the next tick. A disabled component syncs exactly
-// once (that sync is its cleanup) and then has nothing to poll.
+// Ticker is a loop's tick seam: it returns the channel that ticks every
+// interval. Nil is a real ticker; a test passes its own channel.
+type Ticker func(interval time.Duration) <-chan time.Time
+
+// Every runs fn on every tick of interval until ctx ends, and whenever wake
+// fires (a nil wake never does). It does not run fn first: a loop that acts
+// at start calls fn once itself. A zero or negative interval is
+// DefaultInterval, where a bare ticker would panic.
+func Every(ctx context.Context, interval time.Duration, tick Ticker, wake <-chan struct{}, fn func(context.Context)) {
+	if interval <= 0 {
+		interval = DefaultInterval
+	}
+	if tick == nil {
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		tick = func(time.Duration) <-chan time.Time { return t.C }
+	}
+	c := tick(interval)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c:
+		case <-wake:
+		}
+		fn(ctx)
+	}
+}
+
+// Run is the manager.Runnable body: sync once, then re-sync every interval
+// while the component is enabled. A failed FIRST sync stops the manager,
+// because a misconfigured component must not come up looking healthy; every
+// later failure is logged and retried on the next tick. A disabled component
+// syncs exactly once (that sync is its cleanup) and then has nothing to poll.
 func Run(ctx context.Context, name string, enabled bool, interval time.Duration, sync func(context.Context) error) error {
-	log := logf.FromContext(ctx).WithName(name)
 	if err := sync(ctx); err != nil {
 		return fmt.Errorf("initial %s reconciliation failed: %w", name, err)
 	}
 	if !enabled {
 		return nil
 	}
-	if interval == 0 {
-		interval = DefaultInterval
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			if err := sync(ctx); err != nil {
-				log.Error(err, "Periodic reconciliation failed")
-			}
+	log := logf.FromContext(ctx).WithName(name)
+	Every(ctx, interval, nil, nil, func(ctx context.Context) {
+		if err := sync(ctx); err != nil {
+			log.Error(err, "Periodic reconciliation failed")
 		}
-	}
+	})
+	return nil
 }
 
 // Resource is one object Prune considers, with a Kind used only for messages.

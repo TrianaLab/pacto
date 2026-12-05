@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 )
 
@@ -586,7 +587,7 @@ func (q *Query) replacedAttention() []AttentionItem {
 
 // observedReason is the reason and next step of an observed replacement.
 func (q *Query) observedReason(r Replacement, from, service string) (reason, next string) {
-	how := "runs image " + shortDigestOf(r.Value) + ", which " + service
+	how := "runs image " + digest.Short(r.Value) + ", which " + service
 	if rev := q.snap.Revisions[r.Revision]; rev != nil {
 		how += " " + rev.Version
 	}

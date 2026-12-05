@@ -113,6 +113,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.runTrust.Publisher, "trust-publisher", "", "with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)")
 	f.StringVar(&a.runTrust.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)")
 	f.StringVar(&a.runTrust.Key, "trust-key", "", "with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
+	f.BoolVar(&a.req.RequirePostQuantum, "require-post-quantum", false, "with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)")
 	f.StringArrayVar(&a.acceptUnsigned, "accept-unsigned", nil, "with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more")
 	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
 }
@@ -584,54 +585,6 @@ func detectedAllowed(ctx context.Context, w io.Writer, ref string, cfg func(cont
 	return func(string) *validation.AllowedLists { return lists }
 }
 
-// blockPlanView is a plan as pacto block plan prints it under -o json; the
-// change and intent digest are what pacto block publish --plan reads.
-type blockPlanView struct {
-	Kind         block.Kind        `json:"kind"`
-	Name         string            `json:"name,omitempty"`
-	Change       block.Change      `json:"change"`
-	Declarations string            `json:"declarations,omitempty"`
-	Files        map[string]string `json:"files,omitempty"`
-	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
-	Notes        []block.Note      `json:"notes,omitempty"`
-	IntentDigest string            `json:"intentDigest,omitempty"`
-	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed.
-	Render   []block.Object    `json:"render,omitempty"`
-	Refusals []refusal.Refusal `json:"refusals,omitempty"`
-	// Grade is how the declarations grade against the block's head.
-	Grade string `json:"grade,omitempty"`
-	// Declare and Accept are the engine's own plan, when it drafted one:
-	// every range, who signs, the cluster read's coverage and the drafts.
-	Declare *app.DeclarePlan `json:"declare,omitempty"`
-	Accept  *app.AcceptPlan  `json:"accept,omitempty"`
-	// Refusal is the refusal that stopped the plan, with its next step.
-	Refusal *refusal.Refusal `json:"refusal,omitempty"`
-	// PullRequest is the pull request --pr would open.
-	PullRequest *app.PRPlan `json:"pullRequest,omitempty"`
-	// Environment is what an environment plan read and decided.
-	Environment *app.EnvironmentPlan `json:"environment,omitempty"`
-	// Detail is the planner's own plan, such as an adoption's.
-	Detail any `json:"detail,omitempty"`
-}
-
-// viewOfPlan is p as pacto block plan prints it, with the engine's own plan.
-func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change.Redacted(), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Declare: seen.DeclarePlan, Accept: seen.AcceptPlan,
-		Environment: seen.Environment, Detail: p.Detail}
-	if seen.DeclarePlan != nil {
-		v.PullRequest = seen.DeclarePlan.PullRequest
-	}
-	for name, data := range p.Files {
-		if v.Files == nil {
-			v.Files = map[string]string{}
-		}
-		v.Files[name] = string(data)
-	}
-	return v
-}
-
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
 	var explain string
@@ -820,7 +773,7 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	w := cmd.OutOrStdout()
 	switch {
 	case blockJSON(v, output):
-		view := viewOfPlan(p, seen)
+		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
 		return printJSONExit(cmd, view, err)
 	case output == "yaml" || output == "patch":
@@ -1040,7 +993,7 @@ func (a *blockArgs) publishPlan(planFile string, args []string) (block.Plan, err
 		c, err := a.change(args[0])
 		return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: a.req.IntentDigest}, err
 	}
-	var v blockPlanView
+	var v app.BlockPlanDoc
 	if err := readValues(planFile, &v); err != nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "--plan", "reading "+planFile+": "+err.Error())
 	}

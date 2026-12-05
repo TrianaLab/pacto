@@ -90,12 +90,7 @@ func (m ClusterGroupMapping) Apply(groups []string) []string {
 
 // ClusterGroupMappingStatement is an in-toto Statement v1 carrying a group
 // mapping.
-type ClusterGroupMappingStatement struct {
-	Type          string              `json:"_type"`
-	Subject       []Subject           `json:"subject"`
-	PredicateType string              `json:"predicateType"`
-	Predicate     ClusterGroupMapping `json:"predicate"`
-}
+type ClusterGroupMappingStatement = PredicateStatement[ClusterGroupMapping]
 
 // NewClusterGroupMappingStatement builds the statement of m: its subject is
 // the member's snapshot tag, by the sha256 of the issuer it maps.
@@ -116,12 +111,9 @@ func SignClusterGroupMapping(ctx context.Context, s Signer, st ClusterGroupMappi
 // returns its statement, once Validate accepts the mapping and its subject
 // is the snapshot tag of the cluster and the issuer it names.
 func OpenClusterGroupMapping(bundle []byte, verify func(bundle []byte) error) (ClusterGroupMappingStatement, error) {
-	var st ClusterGroupMappingStatement
-	if _, err := openStatement(bundle, PredicateClusterGroupMapping, &st); err != nil {
+	st, _, err := openSigned(bundle, PredicateClusterGroupMapping, bundleVerifier[ClusterGroupMapping](bundle, verify))
+	if err != nil {
 		return ClusterGroupMappingStatement{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return ClusterGroupMappingStatement{}, fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Validate(); err != nil {
 		return ClusterGroupMappingStatement{}, err

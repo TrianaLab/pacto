@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -140,12 +140,12 @@ func readTargetSnapshot(file string) (delivery.TargetSnapshot, error) {
 		return delivery.TargetSnapshot{}, err
 	}
 	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, delivery.MaxTargetSnapshotBytes+1))
+	raw, err := boundio.ReadAll(f, delivery.MaxTargetSnapshotBytes)
+	if errors.Is(err, boundio.ErrTooLarge) {
+		return delivery.TargetSnapshot{}, fmt.Errorf("%s: over the %d byte bound", file, delivery.MaxTargetSnapshotBytes)
+	}
 	if err != nil {
 		return delivery.TargetSnapshot{}, err
-	}
-	if len(raw) > delivery.MaxTargetSnapshotBytes {
-		return delivery.TargetSnapshot{}, fmt.Errorf("%s: over the %d byte bound", file, delivery.MaxTargetSnapshotBytes)
 	}
 	var s delivery.TargetSnapshot
 	if err := strictjson.Unmarshal(raw, &s); err != nil {

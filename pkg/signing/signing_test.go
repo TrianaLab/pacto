@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -58,7 +59,11 @@ func keys(t *testing.T) map[string]crypto.Signer {
 	_, ed, _ := ed25519.GenerateKey(rand.Reader)
 	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	rs, _ := rsa.GenerateKey(rand.Reader, 2048)
-	return map[string]crypto.Signer{"ED25519": ed, "ECDSA": ec, "RSA": rs}
+	m := map[string]crypto.Signer{"ED25519": ed, "ECDSA": ec, "RSA": rs}
+	for _, p := range []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()} {
+		m[p.String()], _ = mldsa.GenerateKey(p)
+	}
+	return m
 }
 
 // TestKeyedRoundTrip: every supported key type signs a bundle that this
@@ -140,6 +145,12 @@ func TestLoadKey(t *testing.T) {
 	_ = os.WriteFile(plain, der, 0o600)
 	if _, err := LoadKey(plain); err != nil {
 		t.Errorf("a PKCS#8 Ed25519 key: %v", err)
+	}
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	der, _ = cryptoutils.MarshalPrivateKeyToPEM(ml)
+	_ = os.WriteFile(plain, der, 0o600)
+	if kp, err := LoadKey(plain); err != nil || kp.GetKeyAlgorithm() != "ML-DSA-65" {
+		t.Errorf("a PKCS#8 ML-DSA-65 key: %v", err)
 	}
 	if _, err := LoadKey(filepath.Join(dir, "missing")); err == nil {
 		t.Error("a missing key file loaded")
@@ -370,5 +381,24 @@ func TestPublicGoodRootFailsClosed(t *testing.T) {
 	defer srv.Close()
 	if _, err := PublicGoodRoot(srv.URL); err == nil {
 		t.Error("a TUF mirror that answers nothing gave a trusted root")
+	}
+}
+
+// TestGitHubTokenRefusesARedirect: the runner's token endpoint answers
+// directly, so a redirect fails the request and the runner's bearer token never
+// reaches the address the redirect names.
+func TestGitHubTokenRefusesARedirect(t *testing.T) {
+	var leaked bool
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		leaked = true
+	}))
+	defer other.Close()
+	runner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+	}))
+	defer runner.Close()
+
+	if _, err := githubToken(context.Background(), runner.URL+"/token?x=1", "request-token"); err == nil || leaked {
+		t.Fatalf("err %v, redirect target reached %v: want the redirect refused", err, leaked)
 	}
 }

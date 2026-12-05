@@ -15,6 +15,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -231,7 +232,7 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), why)
 		return a
 	}
-	r.keepAdoptRead(stage, plan.Objects, t.e.deploy)
+	r.adopted.keep(stage, plan.Objects, t.e.deploy)
 	name, err := r.raiseSwitch(ctx, stage, delivery.TypeAdopt, plan)
 	if err != nil {
 		st.missed = append(st.missed, "the adopt of "+what+": "+err.Error())
@@ -272,7 +273,7 @@ func (r *EnvironmentReconciler) adoptionInput(ctx context.Context, st *placement
 		in.Values = delivery.SelectedValues(delivery.ApplyRef{Kind: delivery.ApplierArgoCD, Name: o.Name}, u.Object, nil, stage.Namespace, env)
 	}
 	in.Live, in.LiveDocs, in.LiveUnread = r.liveObjects(ctx, o.Kind, u)
-	repo, _ := contract.SplitOCIDigest(strings.TrimPrefix(t.e.artifact, "oci://"))
+	repo, _ := contract.SplitOCIDigest(contract.TrimOCIScheme(t.e.artifact))
 	in.Candidate = r.candidate(ctx, st, t, repo)
 	if c := in.Candidate; c != nil && repo != "" {
 		ins := delivery.InspectRevision(ctx, r.Cluster.Registry(), repo, c.Digest, delivery.ManifestTarget{Namespace: stage.Namespace},
@@ -445,29 +446,43 @@ type adoptRead struct {
 	pointer *delivery.FluxApplierInput
 }
 
-// keepAdoptRead keeps what the pass read for stage: the objects diff the
-// adopt's plan shows and the pointer input a Flux switch creates from.
-func (r *EnvironmentReconciler) keepAdoptRead(stage *dv1.Stage, d *delivery.ObjectsDiff, pointer *delivery.FluxApplierInput) {
-	r.adoptMu.Lock()
-	defer r.adoptMu.Unlock()
-	if r.adoptObjects == nil {
-		r.adoptObjects = map[types.NamespacedName]adoptRead{}
-	}
-	r.adoptObjects[client.ObjectKeyFromObject(stage)] = adoptRead{objects: d, pointer: pointer}
+// adoptReads is, by managed Stage, what the last adoption pass read: the objects diff the adopt's plan shows and
+// the pointer input a Flux switch creates from. The zero value is ready.
+type adoptReads struct {
+	mu    sync.Mutex
+	stage map[types.NamespacedName]adoptRead
 }
 
-// adoptPointer is a copy of the pointer input the last pass read for the
+// keep keeps what the pass read for stage: the objects diff the
+// adopt's plan shows and the pointer input a Flux switch creates from.
+func (a *adoptReads) keep(stage *dv1.Stage, d *delivery.ObjectsDiff, pointer *delivery.FluxApplierInput) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.stage == nil {
+		a.stage = map[types.NamespacedName]adoptRead{}
+	}
+	a.stage[client.ObjectKeyFromObject(stage)] = adoptRead{objects: d, pointer: pointer}
+}
+
+// pointer is a copy of the pointer input the last pass read for the
 // Stage key, nil when none did: the switch then waits for the next pass.
 // ponytail: in memory, so a promoter that restarts waits one pass.
-func (r *EnvironmentReconciler) adoptPointer(key types.NamespacedName) *delivery.FluxApplierInput {
-	r.adoptMu.Lock()
-	defer r.adoptMu.Unlock()
-	p := r.adoptObjects[key].pointer
+func (a *adoptReads) pointer(key types.NamespacedName) *delivery.FluxApplierInput {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := a.stage[key].pointer
 	if p == nil {
 		return nil
 	}
 	c := *p
 	return &c
+}
+
+// objects is the objects diff the last pass read for the Stage key, nil when none did.
+func (a *adoptReads) objects(key types.NamespacedName) *delivery.ObjectsDiff {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.stage[key].objects
 }
 
 // AdoptionObjects is the objects diff the last adoption pass read for the
@@ -478,9 +493,7 @@ func (r *EnvironmentReconciler) AdoptionObjects(key types.NamespacedName) *deliv
 	if r == nil {
 		return nil
 	}
-	r.adoptMu.Lock()
-	defer r.adoptMu.Unlock()
-	return r.adoptObjects[key].objects
+	return r.adopted.objects(key)
 }
 
 // raiseSwitch raises the one open adopt or release (typ) of stage, named
@@ -598,7 +611,7 @@ func (r *EnvironmentReconciler) releaseOne(ctx context.Context, st *placementSta
 		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), a.Refusal.Message)
 		return a, true
 	}
-	r.keepAdoptRead(stage, plan.Objects, nil)
+	r.adopted.keep(stage, plan.Objects, nil)
 	name, err := r.raiseSwitch(ctx, stage, delivery.TypeRelease, plan)
 	if err != nil {
 		st.missed = append(st.missed, "the release of "+what+": "+err.Error())

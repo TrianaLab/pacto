@@ -3,7 +3,9 @@ package contract
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -344,6 +346,20 @@ func TestContract_ReferenceRefs(t *testing.T) {
 	}
 }
 
+// OCIRefs lists the reference refs, then every dependency ref, skipping a
+// dependency that names none.
+func TestContract_OCIRefs(t *testing.T) {
+	c := &Contract{
+		Configurations: []Configuration{{Name: "cfg", Ref: "oci://r/cfg"}},
+		Policies:       []Policy{{Name: "pol", Ref: "oci://r/pol"}},
+		Dependencies:   []Dependency{{Ref: "oci://r/dep:1"}, {}},
+	}
+	got := c.OCIRefs()
+	if want := []string{"oci://r/pol", "oci://r/cfg", "oci://r/dep:1"}; !slices.Equal(got, want) {
+		t.Errorf("OCIRefs() = %v, want %v", got, want)
+	}
+}
+
 // TestContract_ReferenceRefs_Empty covers a contract with no ref-bearing
 // configs/policies (nil result).
 func TestContract_ReferenceRefs_Empty(t *testing.T) {
@@ -384,6 +400,21 @@ func TestContract_DuplicateDeclarations(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("duplicate[%d] = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+func TestContract_DuplicateDeclarations_InterfacesAndDependencies(t *testing.T) {
+	c := &Contract{
+		Interfaces:   []Interface{{Name: "api"}, {Name: "grpc"}, {Name: "api"}},
+		Dependencies: []Dependency{{Name: "db"}, {Name: "db"}},
+		Policies:     []Policy{{Name: "api"}},
+	}
+	want := []Duplicate{
+		{Kind: DeclarationKindInterface, Name: "api", Index: 2, First: 0},
+		{Kind: DeclarationKindDependency, Name: "db", Index: 1, First: 0},
+	}
+	if got := c.DuplicateDeclarations(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

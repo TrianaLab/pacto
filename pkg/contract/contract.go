@@ -465,9 +465,31 @@ func (c *Contract) ReferenceRefs() []ReferenceRef {
 	return out
 }
 
-// Duplicate is one configuration or policy name a contract declares more than
-// once: the kind it was declared under, the name, the index of the repeat and
-// the index of the declaration it repeats.
+// OCIRefs are the OCI references c names: its [Contract.ReferenceRefs],
+// then its dependencies' refs.
+func (c *Contract) OCIRefs() []string {
+	var out []string
+	for _, r := range c.ReferenceRefs() {
+		out = append(out, r.Ref)
+	}
+	for _, d := range c.Dependencies {
+		if d.Ref != "" {
+			out = append(out, d.Ref)
+		}
+	}
+	return out
+}
+
+// Declaration kinds [Contract.DuplicateDeclarations] reports besides the
+// reference kinds (ReferenceKindPolicy and ReferenceKindConfig).
+const (
+	DeclarationKindInterface  = "interface"
+	DeclarationKindDependency = "dependency"
+)
+
+// Duplicate is one name a contract declares more than once under one kind:
+// the kind it was declared under, the name, the index of the repeat and the
+// index of the declaration it repeats.
 type Duplicate struct {
 	Kind  string
 	Name  string
@@ -475,10 +497,10 @@ type Duplicate struct {
 	First int
 }
 
-// DuplicateDeclarations returns every configuration or policy name this contract
-// declares more than once, policies first and then configurations, in
-// declaration order. Uniqueness is per kind: a configuration and a policy may
-// share a name, because they are looked up under different kinds.
+// DuplicateDeclarations returns every policy, configuration, interface or
+// dependency name this contract declares more than once, in that kind order
+// and then in declaration order. Uniqueness is per kind: a configuration and a
+// policy may share a name, because they are looked up under different kinds.
 //
 // This is the single statement of the rule, and it is stated over the DECLARED
 // entries rather than over ReferenceRefs: a name declared once with an inline
@@ -486,25 +508,37 @@ type Duplicate struct {
 // pair is the only half a reference walk can see.
 //
 // Two callers read it. Canonical validation reports the duplicates as
-// DUPLICATE_POLICY_NAME / DUPLICATE_CONFIGURATION_NAME; `pacto lock` refuses to
-// build a closure over such a contract, because a lock entry is identified by
-// (declaring contract, kind, name) and two declarations of one name are
-// indistinguishable in it.
+// DUPLICATE_POLICY_NAME, DUPLICATE_CONFIGURATION_NAME, DUPLICATE_INTERFACE_NAME
+// and DUPLICATE_DEPENDENCY_NAME; `pacto lock` refuses to build a closure over a
+// contract that repeats a policy or configuration name, because a lock entry is
+// identified by (declaring contract, kind, name) and two declarations of one
+// name are indistinguishable in it.
 func (c *Contract) DuplicateDeclarations() []Duplicate {
 	var out []Duplicate
-	seen := make(map[string]int, len(c.Policies))
-	for i := range c.Policies {
-		if prev, dup := seen[c.Policies[i].Name]; dup {
-			out = append(out, Duplicate{Kind: ReferenceKindPolicy, Name: c.Policies[i].Name, Index: i, First: prev})
+	for _, k := range []struct {
+		kind  string
+		names []string
+	}{
+		{ReferenceKindPolicy, namesOf(c.Policies, func(p Policy) string { return p.Name })},
+		{ReferenceKindConfig, namesOf(c.Configurations, func(x Configuration) string { return x.Name })},
+		{DeclarationKindInterface, namesOf(c.Interfaces, func(i Interface) string { return i.Name })},
+		{DeclarationKindDependency, namesOf(c.Dependencies, func(d Dependency) string { return d.Name })},
+	} {
+		seen := make(map[string]int, len(k.names))
+		for i, name := range k.names {
+			if prev, dup := seen[name]; dup {
+				out = append(out, Duplicate{Kind: k.kind, Name: name, Index: i, First: prev})
+			}
+			seen[name] = i
 		}
-		seen[c.Policies[i].Name] = i
 	}
-	clear(seen)
-	for i := range c.Configurations {
-		if prev, dup := seen[c.Configurations[i].Name]; dup {
-			out = append(out, Duplicate{Kind: ReferenceKindConfig, Name: c.Configurations[i].Name, Index: i, First: prev})
-		}
-		seen[c.Configurations[i].Name] = i
+	return out
+}
+
+func namesOf[T any](items []T, name func(T) string) []string {
+	out := make([]string, len(items))
+	for i, x := range items {
+		out[i] = name(x)
 	}
 	return out
 }

@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -58,18 +59,14 @@ type JoinProvisioner struct {
 
 // Start runs a pass every joinProvisionInterval until ctx ends.
 func (j *JoinProvisioner) Start(ctx context.Context) error {
-	t := time.NewTicker(joinProvisionInterval)
-	defer t.Stop()
-	for {
+	pass := func(ctx context.Context) {
 		if err := j.Pass(ctx); err != nil {
 			j.Log.Error(err, "automatic joins not written; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	pass(ctx)
+	component.Every(ctx, joinProvisionInterval, nil, nil, pass)
+	return nil
 }
 
 // joined is a member the recorder joined for an environment: its uid, the

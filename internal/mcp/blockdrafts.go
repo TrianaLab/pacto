@@ -46,7 +46,7 @@ func summaryOf(d blockdraft.Draft) draftSummary {
 // storeDraft stores plan p, answered as view's draft, as a pending agent
 // draft and names its id, expiry and the commands that close it.
 func (b *BlockMode) storeDraft(ctx context.Context, p block.Plan, view *blockPlanView) error {
-	d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: *view.Change, IntentDigest: p.IntentDigest,
+	d, err := b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: view.Change, IntentDigest: p.IntentDigest,
 		Author: view.Draft.Author, AuthorSource: view.Draft.AuthorSource, ActorClass: ActorAgent})
 	if err != nil {
 		return err

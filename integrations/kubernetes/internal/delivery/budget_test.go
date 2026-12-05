@@ -22,7 +22,7 @@ func budgetSource(t *testing.T, left *atomic.Value, asked *atomic.Int32) *delive
 		_, _ = w.Write([]byte(`{"data":{"resultType":"scalar","result":[1,"` + left.Load().(string) + `"]}}`))
 	}))
 	t.Cleanup(srv.Close)
-	b, err := delivery.NewBudgets([]delivery.ProviderConfig{{Name: "prom", Type: delivery.ProviderPrometheus, URL: srv.URL, Query: "budget"}}, srv.Client())
+	b, err := delivery.NewBudgets([]delivery.ProviderConfig{{Name: "prom", Type: delivery.ProviderPrometheus, URL: srv.URL, Query: "budget", AllowPrivate: true}}, srv.Client())
 	must(t, err)
 	return b
 }

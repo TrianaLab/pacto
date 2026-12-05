@@ -906,14 +906,7 @@ func (q *Query) unresolvedNeighborhoodDeps(depthOf map[ServiceKey]int, wantDecla
 		}
 		out = append(out, unresolvedDep(q.serviceRef(rel.FromService), rel))
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].From.Key != out[j].From.Key {
-			return out[i].From.Key < out[j].From.Key
-		}
-		return out[i].Ref < out[j].Ref
-	})
-	it, total, trunc := boundSlice(out, MaxUnresolvedDependencies)
-	return UnresolvedDependenciesPreview{Total: total, Count: len(it), Truncated: trunc, Items: it}
+	return boundedUnresolved(out)
 }
 
 // newEdge starts a merged edge of the given relation between two in-scope

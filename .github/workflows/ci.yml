@@ -52,6 +52,9 @@ jobs:
               - 'go.work'
             dashboard:
               - 'pkg/dashboard/**'
+              # The frontend's uiCallsOnlyMappedOperations reads the agent-path
+              # map; a pull request that only edits it must run that check.
+              - 'internal/cli/testdata/agent-paths.yaml'
               # dashboard-e2e builds the WASM demo and now smokes its engine, so
               # the fixtures and the host that serve it are inputs to this leg. A
               # demo-only PR used to skip it entirely and land untested.
@@ -105,6 +108,7 @@ jobs:
               - 'pkg/lock/**'
               - 'pkg/logging/**'
               - 'pkg/managedres/**'
+              - 'pkg/netguard/**'
               - 'pkg/oci/**'
               - 'pkg/ociindex/**'
               - 'pkg/ociindex/registry/**'
@@ -262,6 +266,7 @@ jobs:
               - 'pkg/lock/**'
               - 'pkg/logging/**'
               - 'pkg/managedres/**'
+              - 'pkg/netguard/**'
               - 'pkg/oci/**'
               - 'pkg/ociindex/**'
               - 'pkg/ociindex/registry/**'
@@ -610,7 +615,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-share-blocks-federation, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync opencost, evidence export-helm]
+        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-share-blocks-federation, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, security-attacks, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync opencost, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -829,7 +834,7 @@ jobs:
     if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
-      issues: write
+      issues: write # the called workflow opens the nightly failure issue
     uses: ./.github/workflows/delivery-demo.yml
     with:
       images-artifact: delivery-images
@@ -993,6 +998,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the security ledger checks each fix commit is on this branch
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -1015,6 +1022,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the security ledger checks each fix commit is on this branch
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod

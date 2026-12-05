@@ -24,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -39,9 +40,6 @@ var adoptionKinds = []struct {
 	{core.KindKustomization, schema.GroupVersionKind{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "KustomizationList"}},
 	{core.KindHelmRelease, schema.GroupVersionKind{Group: "helm.toolkit.fluxcd.io", Version: "v2", Kind: "HelmReleaseList"}},
 }
-
-// gvkNamespaceList is the Namespace list kind, read for the namespace selector.
-var gvkNamespaceList = schema.GroupVersionKind{Version: "v1", Kind: "NamespaceList"}
 
 // pactoPlugin is the name the GitOps guide gives the Pacto CMP plugin; an
 // Application rendered by another plugin also reports sourceType Plugin.
@@ -122,18 +120,13 @@ func (p *TargetPublisher) adoptions(ctx context.Context, now time.Time) core.Tar
 // a list that fails marks sec partial.
 func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.SnapshotSource) map[string]time.Time {
 	out := map[string]time.Time{}
-	if p.GateNamespaceSelector == nil {
-		return out
-	}
-	items, err := p.listIn(ctx, gvkNamespaceList)
+	items, err := p.Scope.Namespaces(ctx, p.Client)
 	if err != nil {
 		p.limit(sec, "namespaces", err)
 		return out
 	}
 	for _, ns := range items {
-		if p.GateNamespaceSelector.Matches(labels.Set(ns.GetLabels())) {
-			out[ns.GetName()] = fieldTime(ns.GetManagedFields(), "labels", selectorKeys(p.GateNamespaceSelector))
-		}
+		out[ns.GetName()] = fieldTime(ns.GetManagedFields(), "labels", selectorKeys(p.Scope.Namespace))
 	}
 	return out
 }
@@ -146,7 +139,7 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	if kind == core.KindApplication {
 		p.refreshOnGateChange(ctx, u)
 	}
-	selected := p.GateSelector != nil && p.GateSelector.Matches(labels.Set(u.GetLabels()))
+	selected := p.Scope.Selected(u.GetLabels())
 	nsAt, nsSelected := selectedNS[o.Namespace]
 	step, by, r := core.ParseDeclaration(o, u.GetAnnotations(), selected, nsSelected)
 	if step == core.AdoptionObserve {
@@ -166,7 +159,7 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	case core.DeclaredByAnnotation:
 		declaredAt = fieldTime(u.GetManagedFields(), "annotations", []string{core.AnnotationGate, core.AnnotationDelivery})
 	case core.DeclaredBySelector:
-		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.GateSelector))
+		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.Scope.Object))
 	}
 	p.argoVerdict(ctx, &a, u, declaredAt)
 	return a, true
@@ -232,14 +225,12 @@ func (p *TargetPublisher) argoVerdict(ctx context.Context, a *core.Adoption, u u
 // renderErrors says whether u holds a ComparisonError condition, and whether
 // one is the plugin's BLOCKED. The condition text never leaves this function.
 func renderErrors(u unstructured.Unstructured) (failed, blocked bool) {
-	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		if t, _ := m["type"].(string); t != "ComparisonError" {
+	for _, c := range ucond.List(u.Object) {
+		if c.Type != "ComparisonError" {
 			continue
 		}
 		failed = true
-		if msg, _ := m["message"].(string); strings.Contains(msg, blockedMessage) {
+		if strings.Contains(c.Message, blockedMessage) {
 			blocked = true
 		}
 	}

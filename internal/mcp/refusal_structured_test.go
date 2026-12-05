@@ -239,8 +239,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // merge of 515-S15 raised it by 15 KB: pacto_fleet_affected (about 8 KB) and
 // four refusal codes in the refusal schema every tool repeats (about 100 bytes
 // on each of 55 tools). The error budget gate raised it by 5 KB: its two
-// refusal codes on every tool and its note on the plan tool.
-const toolsListCeiling = 455_000
+// refusal codes on every tool and its note on the plan tool. The merge of
+// release C security raised it by 5 KB: its refusal codes (post-quantum
+// among them) in the refusal schema every tool repeats.
+const toolsListCeiling = 460_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

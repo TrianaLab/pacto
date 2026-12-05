@@ -124,7 +124,7 @@ func (w *switchWorld) live() *unstructured.Unstructured {
 // sources is what the private state records now.
 func (w *switchWorld) sources() []recordedSource {
 	w.t.Helper()
-	s, err := w.envs.readState(context.Background())
+	s, err := w.envs.store().readState(context.Background())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
 	// The pass keeps the service's deploy input, which names no environment
 	// or namespace: the pointer takes the Stage's.
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments",
+	w.envs.adopted.keep(w.stage, nil, &delivery.FluxApplierInput{Service: "payments",
 		URL: "oci://stale/repo", Publisher: delivery.PublisherIdentity{Issuer: "https://issuer", Subject: "ci@acme"}})
 	to := delivery.SourceRef{Kind: "oci", URL: switchOCI, Revision: dB, Path: "./"}
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: to})
@@ -252,7 +252,7 @@ func TestApprovedAdoptCreatesPointerAndRepointsKustomization(t *testing.T) {
 func TestApprovedAdoptPointerCarriesTrustedRoot(t *testing.T) {
 	w := newSwitchWorld(t, delivery.KindHelmRelease, false, nil)
 	w.envs.TrustedRoot = []byte(`{"root":true}`)
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns, Chart: true,
+	w.envs.adopted.keep(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns, Chart: true,
 		Publisher: delivery.PublisherIdentity{Issuer: "https://issuer", Subject: "ci@acme"}})
 	op := w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	if why, err := w.envs.switchSource(context.Background(), op, w.stage); why != "" || err != nil {
@@ -282,14 +282,14 @@ func TestApprovedAdoptPointerCarriesTrustedRoot(t *testing.T) {
 	if why, err := w.envs.switchSource(context.Background(), op, w.stage); why != "" || err != nil {
 		t.Fatalf("again %q %v", why, err)
 	}
-	s, _ := w.envs.readState(context.Background())
+	s, _ := w.envs.store().readState(context.Background())
 	if n := len(s.Objects); n != 1 || s.Objects[0].Kind != kindSecret {
 		t.Fatalf("objects %+v", s.Objects)
 	}
 	// A root Pacto may not read stops the switch with the reason.
 	w2 := newSwitchWorld(t, delivery.KindKustomization, false, nil)
 	w2.envs.TrustedRoot = []byte("r")
-	w2.envs.keepAdoptRead(w2.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
+	w2.envs.adopted.keep(w2.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
 	w2.fails["get/*v1.Secret"] = true
 	op2 := w2.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	if _, err := w2.envs.switchSource(context.Background(), op2, w2.stage); err == nil || !strings.Contains(err.Error(), "could not be read") {
@@ -630,7 +630,7 @@ func TestSourceSwitchWritesThatFail(t *testing.T) {
 	in := &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns}
 	// A pointer of that name Pacto did not create stops the Flux switch.
 	w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
-	w.envs.keepAdoptRead(w.stage, nil, in)
+	w.envs.adopted.keep(w.stage, nil, in)
 	w.create(ociRepo("payments-prod", dA, "", false))
 	op := w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	if _, err := w.envs.switchSource(ctx, op, w.stage); err == nil || !strings.Contains(err.Error(), "not created by Pacto") {
@@ -638,7 +638,7 @@ func TestSourceSwitchWritesThatFail(t *testing.T) {
 	}
 	for _, f := range []string{"get/OCIRepository", "create/OCIRepository", "patch/*v1.ConfigMap"} {
 		w := newSwitchWorld(t, delivery.KindKustomization, false, nil)
-		w.envs.keepAdoptRead(w.stage, nil, in)
+		w.envs.adopted.keep(w.stage, nil, in)
 		op := w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 		w.fails[f] = true
 		if _, err := w.envs.switchSource(ctx, op, w.stage); err == nil {
@@ -647,7 +647,7 @@ func TestSourceSwitchWritesThatFail(t *testing.T) {
 	}
 	w = newSwitchWorld(t, delivery.KindKustomization, false, nil)
 	w.envs.TrustedRoot = []byte("r")
-	w.envs.keepAdoptRead(w.stage, nil, in)
+	w.envs.adopted.keep(w.stage, nil, in)
 	op = w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	w.fails["patch/*v1.ConfigMap"] = true
 	if _, err := w.envs.switchSource(ctx, op, w.stage); err == nil {
@@ -776,7 +776,7 @@ func TestSourceSwitchRunEnds(t *testing.T) {
 	// A Flux applier whose Kustomizations cannot be listed is an error to
 	// retry.
 	w = newSwitchWorld(t, delivery.KindKustomization, false, nil)
-	w.envs.keepAdoptRead(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
+	w.envs.adopted.keep(w.stage, nil, &delivery.FluxApplierInput{Service: "payments", Environment: "prod", Namespace: ns})
 	w.raise(delivery.TypeAdopt, delivery.SourceSwitch{From: switchFrom, To: switchTo})
 	w.heldThenApproved("s1")
 	ptr := &unstructured.Unstructured{}

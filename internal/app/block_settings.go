@@ -20,6 +20,7 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -255,7 +256,7 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 			out = append(out, *refusal.New(refusal.NotFound, path, "the provider "+name+" is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is"))
 		}
 	}
-	declared, _ := dig(settings, "declare", "teams").(map[string]any)
+	declared, _ := anypath.Get(settings, "declare", "teams").(map[string]any)
 	for _, t := range teams {
 		if _, ok := declared[t]; len(declared) > 0 && !ok {
 			out = append(out, *refusal.New(refusal.NotFound, "approvers", "the team "+t+" is not one of declare.teams in Settings: name a team it lists"))
@@ -267,7 +268,7 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 // settingNames is the name of each entry of the list at path in m.
 func settingNames(m map[string]any, path ...string) []string {
 	var out []string
-	list, _ := dig(m, path...).([]any)
+	list, _ := anypath.Get(m, path...).([]any)
 	for _, e := range list {
 		if e, ok := e.(map[string]any); ok {
 			name, _ := e["name"].(string)

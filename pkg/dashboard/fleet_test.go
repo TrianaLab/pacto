@@ -586,7 +586,10 @@ func TestFleetFederationEndpoint(t *testing.T) {
 	if a.Installation != "key-child" || a.Version != "5.0.0" || a.Total != 0 {
 		t.Fatalf("%+v", a)
 	}
-	for path, code := range map[string]string{"key-root,key-child": "FederationCycle", "a,b,c,d": "FederationDepthExceeded"} {
+	// In this order: the third read of the configuration is unavailable,
+	// which only the depth check survives.
+	for _, c := range [][2]string{{"key-root,key-child", "FederationCycle"}, {"a,b,c,d", "FederationDepthExceeded"}} {
+		path, code := c[0], c[1]
 		req, _ := http.NewRequest(http.MethodGet, base+"/api/fleet/federation", nil)
 		req.Header.Set(fleet.FederationPathHeader, path)
 		resp, err := http.DefaultClient.Do(req)

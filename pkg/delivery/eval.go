@@ -25,12 +25,7 @@ const maxRunnerAnswer = 64 << 10
 
 // EvalStatement is what a suite runner signs: an in-toto Statement v1 whose
 // one subject is the version it ran the suite on.
-type EvalStatement struct {
-	Type          string     `json:"_type"`
-	Subject       []Subject  `json:"subject"`
-	PredicateType string     `json:"predicateType"`
-	Predicate     EvalResult `json:"predicate"`
-}
+type EvalStatement PredicateStatement[EvalResult]
 
 // EvalResult is delivery.pacto.trianalab.io/eval/v1: the operation that
 // asked (the input's operationUID), the request it answers (the input's
@@ -250,7 +245,7 @@ func (e Eval) Check(ctx context.Context, in GateInput, params map[string]string)
 		return Verdict{Result: Unknown, Message: "the provider trusts no runner key, so no answer can be checked"}
 	}
 	var raw json.RawMessage
-	if err := postJSON(ctx, e.Client, e.URL, map[string]any{"input": in, "params": params}, &raw); err != nil {
+	if err := postJSON(ctx, e.Client, e.URL, maxAnswer, map[string]any{"input": in, "params": params}, &raw); err != nil {
 		return Verdict{Result: Unknown, Message: err.Error()}
 	}
 	var signed bytes.Buffer

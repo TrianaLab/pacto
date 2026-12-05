@@ -25,9 +25,11 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/externalid"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/lock"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/sbom"
@@ -247,8 +249,7 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 		// than a partial hash.
 		return "sha256:unavailable"
 	}
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return pdigest.Of(data)
 }
 
 // ContentID is the snapshot's clock-free content identity: SnapshotID's hash
@@ -707,7 +708,7 @@ const maxLiveClusterNameLen = 253
 
 func validClusterName(name, nameSource string, maxLen int) bool {
 	return name != "" && len(name) <= maxLen && utf8.ValidString(name) && clusterNameRank[nameSource] > 0 &&
-		!strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) })
+		printable(name)
 }
 
 // clusterNameClaim is one source's claim on the name of a cluster.
@@ -2369,13 +2370,10 @@ func reportedDomainsFrom(raw RawTarget) ([]string, bool) {
 	}
 }
 
-// businessDomainPattern is service.domain's slug rule in the contract schema.
-var businessDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
 // validBusinessDomain reports whether d can be a business domain, so a filter
 // value such as NoBusinessDomain never collides with one.
 func validBusinessDomain(d string) bool {
-	return len(d) <= 63 && businessDomainPattern.MatchString(d)
+	return k8sname.Label(d)
 }
 
 // deriveOwner sets a deterministic owner SUMMARY for a service — the owner
@@ -2743,7 +2741,7 @@ type ownerClaimSet struct {
 // has reports whether o is already one of the claims, by the identity add uses.
 func (c *ownerClaimSet) has(o contract.Owner) bool {
 	if k := o.KeyString(); k != "" {
-		return containsStr(c.keys, k)
+		return slices.Contains(c.keys, k)
 	}
 	return ownerSeen(c.keyless, o)
 }
@@ -2753,7 +2751,7 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 		return
 	}
 	if k := o.KeyString(); k != "" {
-		if !containsStr(c.keys, k) {
+		if !slices.Contains(c.keys, k) {
 			c.keys = append(c.keys, k)
 		}
 		return
@@ -3007,13 +3005,14 @@ func (f *edgeFold) count(k observedEdgeKey, oi observedInput, match string) {
 	a.add(oi)
 }
 
-// emit calls fn for every aggregated edge, sorted by key.
-func (f *edgeFold) emit(snap *FleetSnapshot, fn func(*FleetSnapshot, observedEdgeKey, *observedEdgeAgg)) {
+// emit appends every aggregated edge to snap with provenance (see
+// [emitAggregated]), sorted by key.
+func (f *edgeFold) emit(snap *FleetSnapshot, provenance string) {
 	slices.SortFunc(f.order, func(a, b observedEdgeKey) int {
 		return cmp.Or(cmp.Compare(a.from, b.from), cmp.Compare(a.to, b.to), cmp.Compare(a.ext, b.ext))
 	})
 	for _, k := range f.order {
-		fn(snap, k, f.edges[k])
+		emitAggregated(snap, k, f.edges[k], provenance)
 	}
 }
 
@@ -3029,7 +3028,7 @@ func (f *edgeFold) emit(snap *FleetSnapshot, fn func(*FleetSnapshot, observedEdg
 // keeping the declared graph declared while making observed-only (shadow)
 // callers reachable in the operational graph. An edge with an inferred end
 // and no unresolved one is an inferred relationship (see
-// emitInferredRelationship); an inferred caller of a declared service also
+// emitAggregated); an inferred caller of a declared service also
 // stays an uncontracted caller.
 func foldObservedRelationships(snap *FleetSnapshot, observed []observedInput) {
 	if len(observed) == 0 {
@@ -3087,23 +3086,27 @@ func foldObservedRelationships(snap *FleetSnapshot, observed []observedInput) {
 		}
 	}
 	setUncontractedCallers(snap, uncontracted)
-	edges.emit(snap, emitObservedRelationship)
-	inferred.emit(snap, emitInferredRelationship)
+	edges.emit(snap, ProvenanceObserved)
+	inferred.emit(snap, ProvenanceInferred)
 }
 
-// emitObservedRelationship appends the observed relationship of one
-// aggregated edge. A service edge extends the observed adjacency indexes; an
-// edge to an external system records its caller on the system's record
-// instead.
-func emitObservedRelationship(snap *FleetSnapshot, k observedEdgeKey, a *observedEdgeAgg) {
-	rel := aggregatedRelationship(k, a, ProvenanceObserved)
-	snap.Relationships = append(snap.Relationships, rel)
+// emitAggregated appends the relationship of one aggregated runtime edge. An
+// observed edge goes to Relationships and the observed adjacency; an edge with
+// an inferred end goes to InferredRelationships and the inferred adjacency,
+// never to Relationships. An edge to an external system records its caller on
+// the system's record instead of extending an adjacency.
+func emitAggregated(snap *FleetSnapshot, k observedEdgeKey, a *observedEdgeAgg, provenance string) {
+	rels, fwd, rev := &snap.Relationships, snap.observedForward, snap.observedReverse
+	if provenance == ProvenanceInferred {
+		rels, fwd, rev = &snap.InferredRelationships, snap.inferredForward, snap.inferredReverse
+	}
+	*rels = append(*rels, aggregatedRelationship(k, a, provenance))
 	if k.ext != "" {
-		recordObservedExternal(snap, k.from, k.ext, a.match, ProvenanceObserved)
+		recordObservedExternal(snap, k.from, k.ext, a.match, provenance)
 		return
 	}
-	snap.observedForward[k.from] = appendUnique(snap.observedForward[k.from], k.to)
-	snap.observedReverse[k.to] = appendUnique(snap.observedReverse[k.to], k.from)
+	fwd[k.from] = appendUnique(fwd[k.from], k.to)
+	rev[k.to] = appendUnique(rev[k.to], k.from)
 }
 
 // aggregatedRelationship is the dependency relationship of one aggregated
@@ -3663,7 +3666,7 @@ func ociRepository(ref string) string {
 	if !strings.HasPrefix(ref, contract.OCIScheme) {
 		return ""
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	return repo
 }
 
@@ -3812,7 +3815,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 // revisionReadFrom reports whether rev was read from repo.
 func revisionReadFrom(rev *ContractRevision, repo string) bool {
 	for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
-		if r, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); r == repo {
+		if r := contract.OCIRepository(ref); r == repo {
 			return true
 		}
 	}
@@ -3828,7 +3831,7 @@ func revisionReadFrom(rev *ContractRevision, repo string) bool {
 func authoritativeRefIdentities(ref contract.ReferenceRef, locked *lock.Reference) []string {
 	var ids []string
 	add := func(id string) {
-		if id != "" && !containsStr(ids, id) {
+		if id != "" && !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}

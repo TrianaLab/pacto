@@ -15,7 +15,7 @@ package offeringpublish
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
@@ -39,6 +39,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	ctrl "sigs.k8s.io/controller-runtime"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -73,7 +74,7 @@ type Config struct {
 	// registry never write one repository.
 	ClusterID string
 	// Key is the installation key.
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Keychain answers only under the push prefixes.
 	Keychain authn.Keychain
 	Insecure []string
@@ -94,7 +95,7 @@ func ForOperator(cfg Config) (*Publisher, error) {
 	if cfg.Registry == "" || len(cfg.Watched) > 0 {
 		return nil, nil
 	}
-	if len(cfg.Key) != ed25519.PrivateKeySize {
+	if cfg.Key == nil {
 		return nil, errors.New("the inferred offerings need the installation key")
 	}
 	if cfg.ClusterID == "" {
@@ -113,7 +114,7 @@ type Publisher struct {
 	cfg Config
 	// now, tick and log replace the clock, the ticker and the logger (tests).
 	now  func() time.Time
-	tick func(time.Duration) <-chan time.Time
+	tick component.Ticker
 	log  logr.Logger
 	// reg, when set, replaces the scoped registry client (tests).
 	reg publish.Registry
@@ -143,21 +144,9 @@ func (p *Publisher) Start(ctx context.Context) error {
 	if p.log.GetSink() == nil {
 		p.log = ctrl.Log.WithName("offerings")
 	}
-	tick := p.tick
-	if tick == nil {
-		t := time.NewTicker(OfferingInterval)
-		defer t.Stop()
-		tick = func(time.Duration) <-chan time.Time { return t.C }
-	}
-	c := tick(OfferingInterval)
-	for {
-		p.run(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-c:
-		}
-	}
+	p.run(ctx)
+	component.Every(ctx, OfferingInterval, p.tick, nil, p.run)
+	return nil
 }
 
 // run maps every XRD and publishes what changed. A tick with no Crossplane
@@ -433,7 +422,7 @@ func (p *Publisher) push(ctx context.Context, reg publish.Registry, repo string,
 	if err := reg.Tag(ctx, repo, h.String(), tag); err != nil {
 		return fmt.Errorf("tagging %s: %w", tag, err)
 	}
-	kp, _ := signing.FromPrivateKey(p.cfg.Key) // a full-size Ed25519 key always loads
+	kp, _ := signing.FromPrivateKey(p.cfg.Key) // an Ed25519 or ML-DSA key always loads
 	if err := publish.SignDigest(ctx, reg, signing.Keyed(kp, ""), repo, h.String()); err != nil {
 		return fmt.Errorf("signing %s: %w", tag, err)
 	}

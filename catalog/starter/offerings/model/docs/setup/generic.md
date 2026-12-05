@@ -32,3 +32,12 @@ kubectl get crd inferenceservices.serving.kserve.io
 ```
 
 When the CRDs answer, mark the readiness claim `setup-ai-gateway` done.
+
+A model reads Ready only once the gateway accepted its caller identity and
+quota policies. A gateway with no rate limit service leaves the quota
+unaccepted, so the model stays not Ready.
+
+The starter turns on no gateway tracing, so prompts reach no telemetry. If
+you turn on the AI gateway's tracing, set the OpenInference variables
+`OPENINFERENCE_HIDE_INPUTS` and `OPENINFERENCE_HIDE_OUTPUTS` to `true` to keep
+prompts and answers out of traces.

@@ -955,9 +955,12 @@ func TestKindsBounded(t *testing.T) {
 	t.Parallel()
 	svc := &Service{}
 	for i := range maxKinds + 1 {
-		svc.keepKind(fmt.Sprint(i), oci.KindTemplate)
+		svc.registryListings.kinds.Put(fmt.Sprint(i), oci.KindTemplate, maxKinds)
 	}
-	if k, ok := svc.cachedKind(fmt.Sprint(maxKinds)); len(svc.registryListings.kinds) != 1 || !ok || k != oci.KindTemplate {
-		t.Fatalf("%d kinds", len(svc.registryListings.kinds))
+	if _, ok := svc.registryListings.kinds.Get("0"); ok {
+		t.Fatal("a full kind cache kept its entries")
+	}
+	if k, ok := svc.registryListings.kinds.Get(fmt.Sprint(maxKinds)); !ok || k != oci.KindTemplate {
+		t.Fatalf("kind = %q %v", k, ok)
 	}
 }

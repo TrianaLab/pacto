@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/readiness"
 	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There
@@ -285,16 +286,7 @@ func runtimePreview(m map[string]any) RuntimePreview {
 func capRuntimeValue(v any) string { return capLen(fmt.Sprint(v), maxRuntimeValueLen) }
 
 // capLen truncates s to at most max runes, appending an ellipsis when truncated.
-func capLen(s string, max int) string {
-	if len(s) <= max { // fast path: byte length <= max implies rune count <= max
-		return s
-	}
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max]) + "…"
-}
+func capLen(s string, max int) string { return textcap.Runes(s, max, "…") }
 
 // keysBounded returns up to limit lexicographically-smallest keys of m in sorted
 // order and whether ALL of m's keys fit (len(m) <= limit). It allocates O(limit),
@@ -1707,7 +1699,7 @@ func (q *Query) ownerDetail(key string) (*EntityDetail, error) {
 		if !claimed[sk] || s.Inferred() {
 			continue
 		}
-		if claims := q.ownerClaimsOf(s); !containsStr(claims.keys, key) {
+		if claims := q.ownerClaimsOf(s); !slices.Contains(claims.keys, key) {
 			continue
 		}
 		services = append(services, serviceEntityRef(s))
@@ -2009,7 +2001,7 @@ func (q *Query) inferredOfferings(unresolved []UnresolvedDependency) []InferredO
 	}
 	// ponytail: bounded by the unresolved preview.
 	for _, u := range unresolved {
-		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cmp.Or(u.RequestedRef, u.Ref)))
+		repo := contract.OCIRepository(cmp.Or(u.RequestedRef, u.Ref))
 		name := strings.ToLower(path.Base(repo))
 		switch p := providers[name]; {
 		case offerings[name]:
@@ -2259,6 +2251,23 @@ func LessRevisionChrono(a, b *ContractRevision) bool {
 	return a.Key < b.Key
 }
 
+// NewestRevision is the last revision of svc in [LessRevisionChrono] order
+// among those keep accepts (every revision of svc when keep is nil); nil when
+// none is left or svc is nil. It is the one "newest" every surface picks: a non-semver
+// version sorts after every semver one, equal versions fall to the key.
+func NewestRevision(snap *FleetSnapshot, svc *ServiceRecord, keep func(*ContractRevision) bool) *ContractRevision {
+	var newest *ContractRevision
+	if svc == nil {
+		return nil
+	}
+	for _, rk := range svc.Revisions {
+		if r := snap.Revisions[rk]; r != nil && (keep == nil || keep(r)) && (newest == nil || LessRevisionChrono(newest, r)) {
+			newest = r
+		}
+	}
+	return newest
+}
+
 // revisionEdges builds the declared, resolved dependency and configuration-reference
 // edges a specific revision declares. Observed edges carry no revision, so only this revision's declared
 // dependencies appear; every edge shares this revision's service as its source, so
@@ -2476,17 +2485,17 @@ func evidenceForTargets(targets []*TargetRecord) []EvidenceItem {
 func (q *Query) entitiesFromSource(key string) []EntityRef {
 	var out []EntityRef
 	for _, s := range q.snap.Services {
-		if containsStr(s.Sources, key) {
+		if slices.Contains(s.Sources, key) {
 			out = append(out, serviceEntityRef(s))
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if containsStr(r.Sources, key) || r.Source == key {
+		if slices.Contains(r.Sources, key) || r.Source == key {
 			out = append(out, revisionEntityRef(r))
 		}
 	}
 	for _, t := range q.snap.Targets {
-		if containsStr(t.Sources, key) || t.Source == key {
+		if slices.Contains(t.Sources, key) || t.Source == key {
 			out = append(out, targetEntityRef(t))
 		}
 	}
@@ -2798,3 +2807,6 @@ func pactoVersionStatus(v string) (current string, unknown bool) {
 	}
 	return "", false
 }
+
+// withContract keeps the revisions that carry a contract.
+func withContract(r *ContractRevision) bool { return r.Contract != nil }

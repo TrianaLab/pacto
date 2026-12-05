@@ -191,7 +191,7 @@ var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "
 // ponytail: the field's own keywords; a coded rule on a parent that tests
 // this field is not looked for.
 func (c *valueCheck) hiddenConstraint(prefix string, at []string, set map[string]any) {
-	node := schemaNode(c.doc, at)
+	node := schemax.NodeAt(c.doc, at)
 	for _, kw := range hiddenKeywords {
 		if _, ok := node[kw]; ok {
 			ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
@@ -249,7 +249,7 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Closest = r.Allowed[0]
 		r.Message = r.Field + " names a target this offering does not list: use one of " + joinValues(r.Allowed)
 	default:
-		r.Closest, r.Allowed = closest(schemaNode(c.doc, at), k)
+		r.Closest, r.Allowed = closest(schemax.NodeAt(c.doc, at), k)
 		r.Message = r.Field + " is outside this offering's parameters: use a value " + cmp.Or(schemaBound(c.doc, at), "the schema allows")
 	}
 	c.add(refused, at, r)
@@ -259,7 +259,7 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 // marked envoffering.KeywordProviderConfig: its enum is the target list.
 func targetList(doc map[string]any, at []string, k jsonschema.ErrorKind) bool {
 	_, isEnum := k.(*kind.Enum)
-	_, marked := schemaNode(doc, at)[envoffering.KeywordProviderConfig]
+	_, marked := schemax.NodeAt(doc, at)[envoffering.KeywordProviderConfig]
 	return isEnum && marked
 }
 

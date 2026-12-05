@@ -62,6 +62,17 @@ func Selector(set map[string]string) labels.Selector {
 	return s
 }
 
+// PullSecrets is names as a pod's imagePullSecrets: a managed workload pulls
+// its image with the operator's own pull secrets, which must exist in the
+// workload's namespace.
+func PullSecrets(names []string) []*corev1ac.LocalObjectReferenceApplyConfiguration {
+	out := make([]*corev1ac.LocalObjectReferenceApplyConfiguration, len(names))
+	for i, n := range names {
+		out[i] = corev1ac.LocalObjectReference().WithName(n)
+	}
+	return out
+}
+
 // RestrictedContainerSecurityContext is the security context of an
 // unprivileged component container: read-only root filesystem, no privilege
 // escalation, every capability dropped.

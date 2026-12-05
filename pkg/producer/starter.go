@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -206,7 +207,7 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 // a combine or transform on the name or the namespace, a whole data map
 // patched) is not it.
 func ConnectionSecret(f Found, outputs Outputs) bool {
-	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || dig(f.Object, "metadata", "namespace") != nil {
+	if f.Group != "" || f.Kind != "Secret" || f.Object == nil || len(outputs.Keys) == 0 || anypath.Get(f.Object, "metadata", "namespace") != nil {
 		return false
 	}
 	keys, named := patchedSecret(f)

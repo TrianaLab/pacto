@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -63,6 +64,17 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 		node, _ = props[path[i]].(map[string]any)
 	}
 	return tier, declared
+}
+
+// NodeAt is the node of the schema doc at path, following
+// properties.<segment> at each step; nil when the schema does not name it.
+func NodeAt(doc any, path []string) map[string]any {
+	node, _ := doc.(map[string]any)
+	for _, seg := range path {
+		props, _ := node["properties"].(map[string]any)
+		node, _ = props[seg].(map[string]any)
+	}
+	return node
 }
 
 // onlyRules is an allOf whose members hold nothing but if, then and else
@@ -130,7 +142,7 @@ func Allowed(node map[string]any) (list string, ok bool) {
 // of, when it names a DNS label.
 func Dependency(node map[string]any) (offering string, ok bool) {
 	offering, _ = node[DependencyKeyword].(string)
-	return offering, dnsLabel.MatchString(offering)
+	return offering, k8sname.Label(offering)
 }
 
 // Below is the sibling property node's value must stay below, when it names
@@ -154,9 +166,6 @@ func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {
 	next, _ = node["description"].(string)
 	return code, next, true
 }
-
-// dnsLabel is an RFC 1123 label.
-var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 // RestoreKeyword, at the root of an offering's configuration schema, lists
 // the restores its producer offers: RestoreSnapshot, a named backup,

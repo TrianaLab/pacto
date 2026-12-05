@@ -12,9 +12,10 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
-	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
@@ -50,7 +51,7 @@ const InsecureRegistriesEnvVar = "PACTO_INSECURE_REGISTRIES"
 // If the ref has no explicit tag or digest, the highest semver tag is resolved.
 // An optional authOverride provides per-call credentials (e.g. from a K8s Secret).
 func (p *OCIPuller) Pull(ctx context.Context, ref string, authOverride *authn.AuthConfig) (*LoadResult, error) {
-	return p.pullWith(ctx, strings.TrimPrefix(ref, "oci://"), p.effectiveKeychain(authOverride))
+	return p.pullWith(ctx, contract.TrimOCIScheme(ref), p.effectiveKeychain(authOverride))
 }
 
 // pullWith is [OCIPuller.Pull] with exactly the keychain kc: no default keychain is added behind it.
@@ -99,15 +100,7 @@ func (p *OCIPuller) pullWith(ctx context.Context, ref string, kc authn.Keychain,
 
 // ListTags returns all semver tags for an OCI repository, sorted descending.
 func (p *OCIPuller) ListTags(ctx context.Context, ref string, authOverride *authn.AuthConfig) ([]string, error) {
-	ref = strings.TrimPrefix(ref, "oci://")
-	// Strip digest
-	if idx := strings.Index(ref, "@"); idx >= 0 {
-		ref = ref[:idx]
-	}
-	// Strip any existing tag
-	if idx := strings.LastIndex(ref, ":"); idx > strings.LastIndex(ref, "/") {
-		ref = ref[:idx]
-	}
+	ref = contract.OCIRepository(ref)
 
 	kc := p.effectiveKeychain(authOverride)
 	client := oci.NewClient(kc, p.clientOpts...)

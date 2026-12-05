@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // The states of an announced break for one consumer.
@@ -191,7 +190,7 @@ func ExpiredBreak(expires string, asOf time.Time) string {
 // where no source looks, so where it runs is unknown and never admits. When
 // only the newest does, why names the running revision that does not.
 func rangeAdmits(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, version string) (bool, string) {
-	newest := newestRevision(snap, consumer)
+	newest := fleet.NewestRevision(snap, snap.Services[consumer], nil)
 	_, name := fleet.ParseServiceKey(consumer)
 	if newest == nil || !revisionAdmits(snap, newest.Key, changed, version) {
 		return false, ""
@@ -217,26 +216,6 @@ func rangeAdmits(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, 
 		return false, name + " " + newest.Version + " admits " + version + "; where it runs is unknown: add a source that knows where services run (for example --target-state)"
 	}
 	return true, ""
-}
-
-// newestRevision is service's highest-versioned revision, nil when the
-// snapshot holds none.
-func newestRevision(snap *fleet.FleetSnapshot, service fleet.ServiceKey) *fleet.ContractRevision {
-	var newest *fleet.ContractRevision
-	for _, rev := range snap.Revisions {
-		if rev.ServiceKey == service && (newest == nil || newerRevision(rev, newest)) {
-			newest = rev
-		}
-	}
-	return newest
-}
-
-// newerRevision reports whether a's version is higher than b's.
-func newerRevision(a, b *fleet.ContractRevision) bool {
-	if c := semver.Compare(a.Version, b.Version); c != 0 {
-		return c > 0
-	}
-	return a.Key > b.Key
 }
 
 // revisionAdmits reports whether revision rev declares a dependency on

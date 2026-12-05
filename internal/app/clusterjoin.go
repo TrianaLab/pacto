@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -14,10 +13,12 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
@@ -163,10 +164,7 @@ func openTargets(path string) (*remote.Repository, error) {
 }
 
 // joinVerdictCache remembers approve reviews by user and member.
-type joinVerdictCache struct {
-	mu sync.Mutex
-	m  map[string]joinVerdict
-}
+type joinVerdictCache = boundedmap.Map[string, joinVerdict]
 
 type joinVerdict struct {
 	allowed bool
@@ -177,12 +175,8 @@ type joinVerdict struct {
 // names none), may approve clusterjoins named uid in the hub. An answer is
 // remembered for a minute; an error never is.
 func (s *Service) authorizeRecord(ctx context.Context, review authn.Review, user, uid string, now time.Time) (bool, error) {
-	c := &s.joinVerdicts
 	key := user + "\x00" + uid
-	c.mu.Lock()
-	v, ok := c.m[key]
-	c.mu.Unlock()
-	if ok && now.Before(v.until) {
+	if v, ok := s.joinVerdicts.Get(key); ok && now.Before(v.until) {
 		return v.allowed, nil
 	}
 	res := authn.ClusterJoinResource
@@ -191,13 +185,7 @@ func (s *Service) authorizeRecord(ctx context.Context, review authn.Review, user
 	if err != nil {
 		return false, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	// ponytail: cleared whole when full; an LRU if a hub ever reviews more.
-	if c.m == nil || len(c.m) >= maxJoinVerdicts {
-		c.m = map[string]joinVerdict{}
-	}
-	c.m[key] = joinVerdict{allowed: allowed, until: now.Add(joinVerdictTTL)}
+	s.joinVerdicts.Put(key, joinVerdict{allowed: allowed, until: now.Add(joinVerdictTTL)}, maxJoinVerdicts)
 	return allowed, nil
 }
 
@@ -247,13 +235,24 @@ func producedBy(p *delivery.JoinProvision) *fleet.EnvironmentRef {
 // pin signer), scoped to the hub's environment streams
 // (delivery.AutomaticJoinTrust). It needs no detection, so a CI run reads it
 // with the hub's ConfigMap alone; a config that cannot be read says why.
+// The recorder key keeps the requirePostQuantum rule of the delivery trust
+// config ($PACTO_DELIVERY_TRUST), so a classical hub record is refused where
+// the reader requires ML-DSA.
 func HubProvisioned(d *Delivery, hub string) ProvisionedReader {
 	return func(ctx context.Context) (*delivery.TrustConfig, string) {
+		local, err := DeliveryTrust("")
+		if err != nil {
+			return nil, "the delivery trust config could not be read: " + err.Error()
+		}
 		cfg, err := d.publisherConfig(ctx)
 		if err != nil {
 			return nil, "the hub's publisher trust config could not be read: " + err.Error()
 		}
-		return delivery.AutomaticJoinTrust([]byte(cfg.PinSigner), hub)
+		trust, why := delivery.AutomaticJoinTrust([]byte(cfg.PinSigner), hub)
+		if trust != nil && local != nil {
+			trust.RequirePostQuantum = local.RequirePostQuantum
+		}
+		return trust, why
 	}
 }
 
@@ -325,7 +324,7 @@ func checkApprovable(ctx context.Context, r *remote.Repository, rec delivery.Clu
 }
 
 // shortKey is a key id as messages show it: sha256: and its first 12 hex.
-func shortKey(id string) string { return "sha256:" + id[:min(12, len(id))] + "..." }
+func shortKey(id string) string { return digest.Short(digest.Prefix + id) }
 
 // ClassPolicy is the hub's published identity policy, its approver signers
 // (delivery.identities.signers) among it, read as a join read reads it.

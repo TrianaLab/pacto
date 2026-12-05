@@ -43,13 +43,7 @@ func PushRequestOutcome(ctx context.Context, repo *remote.Repository, bundle []b
 	if err != nil {
 		return "", "", err
 	}
-	stream := delivery.ClusterRequestStream(st.Predicate.Cluster)
-	caps, err := EnsureAnchor(ctx, repo, stream)
-	if err != nil {
-		return "", "", err
-	}
-	ref, err := Push(ctx, repo, stream, caps.Referrers, delivery.PredicateRequestOutcome, bundle, map[string]string{AnnUID: st.Predicate.Request})
-	return ref, caps.Referrers, err
+	return PushAnchored(ctx, repo, delivery.ClusterRequestStream(st.Predicate.Cluster), delivery.PredicateRequestOutcome, bundle, map[string]string{AnnUID: st.Predicate.Request})
 }
 
 // PushOperationRequest writes bundle, a signed request
@@ -61,11 +55,5 @@ func PushOperationRequest(ctx context.Context, repo *remote.Repository, bundle [
 	if err != nil {
 		return "", "", err
 	}
-	stream := delivery.ClusterRequestStream(st.Predicate.Cluster)
-	caps, err := EnsureAnchor(ctx, repo, stream)
-	if err != nil {
-		return "", "", err
-	}
-	ref, err := Push(ctx, repo, stream, caps.Referrers, delivery.PredicateOperationRequest, bundle, nil)
-	return ref, caps.Referrers, err
+	return PushAnchored(ctx, repo, delivery.ClusterRequestStream(st.Predicate.Cluster), delivery.PredicateOperationRequest, bundle, nil)
 }

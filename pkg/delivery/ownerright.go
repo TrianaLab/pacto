@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -304,19 +305,8 @@ func mayAccept(current OwnerClaim, policy *OwnerPolicy) []string {
 			out = append(out, cmp.Or(r.Name, r.Subject))
 		}
 	}
-	out = dedupe(out)
+	out = anypath.Unique(out)
 	return out[:min(len(out), maxMayAccept)]
-}
-
-// dedupe is xs with every repeat after the first dropped, in order.
-func dedupe(xs []string) []string {
-	var out []string
-	for _, x := range xs {
-		if !slices.Contains(out, x) {
-			out = append(out, x)
-		}
-	}
-	return out
 }
 
 // ownerRightMessage is the verdict as one sentence, one builder per code.
@@ -380,7 +370,7 @@ func whoMay(current OwnerClaim, policy *OwnerPolicy) string {
 			names = append(names, cmp.Or(r.Name, r.Subject))
 		}
 	}
-	if names = dedupe(names); len(names) > 0 {
+	if names = anypath.Unique(names); len(names) > 0 {
 		parts = append(parts, "default approvers ("+strings.Join(names[:min(len(names), maxMayAccept)], ", ")+")")
 	}
 	if policy == nil {

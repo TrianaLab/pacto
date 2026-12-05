@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -339,7 +340,7 @@ func printExternal(w io.Writer, rec fleet.ExternalRecord, into fleet.ExternalKey
 		_, _ = fmt.Fprintf(w, "           %d sources in all, across every consumer revision\n", rec.SourcesTotal)
 	}
 	if c := rec.Catalog; c != nil {
-		_, _ = fmt.Fprintf(w, "  catalog  %s %s entry %s\n", c.Origin, shortDigest(c.Digest), c.Entry)
+		_, _ = fmt.Fprintf(w, "  catalog  %s %s entry %s\n", c.Origin, digest.Short(c.Digest), c.Entry)
 	} else if rec.Folded == 0 {
 		_, _ = fmt.Fprintf(w, "  catalog  none (%s)\n", rec.JoinWords())
 	}
@@ -441,14 +442,6 @@ func printExternalProvider(w io.Writer, p *fleet.ExternalProvider) {
 	for _, l := range p.Lines() {
 		_, _ = fmt.Fprintln(w, "    "+l)
 	}
-}
-
-// shortDigest is a digest cut to its algorithm and first 12 hex characters.
-func shortDigest(d string) string {
-	if algo, hex, ok := strings.Cut(d, ":"); ok && len(hex) > 12 {
-		return algo + ":" + hex[:12] + "..."
-	}
-	return d
 }
 
 func printFleetExternal(cmd *cobra.Command, ev *fleet.ExternalView, format string) error {

@@ -2,7 +2,7 @@ package cli
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/memberlink"
 )
@@ -223,7 +224,7 @@ type approvals struct {
 
 // approvedMember is one approved member's key and group mappings.
 type approvedMember struct {
-	pub      ed25519.PublicKey
+	pub      crypto.PublicKey
 	keyID    string
 	mappings []delivery.GroupMappingState
 }
@@ -259,8 +260,8 @@ func (a *approvals) update(l delivery.ClusterJoinList) {
 	for _, c := range l.Clusters {
 		der, _ := base64.StdEncoding.DecodeString(c.ApprovedPublicKey) // checked when it was approved
 		pub, _ := x509.ParsePKIXPublicKey(der)
-		if k, ok := pub.(ed25519.PublicKey); ok && c.State == delivery.JoinApproved {
-			set[c.UID] = approvedMember{pub: k, keyID: c.ApprovedKeyID, mappings: c.Mappings}
+		if evidenceenvelope.Algorithm(pub) != "" && c.State == delivery.JoinApproved {
+			set[c.UID] = approvedMember{pub: pub, keyID: c.ApprovedKeyID, mappings: c.Mappings}
 		}
 	}
 	a.cur.Store(&set)
@@ -270,7 +271,7 @@ func (a *approvals) update(l delivery.ClusterJoinList) {
 }
 
 // lookup is memberlink.HubOptions.Approved over the list in memory.
-func (a *approvals) lookup(_ context.Context, uid string) (ed25519.PublicKey, string, bool) {
+func (a *approvals) lookup(_ context.Context, uid string) (crypto.PublicKey, string, bool) {
 	m, ok := a.member(uid)
 	return m.pub, m.keyID, ok
 }

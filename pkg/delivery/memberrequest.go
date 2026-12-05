@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -93,7 +94,7 @@ func (r OperationRequest) Check() error {
 		return errors.New("no requester")
 	case r.Service.Name == "":
 		return errors.New("no service")
-	case !dnsLabel(r.Environment):
+	case !k8sname.Label(r.Environment):
 		return fmt.Errorf("environment %q is not a DNS label", r.Environment)
 	case !strings.HasPrefix(r.Digest, "sha256:") || !isDigest(r.Digest):
 		return fmt.Errorf("digest %q is not a sha256 manifest digest", r.Digest)
@@ -160,12 +161,7 @@ func (r OperationRequest) Timely(signedAt, now time.Time, ttl time.Duration) (co
 }
 
 // OperationRequestStatement is an in-toto Statement v1 carrying a request.
-type OperationRequestStatement struct {
-	Type          string           `json:"_type"`
-	Subject       []Subject        `json:"subject"`
-	PredicateType string           `json:"predicateType"`
-	Predicate     OperationRequest `json:"predicate"`
-}
+type OperationRequestStatement = PredicateStatement[OperationRequest]
 
 // requestSubject is the subject of a request or outcome on cluster's request
 // stream: that stream, by the hex of the digest it is about.
@@ -182,12 +178,9 @@ func sameSubject(a, b []Subject) bool {
 // statement, once Check accepts the request and its subject is the request
 // stream of its cluster keyed by its digest.
 func OpenOperationRequest(bundle []byte, verify func(bundle []byte) error) (OperationRequestStatement, error) {
-	var st OperationRequestStatement
-	if _, err := openStatement(bundle, PredicateOperationRequest, &st); err != nil {
+	st, _, err := openSigned(bundle, PredicateOperationRequest, bundleVerifier[OperationRequest](bundle, verify))
+	if err != nil {
 		return OperationRequestStatement{}, err
-	}
-	if err := verify(bundle); err != nil {
-		return OperationRequestStatement{}, fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Check(); err != nil {
 		return OperationRequestStatement{}, err
@@ -276,12 +269,7 @@ func (o RequestOutcome) checkState() error {
 }
 
 // RequestOutcomeStatement is an in-toto Statement v1 carrying an outcome.
-type RequestOutcomeStatement struct {
-	Type          string         `json:"_type"`
-	Subject       []Subject      `json:"subject"`
-	PredicateType string         `json:"predicateType"`
-	Predicate     RequestOutcome `json:"predicate"`
-}
+type RequestOutcomeStatement = PredicateStatement[RequestOutcome]
 
 // NewRequestOutcomeStatement builds the statement of o: its subject is its
 // cluster's request stream, by the request it answers.
@@ -323,7 +311,7 @@ func OpenRequestOutcome(bundle []byte, trust *TrustConfig, uid string, open func
 		if k.Role != "" || !scopedTo(k.Streams, uid, stream) {
 			continue
 		}
-		verify, verr := TrustConfig{Keys: []TrustedKey{k}}.Verifier(open)
+		verify, verr := TrustConfig{Keys: []TrustedKey{k}, RequirePostQuantum: trust.RequirePostQuantum}.Verifier(open)
 		if verr == nil {
 			verr = verify(stream, 0, bundle)
 		}
@@ -599,7 +587,7 @@ func CheckMemberRequest(req Request, registry string) error {
 		return HubRefusal(refusal.DigestRequired, req.To+" is not a sha256 manifest digest", req, registry)
 	case req.Service == "":
 		why = "name the service with --service"
-	case !dnsLabel(req.Environment):
+	case !k8sname.Label(req.Environment):
 		why = "environment " + strconv.Quote(req.Environment) + " is not a DNS label"
 	case CheckCorrelationID(req.CorrelationID) != nil:
 		why = CheckCorrelationID(req.CorrelationID).Error()

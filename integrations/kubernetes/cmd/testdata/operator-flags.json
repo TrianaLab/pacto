@@ -1,0 +1,686 @@
+{
+  "adoption-flux-allow-unverified": [
+    "false",
+    "Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds."
+  ],
+  "adoption-flux-gate": [
+    "false",
+    "Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while the impact of the Pactos it applies reads blocked, and lift only that hold. Off under profile observe."
+  ],
+  "adoption-gate-namespace-selector": [
+    "",
+    "Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say. Empty declares none."
+  ],
+  "adoption-gate-selector": [
+    "",
+    "Label selector: every Argo CD Application, Flux Kustomization and Flux HelmRelease it matches declares the impact gate. Published in the adoptions statement beside the target snapshot; empty declares none."
+  ],
+  "allow-static-credentials": [
+    "",
+    "Comma-separated ProviderConfig names that may use static keys under profile platform (platform.environments.allowStaticCredentials); each reads as a risk."
+  ],
+  "allowed-domains": [
+    "",
+    "Comma-separated installation list of DNS names a host must equal or sit under (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+  ],
+  "allowed-identity-providers": [
+    "",
+    "Comma-separated installation list of identity provider names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+  ],
+  "allowed-issuers": [
+    "",
+    "Comma-separated installation list of certificate issuer names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+  ],
+  "allowed-models": [
+    "",
+    "Comma-separated installation list of model classes (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+  ],
+  "blocks-file": [
+    "",
+    "The trust list (blocks.yaml of the ConfigMap \u003cfullname\u003e-blocks): the publishers and catalogs this installation trusts, advertised in the detected ConfigMap. Without it no publisher is trusted."
+  ],
+  "caller-coverage-ignore-namespace": [
+    "",
+    "Namespace whose host-network pods are taken not to call workloads, so they leave a Service's caller coverage complete (repeatable). kube-system and the other cluster namespaces and the node agent's are always ignored."
+  ],
+  "chart-version": [
+    "",
+    "The chart version this operator was installed with, advertised in the detected ConfigMap so a generated member install pins the same chart."
+  ],
+  "cloud-inventory": [
+    "",
+    "The cloud whose inventory to read managed resources from, written `=cloud`: aws (Resource Explorer), gcp (Cloud Asset Inventory), azure (Resource Graph) or off. Read only through the operator's workload identity for that cloud. off by default."
+  ],
+  "cluster-inventory": [
+    "false",
+    "List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher know into the detected ConfigMap, as metadata only; nothing joins on its own."
+  ],
+  "cluster-inventory-namespaces": [
+    "",
+    "Comma-separated namespaces the chart grants Secret list in: the operator reads Argo CD cluster Secrets and Flux kubeconfig Secrets there, metadata only, and nowhere else."
+  ],
+  "crossplane-adapter-auto": [
+    "false",
+    "Profile platform: run the Crossplane provider adapter Deployment only while apiextensions.crossplane.io/v1 is served, the Evidence Server runs and the delivery recorder has published its identity. Off removes the Deployment, never an XR."
+  ],
+  "crossplane-adapter-cpu-limit": [
+    "",
+    "CPU limit for the Crossplane provider adapter container. Empty uses the built-in default."
+  ],
+  "crossplane-adapter-cpu-request": [
+    "",
+    "CPU request for the Crossplane provider adapter container. Empty uses the built-in default."
+  ],
+  "crossplane-adapter-image": [
+    "",
+    "The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto."
+  ],
+  "crossplane-adapter-memory-limit": [
+    "",
+    "Memory limit for the Crossplane provider adapter container. Empty uses the built-in default."
+  ],
+  "crossplane-adapter-memory-request": [
+    "",
+    "Memory request for the Crossplane provider adapter container. Empty uses the built-in default."
+  ],
+  "crossplane-adapter-provider-repositories": [
+    "",
+    "Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; empty is the installation registry."
+  ],
+  "crossplane-adapter-recorder-trust": [
+    "",
+    "namespace/name of the ConfigMap the delivery recorder publishes its identity in. Required with --crossplane-adapter-auto."
+  ],
+  "crossplane-adapter-records-repository": [
+    "",
+    "The repository the delivery recorder pushes provision intents to. Required with --crossplane-adapter-auto."
+  ],
+  "crossplane-offerings": [
+    "true",
+    "Push each Crossplane XRD as an inferred offering to \u003cregistry\u003e/pacto-inferred/crossplane-\u003cclusterID\u003e/services. Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions."
+  ],
+  "dashboard-allow-anonymous": [
+    "false",
+    "Serve the dashboard without sign-in when neither an issuer nor token sign-in is set; everyone who reaches it reads what its ServiceAccount reads."
+  ],
+  "dashboard-allowed-hosts": [
+    "",
+    "With --dashboard-allow-anonymous, the comma-separated names the dashboard is reached on (its Ingress or HTTPRoute hosts); it answers no other Host beyond loopback, IP addresses and cluster-internal names."
+  ],
+  "dashboard-backstage-token-key": [
+    "token",
+    "Key of the reader token in that Secret."
+  ],
+  "dashboard-backstage-token-secret": [
+    "",
+    "Secret in the operator namespace holding the catalog reader token, which the dashboard sends only to --dashboard-backstage-url; the operator never reads it."
+  ],
+  "dashboard-backstage-url": [
+    "",
+    "Base URL of a Backstage catalog whose owners, systems and dependencies the dashboard shows as inferred values."
+  ],
+  "dashboard-badges": [
+    "",
+    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none."
+  ],
+  "dashboard-cpu-limit": [
+    "",
+    "CPU limit for the dashboard container. Empty uses the built-in default."
+  ],
+  "dashboard-cpu-request": [
+    "",
+    "CPU request for the dashboard container. Empty uses the built-in default."
+  ],
+  "dashboard-declare-registry-secret": [
+    "",
+    "An existing kubernetes.io/dockerconfigjson Secret in the operator namespace with push access to --dashboard-registry, mounted for the dashboard's Declare writer only. Empty: the dashboard plans only."
+  ],
+  "dashboard-delivery-namespace": [
+    "",
+    "Namespace Pacto delivery runs in, whose published identity policy the dashboard reads; empty means pacto-delivery."
+  ],
+  "dashboard-delivery-trust-configmap": [
+    "",
+    "ConfigMap in the operator namespace holding the trust config the dashboard verifies delivery records with, so History reads signed records."
+  ],
+  "dashboard-delivery-trust-key": [
+    "trust.yaml",
+    "Key of the trust config in that ConfigMap."
+  ],
+  "dashboard-drafts-ttl": [
+    "0s",
+    "How long a draft an agent plans over the dashboard's /mcp stays pending before it expires (at most 744h). Zero: the dashboard's default, 168h."
+  ],
+  "dashboard-external-catalog": [
+    "",
+    "Organization external catalog the dashboard merges over Pacto's default, as oci://REPOSITORY@sha256:DIGEST."
+  ],
+  "dashboard-fingerprints-configmap": [
+    "",
+    "ConfigMap in the operator namespace holding the workload manager and promoter fingerprints (fingerprints.yaml) the dashboard reads as --fingerprints."
+  ],
+  "dashboard-fulcio-url": [
+    "",
+    "Fulcio the dashboard gets a person's signing certificate from (empty: public-good Sigstore)."
+  ],
+  "dashboard-index": [
+    "",
+    "Organization index the dashboard reads every published service from, written `=mode`: auto reads \u003cregistry\u003e/pacto-index when --registry is set, none reads none. auto by default."
+  ],
+  "dashboard-mcp": [
+    "false",
+    "Serve MCP to agents at /mcp on the managed dashboard, with its sign-in."
+  ],
+  "dashboard-mcp-exchange-audience": [
+    "",
+    "With an issuer, the audience an agent's issuer token is exchanged for, one the API server accepts; needs --dashboard-mcp-url."
+  ],
+  "dashboard-mcp-url": [
+    "",
+    "The dashboard's /mcp URL as agents reach it (empty: the address the agent used)."
+  ],
+  "dashboard-memory-limit": [
+    "",
+    "Memory limit for the dashboard container. Empty uses the built-in default."
+  ],
+  "dashboard-memory-request": [
+    "",
+    "Memory request for the dashboard container. Empty uses the built-in default."
+  ],
+  "dashboard-mira-url": [
+    "",
+    "Mira's address, to link the dashboard's health-check citations."
+  ],
+  "dashboard-oci-secrets": [
+    "",
+    "Optional: comma-separated list of Secret names in the operator namespace for OCI registry credentials. Supports Opaque (registry + token, or registry + username + password) and kubernetes.io/dockerconfigjson secrets; later Secrets override earlier ones for the same registry."
+  ],
+  "dashboard-oidc-ca-configmap": [
+    "",
+    "ConfigMap in the operator namespace holding the PEM bundle of the CAs that sign the issuer's certificate."
+  ],
+  "dashboard-oidc-ca-key": [
+    "ca.crt",
+    "Key of the PEM bundle in that ConfigMap or Secret."
+  ],
+  "dashboard-oidc-ca-secret": [
+    "",
+    "Secret in the operator namespace holding that PEM bundle, instead of a ConfigMap."
+  ],
+  "dashboard-oidc-client-id": [
+    "",
+    "The dashboard's OpenID Connect client id."
+  ],
+  "dashboard-oidc-client-secret-key": [
+    "client-secret",
+    "Key of the client secret in that Secret."
+  ],
+  "dashboard-oidc-client-secret-name": [
+    "",
+    "Secret in the operator namespace holding the client secret, passed to the dashboard by secretKeyRef."
+  ],
+  "dashboard-oidc-display-name": [
+    "",
+    "The identity provider's name on the dashboard's sign-in button, as in Sign in with Keycloak (empty: OIDC)."
+  ],
+  "dashboard-oidc-extra-scopes": [
+    "",
+    "Comma-separated scopes beyond openid, profile and groups."
+  ],
+  "dashboard-oidc-groups-claim": [
+    "",
+    "ID token claim the API server takes the groups from; must match its claim mapping (empty: groups)."
+  ],
+  "dashboard-oidc-groups-prefix": [
+    "",
+    "Prefix the API server puts before every group; must match its claim mapping."
+  ],
+  "dashboard-oidc-internal-issuer-url": [
+    "",
+    "Where the dashboard reaches the issuer when it differs from the public issuer URL browsers use, such as an in-cluster Service; ID tokens must still name the public issuer."
+  ],
+  "dashboard-oidc-issuer-url": [
+    "",
+    "OpenID Connect issuer people sign in to the dashboard with. Every view and action then runs with each person's own token and RBAC; the delivery views need sign-in."
+  ],
+  "dashboard-oidc-redirect-url": [
+    "",
+    "The dashboard's /auth/callback as browsers reach it; TLS must terminate in front of it."
+  ],
+  "dashboard-oidc-username-claim": [
+    "",
+    "ID token claim the API server takes the username from; must match its claim mapping (empty: sub)."
+  ],
+  "dashboard-oidc-username-prefix": [
+    "",
+    "Prefix the API server puts before the username; must match its claim mapping (empty: the issuer URL and #; - for none)."
+  ],
+  "dashboard-owner-policy-configmap": [
+    "",
+    "Immutable ConfigMap in the operator namespace holding the owner policy (policy.json) the dashboard mounts."
+  ],
+  "dashboard-registry": [
+    "",
+    "The installation registry (\u003chost\u003e/\u003cpath\u003e): the dashboard lists the golden paths and offerings published under it, and publishes declarations there; empty: the dashboard offers no Declare."
+  ],
+  "dashboard-rekor-url": [
+    "",
+    "Rekor the dashboard records signatures in (empty: public-good Sigstore)."
+  ],
+  "dashboard-repositories": [
+    "",
+    "Deprecated: set --dashboard-registry (the chart's registry value); the dashboard lists every golden path and offering published under it. Comma-separated oci:// references the dashboard reads beside the contracts it discovers from Pacto resources, such as golden paths, which are never deployed."
+  ],
+  "dashboard-session-idle-timeout": [
+    "0s",
+    "A dashboard session without a request for this long ends (0: 1h)."
+  ],
+  "dashboard-session-max-age": [
+    "0s",
+    "A dashboard session ends this long after sign-in, renewed or not (0: 12h)."
+  ],
+  "dashboard-sign-client-id": [
+    "",
+    "A second OpenID Connect client at the dashboard's issuer whose audience Fulcio trusts and the API server does not: a signed-in person logs in again with it to sign a declaration. Empty: the dashboard saves drafts."
+  ],
+  "dashboard-sign-client-secret-key": [
+    "client-secret",
+    "Key of the sign client's secret in that Secret."
+  ],
+  "dashboard-sign-client-secret-name": [
+    "",
+    "Secret in the operator namespace holding the sign client's secret, passed to the dashboard by secretKeyRef."
+  ],
+  "dashboard-sign-redirect-url": [
+    "",
+    "The dashboard's signing callback as browsers reach it."
+  ],
+  "dashboard-stats-registry": [
+    "",
+    "Stats repository the dashboard's Metrics page reads run records from, with the dashboard's OCI credentials; empty: the page explains how to turn recording on."
+  ],
+  "dashboard-timestamp-url": [
+    "",
+    "Timestamp authority the dashboard's signatures use (empty: public-good Sigstore)."
+  ],
+  "dashboard-token-login": [
+    "false",
+    "Let people sign in to the dashboard with a Kubernetes token; a ServiceAccount token minted for the pacto-dashboard audience reads the fleet only, and a person's own token acts as them."
+  ],
+  "dashboard-trace-source": [
+    "",
+    "Repeatable: an offline OTLP/JSON trace file to mount read-only into the dashboard, as name=NAME,file=RELATIVE_PATH,existingClaim=PVC (or configMap=NAME). NAME is the stable Data Source identity. Configures offline input; the dashboard also receives OTLP/HTTP JSON in the cluster."
+  ],
+  "dashboard-trusted-root-configmap": [
+    "",
+    "Immutable ConfigMap in the operator namespace whose trusted_root.json the dashboard verifies the registry signatures it shows and the declarations it signs with (a private Sigstore or an air-gapped install). Empty: public-good Sigstore."
+  ],
+  "delivery-policy-configmap": [
+    "",
+    "namespace/name of the ConfigMap holding the delivery identity policy (policy.json), whose approver signers verify member requests."
+  ],
+  "egress-gateway-logs": [
+    "",
+    "Istio egress gateway access logs, written `=mode`: auto, on or off. on reads the access log tail of the pods labelled istio=egressgateway in istio-system to name the calls that left through them (the chart then grants pods/log get there); auto reads nothing and proposes on in the detected providers; off reads nothing and proposes nothing. auto by default."
+  ],
+  "enable-dashboard": [
+    "false",
+    "Enable the managed Pacto dashboard deployment. Disabled by default."
+  ],
+  "enable-evidence-server": [
+    "false",
+    "Enable the managed Pacto Evidence Server deployment. Disabled by default."
+  ],
+  "enable-http2": [
+    "false",
+    "If set, HTTP/2 will be enabled for the metrics server"
+  ],
+  "enable-kernel-evidence": [
+    "false",
+    "Merge the node agent's kernel observations (NodeRuntimeObservation objects) into interface and dependency evidence. Off by default; when off, evidence comes from the Kubernetes API only."
+  ],
+  "enable-metrics-observation": [
+    "off",
+    "Metrics observation (discovery and active probe), written `=mode`: on, off or auto. auto observes metrics only in namespaces labelled pacto.trianalab.io/observe with metrics. The bare flag means on. Off by default; when off, metrics read Unsupported."
+  ],
+  "enable-node-agent": [
+    "false",
+    "Enable the managed node agent DaemonSet, which observes TCP socket state with eBPF on every node and publishes it as NodeRuntimeObservation objects. Disabled by default."
+  ],
+  "enable-probing": [
+    "off",
+    "Active in-cluster probing (health endpoints over HTTP and each present interface's wire protocol), written `=mode`: on, off or auto. auto probes only in namespaces labelled pacto.trianalab.io/observe with probing. The bare flag means on. Off by default; when off, health uses passive readiness-probe and EndpointSlice signals only and interface protocols read unverified."
+  ],
+  "evidence-cpu-limit": [
+    "",
+    "CPU limit for the Evidence Server container. Empty uses the built-in default."
+  ],
+  "evidence-cpu-request": [
+    "",
+    "CPU request for the Evidence Server container. Empty uses the built-in default."
+  ],
+  "evidence-credentials-secret": [
+    "",
+    "Optional: name of an existing kubernetes.io/dockerconfigjson Secret with contract-registry credentials, mounted read-only. Empty means anonymous or in-cluster registry access."
+  ],
+  "evidence-memory-limit": [
+    "",
+    "Memory limit for the Evidence Server container. Empty uses the built-in default."
+  ],
+  "evidence-memory-request": [
+    "",
+    "Memory request for the Evidence Server container. Empty uses the built-in default."
+  ],
+  "evidence-server-auto": [
+    "false",
+    "Profile platform: run the managed Evidence Server only while the registry serves native OCI Referrers, a subject or subject prefix is set and the trust Secret holds a public key. Ignored with --enable-evidence-server."
+  ],
+  "evidence-subject": [
+    "",
+    "Repeatable: an exact contract revision evidence is stored on, as oci://\u003crepo\u003e@sha256:\u003cdigest\u003e. The registry holding it is the durable evidence store: accepted records are published as OCI 1.1 referrers of that manifest where the registry serves them, as write-once tags in \u003cprefix\u003epacto-evidence under a covering subject prefix otherwise. A subject or a prefix is required when the Evidence Server is enabled."
+  ],
+  "evidence-subject-prefix": [
+    "",
+    "Repeatable: a registry prefix, oci://\u003cregistry\u003e/\u003cpath\u003e/, whose immutable revisions evidence may be stored on. The Evidence Server records each subject in \u003cprefix\u003epacto-evidence and accepts new revisions with no restart. A subject or a prefix is required when the Evidence Server is enabled."
+  ],
+  "evidence-trust-config-key": [
+    "",
+    "Optional: key of the trust Secret holding a structured trust config (pacto.dev/evidence-trust/v1, a .yaml key). Set it to grant per-key allowlists such as ResourceProvisioned. Empty trusts every *.pub key in the Secret."
+  ],
+  "evidence-trust-secret": [
+    "",
+    "Name of a Secret of trusted producer public keys, mounted read-only. Required when the Evidence Server is enabled."
+  ],
+  "fleet-read-token-secret": [
+    "",
+    "Mint a pacto-viewer token for the pacto-dashboard audience (24h, renewed at half its life) into this Secret in the operator namespace, for a parent installation to read this fleet with. Empty mints none."
+  ],
+  "health-probe-bind-address": [
+    ":8081",
+    "The address the probe endpoint binds to."
+  ],
+  "hub-ca-file": [
+    "",
+    "File holding the PEM CAs the hub's certificate may chain to, beside the system pool."
+  ],
+  "hub-member-evidence-trust-secret": [
+    "",
+    "With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization provisions next to each produced cluster for its member Evidence Server."
+  ],
+  "hub-member-recorder-key-secret": [
+    "",
+    "With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the organization provisions next to each produced cluster for its member recorder; empty means a produced cluster provisions nothing."
+  ],
+  "hub-public-ca-configmap": [
+    "",
+    "With --crossplane-adapter-auto: the name of the ConfigMap holding ca.crt for --hub-public-url that the organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA."
+  ],
+  "hub-public-url": [
+    "",
+    "With --crossplane-adapter-auto: the https:// URL a cluster an environment offering produces dials this hub at, written to the EnvironmentConfig pacto-member-baseline the composition reads."
+  ],
+  "hub-url": [
+    "",
+    "The hub's https:// or wss:// URL. Setting it makes this joined cluster a member: the elected leader dials the hub, proves the installation key and answers the hub's per-person reviews with this cluster's own SubjectAccessReview. Nothing listens for the hub; needs --registry."
+  ],
+  "idp-cert-manager-chart": [
+    "",
+    "Profile platform: the cert-manager chart (\u003coci chart\u003e@\u003cdigest\u003e) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs."
+  ],
+  "idp-external-dns-chart": [
+    "",
+    "Profile platform: the external-dns chart (\u003coci chart\u003e@\u003cdigest\u003e) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs."
+  ],
+  "idp-external-dns-values": [
+    "",
+    "Profile platform: the external-dns chart values as a JSON object (provider, sources, the allowed domains as domain filters, the ServiceAccount's federated identity), rendered by the chart."
+  ],
+  "idp-gateway-chart": [
+    "",
+    "Profile platform: the Envoy Gateway chart (\u003coci chart\u003e@\u003cdigest\u003e) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs."
+  ],
+  "idp-gateway-class": [
+    "",
+    "Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside \u003cname\u003e-internal (ClusterIP); it never deletes either."
+  ],
+  "idp-namespace-guard": [
+    "",
+    "Profile platform: what the chart decided about the namespace guard (on, off, adapter-disabled, crossplane-namespace-unset or hardened); advertised in the detected ConfigMap, never acted on."
+  ],
+  "idp-namespace-guard-binding": [
+    "",
+    "Profile platform: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name while --idp-namespace-guard is on so Detected providers shows on only when the cluster refuses."
+  ],
+  "idp-recorder": [
+    "",
+    "Profile platform: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on."
+  ],
+  "image-pull-secret": [
+    "",
+    "Secret the managed workloads (dashboard, Evidence Server, provider adapter, producer installer and node agent) pull their images with (repeatable). It must exist in each workload's namespace."
+  ],
+  "installation-key-algorithm": [
+    "ed25519",
+    "Algorithm of the installation key the operator creates: ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87. ml-dsa-* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start."
+  ],
+  "interface-name-match-discovery": [
+    "false",
+    "Enable resolving an unbound interface's Service port by matching a Service port whose name equals the interface name (positive availability assist only; never produces an absent or error result)."
+  ],
+  "kernel-evidence-namespace": [
+    "",
+    "Namespace the node agent publishes NodeRuntimeObservation objects and heartbeat Leases to. Empty uses --node-agent-namespace."
+  ],
+  "kernel-evidence-staleness": [
+    "0s",
+    "How old a node's heartbeat (its Lease renewal, or the observation's lastPublished without a Lease) may be before its evidence reads stale. 0 uses three times the publish interval the node agent reports."
+  ],
+  "leader-elect": [
+    "false",
+    "Enable leader election for controller manager. Enabling this will ensure there is only one active controller manager."
+  ],
+  "member-allow-environments": [
+    "",
+    "Comma-separated environments member requests are taken for, among those the cluster name hosts; empty takes them all."
+  ],
+  "member-allow-namespaces": [
+    "",
+    "Comma-separated namespaces member requests are taken for, among the watched ones; empty takes every watched namespace."
+  ],
+  "member-allow-services": [
+    "",
+    "Comma-separated service name patterns member requests are taken for; empty takes every service."
+  ],
+  "member-requests": [
+    "false",
+    "Take member requests: the elected leader reads this cluster's request stream in \u003cregistry\u003e/pacto-targets and raises one promote, as an agent on the person's behalf, for each request a person signed that this cluster's approver signers verify, its RBAC allows and its allowlist takes. Needs --registry and --delivery-policy-configmap."
+  ],
+  "member-streams-repository": [
+    "",
+    "The delivery recorder's streams repository: the join block names it and lists the Stages that record a stream. Empty lists no Stage."
+  ],
+  "metrics-bind-address": [
+    ":8080",
+    "The address the metrics endpoint binds to. Use :8443 for HTTPS or :8080 for HTTP, or set to 0 to disable the metrics service."
+  ],
+  "metrics-cert-key": [
+    "tls.key",
+    "The name of the metrics server key file."
+  ],
+  "metrics-cert-name": [
+    "tls.crt",
+    "The name of the metrics server certificate file."
+  ],
+  "metrics-cert-path": [
+    "",
+    "The directory that contains the metrics server certificate."
+  ],
+  "metrics-secure": [
+    "false",
+    "If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=true to enable HTTPS."
+  ],
+  "node-agent-cpu-limit": [
+    "",
+    "CPU limit for the node agent container. Empty uses the built-in default."
+  ],
+  "node-agent-cpu-request": [
+    "",
+    "CPU request for the node agent container. Empty uses the built-in default."
+  ],
+  "node-agent-image": [
+    "",
+    "Image the node agent runs pacto agent from. Empty uses the dashboard image this binary was built with, the runtime image the Evidence Server runs too."
+  ],
+  "node-agent-image-pull-secret": [
+    "",
+    "Deprecated: use --image-pull-secret, which it adds to."
+  ],
+  "node-agent-memory-limit": [
+    "",
+    "Memory limit for the node agent container. Empty uses the built-in default."
+  ],
+  "node-agent-memory-request": [
+    "",
+    "Memory request for the node agent container. Empty uses the built-in default."
+  ],
+  "node-agent-namespace": [
+    "pacto-node-agent",
+    "Dedicated namespace the node agent runs and publishes in. The operator labels it privileged for Pod Security, so it must not be the operator namespace."
+  ],
+  "node-agent-publish-interval": [
+    "30s",
+    "How often each node agent publishes its node's NodeRuntimeObservation."
+  ],
+  "owner-policy": [
+    "",
+    "File holding the owner policy (policy.json from the chart's declare block): who may set a service owner. Published in the target snapshot; empty publishes none."
+  ],
+  "producer-installer-auto": [
+    "false",
+    "Profile idp: run the producer installer Deployment only while pkg.crossplane.io/v1 is served. It installs the verified producers that name this cluster. Off removes the Deployment, never a package."
+  ],
+  "producer-installer-cpu-limit": [
+    "",
+    "CPU limit for the producer installer container. Empty uses the built-in default."
+  ],
+  "producer-installer-cpu-request": [
+    "",
+    "CPU request for the producer installer container. Empty uses the built-in default."
+  ],
+  "producer-installer-image": [
+    "",
+    "The delivery image the installer runs (/producer-installer). Required with --producer-installer-auto."
+  ],
+  "producer-installer-memory-limit": [
+    "",
+    "Memory limit for the producer installer container. Empty uses the built-in default."
+  ],
+  "producer-installer-memory-request": [
+    "",
+    "Memory request for the producer installer container. Empty uses the built-in default."
+  ],
+  "producer-installer-publishers": [
+    "",
+    "The ConfigMap, in the operator's namespace, the chart renders with the signers trusted for producer. Required with --producer-installer-auto."
+  ],
+  "profile": [
+    "govern",
+    "What Pacto may write, the level the chart rendered (observe, govern or platform); advertised in the detected ConfigMap; under platform it also runs the Envoy Gateway, cert-manager and external-dns installer, and under observe the operator writes nothing outside its namespace."
+  ],
+  "provider-config-resources": [
+    "",
+    "Comma-separated ProviderConfig resources, written \u003cgroup\u003e/\u003cresource\u003e, the operator reads to check the targets of environment offerings (platform.environments.providerConfigResources): only each one's name and spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown."
+  ],
+  "publishers-default-branch": [
+    "main",
+    "The default branch whose CI the derived publisher rule accepts."
+  ],
+  "publishers-policy": [
+    "",
+    "The signed delivery policy's tag reference (delivery.publishers.policy): once verified, its publisher rules replace the derived rule and its signer class rules classify who signed an owner change, as the fleet does."
+  ],
+  "publishers-policy-signers": [
+    "",
+    "A trust config (YAML) whose role: policy keys sign the delivery policy. Required with --publishers-policy."
+  ],
+  "publishers-registry": [
+    "",
+    "The registry (host/org) the installation's services publish to: its derived publisher rule (the organization's CI on the default branch) is the only CI identity whose signed CODEOWNERS or catalog-info.yaml owner counts as attested when an owner change is judged. Empty: no owner is attested."
+  ],
+  "recorded-ttl": [
+    "0s",
+    "How long the delivery recorder keeps a concluded Operation: no member request outlives it. 0 adds no bound."
+  ],
+  "recorder-trust-file": [
+    "",
+    "File holding a one-key trust config: the key the delivery recorder signs Stage records with, named in the join block so other members can follow them. A file that does not parse stops the operator."
+  ],
+  "registry": [
+    "",
+    "The installation registry (host/path): Pacto publishes the target snapshot and inferred contracts under it and pushes nowhere else; empty turns those features off."
+  ],
+  "registry-pull-secret": [
+    "",
+    "namespace/name of the Secret that authenticates to the installation registry; used only under the push prefixes."
+  ],
+  "registry-push-prefix": [
+    "",
+    "Repeatable: a repository prefix a Pacto component may push under; the chart renders every one."
+  ],
+  "scope": [
+    "cluster",
+    "Where Pacto acts, the scope the chart rendered: cluster, or namespace (only the watched namespaces); advertised beside the level in the detected ConfigMap."
+  ],
+  "stabilization-window": [
+    "2m0s",
+    "The stabilization window duration for compliance assertions before they trigger a false condition. Assertions must remain unsatisfied for this entire window before being considered a failure."
+  ],
+  "terraform-state": [
+    "",
+    "A remote Terraform or OpenTofu state to read managed resources from (repeatable), written s3://\u003cbucket\u003e/\u003ckey\u003e?region=\u003cregion\u003e, gs://\u003cbucket\u003e/\u003cobject\u003e or azurerm://\u003caccount\u003e/\u003ccontainer\u003e/\u003ckey\u003e. Read through the operator's workload identity; only resource types, ids, regions and engines are kept."
+  ],
+  "trusted-root": [
+    "",
+    "File holding a Sigstore trusted root (trusted_root.json) that the signatures of an owner change must chain to. Empty fetches public-good Sigstore's root through TUF, caching nothing on disk."
+  ],
+  "version": [
+    "false",
+    "Print version information and exit."
+  ],
+  "vulnerability-scan-max-age": [
+    "",
+    "The chart value vulnerabilities.scanMaxAge, a Go duration, advertised in the detected ConfigMap: the scan age pacto fleet affected applies when a query names none."
+  ],
+  "watch-namespace": [
+    "",
+    "Deprecated: use --watch-namespaces. Merged into the --watch-namespaces list."
+  ],
+  "watch-namespaces": [
+    "",
+    "Restrict the controller and the managed dashboard to these namespaces (comma-separated). Empty (default) means cluster-wide."
+  ],
+  "workload-identity": [
+    "",
+    "The workload identity bound to the operator ServiceAccount, written \u003ccloud\u003e=\u003cvalue\u003e, the value being a role ARN, a service account email or a client id; the chart renders it from serviceAccount.annotations. Empty reads the identity webhooks' environment."
+  ],
+  "zap-devel": [
+    "false",
+    "Development Mode defaults(encoder=consoleEncoder,logLevel=Debug,stackTraceLevel=Warn). Production Mode defaults(encoder=jsonEncoder,logLevel=Info,stackTraceLevel=Error)"
+  ],
+  "zap-encoder": [
+    "",
+    "Zap log encoding (one of 'json' or 'console')"
+  ],
+  "zap-log-level": [
+    "",
+    "Zap Level to configure the verbosity of logging. Can be one of 'debug', 'info', 'error', 'panic' or any integer value \u003e 0 which corresponds to custom debug levels of increasing verbosity"
+  ],
+  "zap-stacktrace-level": [
+    "",
+    "Zap Level at and above which stacktraces are captured (one of 'info', 'error', 'panic')."
+  ],
+  "zap-time-encoding": [
+    "",
+    "Zap time encoding (one of 'epoch', 'millis', 'nano', 'iso8601', 'rfc3339' or 'rfc3339nano'). Defaults to 'epoch'."
+  ]
+}

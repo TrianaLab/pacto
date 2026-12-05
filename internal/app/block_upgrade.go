@@ -3,8 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
@@ -70,7 +69,7 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 	case !strings.HasPrefix(o.Ref, contract.OCIScheme):
 		return nil, refusal.New(refusal.ArgumentInvalid, "service.origin", localOrigin)
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(o.Ref))
+	repo := contract.OCIRepository(o.Ref)
 	to, err = s.upgradeTarget(ctx, repo, to)
 	if err != nil {
 		return nil, err
@@ -263,8 +262,7 @@ func (u *originUpgrade) plan() block.Plan {
 	for _, n := range u.notes {
 		b.WriteString(n.Path + "\x00")
 	}
-	sum := sha256.Sum256([]byte(b.String()))
-	p.IntentDigest = "sha256:" + hex.EncodeToString(sum[:])
+	p.IntentDigest = digest.Of([]byte(b.String()))
 	return p
 }
 

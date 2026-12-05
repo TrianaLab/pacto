@@ -11,13 +11,14 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 )
 
 // GateRuntime is the built-in claim gate: what the running version does
@@ -88,6 +89,12 @@ type ProviderConfig struct {
 	// AllowPlainHTTP lets a provider off loopback use http://. Nothing then
 	// protects its answers in transit, so it is for test clusters only.
 	AllowPlainHTTP bool `json:"allowPlainHTTP,omitempty"`
+	// AllowPrivate lets the promoter dial the provider on a loopback,
+	// private or link-local address, for a provider a person runs inside
+	// the cluster. Without it such an address is refused when it is dialed,
+	// after name resolution, so a name that resolves into the cluster network
+	// or to a metadata endpoint gets no request.
+	AllowPrivate bool `json:"allowPrivate,omitempty"`
 	// Signers are the runners an eval provider trusts, each a named public
 	// key or keyless identity: an answer counts only when one of them signed
 	// it, and the verdict names the one that did. An eval provider needs at
@@ -210,7 +217,11 @@ func NewGates(configs []ProviderConfig, client *http.Client, open func(TrustedKe
 		if c.Type != ProviderEval && len(c.Signers) > 0 {
 			return nil, fmt.Errorf("gate provider %q: only an eval provider takes signers", c.Name)
 		}
-		client := withCredential(client, c.Token)
+		client, err := providerClient(client, c)
+		if err != nil {
+			return nil, err
+		}
+		client = withCredential(client, c.Token)
 		switch c.Type {
 		case ProviderPrometheus, ProviderGrafana, ProviderOpenSLO:
 			continue // an error budget source: NewBudgets builds it
@@ -241,7 +252,7 @@ func checkProviderURL(c ProviderConfig) error {
 	switch {
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 		return fmt.Errorf("gate provider %q: url %q must be http(s)://host", c.Name, where(c.URL))
-	case u.Scheme == "http" && !c.AllowPlainHTTP && !loopback(u.Hostname()):
+	case u.Scheme == "http" && !c.AllowPlainHTTP && !netguard.IsLoopback(u.Hostname()):
 		// A verdict lands in a signed record: whoever can forge the answer
 		// in transit could get a Pass signed.
 		return fmt.Errorf("gate provider %q: url %q is plain http, so anyone on the network path could forge its verdicts: use https (http is allowed only on loopback, or with allowPlainHTTP on a test cluster)", c.Name, where(c.URL))
@@ -252,10 +263,39 @@ func checkProviderURL(c ProviderConfig) error {
 	return nil
 }
 
-// loopback reports whether host is this machine.
-func loopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || ip != nil && ip.IsLoopback()
+// errInternalProvider is the dial of a provider on an internal address that
+// does not set allowPrivate. The check reads Unknown, never Pass.
+var errInternalProvider = errors.New("its address is loopback, private or link-local, and the provider does not set allowPrivate")
+
+// errProxiedProvider is a provider request an HTTP(S) proxy would carry:
+// the proxy picks the address it reaches, past the dial check.
+var errProxiedProvider = errors.New("it would go through the HTTP(S) proxy the environment names, which reaches addresses the promoter cannot check, and the provider does not set allowPrivate")
+
+// providerClient is client with its dials kept off internal addresses and
+// its requests off any proxy, unless the provider sets allowPrivate.
+func providerClient(client *http.Client, c ProviderConfig) (*http.Client, error) {
+	if c.AllowPrivate {
+		return client, nil
+	}
+	base, ok := client.Transport.(*http.Transport)
+	if client.Transport != nil && !ok {
+		return nil, fmt.Errorf("gate provider %q: its client's transport cannot be kept off internal addresses: set allowPrivate", c.Name)
+	}
+	if base == nil {
+		base = http.DefaultTransport.(*http.Transport)
+	}
+	direct := base.Clone()
+	if proxy := base.Proxy; proxy != nil {
+		direct.Proxy = func(r *http.Request) (*url.URL, error) {
+			if u, err := proxy(r); err != nil || u != nil {
+				return nil, errProxiedProvider
+			}
+			return nil, nil
+		}
+	}
+	guarded := *client
+	guarded.Transport = netguard.Transport(direct, errInternalProvider, nil)
+	return &guarded, nil
 }
 
 // RunChecks runs a Stage's verify checks at once, so they take as long as
@@ -387,8 +427,9 @@ func Rerun(ctx context.Context, gates map[string]Gate, checks []GateCheck, base 
 	return runCheck(ctx, gates, c, base)
 }
 
-// maxAnswer bounds what the promoter reads from any gate provider.
-const maxAnswer = 64 << 20
+// maxAnswer bounds a gate provider's verdict answer: a verdict, its citation
+// and a signed runner answer fit well within 1 MiB.
+const maxAnswer = 1 << 20
 
 // noRedirects is client, copied, refusing to follow a redirect: a provider
 // that answers 307 would otherwise have the promoter post gate input again to
@@ -414,19 +455,20 @@ type Doer interface {
 // fields it does not know: a provider's answer is not a schema Pacto owns.
 // Its errors name the provider by where(u) and never echo the answer's body:
 // they end up in Operation status and signed records.
-func postJSON(ctx context.Context, client Doer, u string, body, out any) error {
+// An answer over limit bytes is refused.
+func postJSON(ctx context.Context, client Doer, u string, limit int, body, out any) error {
 	b, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(b))
 	if err != nil {
 		return fmt.Errorf("%s: the gate provider url does not parse", where(u))
 	}
 	req.Header.Set("Content-Type", "application/json")
-	return doJSON(client, req, u, out)
+	return doJSON(client, req, u, limit, out)
 }
 
 // doJSON sends req to the provider at u and decodes a 2xx answer into out,
-// with postJSON's errors.
-func doJSON(client Doer, req *http.Request, u string, out any) error {
+// with postJSON's errors. An answer over limit bytes is refused.
+func doJSON(client Doer, req *http.Request, u string, limit int, out any) error {
 	resp, err := client.Do(req)
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -436,9 +478,12 @@ func doJSON(client Doer, req *http.Request, u string, out any) error {
 		return fmt.Errorf("%s did not answer: %w", where(u), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s answered %d", where(u), resp.StatusCode)
+	}
+	if len(data) > limit {
+		return fmt.Errorf("%s answered more than %d MiB", where(u), limit>>20)
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("%s answered something that is not the expected JSON", where(u))
@@ -474,7 +519,7 @@ func (w Webhook) Check(ctx context.Context, in GateInput, params map[string]stri
 		Message  string            `json:"message"`
 		Citation map[string]string `json:"citation"`
 	}
-	err := postJSON(ctx, w.Client, w.URL, map[string]any{"input": in, "params": params}, &a)
+	err := postJSON(ctx, w.Client, w.URL, maxAnswer, map[string]any{"input": in, "params": params}, &a)
 	switch {
 	case err != nil:
 		return Verdict{Result: Unknown, Message: err.Error()}

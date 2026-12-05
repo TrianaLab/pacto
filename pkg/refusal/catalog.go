@@ -95,12 +95,15 @@ const (
 	LockMismatch          Code = "LockMismatch"
 	BuildOutputNotIgnored Code = "BuildOutputNotIgnored"
 	SignerUnavailable     Code = "SignerUnavailable"
-	BuilderMissing        Code = "BuilderMissing"
-	CheckoutNotClean      Code = "CheckoutNotClean"
-	DependencyRangeBroken Code = "DependencyRangeBroken"
-	GuaranteeUnmet        Code = "GuaranteeUnmet"
-	ConsumerPolicyFailed  Code = "ConsumerPolicyFailed"
-	RangePolicyFailed     Code = "RangePolicyFailed"
+	// FluxSignatureUnsupported: an ML-DSA key signs a deploy artifact a
+	// Flux OCIRepository verifies, which Flux checks only experimentally.
+	FluxSignatureUnsupported Code = "FluxSignatureUnsupported"
+	BuilderMissing           Code = "BuilderMissing"
+	CheckoutNotClean         Code = "CheckoutNotClean"
+	DependencyRangeBroken    Code = "DependencyRangeBroken"
+	GuaranteeUnmet           Code = "GuaranteeUnmet"
+	ConsumerPolicyFailed     Code = "ConsumerPolicyFailed"
+	RangePolicyFailed        Code = "RangePolicyFailed"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -259,6 +262,9 @@ const (
 	WrittenByPacto        Code = "WrittenByPacto"
 	PointerGuarded        Code = "PointerGuarded"
 	ControllerOutOfBounds Code = "ControllerOutOfBounds"
+	// A classical signature on a kind the trust config's requirePostQuantum
+	// lists.
+	PostQuantumSignatureRequired Code = "PostQuantumSignatureRequired"
 	// Adoption: what the operator reports about a declared application.
 	AdoptionDeclarationInvalid Code = "AdoptionDeclarationInvalid"
 	GateNotReachable           Code = "GateNotReachable"
@@ -453,6 +459,7 @@ var catalog = []Entry{
 	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
 	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
 	{Code: SignerUnavailable, Family: FamilyPublish, Meaning: "Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle", Next: "make the signing key or the OIDC token available, with the key outside the contract directory", MCP: "pacto_publish_plan"},
+	{Code: FluxSignatureUnsupported, Family: FamilyPublish, Meaning: "Pacto checked the key the deploy artifact is signed with and it is an ML-DSA key, while the Stage --propose names reads candidates from a Flux OCIRepository, which verifies ML-DSA only experimentally, so the Stage would never record the version as published", Next: "sign the deploy artifact with an ecdsa-p256 key (pacto key generate --algorithm ecdsa-p256), or propose on a Stage whose candidates come from the registry", MCP: "pacto_publish_plan"},
 	{Code: BuilderMissing, Family: FamilyPublish, Meaning: "Pacto checked the builders of the artifacts still to build and one is not available here", Next: "install the builder or publish where it runs", MCP: "pacto_publish_plan"},
 	{Code: CheckoutNotClean, Family: FamilyPublish, Meaning: "Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold", Next: "commit the changes or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: DependencyRangeBroken, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's compatibility range against the new version and one rejects it", Next: impactNext, MCP: "pacto_impact"},
@@ -586,6 +593,7 @@ var catalog = []Entry{
 	{Code: WrittenByPacto, Family: FamilyDelivery, Meaning: "Pacto checked an operation type, a name, a field or a status that only the Pacto delivery promoter or recorder writes, and the request writes it", Next: "leave it to Pacto and read it with pacto delivery get <operation>", MCP: readOnly},
 	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
 	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
+	{Code: PostQuantumSignatureRequired, Family: FamilyDelivery, Meaning: "Pacto checked the signature against the trust config's requirePostQuantum rule and a classical key or keyless certificate signed a kind the rule covers", Next: "sign with an ML-DSA key the trust config lists (pacto key generate --algorithm ml-dsa-65), or remove the kind from requirePostQuantum", MCP: explain},
 	{Code: AdoptionDeclarationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing", Next: "set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation", MCP: "pacto_block_plan"},
 	{Code: GateNotReachable, Family: FamilyDelivery, Meaning: "Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render", Next: "render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide", MCP: "pacto_impact"},
 	{Code: SourceOwnedByParent, Family: FamilyDelivery, Meaning: "Pacto checked who writes the field it would change on a declared Argo CD Application, Flux Kustomization or Flux HelmRelease and another manager, such as the object's parent in Git, owns it, so Pacto leaves it alone", Next: "commit the change in the parent that applies the object, in Git, or remove the field from the parent so Pacto may set it", MCP: readOnly},

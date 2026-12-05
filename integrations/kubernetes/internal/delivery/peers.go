@@ -364,7 +364,7 @@ func UpstreamReader(static *delivery.TrustConfig, member func(stream string) *de
 		if rd := readers[string(id)]; rd != nil {
 			return rd, ""
 		}
-		v, err := delivery.TrustConfig{Keys: append(slices.Clone(base.Keys), *k)}.Verifier(signing.OpenKey)
+		v, err := delivery.TrustConfig{Keys: append(slices.Clone(base.Keys), *k), RequirePostQuantum: base.RequirePostQuantum}.Verifier(signing.OpenKey)
 		if err != nil {
 			return nil, "the recorder key " + k.Name + " cannot verify records: " + err.Error()
 		}

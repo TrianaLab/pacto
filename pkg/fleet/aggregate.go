@@ -665,8 +665,10 @@ func (q *Query) aggregate(refs []EntityRef, offerings map[string]*offeringFacts)
 	agg.DistinctOwners = len(present)
 	markAmbiguousLabels(byOwner, present)
 	agg.ByOwner, agg.BeyondRanking = rankOwners(byOwner)
-	agg.NonCompliantByOwner, agg.NonCompliantBeyondRanking, agg.NonCompliantOwners = rankNonCompliantOwners(byOwner)
-	agg.NonCompliantByDomain, agg.NonCompliantDomainsBeyond, agg.NonCompliantDomains = rankNonCompliantDomains(byDomain)
+	agg.NonCompliantByOwner, agg.NonCompliantBeyondRanking, agg.NonCompliantOwners = rankNonCompliant(byOwner,
+		func(c OwnerCount) int { return c.NonCompliant }, func(c OwnerCount) string { return c.Key })
+	agg.NonCompliantByDomain, agg.NonCompliantDomainsBeyond, agg.NonCompliantDomains = rankNonCompliant(byDomain,
+		func(d DomainCount) int { return d.NonCompliant }, func(d DomainCount) string { return d.Domain })
 	agg.Capabilities, agg.CapabilityTypes = typeFacet(capabilities)
 	agg.Offerings, agg.OfferingTypes = typeFacet(provided)
 	tallyOfferingPhases(&agg, offeringNames, offerings)
@@ -794,34 +796,19 @@ func (agg *EntityAggregate) tallyDomain(by map[string]*DomainCount, s *ServiceRe
 	}
 }
 
-// rankNonCompliantOwners orders the owners with a non-compliant service by how many
-// they have (ties by canonical key), bounded to maxOwnerRanking, and returns the
-// non-compliant services the cut dropped and how many owners have one.
-func rankNonCompliantOwners(m map[string]*OwnerCount) ([]OwnerCount, int, int) {
-	var out []OwnerCount
+// rankNonCompliant orders the rows with a non-compliant service by how many
+// they have (ties by key), bounded to maxOwnerRanking, and returns the
+// non-compliant services the cut dropped and how many rows have one. It ranks
+// owners (keyed by canonical key) and business domains alike.
+func rankNonCompliant[T any](m map[string]*T, nc func(T) int, key func(T) string) ([]T, int, int) {
+	var out []T
 	for _, c := range m {
-		if c.NonCompliant > 0 {
+		if nc(*c) > 0 {
 			out = append(out, *c)
 		}
 	}
-	slices.SortFunc(out, func(a, b OwnerCount) int {
-		return cmp.Or(cmp.Compare(b.NonCompliant, a.NonCompliant), cmp.Compare(a.Key, b.Key))
-	})
-	return cutRanking(out, func(c OwnerCount) int { return c.NonCompliant })
-}
-
-// rankNonCompliantDomains is [rankNonCompliantOwners] for business domains.
-func rankNonCompliantDomains(m map[string]*DomainCount) ([]DomainCount, int, int) {
-	var out []DomainCount
-	for _, d := range m {
-		if d.NonCompliant > 0 {
-			out = append(out, *d)
-		}
-	}
-	slices.SortFunc(out, func(a, b DomainCount) int {
-		return cmp.Or(cmp.Compare(b.NonCompliant, a.NonCompliant), cmp.Compare(a.Domain, b.Domain))
-	})
-	return cutRanking(out, func(d DomainCount) int { return d.NonCompliant })
+	slices.SortFunc(out, func(a, b T) int { return cmp.Or(cmp.Compare(nc(b), nc(a)), cmp.Compare(key(a), key(b))) })
+	return cutRanking(out, nc)
 }
 
 // cutRanking bounds a sorted ranking to maxOwnerRanking rows and returns the rows,

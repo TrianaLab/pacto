@@ -23,6 +23,8 @@ const modulePrefix = "github.com/trianalab/pacto/v4/"
 // pkg/envoffering is allowed because offering_schema.go and environments.go
 // read the cluster-producing interface; it imports only the standard library
 // and pkg/contract.
+// pkg/semver is allowed because crossfield.go parses versions with semver.Parse;
+// it imports only the standard library and Masterminds semver.
 var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/contract":    true,
 	modulePrefix + "pkg/evidence":    true,
@@ -32,6 +34,7 @@ var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/schemax":     true,
 	modulePrefix + "pkg/refusal":     true,
 	modulePrefix + "pkg/envoffering": true,
+	modulePrefix + "pkg/semver":      true,
 }
 
 // Impure imports the pure engine must never pull in, even from stdlib or outside
@@ -43,7 +46,7 @@ var forbiddenPrefix = []string{"k8s.io/", "sigs.k8s.io/"}
 func disallowedImport(path string) string {
 	if strings.HasPrefix(path, modulePrefix) {
 		if !allowedInternal[path] {
-			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering)"
+			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver)"
 		}
 		return ""
 	}
@@ -95,7 +98,7 @@ func TestDisallowedImport(t *testing.T) {
 		{"fmt", ""},
 		{"strings", ""},
 		// disallowed: module-internal not on allowlist
-		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering)"},
+		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver)"},
 		// disallowed: forbidden exact
 		{"os", "forbidden exact import (engine must stay pure)"},
 		{"net", "forbidden exact import (engine must stay pure)"},

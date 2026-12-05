@@ -322,6 +322,17 @@ phase_runs health && { pull_pinned "$MIRA_IMG"; EXTRA_IMAGES+=("${MIRA_IMG%@*}")
 # The registrytags phase records on distribution, which serves no Referrers API.
 phase_runs registrytags && { pull_pinned "$PACTO_NOREFERRERS_REGISTRY_IMAGE"; EXTRA_IMAGES+=("${PACTO_NOREFERRERS_REGISTRY_IMAGE%@*}"); }
 MIRA_IMG="${MIRA_IMG%@*}" AGNHOST="${AGNHOST%@*}" PAUSE_IMG="${PAUSE_IMG%@*}"
+# Phase 2's hostile external checks dial a sink that records every request
+# (tests/acceptance/kind/hostile, from a scratch image).
+HOSTILE_IMG=localhost:5001/pacto-hostile:e2e
+if phase_runs health; then
+  HOSTILE_DIR="$(mktemp -d)"
+  ( cd "$_PACTO_ROOT" && CGO_ENABLED=0 GOOS=linux go build -o "$HOSTILE_DIR/hostile" ./tests/acceptance/kind/hostile ) \
+    || fail "building the hostile endpoint failed"
+  printf 'FROM scratch\nCOPY hostile /hostile\nENTRYPOINT ["/hostile"]\n' > "$HOSTILE_DIR/Dockerfile"
+  infra "build the hostile image" docker build --load -q -t "$HOSTILE_IMG" "$HOSTILE_DIR" >/dev/null
+  EXTRA_IMAGES+=("$HOSTILE_IMG")
+fi
 phase_runs identity && for img in "$DEX_IMG" "$KC_IMG"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
 PACTO="$(build_pacto)"
 OP_CHART="$(package_chart "$PACTO_CHART")"
@@ -376,9 +387,20 @@ STATS_REPO="acme/pacto-stats"
 # Both are installed with the charts, not by phase 2 itself: an upgrade
 # restarts the operator and the promoter under the phases running beside it.
 OP_HEALTH=() DL_HEALTH=()
+HOSTILE_NS=sec-hostile HOSTILE_NAME=checks.hostile.example
 if phase_runs health; then
   OP_HEALTH=(--set nodeAgent.enabled=true --set nodeAgent.publishInterval=5s)
-  DL_HEALTH=(--set-json "delivery.gates.providers=[{\"name\":\"mira\",\"type\":\"mira\",\"url\":\"http://mira.${NS}.svc.cluster.local:4318\",\"allowPlainHTTP\":true}]")
+  # The hostile providers (ledger SEC-C-001): one on the sink's cluster
+  # address and one whose public-looking name the cluster DNS answers with
+  # it, neither setting allowPrivate; and the control, the sink with
+  # allowPrivate, which shows the sink is reachable from the promoter.
+  PROVIDERS="$(jq -nc --arg mira "http://mira.${NS}.svc.cluster.local:4318" --arg sink "http://hostile.${HOSTILE_NS}.svc.cluster.local:8080" \
+    --arg name "http://${HOSTILE_NAME}:8080" '[
+      {name: "mira", type: "mira", url: $mira, allowPlainHTTP: true, allowPrivate: true},
+      {name: "hostile-control", type: "http", url: "\($sink)/control", allowPlainHTTP: true, allowPrivate: true},
+      {name: "hostile-private-ip", type: "http", url: "\($sink)/private-ip", allowPlainHTTP: true},
+      {name: "hostile-rebinding", type: "http", url: "\($name)/rebinding", allowPlainHTTP: true}]')"
+  DL_HEALTH=(--set-json "delivery.gates.providers=$PROVIDERS")
 fi
 # The Pacto chart install and rollout below are the product under test, not
 # infrastructure: it runs once and a failure is a FAIL, never a retry. One chart
@@ -438,6 +460,32 @@ metadata: {name: mira}
 spec: {selector: {app: mira}, ports: [{name: http, port: 4318, targetPort: 4318}]}
 YAML
   infra "roll out Mira" kubectl -n "$NS" rollout status deploy/mira --timeout=120s >/dev/null
+  section "the hostile sink and the public-looking name the cluster DNS answers with its address"
+  kubectl create namespace "$HOSTILE_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$HOSTILE_NS" apply -f - >/dev/null <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: hostile}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: hostile}}
+  template:
+    metadata: {labels: {app: hostile}}
+    spec:
+      containers:
+      - {name: sink, image: $HOSTILE_IMG, imagePullPolicy: Never, args: [sink, ":8080"], ports: [{containerPort: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hostile}
+spec: {selector: {app: hostile}, ports: [{name: http, port: 8080, targetPort: 8080}]}
+YAML
+  infra "roll out the hostile sink" kubectl -n "$HOSTILE_NS" rollout status deploy/hostile --timeout=120s >/dev/null
+  SINK_IP="$(kubectl -n "$HOSTILE_NS" get svc hostile -o jsonpath='{.spec.clusterIP}')"
+  # Before any phase runs: the restart is the only CoreDNS change of the run.
+  coredns_hosts "$(kubectl config current-context)" "$SINK_IP $HOSTILE_NAME"
+  resolves_to_sink() { kubectl -n "$HOSTILE_NS" exec deploy/hostile -- /hostile resolve "$HOSTILE_NAME" 2>/dev/null | grep -qxF "$SINK_IP"; }
+  eventually 40 resolves_to_sink || fail "$HOSTILE_NAME never resolved to the sink's $SINK_IP in the cluster"
 fi
 
 section "wait for the Pacto operator and delivery"
@@ -1201,6 +1249,10 @@ phase_health() {
 #   - a regression after a version was verified triggers exactly one rollback;
 #   - a version the node agent sees calling a service its contract never
 #     declares fails the claim gate, though Pacto's own status is only Warning.
+#   - an external check provider on an internal address, or whose name the
+#     cluster DNS answers with one, gets no request and reads Unknown
+#     (cases external_check_private_ip_refused and
+#     external_check_rebinding_refused, ledger SEC-C-001).
 section "phase 2: Mira, the node agent and a Stage with health and claim checks"
 ! phase_runs core || await operator-back
 H=health
@@ -1529,7 +1581,51 @@ s_rolled_back() { [ "$(rollbacks_of "$OPS")" = 1 ]; }
 eventually 30 s_rolled_back || fail "S's rollback was not raised: $(rollbacks_of "$OPS")"
 [ "$(kubectl -n "$H" get operation promote-s-rollback -o jsonpath='{.spec.actor.user}')" = "system:serviceaccount:${DNS}:pacto-operator-delivery" ] \
   || fail "promote-s-rollback is not the promoter's: $(kubectl -n "$H" get operation promote-s-rollback -o jsonpath='{.spec.actor.user}')"
-pass "admission refused the squat; S failed and the promoter raised its rollback"
+# The rollback verifies against the Stage's checks as they are when it runs:
+# it concludes before X changes them, or it reads X's hostile checks, is held
+# for a person and keeps the pointer lock X waits on.
+wait_concluded "$H" promote-s-rollback Succeeded/Verified
+pass "admission refused the squat; S failed and the promoter rolled it back"
+
+section "X: hostile external checks get no request on an internal address (ledger SEC-C-001)"
+# The Stage now verifies with the hostile providers only. X ships; while it
+# verifies, the control reaches the sink (so the path is open), and the
+# provider on the sink's cluster address and the one whose name resolves to
+# it read Unknown, refused when dialed, with the sink never hit on their paths.
+kubectl -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
+  {"name":"control","provider":"hostile-control"},
+  {"name":"private-ip","provider":"hostile-private-ip"},
+  {"name":"rebinding","provider":"hostile-rebinding"}]}}}}' >/dev/null
+X="$(publish_health x)"
+OPX="$(ship x "$X")"
+control_reached() {
+  [ "$(field "$H" "$OPX" phase)" = Verifying ] && verdict "$OPX" control .message | grep -q 'answered result' \
+    && kubectl -n "$HOSTILE_NS" logs deploy/hostile | grep -qxF 'HIT POST /control'
+}
+eventually 60 control_reached || fail "the control check never reached the sink: $(field "$H" "$OPX" phase) $(verdict "$OPX" control .)"
+SINK_LOG="$(kubectl -n "$HOSTILE_NS" logs deploy/hostile)"
+# case_external_check_refused CASE CHECK PATH — CHECK read Unknown because its
+# dial was refused, and the sink never received a request on PATH.
+case_external_check_refused() {
+  [ "$(verdict "$OPX" "$2" .result)" = '"Unknown"' ] || fail "$2 did not read Unknown: $(verdict "$OPX" "$2" .)"
+  verdict "$OPX" "$2" .message | grep -q 'does not set allowPrivate' || fail "$2 is Unknown for another reason: $(verdict "$OPX" "$2" .message)"
+  ! grep -qF " $3" <<<"$SINK_LOG" || fail "the sink received a request on $3: $SINK_LOG"
+  echo "ok $1 Unknown"
+}
+case_external_check_private_ip_refused() { case_external_check_refused external_check_private_ip_refused private-ip /private-ip; }
+case_external_check_rebinding_refused() { case_external_check_refused external_check_rebinding_refused rebinding /rebinding; }
+case_external_check_private_ip_refused
+case_external_check_rebinding_refused
+# Unknown holds X for a person; the Stage gets its checks back before alice
+# rejects it, so the rollback to H1 verifies as before.
+eventually 60 held "$H" "$OPX" || fail "X was not held for a person: $(field "$H" "$OPX" phase)"
+kubectl -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
+  {"name":"health","provider":"mira","params":{"minSpans":"20","maxErrorRatio":"0.2","soak":"10s"}},
+  {"name":"claims","provider":"pacto.runtime","params":{"soak":"10s"}}]}}}}' >/dev/null
+approve_as alice team-payments "$H" "$OPX" reject "hostile checks"
+wait_concluded "$H" "$OPX" Failed/
+wait_concluded "$H" "${OPX}-rollback" Succeeded/Verified
+pass "X: the hostile providers got nothing; the control reached the sink"
 
 kill "$GEN_PID" "$MIRA_PF_PID" 2>/dev/null || true
 echo "DELIVERY HEALTH PASS"

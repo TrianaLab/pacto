@@ -957,6 +957,10 @@
           },
           "maxItems": 32,
           "type": "array"
+        },
+        "requirePostQuantum": {
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -2928,6 +2932,9 @@
                   "allowPlainHTTP": {
                     "type": "boolean"
                   },
+                  "allowPrivate": {
+                    "type": "boolean"
+                  },
                   "credential": {
                     "additionalProperties": false,
                     "description": "The provider's credential, a key of a Secret in `delivery.namespace` sent as a bearer token. Never a literal.",
@@ -3237,6 +3244,9 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
+              "type": "boolean"
+            },
+            "secure": {
               "type": "boolean"
             },
             "serviceMonitor": {
@@ -4948,6 +4958,16 @@
       },
       "type": "array",
       "x-pacto-restart": true
+    },
+    "installationKeyAlgorithm": {
+      "description": "Algorithm of the installation key the operator creates: ed25519 or a post-quantum ML-DSA key (FIPS 204).",
+      "enum": [
+        "ed25519",
+        "ml-dsa-44",
+        "ml-dsa-65",
+        "ml-dsa-87"
+      ],
+      "type": "string"
     },
     "leaderElection": {
       "additionalProperties": false,

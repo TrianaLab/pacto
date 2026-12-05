@@ -3,8 +3,6 @@ package delivery
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -17,12 +15,14 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // IntentDigest is the hash of what was asked. Plans, approvals and records bind
@@ -71,8 +71,7 @@ func CheckCorrelationID(id string) error {
 }
 
 func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // Revision is one side of a pointer move: the artifact digest and, when it could
@@ -1243,7 +1242,7 @@ func diffGate(ctx context.Context, in PlanInput) Verdict {
 		}
 		v.Citation["owner"] = strings.Join(owner, ", ")
 	}
-	v.Message = classWords(d.Classification.String()) + ": " + countOf(len(d.Changes), "contract change")
+	v.Message = classWords(d.Classification.String()) + ": " + words.Count(len(d.Changes), "contract change", "contract changes")
 	return v
 }
 
@@ -1300,7 +1299,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
 		p.Question = "Pacto cannot see enough to clear " + in.Stage.Service.Name + " " + res.NewVersion + ": " + v.Message + ". Accept the unknown?"
 	default:
-		v.Message = countOf(len(res.Consumers), "consumer") + ", none incompatible"
+		v.Message = words.Count(len(res.Consumers), "consumer", "consumers") + ", none incompatible"
 	}
 	p.Verdicts = append(p.Verdicts, v)
 }
@@ -1625,14 +1624,6 @@ func limitationCodes(ls []fleet.Limitation) string {
 	return strings.Join(codes, ", ")
 }
 
-// countOf is a count with its noun in the matching form: "1 consumer", "2 consumers".
-func countOf(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
-}
-
 // classWords names a diff classification in plain words for a message; the
 // citation keeps the code.
 func classWords(c string) string {
@@ -1653,7 +1644,7 @@ func countText(n, noun string) string {
 	if err != nil {
 		return cmp.Or(n, "0") + " " + noun + "s"
 	}
-	return countOf(i, noun)
+	return words.Count(i, noun, noun+"s")
 }
 
 // short trims a digest for messages.
@@ -1661,10 +1652,7 @@ func short(d string) string {
 	if d == "" {
 		return "(none)"
 	}
-	if i := strings.IndexByte(d, ':'); i >= 0 && len(d) > i+13 {
-		return d[:i+13]
-	}
-	return d
+	return digest.Short(d)
 }
 
 // StillPasses reports whether an approval given on prev still covers cur:

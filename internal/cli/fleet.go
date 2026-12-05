@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -503,30 +504,37 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 }
 
 func searchFilterFromCmd(cmd *cobra.Command, text string) (fleet.SearchFilter, error) {
-	owner, _ := cmd.Flags().GetString("owner")
-	businessDomain, _ := cmd.Flags().GetString("business-domain")
-	offering, _ := cmd.Flags().GetString("offering")
-	status, _ := cmd.Flags().GetString("status")
-	compliance, _ := cmd.Flags().GetString("compliance")
-	source, _ := cmd.Flags().GetString("source")
-	workload, _ := cmd.Flags().GetString("workload")
-	scope, _ := cmd.Flags().GetString("scope")
-	template, _ := cmd.Flags().GetString("template")
-	declaration, _ := cmd.Flags().GetString("declaration")
+	f := fleet.SearchFilter{Text: text}
+	bindFilterFlags(cmd, &f)
 	labels, _ := cmd.Flags().GetStringArray("label")
-	ready, _ := cmd.Flags().GetBool("ready")
-	notReady, _ := cmd.Flags().GetBool("not-ready")
-	hasCap, _ := cmd.Flags().GetBool("has-capability")
-	hasDep, _ := cmd.Flags().GetBool("has-dependency")
-	limit, _ := cmd.Flags().GetInt("limit")
-	offset, _ := cmd.Flags().GetInt("offset")
 	parsed, err := fleet.ParseLabels(labels)
-	return fleet.SearchFilter{
-		Text: text, Owner: owner, BusinessDomain: businessDomain, Offering: offering, Labels: parsed, Scope: scope, Status: status,
-		Compliance: compliance, Source: source, Workload: workload,
-		HasCapability: hasCap, HasDependency: hasDep, ReadyOnly: ready, NotReady: notReady, Template: template, Declaration: declaration,
-		Limit: limit, Offset: offset,
-	}, err
+	f.Labels = parsed
+	return f, err
+}
+
+// bindFilterFlags sets each field of the filter f points to from the flag
+// its json name, dashed, names, when cmd has that flag: the filter's json
+// tags are the one table pacto_fleet_search and pacto_fleet_status decode
+// their arguments with and the CLI binds its flags from.
+func bindFilterFlags(cmd *cobra.Command, f any) {
+	v := reflect.ValueOf(f).Elem()
+	for i := range v.NumField() {
+		name, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("json"), ",")
+		flag := cmd.Flags().Lookup(strings.ReplaceAll(name, "_", "-"))
+		if name == "" || name == "-" || flag == nil {
+			continue
+		}
+		switch field := v.Field(i); field.Kind() {
+		case reflect.String:
+			field.SetString(flag.Value.String())
+		case reflect.Bool:
+			b, _ := cmd.Flags().GetBool(flag.Name)
+			field.SetBool(b)
+		case reflect.Int:
+			n, _ := cmd.Flags().GetInt(flag.Name)
+			field.SetInt(int64(n))
+		}
+	}
 }
 
 func newFleetGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
@@ -700,17 +708,11 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 }
 
 func statusQueryFromCmd(cmd *cobra.Command) fleet.StatusQuery {
-	get := func(name string) bool { b, _ := cmd.Flags().GetBool(name); return b }
-	limit, _ := cmd.Flags().GetInt("limit")
 	// With no category selected the query reports every category; the rule
 	// lives in fleet.Query.Status so the MCP tool and the CLI agree.
-	return fleet.StatusQuery{
-		NeedsAttention: get("needs-attention"), NonCompliant: get("non-compliant"),
-		Unknown: get("unknown"), Invalid: get("invalid"), StaleEvidence: get("stale"),
-		MissingReadiness: get("missing-readiness"), UnresolvedDeps: get("unresolved-deps"),
-		UnsatisfiedRanges: get("unsatisfied-ranges"), Lifecycle: get("lifecycle"), Unowned: get("unowned"), Undeclared: get("undeclared"),
-		GoldenPathDeployed: get("golden-path-deployed"), Limit: limit,
-	}
+	var q fleet.StatusQuery
+	bindFilterFlags(cmd, &q)
+	return q
 }
 
 func newFleetSnapshotCommand(svc *app.Service, v *viper.Viper) *cobra.Command {

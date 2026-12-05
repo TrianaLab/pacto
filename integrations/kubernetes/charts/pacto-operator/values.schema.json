@@ -893,6 +893,11 @@
       "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
       "x-pacto-restart": true
     },
+    "installationKeyAlgorithm": {
+      "type": "string",
+      "description": "Algorithm of the installation key the operator creates: ed25519 or a post-quantum ML-DSA key (FIPS 204).",
+      "enum": ["ed25519", "ml-dsa-44", "ml-dsa-65", "ml-dsa-87"]
+    },
     "hub": {
       "type": "object",
       "additionalProperties": false,
@@ -1359,6 +1364,10 @@
               "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" }
             }
           }
+        },
+        "requirePostQuantum": {
+          "type": "boolean",
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired."
         }
       }
     },
@@ -2708,6 +2717,9 @@
             "enabled": {
               "type": "boolean"
             },
+            "secure": {
+              "type": "boolean"
+            },
             "serviceMonitor": {
               "$ref": "#/$defs/serviceMonitor"
             }
@@ -2832,6 +2844,9 @@
                         }
                       }
                     }
+                  },
+                  "allowPrivate": {
+                    "type": "boolean"
                   },
                   "signers": {
                     "type": "array",

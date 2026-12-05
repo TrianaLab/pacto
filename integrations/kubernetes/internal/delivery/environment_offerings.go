@@ -104,7 +104,7 @@ func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, 
 	n.SetName(delivery.EnvironmentNamespace)
 	n.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
 	n.SetAnnotations(map[string]string{delivery.KeepAnnotation: "true"})
-	if why := r.createOwned(ctx, &st.state, n, kindNamespace, delivery.ServiceRef{}, ""); why != "" {
+	if why := r.store().createOwned(ctx, &st.state, n, kindNamespace, delivery.ServiceRef{}, ""); why != "" {
 		st.missed = append(st.missed, why)
 		return
 	}

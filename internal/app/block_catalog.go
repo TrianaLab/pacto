@@ -4,15 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"gopkg.in/yaml.v3"
 	"oras.land/oras-go/v2"
@@ -20,12 +16,15 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -107,7 +106,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if registry == "" {
 		return block.Plan{}, catalogDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a catalog is copied into your registry: pass --registry <host/path>")
 	}
-	pack, digest, signedBy, err := pl.readPack(ctx, ref)
+	pack, packDigest, signedBy, err := pl.readPack(ctx, ref)
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
@@ -115,7 +114,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
 	}
 	d := catalogDraft{pack: pack, registry: registry}
-	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: digest, SignedBy: signedBy}
+	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: packDigest, SignedBy: signedBy}
 	var configs []configurationDoc
 	for _, e := range pack.Entries {
 		row, err := pl.planEntry(ctx, e, registry)
@@ -139,8 +138,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	for _, cfg := range configs {
 		_ = enc.Encode(cfg)
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}, d, nil
+	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: digest.Of(buf.Bytes())}, d, nil
 }
 
 // importEntries judges every entry of pack as an import does: its signer
@@ -180,7 +178,7 @@ func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pac
 func (pl catalogPlanner) packRef(ref block.Ref) (block.Ref, error) {
 	if ref.Repo == "" {
 		v := strings.TrimPrefix(pl.s.Version, "v")
-		if _, err := semver.StrictNewVersion(v); err != nil {
+		if _, err := semver.Parse(v, semver.Strict); err != nil {
 			return ref, refusal.New(refusal.ArgumentInvalid, "--start", "this build of Pacto ("+cmp.Or(pl.s.Version, "dev")+") has no catalog of its own: name one with --start catalog:<ref>")
 		}
 		return block.Ref{Repo: defaultCatalogPack, Version: v}, nil
@@ -204,7 +202,10 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 	if err != nil {
 		return catalogpack.Pack{}, "", "", err
 	}
-	if err := publish.VerifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+	if err := verifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
+		if r, ok := refusal.As(err); ok {
+			return catalogpack.Pack{}, "", "", r
+		}
 		return catalogpack.Pack{}, "", "", refusal.New(refusal.BlockSignatureUnverified, at, "the catalog "+at+" is not copied: no signature by "+signedBy+" verifies: "+err.Error()).
 			WithCLI("name who signs the catalog: --trust-key <key or trust config>, or --trust-publisher <identity> --trust-issuer <issuer>")
 	}
@@ -249,7 +250,7 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 		for _, k := range t.Keys {
 			names = append(names, keyName(k))
 		}
-		return keysVerifier(t.Keys, new(string)), strings.Join(names, " or "), nil
+		return keysVerifier(publisherRule(caller, t), delivery.KindPublisher, t.Keys, new(string)), strings.Join(names, " or "), nil
 	}
 	root := caller.Declare.Signing.TrustedRoot
 	tm, err := declareRoot(root)
@@ -257,7 +258,8 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trusted-root", err.Error())
 	}
 	id, iss := cmp.Or(src.Publisher, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
-	return publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""}), id + " from " + iss, nil
+	return pqVerifier(publisherRule(caller, nil), delivery.KindPublisher, delivery.TrustedKey{Identity: id, Issuer: iss},
+		publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""})), id + " from " + iss, nil
 }
 
 // planEntry decides one entry: kept when its target repository lists a
@@ -498,20 +500,16 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 	if err != nil {
 		return "", refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the golden path "+e.Ref+": "+err.Error())
 	}
-	raw, _ := fs.ReadFile(b.FS, DefaultContractPath) // a pulled bundle holds pacto.yaml
-	// The longest reference first: a shorter one it starts with (the same
-	// ref without its digest) is never swapped inside it.
-	olds := bundleRefs(b.Contract)
-	slices.SortStableFunc(olds, func(a, b string) int { return len(b) - len(a) })
-	for _, old := range olds {
-		if to := packTarget(d, old); to != "" {
-			raw = bytes.ReplaceAll(raw, []byte(old), []byte(to))
+	to := map[string]string{}
+	for _, old := range b.Contract.OCIRefs() {
+		if t := packTarget(d, old); t != "" {
+			to[old] = t
 		}
 	}
-	// A pulled bundle is in memory, so walking it cannot fail; the swapped
-	// references change no field the image's kind is read from.
-	files, _ := copyFSWithReplace(b.FS, DefaultContractPath, raw)
-	nb := &contract.Bundle{Contract: b.Contract, RawYAML: raw, FS: files}
+	nb, err := oci.RewriteBundleRefs(b, to)
+	if err != nil {
+		return "", refusal.New(refusal.ArgumentInvalid, e.Ref, "rewriting the references of the golden path "+e.Ref+": "+err.Error())
+	}
 	digest, err := oci.BundleDigest(nb)
 	if err == nil {
 		img, _ := oci.BundleImage(nb) // packed once already for its digest
@@ -530,25 +528,10 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 	return digest, nil
 }
 
-// bundleRefs are the OCI references c names: its configuration and policy
-// refs and its dependencies'.
-func bundleRefs(c *contract.Contract) []string {
-	var out []string
-	for _, r := range c.ReferenceRefs() {
-		out = append(out, r.Ref)
-	}
-	for _, dep := range c.Dependencies {
-		if dep.Ref != "" {
-			out = append(out, dep.Ref)
-		}
-	}
-	return out
-}
-
 // packTarget is the copy of the pack entry ref names, "" when ref names a
 // repository no entry of the pack comes from.
 func packTarget(d catalogDraft, ref string) string {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	repo := contract.OCIRepository(ref)
 	for _, e := range d.pack.Entries {
 		if e.Repo() == repo {
 			return contract.OCIScheme + targetRepo(d.registry, e) + ":" + e.Version + "@" + e.Digest()

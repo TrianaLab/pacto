@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"regexp"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 )
 
 // The origins of an [Engine] value: observed is what the cloud reports in
@@ -32,7 +34,7 @@ func Engine(obj map[string]any) (value, origin string) {
 		{EngineObserved, []string{"status", "atProvider"}}, {EngineObserved, []string{"status"}},
 		{EngineDesired, []string{"spec", "forProvider"}}, {EngineDesired, []string{"spec"}},
 	} {
-		if v := engineAt(dig(obj, place.path...)); v != "" {
+		if v := engineAt(anypath.Get(obj, place.path...)); v != "" {
 			return v, place.origin
 		}
 	}
@@ -41,8 +43,8 @@ func Engine(obj map[string]any) (value, origin string) {
 
 // engineAt is the kept engine value of the fields m holds, empty when none.
 func engineAt(m any) string {
-	v := strings.TrimSpace(str(m, "engine") + " " + cmp.Or(str(m, "engineVersion"), str(m, "version")))
-	return keepEngine(cmp.Or(v, str(m, "databaseVersion")))
+	v := strings.TrimSpace(anypath.String(m, "engine") + " " + cmp.Or(anypath.String(m, "engineVersion"), anypath.String(m, "version")))
+	return keepEngine(cmp.Or(v, anypath.String(m, "databaseVersion")))
 }
 
 // keepEngine is v lower-cased, empty when longer than 64 bytes or outside

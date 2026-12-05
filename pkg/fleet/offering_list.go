@@ -245,7 +245,7 @@ func rowProvenance(av Availability) string {
 // merge adds every claim of o to c.
 func (c *ownerClaimSet) merge(o ownerClaimSet) {
 	for _, k := range o.keys {
-		if !containsStr(c.keys, k) {
+		if !slices.Contains(c.keys, k) {
 			c.keys = append(c.keys, k)
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // Bounds of a mesh read. ponytail: each is fixed; a value only when a
@@ -425,7 +426,7 @@ func (s *MeshSource) coverage(cl meshCluster, controlPlane []string, covered fun
 		objects = append(objects, fleet.ProviderObject{Kind: "Namespace", Namespace: ns, Name: ns})
 	}
 	return objects, []fleet.Limitation{{Code: fleet.LimitationMeshCoveragePartial, Source: s.id,
-		Message: countOf(len(uncovered), "namespace", "namespaces") + " without sidecars"}}
+		Message: words.Count(len(uncovered), "namespace", "namespaces") + " without sidecars"}}
 }
 
 // meshCoverage is the namespaces expected to be covered that covered says
@@ -500,12 +501,4 @@ func scopeMatcher(label string, namespaces []string) string {
 		quoted[i] = regexp.QuoteMeta(ns)
 	}
 	return label + "=~" + strconv.Quote(strings.Join(quoted, "|"))
-}
-
-// countOf is n and the noun in its number: "1 namespace", "3 namespaces".
-func countOf(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }

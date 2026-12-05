@@ -1,9 +1,7 @@
 package delivery
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -13,7 +11,9 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // The provenance of an installation ladder rung.
@@ -105,7 +105,7 @@ func ProposeLadder(known []string, in LadderInput) LadderProposal {
 	found := map[string]string{}
 	add := func(name, source string) {
 		name = canonicalEnvironment(name)
-		if dnsLabel(name) && !taken[name] && found[name] == "" {
+		if k8sname.Label(name) && !taken[name] && found[name] == "" {
 			found[name] = source
 		}
 	}
@@ -158,8 +158,7 @@ func ProposalDigest(p LadderProposal) string {
 	}
 	sorted := slices.SortedFunc(slices.Values(p), func(a, b LadderRung) int { return strings.Compare(a.Name, b.Name) })
 	b, _ := json.Marshal(sorted) // ponytail: strings only, Marshal cannot fail
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // EnvironmentsView is the installation-level view the promoter publishes in
@@ -462,8 +461,7 @@ func NamespacesDigest(namespaces []string) string {
 		return ""
 	}
 	b, _ := json.Marshal(slices.Sorted(slices.Values(namespaces))) // ponytail: strings only, Marshal cannot fail
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(b)
 }
 
 // PlacementQuestion is the sentence a held first promote, or the trust

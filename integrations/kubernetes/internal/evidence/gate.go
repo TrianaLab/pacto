@@ -18,6 +18,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 )
@@ -109,7 +110,7 @@ func (g *Gate) check(ctx context.Context) (on, known bool, e detect.Entry) {
 	case apierrors.IsNotFound(err):
 		return false, true, off("the trust Secret does not exist", secret)
 	case err != nil:
-		return unknown("reading the trust Secret failed: " + reason(err))
+		return unknown("reading the trust Secret failed: " + APIReason(err))
 	}
 	trust := trustHeld(s.Data, g.TrustConfigKey)
 	switch {
@@ -151,7 +152,7 @@ func trustHeld(data map[string][]byte, configKey string) string {
 // host, empty when every one is.
 func otherHost(subjects []string, host string) string {
 	for _, s := range subjects {
-		if h, _, _ := strings.Cut(strings.TrimPrefix(s, "oci://"), "/"); h != host {
+		if h, _, _ := strings.Cut(contract.TrimOCIScheme(s), "/"); h != host {
 			return h
 		}
 	}
@@ -166,9 +167,9 @@ func unknown(why string) (bool, bool, detect.Entry) {
 	return false, false, detect.EvidencePiece("unknown", "", nil, detect.Unknown, why)
 }
 
-// reason is the Kubernetes reason class of err, so a row never carries a
+// APIReason is the Kubernetes reason class of err, so a row never carries a
 // server address.
-func reason(err error) string {
+func APIReason(err error) string {
 	if r := apierrors.ReasonForError(err); r != "" {
 		return string(r)
 	}

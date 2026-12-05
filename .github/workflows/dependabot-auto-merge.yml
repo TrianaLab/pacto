@@ -2,9 +2,7 @@ name: Auto-merge Dependabot PRs
 
 on: pull_request
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 # Auto-merge is armed only for semver patch and minor updates. A major is a read
 # of a changelog, not a merge button: it can need code changes (mermaid 12, jsdom
@@ -18,7 +16,13 @@ jobs:
   auto-merge:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.actor == 'dependabot[bot]'
+    # The author and the pusher are both Dependabot: a person pushing to a
+    # Dependabot branch never arms auto-merge for their own commit.
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      # contents: write and pull-requests: write arm auto-merge on the pull request.
+      contents: write
+      pull-requests: write
     steps:
       - name: Read Dependabot metadata
         id: meta

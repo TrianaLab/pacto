@@ -521,8 +521,8 @@ cmd_up() {
   openssl pkey -in "$KEYS/runner.pem" -pubout -out "$KEYS/runner.pub"
   local providers
   providers=$(jq -cn --arg ns "$NS" --arg runner "$(cat "$KEYS/runner.pub")" '[
-    {name: "mira", type: "mira", url: "http://mira.\($ns).svc.cluster.local:4318", allowPlainHTTP: true},
-    {name: "evals", type: "eval", url: "http://eval-runner.\($ns).svc.cluster.local:8080", allowPlainHTTP: true,
+    {name: "mira", type: "mira", url: "http://mira.\($ns).svc.cluster.local:4318", allowPlainHTTP: true, allowPrivate: true},
+    {name: "evals", type: "eval", url: "http://eval-runner.\($ns).svc.cluster.local:8080", allowPlainHTTP: true, allowPrivate: true,
      signers: [{name: "demo-eval-runner", publicKey: $runner}]}]')
   kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$KEYS/recorder.pem" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   (cd "$KEYS" && COSIGN_PASSWORD="" cosign generate-key-pair >/dev/null 2>&1) || fail "cosign could not make the publisher's key"

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
@@ -28,7 +29,7 @@ import (
 // SigningConfig is how the recorder signs, with sigstore-go: exactly one of a
 // private key file (kind), a KMS key or keyless signing.
 type SigningConfig struct {
-	// KeyFile is a PEM private key: Ed25519, ECDSA P-256 or RSA.
+	// KeyFile is a PEM private key: ML-DSA, Ed25519, ECDSA P-256 or RSA.
 	KeyFile string
 	// KMSKey is a KMS key URI (awskms://, gcpkms://, azurekms://, hashivault://).
 	KMSKey string
@@ -140,8 +141,10 @@ func keyless(cfg SigningConfig, own delivery.TrustedKey) (delivery.Signer, deliv
 
 // RecorderTrust is the trust config the recorder verifies a stream with before
 // it extends it: its own key for every stream, plus the keys file lists for
-// the streams it names, such as the old key during a rotation. A record
-// signed by any other key stops the stream.
+// the streams it names, such as the old key during a rotation, under the
+// file's requirePostQuantum rule. A record signed by any other key stops the
+// stream, and a rule that lists records stops a recorder whose own key is
+// classical at startup rather than at its first record.
 func RecorderTrust(own delivery.TrustedKey, file string) (delivery.TrustConfig, error) {
 	t := delivery.TrustConfig{Keys: []delivery.TrustedKey{own}}
 	if file != "" {
@@ -153,7 +156,11 @@ func RecorderTrust(own delivery.TrustedKey, file string) (delivery.TrustConfig, 
 		if err != nil {
 			return t, err
 		}
-		t.Keys = append(t.Keys, extra.Keys...)
+		t.Keys, t.RequirePostQuantum = append(t.Keys, extra.Keys...), extra.RequirePostQuantum
+	}
+	if slices.Contains(t.RequirePostQuantum, delivery.KindRecord) && !delivery.PostQuantumKey(own) {
+		return t, errors.New("the trust config's requirePostQuantum lists record and the recorder signs with a classical key: " +
+			"give the recorder an ML-DSA key (pacto key generate recorder --algorithm ml-dsa-65)")
 	}
 	_, err := signing.TrustVerifier(t)
 	return t, err
@@ -230,9 +237,11 @@ func PublishProvisionSigner(ctx context.Context, c client.Client, namespace, nam
 // approved scoped to their hand-off streams (delivery.MemberHandoffKeys), as
 // ProvisionHandoffTrustFile into the recorder's ConfigMap namespace/name, and
 // only that entry, only when it differs; with no key the entry is removed.
+// The entry carries rule, the record trust's requirePostQuantum, so an
+// adapter that reads it alone still refuses a classical member signature.
 // An absent ConfigMap is left for the recorder to create: there is no
 // adapter to tell yet.
-func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name string, keys []delivery.TrustedKey) error {
+func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name string, keys []delivery.TrustedKey, rule []string) error {
 	cm := &corev1.ConfigMap{}
 	if err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cm); err != nil {
 		return client.IgnoreNotFound(err)
@@ -245,7 +254,7 @@ func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name 
 		delete(cm.Data, ProvisionHandoffTrustFile)
 		return c.Update(ctx, cm)
 	}
-	raw, _ := json.Marshal(delivery.TrustConfig{Keys: keys}) // strings only; marshalling cannot fail
+	raw, _ := json.Marshal(delivery.TrustConfig{Keys: keys, RequirePostQuantum: rule}) // strings only; marshalling cannot fail
 	if had && old == string(raw) {
 		return nil
 	}

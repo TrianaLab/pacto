@@ -1,0 +1,20 @@
+{
+  "observe": [
+    "*linker.Linker",
+    "*detection.Detector",
+    "*dashboard.Reconciler",
+    "*dashboard.FleetReadMinter",
+    "*evidence.Reconciler"
+  ],
+  "platform": [
+    "*idpinstalls.Installer",
+    "*delivery.FluxGateReconciler",
+    "*linker.Linker",
+    "*detection.Detector",
+    "*dashboard.Reconciler",
+    "*dashboard.FleetReadMinter",
+    "*evidence.Reconciler",
+    "*installerworkload.Installer",
+    "*nodeagent.Reconciler"
+  ]
+}

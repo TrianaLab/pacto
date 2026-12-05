@@ -3,14 +3,13 @@ package block
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -166,8 +165,7 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, 
 }
 
 func digestOf(data []byte) string {
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return digest.Of(data)
 }
 
 // seal binds p to the head and the facts its change read: BaseDigest,

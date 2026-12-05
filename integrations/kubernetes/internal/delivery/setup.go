@@ -13,7 +13,6 @@ import (
 	"errors"
 	"flag"
 	"os"
-	"strings"
 	"sync"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -26,6 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/flagx"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -208,17 +208,6 @@ func ServiceAccountUser(namespace, name string) string {
 	return "system:serviceaccount:" + namespace + ":" + name
 }
 
-// SplitList splits a comma-separated flag value, dropping blanks.
-func SplitList(v string) []string {
-	var out []string
-	for s := range strings.SplitSeq(v, ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // LoadClassPolicy reads the ClassPolicy the chart's delivery section publishes, mounted
 // from its ConfigMap, and makes controllerUser its own; an empty path keeps
 // the defaults. The promoter runs with exactly what clients read.
@@ -263,7 +252,7 @@ func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 				if *lists == nil {
 					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
 				}
-				*f.field(*lists) = append([]string{}, SplitList(v)...)
+				*f.field(*lists) = append([]string{}, flagx.SplitList(v)...)
 				return nil
 			})
 	}

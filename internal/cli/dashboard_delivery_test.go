@@ -26,6 +26,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -198,17 +199,25 @@ func TestDashDeliveryDescribeCache(t *testing.T) {
 	ctx := context.Background()
 	stages, _ := api.Stages(ctx, "prod")
 	r := api.Describe(ctx, &stages[0], cliB)
-	expect(t, r.Bundle != nil && len(id.revisions) == 1, "describe %+v", r)
+	key := func(s delivery.StageObject, d string) string {
+		return s.Spec.ApplyRef.Name + "/" + s.Metadata.Namespace + "@" + d
+	}
+	_, kept := id.revisions.Get(key(stages[0], cliB))
+	expect(t, r.Bundle != nil && kept, "describe %+v", r)
 	expect(t, api.Describe(ctx, &stages[0], cliB).Bundle == r.Bundle, "a second describe is cached")
 	gone := stages[0]
 	gone.Spec.ApplyRef.Name = "missing"
 	api.Describe(ctx, &gone, cliA)
-	expect(t, len(id.revisions) == 1, "a failed read is not cached")
+	_, kept = id.revisions.Get(key(gone, cliA))
+	expect(t, !kept, "a failed read is not cached")
+	id.revisions = boundedmap.Map[string, delivery.Revision]{}
 	for i := 0; i < maxRevisions; i++ {
-		id.revisions[string(rune(i))] = delivery.Revision{}
+		id.revisions.Put(string(rune(i)), delivery.Revision{}, maxRevisions)
 	}
 	api.Describe(ctx, &stages[0], cliA)
-	expect(t, len(id.revisions) == 1, "a full cache resets: %d", len(id.revisions))
+	_, filler := id.revisions.Get(string(rune(0)))
+	_, kept = id.revisions.Get(key(stages[0], cliA))
+	expect(t, !filler && kept, "a full cache resets")
 }
 
 // The published config schema names only variables the dashboard reads: every

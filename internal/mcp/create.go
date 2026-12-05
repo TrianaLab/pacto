@@ -16,12 +16,13 @@ import (
 	"strings"
 	"testing/fstest"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/validation"
-	"gopkg.in/yaml.v3"
 )
 
 // fileOps is what the create, edit and check paths write files and encode YAML
@@ -333,7 +334,7 @@ func dependencyName(dep DependencyInput) string {
 	if dep.Name != "" {
 		return dep.Name
 	}
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(dep.Ref))
+	repo := contract.OCIRepository(dep.Ref)
 	return repo[strings.LastIndex(repo, "/")+1:]
 }
 

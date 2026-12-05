@@ -209,7 +209,9 @@ groups the spend by the `pacto.trianalab.io/service`, `/environment` and
 and environments (`--by`). Each amount keeps the currency its source
 declares with `currency=<ISO 4217 code>`, or the one OpenCost reports, and
 Pacto never adds or converts across currencies. The reader token comes from
-`PACTO_OPENCOST_TOKEN`.
+`PACTO_OPENCOST_TOKEN`. A token goes over plain `http://` only to a loopback
+host or, from inside the cluster, to an in-cluster Service name; any other
+`http://` URL with a token reads as unavailable and is not called.
 
 Spend whose label names no service reads `unattributed`, idle capacity reads
 `idle`, and cloud-managed cost reads `unknown` until OpenCost reads a cloud
@@ -229,7 +231,8 @@ Two delivery appliers that claim the same cluster and namespace show
 
 A parent installation reads each child that a `pacto-installation` data
 source names under its registry, with the child's fleet-read token from
-`PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child. List
+`PACTO_FEDERATION_TOKEN_<NAME>`, sent over plain `http://` only as the
+OpenCost token is. The read never writes to the child. List
 the catalogs this installation reads from the child under the source's
 `catalogs`: deleting the source names them to remove from `blocks.catalogs`.
 

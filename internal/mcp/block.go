@@ -10,6 +10,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
@@ -151,10 +152,7 @@ type blockListArgs struct {
 // query is the kernel listing a names at page p.
 func (a blockListArgs) query(p block.Page, scope map[string]bool) block.ListQuery {
 	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Source: block.ListSource(a.Source), Touched: a.Touched, Relation: block.Relation(a.Relation), Q: a.Q,
-		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit}
-	if scope != nil {
-		q.Visible = func(repo string) bool { return scope[repo] }
-	}
+		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit, Visible: scope}
 	return q
 }
 
@@ -186,27 +184,12 @@ type blockPublishArgs struct {
 	OnBehalfOf   string `json:"on_behalf_of"`
 }
 
-// blockPlanView is a plan as pacto_block_plan answers it, the shape pacto
-// block plan prints with -o json.
+// blockPlanView is a plan as pacto_block_plan answers it: the view pacto
+// block plan prints with -o json (app.BlockPlanDoc) and, on a draft server
+// (BlockMode.Drafts), who wrote it and who accepts it.
 type blockPlanView struct {
-	Kind         block.Kind        `json:"kind"`
-	Name         string            `json:"name,omitempty"`
-	Declarations string            `json:"declarations,omitempty"`
-	Files        map[string]string `json:"files,omitempty"`
-	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
-	IntentDigest string            `json:"intentDigest,omitempty"`
-	// Render is the objects the draft writes at its defaults, every secret
-	// value scrubbed: the test render a person reviews before publishing.
-	Render   []block.Object    `json:"render,omitempty"`
-	Refusals []refusal.Refusal `json:"refusals,omitempty"`
-	Grade    string            `json:"grade,omitempty"`
-	// Detail is the planner's own plan, such as an adoption's.
-	Detail any `json:"detail,omitempty"`
-	// Change and Draft are a draft server's (BlockMode.Drafts): the change
-	// planned, every secret value redacted, which pacto block publish
-	// --plan reads from this answer, and who wrote it and who accepts it.
-	Change *block.Change `json:"change,omitempty"`
-	Draft  *blockDraft   `json:"draft,omitempty"`
+	app.BlockPlanDoc
+	Draft *blockDraft `json:"draft,omitempty"`
 }
 
 // blockDraft is a plan as a draft server answers it: written by the caller
@@ -233,18 +216,6 @@ func draftOf(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) *bl
 	return &blockDraft{Author: author, AuthorSource: source, ActorClass: ActorAgent, WaitsFor: "person",
 		Accept: "a person saves this answer as plan.json and runs pacto block publish --plan plan.json, or publishes the same change " +
 			"with intentDigest " + p.IntentDigest + " in the dashboard (POST /api/block/publish); the engine plans it again and refuses a plan that moved"}
-}
-
-func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
-		Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
-	for name, data := range p.Files {
-		if v.Files == nil {
-			v.Files = map[string]string{}
-		}
-		v.Files[name] = string(data)
-	}
-	return v
 }
 
 // blockPlans are the plans pacto_block_plan answered, by caller and intent
@@ -504,13 +475,8 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
+	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden}
 	for _, b := range page.Blocks {
-		// A catalog listing is restricted by catalog, in the kernel.
-		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
-			out.Hidden++
-			continue
-		}
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
 	if page.Next != "" {
@@ -768,10 +734,9 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		return nil, nil, err
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
-	view := viewOfPlan(p)
+	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
 	if b.Drafts && err == nil && p.IntentDigest != "" {
-		redacted := p.Change.Redacted()
-		view.Change, view.Draft = &redacted, draftOf(ctx, req, p)
+		view.Draft = draftOf(ctx, req, p)
 		if b.Pending != nil {
 			if err := b.storeDraft(ctx, p, &view); err != nil {
 				return nil, nil, err

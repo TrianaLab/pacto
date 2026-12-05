@@ -77,7 +77,7 @@ type bucketCount struct {
 func (ix *Index) Checkpoint() ([]byte, error) {
 	ix.mu.RLock()
 	c := checkpoint{Version: checkpointVersion}
-	for _, path := range sortedKeys(ix.repos) {
+	for _, path := range slices.Sorted(maps.Keys(ix.repos)) {
 		if r := ix.repos[path]; r.synced {
 			c.Repos = append(c.Repos, r.checkpoint(path))
 		}
@@ -94,7 +94,7 @@ func (ix *Index) Checkpoint() ([]byte, error) {
 }
 
 func (r *repo) checkpoint(path string) repoCheckpoint {
-	rc := repoCheckpoint{Path: path, Tags: r.tags, Entries: r.sorted, Pending: sortedKeys(r.pending), NoReferrers: r.noReferrers, AsOf: r.asOf}
+	rc := repoCheckpoint{Path: path, Tags: r.tags, Entries: r.sorted, Pending: slices.Sorted(maps.Keys(r.pending)), NoReferrers: r.noReferrers, AsOf: r.asOf}
 	for k := range r.cold.keys {
 		rc.ColdKeys = append(rc.ColdKeys, k[:]...)
 	}

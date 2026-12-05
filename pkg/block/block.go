@@ -175,6 +175,10 @@ type Trust struct {
 	// Sources is the installation's data source settings (the chart's
 	// sources values), read with the trust list from the same file.
 	Sources SourceSettings `json:"sources,omitzero" yaml:"sources,omitempty"`
+	// RequirePostQuantum (blocks.requirePostQuantum) accepts only ML-DSA
+	// signatures by a publisher or a catalog: a classical key or a keyless
+	// identity is refused with PostQuantumSignatureRequired.
+	RequirePostQuantum bool `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is

@@ -100,6 +100,11 @@ ServiceMonitor for it. `delivery.recorder.monitoring.enabled=true` gives the
 recorder's their own Service, ServiceMonitor and
 [alerts](delivery-records.md).
 
+With `delivery.metrics.secure=true` both serve HTTPS with HTTP/2 off, as the
+operator does, and authenticate and authorize every scrape. The ServiceMonitors
+then scrape with their ServiceAccount token. Bind your Prometheus to the
+`<fullname>-<namespace>-metrics-reader` ClusterRole the chart renders.
+
 | Metric | What it counts |
 |--------|----------------|
 | `pacto_delivery_operations_total` | concluded operations by `type`, `outcome`, `verification` and `actor_class`: how much shipped with no person, and how often a person accepted an unknown |

@@ -19,13 +19,14 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"oras.land/oras-go/v2/content"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -261,7 +262,7 @@ func TestSnapshotAdoptionsCarryNoConditionText(t *testing.T) {
 
 func TestAdoptionsSelectorDeclaresGate(t *testing.T) {
 	ns := &unstructured.Unstructured{}
-	ns.SetGroupVersionKind(gvkNamespaceList.GroupVersion().WithKind("Namespace"))
+	ns.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"})
 	ns.SetName("platform")
 	ns.SetLabels(map[string]string{"pacto.trianalab.io/gated": "true"})
 	objs := []client.Object{ns,
@@ -271,8 +272,7 @@ func TestAdoptionsSelectorDeclaresGate(t *testing.T) {
 		declared(core.KindApplication, "web", "bad", map[string]string{core.AnnotationGate: "yes"}, nil),
 	}
 	e := newTargetsEnv(t, adoptionReader(objs...))
-	e.p.GateSelector, _ = labels.Parse("team=web")
-	e.p.GateNamespaceSelector, _ = labels.Parse("pacto.trianalab.io/gated=true")
+	e.p.Scope, _ = declscope.Parse("team=web", "pacto.trianalab.io/gated=true")
 	a := e.p.adoptions(context.Background(), at("10:00"))
 	got := map[string]core.DeclaredBy{}
 	for _, ad := range a.Adoptions {
@@ -326,7 +326,7 @@ func TestAdoptionsReadFailuresArePartial(t *testing.T) {
 			return c.List(ctx, list, opts...)
 		}})
 	e := newTargetsEnv(t, c)
-	e.p.GateNamespaceSelector, _ = labels.Parse("gated=true")
+	e.p.Scope, _ = declscope.Parse("", "gated=true")
 	a := e.p.adoptions(context.Background(), at("10:00"))
 	if sec := a.Sources[0]; sec.Completeness != fleet.CompletenessPartial || len(sec.Limitations) != 2 {
 		t.Fatalf("%+v", sec)

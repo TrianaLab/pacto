@@ -15,7 +15,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -286,17 +285,16 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 // accepted at the zero time and the service name orders owners; read the
 // publisher record's time when two services race for one name.
 func acceptedRevisions(snap *fleet.FleetSnapshot) []delivery.AcceptedRevision {
-	newest := map[fleet.ServiceKey]*fleet.ContractRevision{}
-	for _, rev := range snap.Revisions {
-		if how, _, _, _, _ := fleet.OfferingAcceptance(rev); rev.Contract == nil || how == "" {
+	accepted := func(r *fleet.ContractRevision) bool {
+		how, _, _, _, _ := fleet.OfferingAcceptance(r)
+		return r.Contract != nil && how != ""
+	}
+	var out []delivery.AcceptedRevision
+	for _, svc := range snap.Services {
+		rev := fleet.NewestRevision(snap, svc, accepted)
+		if rev == nil {
 			continue
 		}
-		if cur := newest[rev.ServiceKey]; cur == nil || semver.Compare(rev.Version, cur.Version) > 0 {
-			newest[rev.ServiceKey] = rev
-		}
-	}
-	out := make([]delivery.AcceptedRevision, 0, len(newest))
-	for _, rev := range newest {
 		_, publisher, _, _, _ := fleet.OfferingAcceptance(rev)
 		out = append(out, delivery.AcceptedRevision{Service: delivery.ServiceRef{Name: rev.Service, Domain: rev.Domain}, Revision: cmp.Or(rev.ResolvedRef, rev.RequestedRef),
 			Digest: rev.Digest, Contract: rev.Contract, Publisher: publisher})

@@ -733,6 +733,9 @@ func blockRows() []surfaceRow {
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
 		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block plan", "", "", whyRequirePQ, "require-post-quantum"),
+		alike("block publish", "", "", whyRequirePQ, "require-post-quantum"),
+		alike("block test", "", "", whyTestPlan, "require-post-quantum"),
 		alike("block plan", "", "", whyAcceptUnsigned, "accept-unsigned"),
 		alike("block publish", "", "", whyAcceptUnsigned, "accept-unsigned"),
 		alike("block test", "", "", whyTestPlan, "accept-unsigned"),
@@ -796,6 +799,10 @@ func environmentRows() []surfaceRow {
 // MCP and the dashboard judge publishers by the installation's own list
 // (TestImportTrustFlagsNotOnMCP).
 const whyRunTrust = "a person trusts a publisher for one run from the CLI only: MCP and the dashboard judge with the publishers their installation lists, and an agent never names whom to trust"
+
+// whyRequirePQ: a person narrows a run to post-quantum signatures from the
+// CLI; the other surfaces follow the installation's rule.
+const whyRequirePQ = "a person narrows one run to ML-DSA signatures from the CLI: MCP and the dashboard judge with the installation's blocks.requirePostQuantum, which a narrower run never loosens"
 
 // whyAcceptUnsigned: accepting an unsigned producer package's digest is a
 // person's CLI choice, recorded as their signed acceptance.
@@ -861,7 +868,7 @@ func clusterRows() []surfaceRow {
 		alike("cluster install", "", "GET /api/fleet/clusters/install", whyInstall, "from"),
 		alike("cluster install", "", "", "the dashboard hands out the install for the hub it runs in, from its operator's detection; "+
 			"the CLI names the hub, its registry and chart and pushes", "context", "registry", "detected", "delivery-namespace", "chart", "chart-version",
-			"push", "digest", "insecure-registry"),
+			"chart-digest", "push", "digest", "insecure-registry"),
 		alike("cluster install", "", "", "the dashboard never sets hub.url: a crafted link could point every new member at another hub", "hub-url"),
 	)
 }
@@ -898,6 +905,7 @@ var excludedFromSurfaces = map[string]string{
 	"diff":                     "compares two contracts in a pipeline without the fleet; MCP and the dashboard compare revisions with their consumers (pacto_impact, GET /api/fleet/impact)",
 	"doc":                      "renders a contract's documentation to a file or a local site, a build step with no fleet to read",
 	"evidence keygen":          "creates key material, which belongs at a shell prompt",
+	"key generate":             "creates key material, which belongs at a shell prompt",
 	"evidence provisioned":     "an adapter's scripted step that writes provisioning evidence to sign",
 	"evidence send":            "signs with a local key and sends evidence, which belongs at a shell prompt",
 	"evidence serve":           "starts the long-running Evidence Server",

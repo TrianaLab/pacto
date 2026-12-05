@@ -112,7 +112,7 @@ Pacto checks each parameter against its bound field:
 | The parameter sets no field | `ParameterNotDeclared` |
 | Its type, enum or bounds are wider than the field's | `ParameterOutOfRange` |
 | A default lies outside its own parameter's schema | `DefaultOutOfRange` |
-| It exposes a field that grants access, such as a service account, a role, a security context or a load balancer, other than as a fixed value or a tunable enum | `TierNotTunable` |
+| It exposes a field that grants access, such as a service account, a role, a security context, a load balancer, labels or annotations, or a free object that holds one, other than as a fixed value or a tunable enum | `TierNotTunable` |
 | It exposes such a field at all | `ParameterPrivileged`: a person publishes |
 
 When the schema a parameter binds to cannot be read, every parameter is

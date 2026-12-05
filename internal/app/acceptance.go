@@ -600,7 +600,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 		return nil, err
 	}
 	notFound := refusal.New(refusal.DraftNotFound, "--from-draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed"))
-	if repoOf(opts.Draft) != repo {
+	if contract.OCIRepository(opts.Draft) != repo {
 		return nil, notFound
 	}
 	d, signed, err := s.readAcceptanceDraft(ctx, opts.Draft)
@@ -702,7 +702,7 @@ func acceptCommand(opts AcceptOptions, extra string) string {
 // publish.bundle its checkout Dir declares.
 func acceptRepo(opts AcceptOptions) (string, error) {
 	if opts.Dir == "" {
-		return repoOf(opts.Ref), nil // a tag or digest names the repository's newest version too
+		return contract.OCIRepository(opts.Ref), nil // a tag or digest names the repository's newest version too
 	}
 	b, err := loadLocalBundle(opts.Dir)
 	if err != nil {
@@ -840,27 +840,17 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 func providerRepo(c *contract.Contract, rec *contract.InferredRecord, name string) string {
 	for _, d := range c.Dependencies {
 		if d.Name == name && d.Ref != "" && !d.External {
-			return repoOf(d.Ref)
+			return contract.OCIRepository(d.Ref)
 		}
 	}
 	if rec != nil {
 		for _, f := range rec.Fields {
 			if f.Field == "dependencies["+name+"].ref" {
-				return repoOf(f.Value)
+				return contract.OCIRepository(f.Value)
 			}
 		}
 	}
 	return ""
-}
-
-// repoOf is the repository of an oci:// reference, without tag or digest.
-func repoOf(ref string) string {
-	r := publish.Repo(ref)
-	r, _, _ = strings.Cut(r, "@")
-	if i := strings.LastIndex(r, ":"); i > strings.LastIndex(r, "/") {
-		r = r[:i]
-	}
-	return r
 }
 
 // breakSource reads the provider version: published in repo, else from
@@ -973,7 +963,7 @@ func (s *Service) writeAcceptance(ctx context.Context, open func(string) (*remot
 // does not hold one acceptance draft within the acceptance bounds, is
 // DraftNotFound.
 func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery.AcceptanceDraft, []byte, error) {
-	repo := repoOf(ref)
+	repo := contract.OCIRepository(ref)
 	tag := ref[strings.LastIndex(ref, ":")+1:]
 	notFound := refusal.New(refusal.DraftNotFound, ref, "there is no acceptance draft "+ref)
 	if !strings.HasPrefix(tag, acceptanceDraftPrefix) {

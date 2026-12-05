@@ -105,7 +105,11 @@ func NewBudgets(configs []ProviderConfig, client *http.Client) (*Budgets, error)
 		if err := checkProviderURL(c); err != nil {
 			return nil, err
 		}
-		r, err := budgetReaderOf(c, withCredential(client, c.Token))
+		guarded, err := providerClient(client, c)
+		if err != nil {
+			return nil, err
+		}
+		r, err := budgetReaderOf(c, withCredential(guarded, c.Token))
 		if err != nil {
 			return nil, fmt.Errorf("gate provider %q: %w", c.Name, err)
 		}
@@ -247,7 +251,7 @@ func promValue(ctx context.Context, client Doer, base, query string) (float64, e
 			Result     json.RawMessage `json:"result"`
 		} `json:"data"`
 	}
-	if err := doJSON(client, req, u, &answer); err != nil {
+	if err := doJSON(client, req, u, maxAnswer, &answer); err != nil {
 		return 0, err
 	}
 	var sample []any

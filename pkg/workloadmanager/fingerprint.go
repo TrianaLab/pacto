@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
 )
 
 // External names a manager an installation configured: a tool Pacto knows
@@ -43,8 +45,6 @@ type Offer struct {
 // maxOfferText bounds an offer's sentence.
 const maxOfferText = 160
 
-var offerID = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
 // validateOffer refuses an offer on a manager, an id that is no DNS label, a
 // sentence that is unprintable, longer than maxOfferText, not "Gate every ..."
 // or ends with a period, and a doc that is no absolute https URL with a host.
@@ -56,7 +56,7 @@ func validateOffer(o *Offer, promoter bool) error {
 	switch {
 	case !promoter:
 		return errors.New("offer names a promoter's integration, never a workload manager's")
-	case !offerID.MatchString(o.ID):
+	case !k8sname.Label(o.ID):
 		return fmt.Errorf("offer id %q must be lowercase letters, digits and dashes, at most 63 bytes", sanitize(o.ID))
 	case sanitize(o.Text) != o.Text || len(o.Text) > maxOfferText || !strings.HasPrefix(o.Text, "Gate every ") || strings.HasSuffix(o.Text, "."):
 		return fmt.Errorf("offer %s: text must be printable ASCII of at most %d bytes that starts with \"Gate every \" and ends with no period", o.ID, maxOfferText)
@@ -86,12 +86,12 @@ const maxFingerprintsBytes = 64 << 10
 // an offer validateOffer refuses are refused. Empty input is no fingerprint.
 func ParseFingerprints(r io.Reader) (Fingerprints, error) {
 	var fp Fingerprints
-	data, err := io.ReadAll(io.LimitReader(r, maxFingerprintsBytes+1))
+	data, err := boundio.ReadAll(r, maxFingerprintsBytes)
 	switch {
+	case errors.Is(err, boundio.ErrTooLarge):
+		return fp, fmt.Errorf("fingerprints exceed %d bytes", maxFingerprintsBytes)
 	case err != nil:
 		return fp, err
-	case len(data) > maxFingerprintsBytes:
-		return fp, fmt.Errorf("fingerprints exceed %d bytes", maxFingerprintsBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)

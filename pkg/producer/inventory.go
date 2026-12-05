@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -154,7 +155,7 @@ func (w *inventory) object(v any, at string, patches []map[string]any, rel strin
 	w.add(g, at)
 	f := &w.found[len(w.found)-1]
 	f.Object, f.Patches, f.Rel = o, patches, rel
-	forProvider, _ := dig(o, "spec", "forProvider").(map[string]any)
+	forProvider, _ := anypath.Get(o, "spec", "forProvider").(map[string]any)
 	switch {
 	case g.Kind == "Object" && strings.HasPrefix(g.Group, "kubernetes.") && strings.HasSuffix(g.Group, "crossplane.io"):
 		w.object(forProvider["manifest"], at+".spec.forProvider.manifest", patches, strings.TrimPrefix(rel+".spec.forProvider.manifest", "."))
@@ -167,7 +168,7 @@ func (w *inventory) object(v any, at string, patches []map[string]any, rel strin
 // reads what already runs and creates nothing, as a wrap's Release does, so
 // its chart is not read. Managing it later is a new revision, inventoried again.
 func observeOnly(o map[string]any) bool {
-	p, _ := dig(o, "spec", "managementPolicies").([]any)
+	p, _ := anypath.Get(o, "spec", "managementPolicies").([]any)
 	return len(p) == 1 && p[0] == "Observe"
 }
 
@@ -296,14 +297,4 @@ func list(v any) []map[string]any {
 		out = append(out, m)
 	}
 	return out
-}
-
-// dig is the value at keys under o, nil when a step is missing.
-func dig(o map[string]any, keys ...string) any {
-	var v any = o
-	for _, k := range keys {
-		m, _ := v.(map[string]any)
-		v = m[k]
-	}
-	return v
 }

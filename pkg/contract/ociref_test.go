@@ -1,6 +1,7 @@
 package contract_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -276,6 +277,63 @@ func TestContributionGrant(t *testing.T) {
 		repo, grant, err := contract.ContributionGrant(tc.prefix, tc.producer)
 		if repo != tc.repo || grant != tc.grant || (err != nil) != tc.err {
 			t.Errorf("ContributionGrant(%q, %q) = %q %v %v", tc.prefix, tc.producer, repo, grant, err)
+		}
+	}
+}
+
+func TestOCIRepository(t *testing.T) {
+	t.Parallel()
+	for ref, want := range map[string]string{
+		"ghcr.io/acme/app:1.0.0":                 "ghcr.io/acme/app",
+		"ghcr.io/acme/app@sha256:ab":             "ghcr.io/acme/app",
+		"oci://ghcr.io/acme/app:1.0.0@sha256:ab": "ghcr.io/acme/app",
+		"localhost:5000/acme/app":                "localhost:5000/acme/app",
+		"localhost:5000/acme/app:1.0.0":          "localhost:5000/acme/app",
+		"oci://h:5000/a/b":                       "h:5000/a/b",
+		"h/a/b@sha256:00":                        "h/a/b",
+	} {
+		if got := contract.OCIRepository(ref); got != want {
+			t.Errorf("OCIRepository(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}
+
+func TestOCIReferenceRequireDigest(t *testing.T) {
+	t.Parallel()
+	pinned, _ := contract.ParseOCIReference("localhost:5000/a/b:1.0.0@sha256:" + strings.Repeat("a", 64))
+	tagged, _ := contract.ParseOCIReference("ghcr.io/a/b:1.0.0")
+	sha512, _ := contract.ParseOCIReference("ghcr.io/a/b@sha512:" + strings.Repeat("a", 128))
+	if pinned.RequireDigest() != nil || tagged.RequireDigest() == nil || sha512.RequireDigest() == nil {
+		t.Fatalf("pinned %+v tagged %+v sha512 %+v", pinned, tagged, sha512)
+	}
+}
+
+// TestParseOCIReferenceGrammar pins the repository and registry grammar
+// (OCI distribution): lowercase path components joined by '.', '_', '__' or
+// '-' runs, and a host[:port] registry.
+func TestParseOCIReferenceGrammar(t *testing.T) {
+	t.Parallel()
+	for ref, ok := range map[string]bool{
+		"ghcr.io/acme/svc":              true,
+		"localhost:5000/acme/svc:1.0.0": true,
+		"127.0.0.1:41234/a_b/c__d/e--f": true,
+		"my-registry.example.com/a.b/c": true,
+		"GHCR.io/acme/svc":              true, // host names are case-insensitive
+		"ghcr.io/Acme/svc":              false,
+		"ghcr.io/acme/svc!":             false,
+		"ghcr.io/acme//svc":             false,
+		"ghcr.io/acme/-svc":             false,
+		"ghcr.io/acme/svc-":             false,
+		"ghcr.io/acme/a___b":            false,
+		"ghcr.io/acme/a..b":             false,
+		"ghcr.io/acme/svc/":             false,
+		"ghcr.io:x/acme/svc":            false,
+		"gh_cr.io/acme/svc":             false,
+		"https:/acme/svc":               false,
+		"ghcr.io/acme svc":              false,
+	} {
+		if _, err := contract.ParseOCIReference(ref); (err == nil) != ok {
+			t.Errorf("ParseOCIReference(%q) err = %v, want ok %v", ref, err, ok)
 		}
 	}
 }

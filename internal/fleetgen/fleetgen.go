@@ -5,8 +5,6 @@ package fleetgen
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -449,10 +448,9 @@ func (g *gen) provenance(i int, files fstest.MapFS) *fleet.BundleProvenance {
 // the image label, citing the bundle's interface document so the fleet
 // reads it.
 func namingRecord(files fstest.MapFS, repo string) []byte {
-	sum := sha256.Sum256(files["interfaces/openapi.yaml"].Data)
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: "4.6.0", Discovery: "1", Sources: []contract.InferredSourceFile{
-			{Path: "interfaces/openapi.yaml", Digest: "sha256:" + hex.EncodeToString(sum[:])}}},
+			{Path: "interfaces/openapi.yaml", Digest: digest.Of(files["interfaces/openapi.yaml"].Data)}}},
 		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
 			Asker:      contract.InferredSigner{Subject: "ana@acme.example", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman},
 			Repository: &contract.InferredSourceRepository{URL: repo, Rung: contract.RepositoryRungImageLabel, Folder: ".", FolderRung: contract.FolderRungDefault}},

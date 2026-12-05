@@ -251,7 +251,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
-	var v blockPlanView
+	var v app.BlockPlanDoc
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -279,14 +279,14 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
 		t.Fatal(v)
 	}
 	// A wrap's running secret never reaches the printed change; its source is left as given.
 	src := &block.WrapSource{Kind: "helm", Name: "web", Chart: "web", Values: map[string]any{"auth": map[string]any{"password": "hunter2"}, "replicaCount": 2},
 		Choices: []block.WrapChoice{{Path: "replicaCount", Tier: "tunable"}}}
 	p.Change = block.Change{Start: &block.Start{Wrap: src}}
-	if v := viewOfPlan(p, &app.BlockSeen{}); strings.Contains(fmt.Sprint(v.Change.Start.Wrap.Values), "hunter2") ||
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); strings.Contains(fmt.Sprint(v.Change.Start.Wrap.Values), "hunter2") ||
 		v.Change.Start.Wrap.Values["replicaCount"] != float64(2) || src.Values["auth"].(map[string]any)["password"] != "hunter2" {
 		t.Fatal(v.Change.Start.Wrap.Values, src.Values)
 	}

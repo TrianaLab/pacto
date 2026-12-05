@@ -70,7 +70,7 @@ func envSnapshot(values map[string]any, expires string) *fleet.FleetSnapshot {
 		Environments: []contract.Environment{{Name: "pr-482", Lifetime: contract.EnvironmentTemporary, Expires: expires,
 			Offering: &contract.EnvironmentOffering{Ref: envOfferingRef, Compatibility: "^1.0.0", Values: values}}}}
 	return &fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete,
-		Services: map[fleet.ServiceKey]*fleet.ServiceRecord{payments: {Key: payments, Name: "payments"}, vcluster: {Key: vcluster, Name: "environment-vcluster", Offering: "environment-vcluster"}},
+		Services: map[fleet.ServiceKey]*fleet.ServiceRecord{payments: {Key: payments, Name: "payments", Revisions: []fleet.RevisionKey{"p1", "p2"}}, vcluster: {Key: vcluster, Name: "environment-vcluster", Offering: "environment-vcluster", Revisions: []fleet.RevisionKey{"v1"}}},
 		Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 			"p1": {Key: "p1", Service: "payments", ServiceKey: payments, Version: "0.9.0", ResolvedRef: "oci://reg.example/payments@sha256:p1", Digest: "sha256:p1", Contract: c, Provenance: accepted},
 			"p2": {Key: "p2", Service: "payments", ServiceKey: payments, Version: "1.0.0", Digest: "sha256:p2", Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0"}}},

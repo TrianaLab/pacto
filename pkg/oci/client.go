@@ -3,6 +3,7 @@ package oci
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 )
@@ -358,7 +361,7 @@ func (c *Client) Layer(ctx context.Context, ref string, limit int64) (string, []
 			return err
 		}
 		defer func() { _ = rc.Close() }()
-		if data, err = io.ReadAll(io.LimitReader(rc, limit+1)); err == nil && int64(len(data)) > limit {
+		if data, err = boundio.ReadAll(rc, limit); errors.Is(err, boundio.ErrTooLarge) {
 			err = fmt.Errorf("the layer of %s is over the %d bytes Pacto reads", ref, limit)
 		}
 		mediaType = string(m.Layers[0].MediaType)

@@ -327,7 +327,7 @@ kubectl apply -f config/prometheus/alerts.yaml
 
 ## Artifact Verification
 
-All published artifacts (the controller image and Helm chart, and the opt-in delivery image) are signed with [Cosign](https://docs.sigstore.dev/cosign/signing/overview/) using keyless OIDC signing via GitHub Actions. The controller and delivery images also carry signed SLSA build provenance; the Helm chart carries none.
+All published artifacts (the controller image and Helm chart, and the opt-in delivery image) are signed with [Cosign](https://docs.sigstore.dev/cosign/signing/overview/) using keyless OIDC signing via GitHub Actions. The controller and delivery images also carry signed SLSA build provenance and a signed SPDX SBOM attestation; the Helm chart carries neither.
 
 Verify the controller image:
 

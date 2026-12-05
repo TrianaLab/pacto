@@ -2,10 +2,16 @@ package delivery
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func pubPEM(t *testing.T, pub any) string {
@@ -309,5 +315,162 @@ func TestAutomaticJoinTrust(t *testing.T) {
 	if why != "" || tr == nil || len(tr.Keys) != 1 || tr.Keys[0].Name != "hub-recorder" || tr.Keys[0].Role != "" ||
 		len(tr.Keys[0].Streams) != 1 || tr.Keys[0].Streams[0] != "environments/eu%20hub/*" {
 		t.Fatalf("trust %+v %q", tr, why)
+	}
+}
+
+// pqKeys are a classical (Ed25519) and an ML-DSA-65 record key.
+func pqKeys(t *testing.T) (ed, pq TrustedKey) {
+	t.Helper()
+	edPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	ml, _ := mldsa.GenerateKey(mldsa.MLDSA65())
+	return TrustedKey{Name: "ed", PublicKey: pubPEM(t, edPub)}, TrustedKey{Name: "ml", PublicKey: pubPEM(t, ml.Public())}
+}
+
+// pqRefused reports whether err is the PostQuantumSignatureRequired refusal.
+func pqRefused(err error) bool {
+	r, ok := refusal.As(err)
+	return ok && r.Code == refusal.PostQuantumSignatureRequired
+}
+
+// TestTrustRequiresPostQuantum: under requirePostQuantum: [record] a
+// classical record key that verifies is refused with
+// PostQuantumSignatureRequired and an ML-DSA key verifies; without the rule a
+// classical key keeps verifying.
+func TestTrustRequiresPostQuantum(t *testing.T) {
+	ed, pq := pqKeys(t)
+	v, err := TrustConfig{Keys: []TrustedKey{ed, pq}, RequirePostQuantum: []string{KindRecord}}.Verifier(byName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v("c/n/s", 1, []byte("ed")); !pqRefused(err) {
+		t.Errorf("a classical key signed a record under the rule: %v", err)
+	}
+	if err := v("c/n/s", 1, []byte("ml")); err != nil {
+		t.Errorf("an ML-DSA key: %v", err)
+	}
+	open, _ := TrustConfig{Keys: []TrustedKey{ed}}.Verifier(byName)
+	if err := open("c/n/s", 1, []byte("ed")); err != nil {
+		t.Errorf("without the rule a classical key verifies: %v", err)
+	}
+}
+
+// TestTrustRequiresPostQuantumRunnersAndPolicy: runner and policy readers,
+// which answer one error for all their keys, keep the refusal.
+func TestTrustRequiresPostQuantumRunnersAndPolicy(t *testing.T) {
+	red, rpq := pqKeys(t)
+	ped := red
+	red.Role, rpq.Role, ped.Role = RoleRunner, RoleRunner, RolePolicy
+	runners, err := TrustConfig{Keys: []TrustedKey{red, rpq}, RequirePostQuantum: []string{RoleRunner}}.Runners(byName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runners([]byte("ed")); !pqRefused(err) {
+		t.Errorf("a classical runner key under the rule: %v", err)
+	}
+	if name, err := runners([]byte("ml")); err != nil || name != "ml" {
+		t.Errorf("an ML-DSA runner key: %q %v", name, err)
+	}
+	if _, err := runners([]byte("other")); err == nil || pqRefused(err) {
+		t.Errorf("an unknown signer is not a post-quantum refusal: %v", err)
+	}
+	raw := "requirePostQuantum: [policy]\nkeys:\n  - name: ed\n    role: policy\n    publicKey: " + quoteYAML(ped.PublicKey) + "\n"
+	verify, err := PolicyVerifier([]byte(raw), byName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verify([]byte("ed")); !pqRefused(err) {
+		t.Errorf("a classical policy key under the rule: %v", err)
+	}
+	if err := verify([]byte("other")); err == nil || pqRefused(err) {
+		t.Errorf("an unknown policy signer: %v", err)
+	}
+}
+
+// TestTrustRequiresPostQuantumClassicalSignature: a classical signature an
+// ML-DSA key does not verify, and a keyless certificate, are refused with
+// the code; an ML-DSA-sized or unreadable bundle keeps its own error.
+func TestTrustRequiresPostQuantumClassicalSignature(t *testing.T) {
+	_, pt := pqKeys(t)
+	pt.Role = RoleTemplate
+	cfg := TrustConfig{RequirePostQuantum: []string{RoleTemplate}}
+	fail := func([]byte) error { return errors.New("no") }
+	pass := func([]byte) error { return nil }
+	sig := func(n int) []byte {
+		return []byte(`{"dsseEnvelope":{"signatures":[{"sig":"` + base64.StdEncoding.EncodeToString(make([]byte, n)) + `"}]}}`)
+	}
+	msg := []byte(`{"messageSignature":{"signature":"` + base64.StdEncoding.EncodeToString(make([]byte, 72)) + `"}}`)
+	keyless := TrustedKey{Role: RoleTemplate, Identity: "ci@acme", Issuer: "https://issuer"}
+	for name, c := range map[string]struct {
+		k       TrustedKey
+		v       func([]byte) error
+		bundle  []byte
+		refused bool
+	}{
+		"Ed25519-sized signature":     {pt, fail, sig(64), true},
+		"ML-DSA-sized signature":      {pt, fail, sig(mldsa.MLDSA44SignatureSize), false},
+		"classical message signature": {pt, fail, msg, true},
+		"unreadable bundle":           {pt, fail, []byte("not json"), false},
+		"keyless certificate":         {keyless, pass, nil, true},
+		"unnamed classical key":       {TrustedKey{Role: RoleTemplate}, pass, nil, true},
+	} {
+		err := cfg.PostQuantum(c.k, c.v)(c.bundle)
+		if pqRefused(err) != c.refused || err == nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := cfg.PostQuantum(keyless, pass)(nil); !strings.Contains(fmt.Sprint(err), "keyless identity ci@acme") {
+		t.Errorf("the refusal does not name the keyless identity: %v", err)
+	}
+}
+
+// TestTrustRequiresPostQuantumConfig: an unknown kind is refused, derived
+// configs keep the rule and the rule is in the digest a record cites.
+func TestTrustRequiresPostQuantumConfig(t *testing.T) {
+	ed, pq := pqKeys(t)
+	if _, err := ParseTrust([]byte("requirePostQuantum: [records]\nkeys:\n  - publicKey: " + quoteYAML(pq.PublicKey) + "\n")); err == nil {
+		t.Error("an unknown kind parsed")
+	}
+	cfg := TrustConfig{Keys: []TrustedKey{{Streams: []string{"pins/*", ProvisionIntentStream("u"), ProvisionIntentStream("h") + "/m"}}}, RequirePostQuantum: []string{KindRecord}}
+	for name, d := range map[string]TrustConfig{"pins": cfg.PinKeys(), "provision": cfg.ProvisionKeys("u"), "handoff": cfg.HandoffKeys("h")} {
+		if len(d.Keys) != 1 || !slices.Equal(d.RequirePostQuantum, cfg.RequirePostQuantum) {
+			t.Errorf("%s keys drop the rule: %+v", name, d)
+		}
+	}
+	if cfg.Digest() == (TrustConfig{Keys: cfg.Keys}).Digest() {
+		t.Error("the rule is not in the digest a record cites")
+	}
+	if PostQuantumKey(TrustedKey{PublicKey: "junk"}) || PostQuantumKey(ed) || !PostQuantumKey(pq) {
+		t.Error("PostQuantumKey misreads a key")
+	}
+}
+
+// TestTrustRequiresPostQuantumPublisher: publisher is a kind the rule
+// lists, and PostQuantumAs judges a key under the kind it is read for,
+// whatever its role.
+func TestTrustRequiresPostQuantumPublisher(t *testing.T) {
+	ed, pq := pqKeys(t)
+	cfg, err := ParseTrust([]byte("requirePostQuantum: [publisher]\nkeys:\n  - publicKey: " + quoteYAML(pq.PublicKey) + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := func([]byte) error { return nil }
+	if r, isRefusal := refusal.As(cfg.PostQuantumAs(KindPublisher, ed, ok)(nil)); !isRefusal || r.Code != refusal.PostQuantumSignatureRequired {
+		t.Errorf("a classical publisher key verified under the rule: %v", r)
+	}
+	if cfg.PostQuantumAs(KindPublisher, pq, ok)(nil) != nil || cfg.PostQuantum(ed, ok)(nil) != nil {
+		t.Error("an ML-DSA publisher key, or a record key the rule does not list, was refused")
+	}
+}
+
+// TestClusterStatementsKeepPostQuantumRule: a target snapshot, and the
+// adoptions statement read the same way, is verified key by key, and each
+// key keeps the trust config's requirePostQuantum rule (sec-c P13b).
+func TestClusterStatementsKeepPostQuantumRule(t *testing.T) {
+	ed, _ := pqKeys(t)
+	ed.Streams = []string{"c1/*/*"}
+	trust := &TrustConfig{Keys: []TrustedKey{ed}, RequirePostQuantum: []string{KindRecord}}
+	open := func(TrustedKey) (func([]byte) error, error) { return func([]byte) error { return nil }, nil }
+	if _, err := verifyClusterStatement(nil, "target snapshots", "c1", trust, open); !pqRefused(errors.Unwrap(err)) {
+		t.Errorf("a classical key verified a target snapshot under the rule: %v", err)
 	}
 }

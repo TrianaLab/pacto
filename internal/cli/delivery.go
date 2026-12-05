@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -466,7 +467,7 @@ func printPlanValues(w io.Writer, p delivery.PlanAnswer) {
 	if m["valuesFile"] == "" {
 		return
 	}
-	line := strings.TrimSpace(m["valuesFile"]+" "+shortDigest(m["valuesDigest"])) + " in " + shortDigest(p.To)
+	line := strings.TrimSpace(m["valuesFile"]+" "+digest.Short(m["valuesDigest"])) + " in " + digest.Short(p.To)
 	if i := slices.IndexFunc(p.Verdicts, func(v delivery.Verdict) bool { return v.Gate == delivery.GatePublished }); i >= 0 &&
 		p.Verdicts[i].Result == delivery.Pass && p.Verdicts[i].Citation["upstream"] != "" {
 		line += " (the digest " + p.Verdicts[i].Citation["upstream"] + " verified)"
@@ -530,7 +531,7 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 	}
 	for _, c := range p.Changes {
 		parts := []string{c.Action, cmp.Or(c.Kind, "kind set by the provider's adapter"), c.Namespace + "/" + c.Name,
-			"offering " + strings.TrimSuffix(c.Offering+"@"+shortDigest(c.OfferingDigest), "@")}
+			"offering " + strings.TrimSuffix(c.Offering+"@"+digest.Short(c.OfferingDigest), "@")}
 		if c.Class != "" {
 			parts = append(parts, "class "+c.Class)
 		}

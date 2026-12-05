@@ -34,6 +34,10 @@ func promServer(t *testing.T, answer func(q string) string, seen *[]string) *htt
 
 func budgets(t *testing.T, cs ...ProviderConfig) *Budgets {
 	t.Helper()
+	// The test sources answer on loopback, which only allowPrivate dials.
+	for i := range cs {
+		cs[i].AllowPrivate = true
+	}
 	b, err := NewBudgets(cs, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +92,7 @@ func TestBudgetPrometheusUnknownAnswers(t *testing.T) {
 func TestBudgetGrafanaQueriesThroughTheDataSourceProxyWithItsToken(t *testing.T) {
 	var seen []string
 	srv := promServer(t, func(string) string { return "0.9" }, &seen)
-	b, err := NewBudgets([]ProviderConfig{{Name: "grafana", Type: ProviderGrafana, URL: srv.URL + "/", Datasource: "prom-1", Query: "q", Token: "t0k"}}, nil)
+	b, err := NewBudgets([]ProviderConfig{{Name: "grafana", Type: ProviderGrafana, URL: srv.URL + "/", Datasource: "prom-1", Query: "q", Token: "t0k", AllowPrivate: true}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,5 +357,20 @@ func TestStageBudgets(t *testing.T) {
 	if len(got) != 2 || got[0].Stage != "dev/payments" || got[0].Completeness != BudgetUnknown || got[0].Why == "" || got[0].Remaining != nil ||
 		got[1].Stage != "prod/payments" || got[1].Remaining == nil || *got[1].Remaining != 40 || got[1].Source != "prom" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestBudgetSourceOnAnInternalAddressNeedsAllowPrivate: an error budget
+// source is dialed like a gate provider, so one on loopback without
+// allowPrivate gets no request and the budget reads unknown.
+func TestBudgetSourceOnAnInternalAddressNeedsAllowPrivate(t *testing.T) {
+	var asked atomic.Int32
+	srv := promServer(t, func(string) string { asked.Add(1); return "0.7" }, nil)
+	b, err := NewBudgets([]ProviderConfig{{Name: "prom", Type: ProviderPrometheus, URL: srv.URL, Query: "x"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Read(t.Context(), "payments", "prod", "", now); got.Remaining != nil || !strings.Contains(got.Why, "allowPrivate") || asked.Load() != 0 {
+		t.Fatalf("a loopback budget source without allowPrivate was read: %+v", got)
 	}
 }

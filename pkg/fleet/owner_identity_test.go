@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"testing"
 
@@ -303,7 +304,7 @@ func TestOwnershipIdentity_DifferentCanonicalOwnersStillConflict(t *testing.T) {
 	}
 	for _, owner := range []string{"team:team-x", "team:team-y"} {
 		got := serviceKeys(t, q, EntityFilter{Kinds: []EntityKind{KindService}, OwnerKey: owner})
-		if !containsStr(got, "disputed") {
+		if !slices.Contains(got, "disputed") {
 			t.Errorf("ownerKey=%s lists %v, and a canonical claimant must still find what it declares", owner, got)
 		}
 	}

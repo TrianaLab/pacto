@@ -9,14 +9,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
-
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // maxUpgradeSample bounds the services behind a golden path whose upgrade
@@ -188,7 +187,7 @@ func (s *Service) upgradeOne(ctx context.Context, snap *fleet.FleetSnapshot, svc
 // the revision it records and of theirs, and its own published files;
 // false when a bundle cannot be read or no longer offers its skeleton.
 func (s *Service) upgradeSides(ctx context.Context, snap *fleet.FleetSnapshot, svc *fleet.ServiceRecord, theirs fs.FS) (b, t, ours map[string][]byte, ok bool) {
-	own, from := newestRevision(snap, svc), snap.Revisions[svc.Origin.Revision]
+	own, from := fleet.NewestRevision(snap, svc, nil), snap.Revisions[svc.Origin.Revision]
 	if own == nil || own.ResolvedRef == "" || from.ResolvedRef == "" || s.BundleStore == nil {
 		return nil, nil, nil, false
 	}
@@ -225,18 +224,6 @@ func changedFiles(b, t map[string][]byte) []string {
 	return out
 }
 
-// newestRevision is svc's revision with the highest version in snap, nil
-// when it has none.
-func newestRevision(snap *fleet.FleetSnapshot, svc *fleet.ServiceRecord) *fleet.ContractRevision {
-	var out *fleet.ContractRevision
-	for _, k := range svc.Revisions {
-		if r := snap.Revisions[k]; r != nil && (out == nil || compareVersions(r.Version, out.Version) > 0) {
-			out = r
-		}
-	}
-	return out
-}
-
 // goldenPathUsage is, per revision of the golden path path, the services in
 // snap whose declared service.origin resolves to it, newest revision first,
 // names sorted and bounded to ci.MaxConsumers.
@@ -254,19 +241,8 @@ func goldenPathUsage(snap *fleet.FleetSnapshot, path fleet.ServiceKey) []ci.Usag
 		slices.Sort(names)
 		out = append(out, ci.Usage{Revision: v, Services: len(names), Names: names[:min(len(names), ci.MaxConsumers)]})
 	}
-	slices.SortFunc(out, func(a, b ci.Usage) int { return compareVersions(b.Revision, a.Revision) })
+	slices.SortFunc(out, func(a, b ci.Usage) int { return semver.Compare(b.Revision, a.Revision) })
 	return out
-}
-
-// compareVersions orders two versions by semver, falling back to text when
-// either does not parse.
-func compareVersions(a, b string) int {
-	va, ea := semver.NewVersion(a)
-	vb, eb := semver.NewVersion(b)
-	if ea != nil || eb != nil {
-		return cmp.Compare(a, b)
-	}
-	return va.Compare(vb)
 }
 
 // newServiceFiles is every file of fsys, the files a service created from the

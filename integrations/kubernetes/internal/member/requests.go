@@ -9,7 +9,7 @@ package member
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -85,7 +86,7 @@ type Intake struct {
 	Records *deliveryrecord.Reader
 	Repo    *remote.Repository
 	Signer  core.Signer
-	Key     ed25519.PrivateKey
+	Key     crypto.Signer
 	// ClusterID is this cluster's uid; ClusterName and NameSource its
 	// display name, which says the environments it hosts.
 	ClusterID, ClusterName, NameSource string
@@ -164,16 +165,9 @@ func (i *Intake) Start(ctx context.Context) error {
 		return nil
 	}
 	i.Self = self
-	t := time.NewTicker(i.Interval)
-	defer t.Stop()
-	for {
-		i.poll(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	i.poll(ctx)
+	component.Every(ctx, i.Interval, nil, nil, i.poll)
+	return nil
 }
 
 // poll answers the requests and writes the outcomes of raised Operations.
@@ -290,7 +284,7 @@ func (i *Intake) outcomes(ctx context.Context, request string) (map[core.Request
 	if err != nil {
 		return nil, false
 	}
-	pub, _ := core.PublicKeyPEM(i.Key.Public()) // an Ed25519 key always encodes
+	pub, _ := core.PublicKeyPEM(i.Key.Public()) // an Ed25519 or ML-DSA key always encodes
 	trust := &core.TrustConfig{Keys: []core.TrustedKey{{Name: "installation", PublicKey: pub, Streams: []string{i.ClusterID + "/*/*"}}}}
 	states := map[core.RequestState]bool{}
 	for _, f := range recs {

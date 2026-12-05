@@ -11,7 +11,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +33,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -100,7 +101,7 @@ type Runner struct {
 	// HTTP posts reports; nil is a client with a 30s timeout.
 	HTTP *http.Client
 	// Key signs the reports as KeyID.
-	Key   ed25519.PrivateKey
+	Key   crypto.Signer
 	KeyID string
 	// Interval is how often Start ticks; ReadyBound how long a change is
 	// watched for Ready; ReadyPoll how often it is read meanwhile.
@@ -142,18 +143,14 @@ type outcome struct {
 // Start ticks every Interval until ctx ends. A failed tick is logged and
 // retried on the next one: nothing is skipped.
 func (r *Runner) Start(ctx context.Context) error {
-	t := time.NewTicker(cmp.Or(r.Interval, DefaultInterval))
-	defer t.Stop()
-	for {
+	tick := func(ctx context.Context) {
 		if err := r.Tick(ctx); err != nil {
 			r.Log.Error(err, "provision intents not applied; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	tick(ctx)
+	component.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, tick)
+	return nil
 }
 
 // Tick deletes the expired sandbox instances, posts the reports a previous
@@ -531,7 +528,7 @@ func appliedBy(u *unstructured.Unstructured, p delivery.ProvisionIntent, c deliv
 // is why the adapter writes nothing. The plan names the repository as
 // oci://host/path; the registry client parses a bare reference.
 func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange) (offeringSchema, string, error) {
-	ref := strings.TrimPrefix(c.OfferingRepository, "oci://") + "@" + c.OfferingDigest
+	ref := contract.TrimOCIScheme(c.OfferingRepository) + "@" + c.OfferingDigest
 	if s, ok := r.offerings[ref]; ok {
 		return s, "", nil
 	}
@@ -603,7 +600,7 @@ func (r *Runner) report(p delivery.ProvisionIntent, c delivery.ProvisionIntentCh
 // the consumer revision p renders.
 func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, o outcome) (evidenceenvelope.Envelope, error) {
 	ref := contract.TrimOCIScheme(p.Revision)
-	repo, _, _ := strings.Cut(ref, "@")
+	repo := contract.OCIRepository(ref)
 	now := r.now().UTC()
 	use := evidence.SubjectRef{Kind: "configuration", Name: c.Configuration}
 	prov := evidence.Provenance{Collector: ProducerID, DetectedAt: now}

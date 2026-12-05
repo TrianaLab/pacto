@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/digest"
 )
 
 // linkObserved links a replaced inferred service to the declared service whose
@@ -33,15 +35,7 @@ func linkPhrase(signal, value string) string {
 	if signal == LinkSignalAnnotation {
 		return contractAnnotation + " " + value
 	}
-	return "image digest " + shortDigestOf(value)
-}
-
-// shortDigestOf is a digest as short as a record id, with an ellipsis when cut.
-func shortDigestOf(d string) string {
-	if s := shortRecord(d); s != d {
-		return s + "…"
-	}
-	return d
+	return "image digest " + digest.Short(value)
 }
 
 // replaceByObservedLink hands each workload the operator linked to a published

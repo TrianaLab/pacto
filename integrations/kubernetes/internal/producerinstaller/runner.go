@@ -24,6 +24,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -71,18 +72,14 @@ type Runner struct {
 // Start ticks every Interval until ctx ends. A failed tick is logged and
 // retried on the next one.
 func (r *Runner) Start(ctx context.Context) error {
-	t := time.NewTicker(cmp.Or(r.Interval, DefaultInterval))
-	defer t.Stop()
-	for {
+	tick := func(ctx context.Context) {
 		if err := r.Tick(ctx); err != nil {
 			r.Log.Error(err, "producers not installed; retrying on the next tick")
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
 	}
+	tick(ctx)
+	component.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, tick)
+	return nil
 }
 
 // Tick installs, or removes on a published delete or retire, each verified

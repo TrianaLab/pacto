@@ -6,6 +6,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +172,23 @@ func TestHubProvisioned(t *testing.T) {
 	if why != "" || len(trust.Keys) != 1 || trust.Keys[0].Streams[0] != "environments/"+joinHub+"/*" || trust.Keys[0].Name != "hub-recorder" {
 		t.Fatalf("%+v %q", trust, why)
 	}
+	// The recorder key keeps the delivery trust config's requirePostQuantum
+	// rule, and a trust config that cannot be read uses nothing.
+	pq := filepath.Join(t.TempDir(), "trust.yaml")
+	pqKey, _ := delivery.PublicKeyPEM(rec.Public())
+	pqRaw, _ := json.Marshal(delivery.TrustConfig{RequirePostQuantum: []string{delivery.KindRecord}, Keys: []delivery.TrustedKey{{PublicKey: pqKey}}})
+	if err := os.WriteFile(pq, pqRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(TrustEnv, pq)
+	if trust, why := read(map[string]any{delivery.PublishersKey: string(cfg)}); why != "" || !slices.Equal(trust.RequirePostQuantum, []string{delivery.KindRecord}) {
+		t.Fatalf("the hub recorder key dropped the requirePostQuantum rule: %+v %q", trust, why)
+	}
+	t.Setenv(TrustEnv, pq+"-gone")
+	if _, why := read(map[string]any{delivery.PublishersKey: string(cfg)}); !strings.Contains(why, "delivery trust config could not be read") {
+		t.Fatalf("an unreadable trust config: %q", why)
+	}
+	t.Setenv(TrustEnv, "")
 	for name, c := range map[string]struct {
 		data map[string]any
 		want string

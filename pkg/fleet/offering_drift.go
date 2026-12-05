@@ -227,7 +227,7 @@ func generationNote(head *ContractRevision) string {
 // inferredOfferingFacts are the list facts of s, a contributed offering,
 // read from its newest record.
 func inferredOfferingFacts(snap *FleetSnapshot, s *ServiceRecord) *InferredOfferingFacts {
-	newest := newestRevision(snap, s)
+	newest := NewestRevision(snap, s, withContract)
 	from, gen := offeringSource(newest)
 	facts := &InferredOfferingFacts{Producer: s.Contribution.Producer, Offering: s.Offering, From: from, Generation: gen,
 		Classes: offeringClasses(newest), AsOf: s.Contribution.AsOf}
@@ -251,7 +251,7 @@ type SourceObject struct {
 // contributed service, cites; nil with why when its bundle holds none, is not
 // retained or does not parse.
 func ContributionSource(snap *FleetSnapshot, s *ServiceRecord) (*SourceObject, string) {
-	return sourceObject(newestRevision(snap, s))
+	return sourceObject(NewestRevision(snap, s, withContract))
 }
 
 // sourceObject is the source object rev's bundle cites, nil with why when

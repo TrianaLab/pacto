@@ -3,7 +3,6 @@ package fleetsrc
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -22,6 +21,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -185,7 +185,7 @@ func (s *DetectionSource) offerings(ctx context.Context, res detect.Result, col 
 	}
 	f := fleet.ProducerFacts{Producer: o.Producer}
 	c := evidenceingest.ProducerContributor{Producer: o.Producer, Repository: repo}
-	if raw, ok := rawEd25519(inst.SnapshotKey); ok {
+	if raw, ok := contributorPublicKey(inst.SnapshotKey); ok {
 		c.Keys = []evidenceingest.ContributorKey{{KeyID: inst.SnapshotKeyID, PublicKey: raw}}
 	}
 	revs, lims := s.Contributions.Read(ctx, s.id, c, &f)
@@ -224,10 +224,10 @@ func providerConfigs(res detect.Result, state fleet.SourceState) []fleet.Provide
 		Stale: state.Status == fleet.SourceStale, Kinds: slices.Clone(inst.ProviderConfigKinds), Rows: slices.Clone(inst.ProviderConfigs)}}
 }
 
-// rawEd25519 is the base64 of the raw Ed25519 public key whose PKIX DER
-// encoded is the base64 of, as a contribution reader takes it; false for
-// any other key.
-func rawEd25519(encoded string) (string, bool) {
+// contributorPublicKey is the Ed25519 or ML-DSA public key whose PKIX DER
+// encoded is the base64 of, in the form a contribution reader takes
+// (evidenceenvelope.PublicKeyBytes, base64); false for any other key.
+func contributorPublicKey(encoded string) (string, bool) {
 	der, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", false
@@ -236,8 +236,8 @@ func rawEd25519(encoded string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	ed, ok := pub.(ed25519.PublicKey)
-	return base64.StdEncoding.EncodeToString(ed), ok
+	raw := evidenceenvelope.PublicKeyBytes(pub)
+	return base64.StdEncoding.EncodeToString(raw), raw != nil
 }
 
 // stampManaged is the managed resources and Secret refs of res, each stamped

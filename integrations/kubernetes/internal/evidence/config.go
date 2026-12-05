@@ -34,6 +34,11 @@ type Config struct {
 	// version, same as the dashboard image. Not user-configurable.
 	Image string
 
+	// ImagePullSecrets names the Secrets the Evidence Server, the provider
+	// adapter and the producer installer pull their images with: the
+	// operator's own, in the operator namespace.
+	ImagePullSecrets []string
+
 	// Namespace is the operator's own namespace, where evidence resources live.
 	Namespace string
 

@@ -109,9 +109,12 @@ func (s *Service) buildReferenceClosure(ctx context.Context, root *contract.Cont
 		// resolve to: two duplicates pointing at the same bytes are still two
 		// declarations, and one of them carrying an inline schema instead of a ref
 		// hides the pair from the walk below entirely.
-		if dups := c.DuplicateDeclarations(); len(dups) > 0 {
-			return &lock.DuplicateDeclarationError{Occurrence: lock.Occurrence{
-				From: from, Kind: dups[0].Kind, Name: dups[0].Name}}
+		// Only a repeated policy or configuration name makes two lock entries
+		// indistinguishable; validation reports the other kinds.
+		for _, d := range c.DuplicateDeclarations() {
+			if d.Kind == contract.ReferenceKindPolicy || d.Kind == contract.ReferenceKindConfig {
+				return &lock.DuplicateDeclarationError{Occurrence: lock.Occurrence{From: from, Kind: d.Kind, Name: d.Name}}
+			}
 		}
 		for _, d := range c.ReferenceRefs() {
 			memo, ok := resolved[dir+"\x00"+d.Ref]

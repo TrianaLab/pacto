@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,5 +156,20 @@ func TestWriteStaticExport_WriteFileError(t *testing.T) {
 	}
 	if err := WriteStaticExport(map[string][]byte{"index.html": []byte("x")}, dir); err == nil {
 		t.Error("expected WriteFile error")
+	}
+}
+
+// TestDocServersRefuseARebindingHost: the docs and the Try-it proxy answer
+// only on a loopback Host, so a page that rebinds its name to 127.0.0.1
+// reads neither.
+func TestDocServersRefuseARebindingHost(t *testing.T) {
+	h := loopbackOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	for host, want := range map[string]int{"evil.example:8080": http.StatusForbidden, "10.0.0.7": http.StatusForbidden,
+		"127.0.0.1:8080": http.StatusTeapot, "localhost:8080": http.StatusTeapot, "[::1]:8080": http.StatusTeapot} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://"+host+"/proxy?scalar_url=http://api.internal/x", nil))
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", host, rec.Code, want)
+		}
 	}
 }

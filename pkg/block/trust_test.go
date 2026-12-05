@@ -132,3 +132,27 @@ func TestPublisherKinds(t *testing.T) {
 		}
 	}
 }
+
+// TestTrustedRef pins the catalog refs a trust list holds now that they parse
+// with contract.ParseOCIReference rather than a regex of their own.
+func TestTrustedRef(t *testing.T) {
+	sha := "@sha256:" + strings.Repeat("a", 64)
+	for ref, ok := range map[string]bool{
+		"oci://ghcr.io/acme/catalogs/platform:1.0.0":        true,
+		"localhost:5000/acme/c":                             true,
+		"ghcr.io/acme/c:1.0.0" + sha:                        true,
+		"ghcr.io/acme/c" + sha:                              true,
+		"ghcr.io/acme/c@sha512:" + strings.Repeat("a", 128): false, // sha256 only
+		"GHCR.io/acme/c":                                    false, // a trust list keeps hosts lowercase
+		"ghcr.io/Acme/c":                                    false,
+		"ghcr.io":                                           false,
+		"https://ghcr.io/a/c":                               false,
+		"ghcr.io/acme/-c":                                   false,
+		"ghcr.io/acme/c:bad!":                               false,
+		"ghcr.io/acme/c@sha256":                             false,
+	} {
+		if got := trustedRef(ref); got != ok {
+			t.Errorf("trustedRef(%q) = %v, want %v", ref, got, ok)
+		}
+	}
+}

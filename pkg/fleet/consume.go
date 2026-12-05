@@ -8,11 +8,12 @@ import (
 	"slices"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
-	"gopkg.in/yaml.v3"
 )
 
 // consumeSnippet builds how to consume provider from newest, its newest
@@ -89,7 +90,7 @@ func consumeRepo(snap *FleetSnapshot, provider *ServiceRecord, newest *ContractR
 		refs = append(refs, p.Bundle)
 	}
 	for _, ref := range append(refs, declared...) {
-		if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); repo != "" && !strings.Contains(repo, "://") {
+		if repo := contract.OCIRepository(ref); repo != "" && !strings.Contains(repo, "://") {
 			return repo
 		}
 	}
@@ -100,7 +101,7 @@ func consumeRepo(snap *FleetSnapshot, provider *ServiceRecord, newest *ContractR
 // digest (oci://<repo>:<version>@<digest>), "" when newest was not read
 // from repo, so its digest is not one repo serves.
 func consumePinned(repo string, newest *ContractRevision) string {
-	read, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cmp.Or(newest.ResolvedRef, newest.RequestedRef)))
+	read := contract.OCIRepository(cmp.Or(newest.ResolvedRef, newest.RequestedRef))
 	if read != repo || newest.Digest == "" {
 		return ""
 	}

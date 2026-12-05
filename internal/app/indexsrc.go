@@ -286,12 +286,12 @@ func (s *Service) IndexEntries(ctx context.Context, candidates []string) *indexR
 	return v.(*indexRead)
 }
 
-// indexSeen reports whether this Service once listed entries in the index
-// repository repo: after that, not found is an outage, never a fact.
-func (s *Service) indexSeen(repo string) bool {
-	s.indexListings.mu.Lock()
-	defer s.indexListings.mu.Unlock()
-	return s.indexListings.seen[repo]
+// listed reports whether a read once listed entries in the index repository
+// repo: after that, not found is an outage, never a fact.
+func (m *indexMemo) listed(repo string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.seen[repo]
 }
 
 // readIndex lists the index, then reads and confirms each service's newest

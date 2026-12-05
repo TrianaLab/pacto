@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/digest"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/graph"
@@ -866,7 +867,7 @@ func Unchanged(base, local *contract.Bundle) (bool, string) {
 		case lerr != nil:
 			return false, "content unreadable: " + lerr.Error()
 		case bd != ld:
-			return false, fmt.Sprintf("content %s != baseline %s %s", shortDigest(ld), v, shortDigest(bd))
+			return false, fmt.Sprintf("content %s != baseline %s %s", digest.Short(ld), v, digest.Short(bd))
 		}
 		// The same content, so InferredUnchanged refused a record that does
 		// not read or verify: say which, never assert a difference.
@@ -908,14 +909,6 @@ func contractKeys(a, b *contract.Contract) []string {
 	}
 	slices.Sort(keys)
 	return keys
-}
-
-// shortDigest is a digest cut to its first 4 hex characters.
-func shortDigest(d string) string {
-	if len(d) > len("sha256:")+4 {
-		return d[:len("sha256:")+4] + "…"
-	}
-	return d
 }
 
 // hostFence is the policy resolver of a plan: it refuses, before any

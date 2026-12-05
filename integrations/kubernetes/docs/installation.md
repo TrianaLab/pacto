@@ -36,14 +36,12 @@ The chart lives in an OCI registry. Installing it also installs the CRDs and,
 by default, a dashboard the operator runs for you. The CRDs are part of the
 release: `helm upgrade` updates them and `helm uninstall` keeps them.
 
-!!! warning "At chart defaults the operator can escalate its own privileges"
+!!! note "At chart defaults the operator writes the dashboard's own RBAC"
 
-    Managing the dashboard means creating the dashboard's own RBAC, so the
-    default install grants the operator unrestricted `create` on `clusterroles`
-    and `clusterrolebindings`, enough to grant itself anything in the cluster.
-    Its *observation* of your workloads is read-only, and the install as a whole
-    can write. Use `--set dashboard.enabled=false` if that does not fit your
-    threat model, and deploy the dashboard yourself from the
+    The operator writes the `pacto-dashboard` ClusterRole and binding by name,
+    and holds no `escalate` or `bind`, so it grants only rights it holds.
+    Its *observation* of your workloads is read-only. Use
+    `--set dashboard.enabled=false` and deploy the dashboard yourself from the
     [container manifest](../../dashboard-docker.md#kubernetes-deployment).
     [RBAC](rbac.md) lists every rule, generated from the chart.
 

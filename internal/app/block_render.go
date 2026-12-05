@@ -9,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/anypath"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -35,10 +36,10 @@ func (blockRenderer) Render(_ context.Context, b block.Block, values map[string]
 	if b.Kind != block.KindOffering || xrd == nil || comp == nil {
 		return nil, block.ErrNotRendered
 	}
-	group, _ := dig(xrd, "spec", "group").(string)
-	kind, _ := dig(xrd, "spec", "names", "kind").(string)
+	group, _ := anypath.Get(xrd, "spec", "group").(string)
+	kind, _ := anypath.Get(xrd, "spec", "names", "kind").(string)
 	compositionRef := []string{"spec", "crossplane", "compositionRef", "name"}
-	if claim, _ := dig(xrd, "spec", "claimNames", "kind").(string); claim != "" {
+	if claim, _ := anypath.Get(xrd, "spec", "claimNames", "kind").(string); claim != "" {
 		kind, compositionRef = claim, []string{"spec", "compositionRef", "name"}
 	}
 	spec := jsonCopy(values)
@@ -51,7 +52,7 @@ func (blockRenderer) Render(_ context.Context, b block.Block, values map[string]
 	composite := block.Object{"apiVersion": group + "/" + xrdVersion(xrd), "kind": kind, "spec": spec,
 		"metadata": map[string]any{"name": b.Name, "annotations": annotations,
 			"labels": map[string]any{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: b.Name, block.LabelBlockVersion: b.Version}}}
-	name, _ := dig(comp, "metadata", "name").(string)
+	name, _ := anypath.Get(comp, "metadata", "name").(string)
 	setAt(composite, compositionRef, cmp.Or(class, name))
 	out := []block.Object{composite}
 	owner := []any{map[string]any{"apiVersion": composite["apiVersion"], "kind": kind, "name": b.Name, "controller": true}}
@@ -103,7 +104,7 @@ func firstDoc(data []byte) map[string]any {
 // xrdVersion is the version of xrd a composite is written at: the first
 // referenceable one, else the first.
 func xrdVersion(xrd map[string]any) string {
-	versions := asList(dig(xrd, "spec", "versions"))
+	versions := asList(anypath.Get(xrd, "spec", "versions"))
 	pick := ""
 	for _, v := range versions {
 		vm, _ := v.(map[string]any)
@@ -119,9 +120,9 @@ func xrdVersion(xrd map[string]any) string {
 // composedResources are the resources a Composition composes: in its
 // pipeline's inputs, or in spec.resources of the legacy form.
 func composedResources(comp map[string]any) []map[string]any {
-	lists := [][]any{asList(dig(comp, "spec", "resources"))}
-	for _, step := range asList(dig(comp, "spec", "pipeline")) {
-		lists = append(lists, asList(dig(step, "input", "resources")))
+	lists := [][]any{asList(anypath.Get(comp, "spec", "resources"))}
+	for _, step := range asList(anypath.Get(comp, "spec", "pipeline")) {
+		lists = append(lists, asList(anypath.Get(step, "input", "resources")))
 	}
 	var out []map[string]any
 	for _, l := range lists {
@@ -132,15 +133,6 @@ func composedResources(comp map[string]any) []map[string]any {
 		}
 	}
 	return out
-}
-
-// dig is the value at keys under v, nil when a key is absent.
-func dig(v any, keys ...string) any {
-	for _, k := range keys {
-		m, _ := v.(map[string]any)
-		v = m[k]
-	}
-	return v
 }
 
 func asList(v any) []any {

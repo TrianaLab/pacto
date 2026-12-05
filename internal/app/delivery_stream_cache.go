@@ -2,7 +2,8 @@ package app
 
 import (
 	"slices"
-	"sync"
+
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 )
 
 // StreamCache keeps verified record streams by what fixes their content: the
@@ -12,22 +13,18 @@ import (
 // on every dashboard refresh share one read instead of each fetching and
 // verifying every record again. The zero value is ready to use.
 type StreamCache struct {
-	mu sync.Mutex
-	m  map[string]*streamRead
+	m boundedmap.Map[string, *streamRead]
 }
 
 // maxStreams bounds the cache.
-// ponytail: a bounded map reset when full; an LRU if a dashboard ever watches
-// more than maxStreams streams at once.
 const maxStreams = 256
 
 func (c *StreamCache) get(key string) *streamRead {
 	if c == nil || key == "" {
 		return nil
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.m[key].clone()
+	r, _ := c.m.Get(key)
+	return r.clone()
 }
 
 // put keeps a clean read only: one with an unreadable record or a problem
@@ -36,12 +33,7 @@ func (c *StreamCache) put(key string, r *streamRead) {
 	if c == nil || key == "" || len(r.Unreadable) > 0 || len(r.Fold.Problems) > 0 {
 		return
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.m == nil || len(c.m) >= maxStreams {
-		c.m = map[string]*streamRead{}
-	}
-	c.m[key] = r.clone()
+	c.m.Put(key, r.clone(), maxStreams)
 }
 
 // clone copies what callers append to, so no answer leaks into another; the

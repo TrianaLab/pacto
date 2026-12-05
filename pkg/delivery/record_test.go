@@ -135,6 +135,10 @@ func TestCheckRecord(t *testing.T) {
 		{"aws key", func(in *RecordInput) { in.Operation.Status.Message = "AKIAABCDEFGHIJKLMNOP" }, CheckSensitive},
 		{"github token", func(in *RecordInput) { in.Operation.Spec.Reason = "ghp_" + strings.Repeat("a", 36) }, CheckSensitive},
 		{"password pair", func(in *RecordInput) { in.Operation.Spec.Reason = "password=hunter22" }, CheckSensitive},
+		// 452-R1 (go-pkg-04, D8): records take feedback's shapes too.
+		{"openai key", func(in *RecordInput) { in.Operation.Spec.Reason = "sk-proj1234567890" }, CheckSensitive},
+		{"pacto mcp token", func(in *RecordInput) { in.Operation.Spec.Reason = "pmcp_1234567890abcdef" }, CheckSensitive},
+		{"url credentials", func(in *RecordInput) { in.Operation.Status.Message = "postgres://app:pw@db/x" }, CheckSensitive},
 		{"gate param", func(in *RecordInput) {
 			in.Stage.Spec.Gates.Verify.Checks = []GateCheck{{Name: "m", Provider: "mira", Params: map[string]string{"apiKey": "s3cr3tvalue"}}}
 		}, CheckSensitive},

@@ -159,7 +159,7 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models)}
 	}
 	if b := inst.Blocks; b != nil {
-		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs)}
+		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs), RequirePostQuantum: b.RequirePostQuantum}
 	}
 	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
 		d.ScanMaxAge = age

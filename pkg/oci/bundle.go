@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -23,6 +24,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/stream"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+
+	"github.com/trianalab/pacto/v4/pkg/boundio"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
@@ -397,12 +400,12 @@ func extractTar(r io.Reader) (fs.FS, error) {
 			return nil, fmt.Errorf("unsupported tar entry type %q for %s", string(header.Typeflag), name)
 		}
 
-		data, err := io.ReadAll(io.LimitReader(tr, MaxFileSize+1))
+		data, err := boundio.ReadAll(tr, MaxFileSize)
+		if errors.Is(err, boundio.ErrTooLarge) {
+			return nil, fmt.Errorf("file %s exceeds maximum size of %d bytes", name, MaxFileSize)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %s: %w", name, err)
-		}
-		if int64(len(data)) > MaxFileSize {
-			return nil, fmt.Errorf("file %s exceeds maximum size of %d bytes", name, MaxFileSize)
 		}
 
 		totalSize += int64(len(data))

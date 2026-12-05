@@ -50,6 +50,6 @@ func TestDashboardBackstageFlagAndEnv(t *testing.T) {
 	t.Setenv(backstageTokenEnv, "reader-token-value")
 	_, err := runDashboard(t, app.NewService(nil, nil), viper.New(), t.TempDir(), "--port", "0", "--backstage-url", "http://backstage.acme.internal")
 	if err == nil || !strings.Contains(err.Error(), "use https or run inside the cluster") || strings.Contains(err.Error(), "reader-token-value") {
-		t.Fatalf("err = %v, want the CheckBackstageConfig refusal", err)
+		t.Fatalf("err = %v, want the CheckTokenURL refusal", err)
 	}
 }

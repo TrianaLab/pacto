@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/textcap"
 )
 
 // provenanceRegistry is the registry access a provenance check needs.
@@ -312,7 +313,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		// Named so the publisher reads as the key, still unknown: without the
 		// key the signature cannot be checked, so nothing accepts it.
 		sig.Signer = keyHint
-		sig.Reason = capReason(fmt.Sprintf("Signed with the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
+		sig.Reason = capReason(fmt.Sprintf("Claims a signature by the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
 	}
 	switch {
 	case v.Source == delivery.PublisherSourcePin:
@@ -689,10 +690,7 @@ func cloneProvenance(p *fleet.BundleProvenance) *fleet.BundleProvenance {
 
 // capReason bounds copy that embeds a registry or verifier error.
 func capReason(s string) string {
-	if r := []rune(s); len(r) > provenanceMaxReason {
-		return string(r[:provenanceMaxReason]) + "…"
-	}
-	return s
+	return textcap.Runes(s, provenanceMaxReason, "…")
 }
 
 // needsTLog says whether a signature must carry a transparency log entry:

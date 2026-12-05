@@ -99,7 +99,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      security-events: write
+      security-events: write # upload SARIF to the Security tab
       actions: read
     strategy:
       fail-fast: false
@@ -223,7 +223,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: write # posts the scan summary comment
     steps:
       - name: Download SARIF artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

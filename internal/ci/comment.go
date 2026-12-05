@@ -15,7 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // CommentMarker starts the sticky pull request comment, so a later run finds
@@ -216,7 +218,7 @@ func oneLine(p *Plan, o CommentOptions, v string, shown []Row) (line string, qui
 	if c := shortSHA(o.Commit); c != "" {
 		tail = " · " + c
 	}
-	checked := count(len(p.Rows), "service") + " checked"
+	checked := words.Count(len(p.Rows), "service", "services") + " checked"
 	switch {
 	case v == verdictUnchanged && len(shown) == 0:
 		return "✓ No contract changed · " + checked + tail, true, true
@@ -273,7 +275,7 @@ func renderFull(p *Plan, o CommentOptions, v string, n int, shown []Row) string 
 	}
 	for _, r := range shown {
 		if named {
-			bs = append(bs, block{text: "\n### " + mdCode(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r)) + "\n"})
+			bs = append(bs, block{text: "\n### " + mdsafe.Code(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r)) + "\n"})
 		}
 		bs = append(bs, rowBlocks(p, o, r, level)...)
 	}
@@ -309,11 +311,14 @@ func heading(p *Plan, v string, n int) string {
 	var h string
 	switch v {
 	case verdictRefused:
-		return "✕ Refused: " + mdCode(cmp.Or(p.Refused, refusedReason(p)))
+		if p.Refused != "" { // cmp.Or would read a refused row a refused run may not have
+			return "✕ Refused: " + mdsafe.Code(p.Refused)
+		}
+		return "✕ Refused: " + mdsafe.Code(refusedReason(p))
 	case verdictBreaks:
-		h = "✕ Breaks " + count(n, "consumer")
+		h = "✕ Breaks " + words.Count(n, "consumer", "consumers")
 	case verdictUnknown:
-		h = "? Pacto cannot verify " + count(n, "service")
+		h = "? Pacto cannot verify " + words.Count(n, "service", "services")
 		if n == 0 {
 			h = "? Pacto cannot verify this change"
 		}
@@ -324,7 +329,7 @@ func heading(p *Plan, v string, n int) string {
 	}
 	if i := slices.IndexFunc(p.Rows, changedRow); i >= 0 && countRows(p, changedRow) == 1 {
 		r := p.Rows[i]
-		h += " · " + mdCode(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r))
+		h += " · " + mdsafe.Code(r.Service) + " " + ver(r.Baseline) + " → " + ver(rowTo(r))
 	}
 	return h
 }
@@ -344,13 +349,13 @@ func sentence(p *Plan, v string, n int) string {
 	case verdictRefused:
 		return "Pacto refused this run before it built, signed or published anything."
 	case verdictBreaks:
-		return "This change breaks " + count(n, "consumer") + ". Fix the contract or coordinate with their owners before merging."
+		return "This change breaks " + words.Count(n, "consumer", "consumers") + ". Fix the contract or coordinate with their owners before merging."
 	case verdictUnknown:
 		return "Pacto cannot verify every consumer of this change, so it does not mark it safe. Each service below says what is missing."
 	case verdictSafe:
-		return count(len(p.Rows), "service") + " checked. Every consumer Pacto found stays compatible."
+		return words.Count(len(p.Rows), "service", "services") + " checked. Every consumer Pacto found stays compatible."
 	}
-	return count(len(p.Rows), "service") + " checked. No contract changed."
+	return words.Count(len(p.Rows), "service", "services") + " checked. No contract changed."
 }
 
 // badges are the impact, compliance, readiness and production badges.
@@ -459,7 +464,7 @@ func rowBlocks(p *Plan, o CommentOptions, r Row, level string) []block {
 		bs = append(bs, block{text: "\n" + behindLine(o, *r.Behind) + "\n"})
 	}
 	if r.Impact.Gate != impact.GateClear && r.Impact.Text != "" {
-		bs = append(bs, block{text: "\n" + gateMark(r) + " " + mdCode(r.Impact.Text) + "\n"})
+		bs = append(bs, block{text: "\n" + gateMark(r) + " " + mdsafe.Code(r.Impact.Text) + "\n"})
 	}
 	if len(r.Consumers) > 0 {
 		bs = append(bs, block{text: consumersTable(r, level), drop: dropConsumers}, block{text: mermaid(r), drop: dropMermaid})
@@ -500,9 +505,9 @@ func consumersTable(r Row, level string) string {
 	for _, c := range r.Consumers {
 		envs := make([]string, len(c.Environments))
 		for i, e := range c.Environments {
-			envs[i] = cellCode(e)
+			envs[i] = mdsafe.Cell(e)
 		}
-		b.WriteString("| " + cellCode(consumerName(r, c)) + " | " + cellCode(cmp.Or(c.Owner, c.OwnerKey)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
+		b.WriteString("| " + mdsafe.Cell(consumerName(r, c)) + " | " + mdsafe.Cell(cmp.Or(c.Owner, c.OwnerKey)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
 			" | " + confidence(c.Confidence) + " |\n")
 	}
 	if more := r.ConsumersTotal - len(r.Consumers); more > 0 {
@@ -591,9 +596,9 @@ func changeBullets(c *Changes) string {
 		total int
 	}{{"✕ **Breaking:**", c.Breaking, c.BreakingTotal}, {"✓ Compatible:", c.Compatible, c.CompatibleTotal}, {"? Unknown:", c.Unknown, c.UnknownTotal}} {
 		for _, ch := range g.cs {
-			b.WriteString("- " + g.label + " " + mdCode(ch.Path) + " " + ch.Type)
+			b.WriteString("- " + g.label + " " + mdsafe.Code(ch.Path) + " " + ch.Type)
 			if ch.Reason != "" {
-				b.WriteString(" · " + mdCode(ch.Reason))
+				b.WriteString(" · " + mdsafe.Code(ch.Reason))
 			}
 			b.WriteString("\n")
 		}
@@ -622,7 +627,7 @@ func readinessDetails(r Row) string {
 	var b strings.Builder
 	b.WriteString("\n<details>\n<summary><b>Readiness and compliance</b> · " + strings.Join(summary, " · ") + "</summary>\n\n| Check | Before | After |\n|---|---|---|\n")
 	for _, c := range r.Readiness.Checks {
-		b.WriteString("| " + cellCode(c.Name) + " | " + cellCode(c.Before) + " | " + cellCode(c.After) + " |\n")
+		b.WriteString("| " + mdsafe.Cell(c.Name) + " | " + mdsafe.Cell(c.Before) + " | " + mdsafe.Cell(c.After) + " |\n")
 	}
 	b.WriteString("\n</details>\n")
 	return b.String()
@@ -636,11 +641,11 @@ func promotionsLine(p *Plan, r Row) string {
 		return ""
 	}
 	if p.PromotionsUnknown != "" {
-		return "? Pacto could not read the installation ladder: " + mdCode(p.PromotionsUnknown)
+		return "? Pacto could not read the installation ladder: " + mdsafe.Code(p.PromotionsUnknown)
 	}
 	rungs := make([]string, len(r.Promotions))
 	for i, pr := range r.Promotions {
-		rung := mdCode(pr.Environment)
+		rung := mdsafe.Code(pr.Environment)
 		if pr.Production && slices.ContainsFunc(pr.Gates, func(g Gate) bool { return g.Met == nil }) {
 			rung += " ⏸ **needs approval**"
 		}
@@ -651,7 +656,7 @@ func promotionsLine(p *Plan, r Row) string {
 			}
 			rung += sep + gateMarkOf(g.Met) + " " + gateName(g.Name)
 			if g.Detail != "" {
-				rung += " " + mdCode(g.Detail)
+				rung += " " + mdsafe.Code(g.Detail)
 			}
 		}
 		rungs[i] = rung
@@ -677,7 +682,7 @@ func gateName(name string) string {
 	if slices.Contains([]string{GateImpact, GateReadiness, GateApprovals, GateChangeWindow}, name) {
 		return name
 	}
-	return mdCode(name)
+	return mdsafe.Code(name)
 }
 
 // score is a readiness score, "—" for a side that declares none.
@@ -694,11 +699,11 @@ func refusalsDetails(r Row) string {
 	var b strings.Builder
 	b.WriteString("\n<details>\n<summary><b>Refusals</b> · " + strconv.Itoa(max(r.RefusalsTotal, len(r.Refusals))) + "</summary>\n\n")
 	for _, f := range r.Refusals {
-		b.WriteString("**" + mdCode(string(f.Code)) + "** · ")
+		b.WriteString("**" + mdsafe.Code(string(f.Code)) + "** · ")
 		if f.Subject != "" {
-			b.WriteString(mdCode(f.Subject) + ": ")
+			b.WriteString(mdsafe.Code(f.Subject) + ": ")
 		}
-		b.WriteString(mdCode(f.Message) + "\\\nNext: " + mdCode(f.CLI) + "\n\n")
+		b.WriteString(mdsafe.Code(f.Message) + "\\\nNext: " + mdsafe.Code(f.CLI) + "\n\n")
 	}
 	if more := r.RefusalsTotal - len(r.Refusals); more > 0 {
 		b.WriteString("And " + strconv.Itoa(more) + " more in the plan artifact.\n\n")
@@ -752,11 +757,6 @@ func shortSHA(c string) string {
 	return c[:7]
 }
 
-// count is "1 <noun>" or "<n> <noun>s".
-func count(n int, noun string) string {
-	return strconv.Itoa(n) + " " + plural(n, noun, noun+"s")
-}
-
 // annotations are the check-run annotations: one per suggestion at its
 // lines and one per refusal on the row's pacto.yaml.
 func annotations(p *Plan) []Annotation {
@@ -782,13 +782,13 @@ func inlines(p *Plan) []Inline {
 	var out []Inline
 	for _, r := range p.Rows {
 		for _, s := range r.Suggestions {
-			body := "**" + mdCode(s.File) + " line " + strconv.Itoa(s.Line) + "** · " + gateMark(r)
+			body := "**" + mdsafe.Code(s.File) + " line " + strconv.Itoa(s.Line) + "** · " + gateMark(r)
 			if s.Code != "" {
-				body += " " + mdCode(s.Code)
+				body += " " + mdsafe.Code(s.Code)
 			}
-			body += "\n" + mdCode(s.Message) + "\n"
+			body += "\n" + mdsafe.Code(s.Message) + "\n"
 			if s.Replace != "" {
-				f := fence(s.Replace)
+				f := mdsafe.Fence(s.Replace)
 				body += "\n" + f + "suggestion\n" + s.Replace + "\n" + f + "\n"
 			}
 			out = append(out, Inline{Path: s.File, Line: s.Line, EndLine: s.EndLine, Code: s.Code, Replace: s.Replace, Body: body})
@@ -808,13 +808,13 @@ func vulnerabilitiesLine(r Row) string {
 	}
 	in, of := "", ""
 	if v.Revision != "" {
-		in, of = " in "+mdCode(v.Revision), " of "+mdCode(v.Revision)
+		in, of = " in "+mdsafe.Code(v.Revision), " of "+mdsafe.Code(v.Revision)
 	}
 	switch v.Status {
 	case VulnAffected:
-		return fmt.Sprintf("✕ affected: %d %s%s", v.Open, plural(v.Open, "open vulnerability", "open vulnerabilities"), in)
+		return fmt.Sprintf("✕ affected: %d %s%s", v.Open, words.Plural(v.Open, "open vulnerability", "open vulnerabilities"), in)
 	case VulnNotAffected:
 		return "not affected: no open vulnerability in the scan" + of + " at " + v.LastScan.UTC().Format(time.RFC3339)
 	}
-	return "? unknown" + in + ": " + mdCode(v.Reason)
+	return "? unknown" + in + ": " + mdsafe.Code(v.Reason)
 }

@@ -225,7 +225,8 @@ func APIConfig() huma.Config {
 			// the same name in the shared OpenAPI component registry. Non-fleet
 			// types keep their default names, so existing schemas are unchanged.
 			Components: &huma.Components{
-				Schemas: huma.NewMapRegistry("#/components/schemas/", fleetSchemaNamer),
+				Schemas:         huma.NewMapRegistry("#/components/schemas/", fleetSchemaNamer),
+				SecuritySchemes: securitySchemes(),
 			},
 		},
 		OpenAPIPath:   "/openapi",
@@ -431,6 +432,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)
+	declareSecurity(api)
 }
 
 // ExportOpenAPI builds the Huma API with every operation registered — the live

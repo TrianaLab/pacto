@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // Limitation codes of an offering event.
@@ -39,8 +40,8 @@ func analyzeOfferingEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 		res.noteNameInferred(snap, p)
 	}
 	if n := q.HiddenProviders(ev.Offering); n > 0 {
-		res.partial(LimitationHiddenProviders, strconv.Itoa(n)+" "+plural(n, "provider", "providers")+" of "+ev.Offering+
-			" you may not see "+plural(n, "is", "are")+" not analyzed, so "+plural(n, "its", "their")+" consumers are not listed")
+		res.partial(LimitationHiddenProviders, strconv.Itoa(n)+" "+words.Plural(n, "provider", "providers")+" of "+ev.Offering+
+			" you may not see "+words.Plural(n, "is", "are")+" not analyzed, so "+words.Plural(n, "its", "their")+" consumers are not listed")
 	}
 	observed := res.eventObserved(snap, opts)
 	rows := []AffectedConsumer{}
@@ -189,5 +190,5 @@ func (r *Result) providersNote() string {
 	for i, k := range r.Providers {
 		_, names[i] = fleet.ParseServiceKey(fleet.ServiceKey(k))
 	}
-	return " (" + plural(len(names), "provider ", "providers ") + strings.Join(names, ", ") + ")"
+	return " (" + words.Plural(len(names), "provider ", "providers ") + strings.Join(names, ", ") + ")"
 }

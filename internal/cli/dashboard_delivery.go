@@ -24,6 +24,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/boundedmap"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -87,8 +88,8 @@ type dashboardIdentity struct {
 	selfAuthTime string
 	selfAt       time.Time
 
-	// probe guards the discovery answer; mu guards revisions. A slow cluster
-	// never holds up describe.
+	// probe guards the discovery answer. A slow cluster never holds up
+	// describe.
 	probe     sync.Mutex
 	checked   time.Time
 	installed bool
@@ -97,8 +98,7 @@ type dashboardIdentity struct {
 	// (see servedVersion); nil until asked.
 	version map[string]string
 
-	mu        sync.Mutex
-	revisions map[string]delivery.Revision
+	revisions boundedmap.Map[string, delivery.Revision]
 	// members reads the hub's members' plans and refusals; nil on a host
 	// that reads no members.
 	members *memberDelivery
@@ -357,26 +357,17 @@ func (id *dashboardIdentity) sharedReads() *sharedReads {
 const callerQPS = 100
 
 // describe caches what a digest carries: a digest never changes.
-// ponytail: a bounded map reset when full; an LRU if dashboards ever cycle
-// through more than maxRevisions digests.
 const maxRevisions = 1024
 
 func (id *dashboardIdentity) describe(ctx context.Context, d *app.Delivery, stage *delivery.StageObject, digest string) delivery.Revision {
 	key := stage.Spec.ApplyRef.Name + "/" + stage.Metadata.Namespace + "@" + digest
-	id.mu.Lock()
-	r, ok := id.revisions[key]
-	id.mu.Unlock()
+	r, ok := id.revisions.Get(key)
 	if ok {
 		return r
 	}
 	r = d.Describe(ctx, stage, digest)
 	if r.Bundle != nil || r.NoContract {
-		id.mu.Lock()
-		if len(id.revisions) >= maxRevisions {
-			id.revisions = map[string]delivery.Revision{}
-		}
-		id.revisions[key] = r
-		id.mu.Unlock()
+		id.revisions.Put(key, r, maxRevisions)
 	}
 	return r
 }

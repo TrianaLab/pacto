@@ -198,7 +198,7 @@ func TestJoinStatesKeyChangedIsPending(t *testing.T) {
 	j := goodJoin(t)
 	rotated := goodJoin(t)
 	st := one(t, cand(memberUID, "eu-prod", rotated), delivery.JoinRecords{Verified: []delivery.VerifiedJoin{rec(j, delivery.JoinApprove, 1)}})
-	if st.State != delivery.JoinPending || !strings.Contains(st.Reason, "the key changed from sha256:"+j.KeyID[:12]+" since oidc:alice@acme.com approved it on 2026-11-20") {
+	if st.State != delivery.JoinPending || !strings.Contains(st.Reason, "the key changed from sha256:"+j.KeyID[:12]+"… since oidc:alice@acme.com approved it on 2026-11-20") {
 		t.Fatalf("%+v", st)
 	}
 }

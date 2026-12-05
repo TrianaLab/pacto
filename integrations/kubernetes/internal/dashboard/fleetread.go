@@ -11,6 +11,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -49,20 +50,18 @@ type FleetReadMinter struct {
 // mint is logged and retried at the next check. It defines no
 // NeedLeaderElection, so the manager runs it on the elected replica only.
 func (m *FleetReadMinter) Start(ctx context.Context) error {
-	return m.run(ctx, time.NewTicker(fleetReadCheckEvery).C)
+	return m.run(ctx, nil)
 }
 
-func (m *FleetReadMinter) run(ctx context.Context, tick <-chan time.Time) error {
-	for {
+func (m *FleetReadMinter) run(ctx context.Context, tick component.Ticker) error {
+	mint := func(ctx context.Context) {
 		if err := m.Mint(ctx); err != nil {
 			logf.FromContext(ctx).Error(err, "Failed to mint the fleet-read token", "secret", m.Namespace+"/"+m.Secret)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick:
-		}
 	}
+	mint(ctx)
+	component.Every(ctx, fleetReadCheckEvery, tick, nil, mint)
+	return nil
 }
 
 // Mint writes a fresh token into the Secret when it holds none, its expiry

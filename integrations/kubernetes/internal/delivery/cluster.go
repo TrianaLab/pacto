@@ -38,6 +38,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -428,15 +429,8 @@ func pinsIdentity(obj map[string]any) bool {
 // digest: Flux names the revision it verified in the condition's message, and
 // a revision whose signature fails never becomes the artifact.
 func sourceVerified(obj map[string]any, digest string) bool {
-	conds, _, _ := unstructured.NestedSlice(obj, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		msg, _ := m["message"].(string)
-		if m["type"] == "SourceVerified" && m["status"] == statusTrue && digest != "" && strings.Contains(msg, digest) {
-			return true
-		}
-	}
-	return false
+	c := ucond.ByType(obj)["SourceVerified"]
+	return c.Status == statusTrue && digest != "" && strings.Contains(c.Message, digest)
 }
 
 // host is the registry host of the apply repository.
@@ -511,23 +505,54 @@ func (a fluxApplier) applied(ctx context.Context, c Cluster, ns, digest string) 
 // empty msg is a success, failed a confirmed failure and anything else says
 // why it is "not yet".
 func kustomizationApplied(k *unstructured.Unstructured, digest string) (failed bool, msg string) {
-	ready, reason, message := readyCondition(k.Object)
 	applied, _, _ := unstructured.NestedString(k.Object, "status", "lastAppliedRevision")
 	attempted, _, _ := unstructured.NestedString(k.Object, "status", "lastAttemptedRevision")
-	switch {
-	case ready == statusTrue && delivery.RevisionDigest(applied) == digest:
+	ok, failed, msg := fluxOutcome(k, digest, fluxRevisions{kind: "Kustomization", verb: "apply", verbed: "applied",
+		done: applied, attempted: attempted, unknownIsDone: true})
+	if ok {
 		return false, ""
-	// Flux marks Ready Unknown (Progressing) at the start of every
-	// reconcile, the periodic re-apply of a revision it already applied
-	// included. That revision is still applied. Reading it as "not yet"
-	// made a Stage, which that very status patch wakes, see "not yet" on
-	// every Flux interval and never verify.
-	case ready == statusUnknown && delivery.RevisionDigest(applied) == digest && delivery.RevisionDigest(attempted) == digest:
-		return false, ""
-	case ready == statusFalse && delivery.RevisionDigest(attempted) == digest && reason != "Progressing" && reason != "DependencyNotReady":
-		return true, fmt.Sprintf("Kustomization %s failed to apply %s: %s: %s", k.GetName(), digest, reason, message)
 	}
-	return false, "Kustomization " + k.GetName() + " has not applied " + digest + " yet"
+	return failed, msg
+}
+
+// fluxRevisions is what a Flux object reports about the revision it
+// applied (done) and the one it last attempted, with the verb its messages
+// use.
+type fluxRevisions struct {
+	kind            string
+	verb, verbed    string
+	done, attempted string
+	// unknownIsDone reads Ready Unknown with done and attempted at the digest
+	// as applied. Flux marks Ready Unknown (Progressing) at the start of every
+	// reconcile, the periodic re-apply of a revision it already applied
+	// included; reading it as "not yet" made a Stage, which that very status
+	// patch wakes, see "not yet" on every Flux interval and never verify. A
+	// Kustomization's lastAppliedRevision moves only on success, so it holds
+	// there; a HelmRelease's history records failed releases too, so it
+	// never does.
+	unknownIsDone bool
+}
+
+// fluxProgress are the Ready reasons of a Flux object still working on a
+// revision: never a confirmed failure.
+var fluxProgress = map[string]bool{"Progressing": true, "ProgressingWithRetry": true, "DependencyNotReady": true}
+
+// fluxOutcome reads whether the Flux object u applied digest: ok is a
+// confirmed success (Ready True with done at digest), failed a confirmed
+// failure (Ready False after an attempt at digest, for a reason other than
+// progress) and anything else is "not yet", which msg explains. A Ready
+// condition of an earlier generation counts: the promoter writes the digest
+// on the source, never the object's spec.
+func fluxOutcome(u *unstructured.Unstructured, digest string, r fluxRevisions) (ok, failed bool, msg string) {
+	ready := ucond.ByType(u.Object)[conditionReady]
+	done, attempted := delivery.RevisionDigest(r.done) == digest, delivery.RevisionDigest(r.attempted) == digest
+	switch {
+	case ready.Status == statusTrue && done, ready.Status == statusUnknown && r.unknownIsDone && done && attempted:
+		return true, false, ""
+	case ready.Status == statusFalse && attempted && !fluxProgress[ready.Reason]:
+		return false, true, fmt.Sprintf("%s %s failed to %s %s: %s: %s", r.kind, u.GetName(), r.verb, digest, ready.Reason, ready.Message)
+	}
+	return false, false, r.kind + " " + u.GetName() + " has not " + r.verbed + " " + digest + " yet"
 }
 
 // applied reads whether Argo CD applied digest: Synced and Healthy at that
@@ -558,19 +583,6 @@ func (a argoApplier) applied(_ context.Context, _ Cluster, _, digest string) (ok
 		return true, false, "", nil
 	}
 	return false, false, fmt.Sprintf("Application %s at %s is %s and %s, not Synced and Healthy yet", name, digest, syncStatus, health), nil
-}
-
-func readyCondition(obj map[string]any) (status, reason, message string) {
-	conds, _, _ := unstructured.NestedSlice(obj, "status", "conditions")
-	for _, c := range conds {
-		m, _ := c.(map[string]any)
-		if m["type"] == conditionReady {
-			status, _ = m["status"].(string)
-			reason, _ = m["reason"].(string)
-			message, _ = m["message"].(string)
-		}
-	}
-	return status, reason, message
 }
 
 // describe reads what digest carries on a Stage's own apply repository. The

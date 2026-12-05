@@ -130,7 +130,7 @@ func (r *EnvironmentReconciler) switchSource(ctx context.Context, op *dv1.Operat
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, err := r.readState(ctx)
+	s, err := r.store().readState(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +154,7 @@ func (r *EnvironmentReconciler) switchSource(ctx context.Context, op *dv1.Operat
 		if declares != delivery.AdoptionOCI {
 			return string(refusal.Unplannable) + ": " + what + " no longer declares " + delivery.AnnotationDelivery + ": " + delivery.DeliveryOCI + ", so Pacto switches nothing", nil
 		}
-		return "", r.adoptSource(ctx, &s, rec, u, op, stage)
+		return "", r.sourceSwitch().adoptSource(ctx, &s, rec, u, op, stage)
 	}
 	switch {
 	case declares == delivery.AdoptionOCI:
@@ -162,17 +162,36 @@ func (r *EnvironmentReconciler) switchSource(ctx context.Context, op *dv1.Operat
 	case op.Spec.Source.To != rec.Source:
 		return string(refusal.AdoptionSourceMismatch) + ": the release returns to " + op.Spec.Source.To.URL + " but Pacto recorded " + rec.Source.URL, nil
 	}
-	return "", r.releaseSource(ctx, &s, i, u, stage)
+	return "", r.sourceSwitch().releaseSource(ctx, &s, i, u, stage)
+}
+
+// sourceSwitch writes an approved adopt or release to the declared object: the switched source, the pointer and
+// trusted root a Flux switch needs, and the private state recording them.
+type sourceSwitch struct {
+	client      client.Client
+	reader      client.Reader
+	store       stateStore
+	trustedRoot []byte
+	// insecure are the registry hosts a pointer reaches over plain HTTP.
+	insecure []string
+	// pointer is the pointer input the last adoption pass read for a Stage, nil when none did.
+	pointer func(types.NamespacedName) *delivery.FluxApplierInput
+}
+
+// sourceSwitch is the reconciler's source switch, over its client, state store, trusted root and adoption reads.
+func (r *EnvironmentReconciler) sourceSwitch() sourceSwitch {
+	return sourceSwitch{client: r.Client, reader: r.APIReader, store: r.store(), trustedRoot: r.TrustedRoot,
+		insecure: r.RecordOptions.Insecure, pointer: r.adopted.pointer}
 }
 
 // adoptSource switches u to the bundle: an Argo CD Application in one patch,
 // a Flux object onto the pointer Pacto creates first, beside its trusted root.
-func (r *EnvironmentReconciler) adoptSource(ctx context.Context, s *managedState, rec *recordedSource, u *unstructured.Unstructured, op *dv1.Operation, stage *dv1.Stage) error {
+func (r sourceSwitch) adoptSource(ctx context.Context, s *managedState, rec *recordedSource, u *unstructured.Unstructured, op *dv1.Operation, stage *dv1.Stage) error {
 	to := op.Spec.Source.To
 	meta := map[string]any{"labels": map[string]any{delivery.ApplyRefLabel: stage.Name}}
 	if rec.Object.Kind == delivery.KindApplication {
 		meta["annotations"] = map[string]any{"argocd.argoproj.io/refresh": "normal"}
-		return mergePatch(ctx, r.Client, u, map[string]any{"metadata": meta,
+		return mergePatch(ctx, r.client, u, map[string]any{"metadata": meta,
 			"spec": map[string]any{"source": map[string]any{"repoURL": to.URL, "targetRevision": to.Revision, "path": to.Path}}})
 	}
 	if err := r.ensurePointer(ctx, s, rec, stage, to); err != nil {
@@ -183,14 +202,14 @@ func (r *EnvironmentReconciler) adoptSource(ctx context.Context, s *managedState
 	if rec.Object.Kind == delivery.KindHelmRelease {
 		spec = map[string]any{"chartRef": ref, "chart": nil}
 	}
-	return mergePatch(ctx, r.Client, u, map[string]any{"metadata": meta, "spec": spec})
+	return mergePatch(ctx, r.client, u, map[string]any{"metadata": meta, "spec": spec})
 }
 
 // ensurePointer creates the pointer OCIRepository of a Flux switch at the
 // approved digest, verifying the accepted publisher against the trusted root
 // when one is set, and records its UID; one Pacto created already is kept.
-func (r *EnvironmentReconciler) ensurePointer(ctx context.Context, s *managedState, rec *recordedSource, stage *dv1.Stage, to delivery.SourceRef) error {
-	in := r.adoptPointer(client.ObjectKeyFromObject(stage))
+func (r sourceSwitch) ensurePointer(ctx context.Context, s *managedState, rec *recordedSource, stage *dv1.Stage, to delivery.SourceRef) error {
+	in := r.pointer(client.ObjectKeyFromObject(stage))
 	if in == nil {
 		return errors.New("the adoption pass has not read the publisher the pointer of Stage " + stage.Name + " verifies yet")
 	}
@@ -199,13 +218,13 @@ func (r *EnvironmentReconciler) ensurePointer(ctx context.Context, s *managedSta
 	// environment, as ensureAppliers places an applier.
 	in.URL, in.Environment, in.Namespace = to.URL, stage.Spec.Environment, stage.Namespace
 	host, _, _ := strings.Cut(delivery.RepoFromURL(in.URL), "/")
-	in.Insecure = slices.Contains(r.RecordOptions.Insecure, host)
-	if len(r.TrustedRoot) > 0 {
-		if why := r.ensureTrustedRoot(ctx, s, stage.Namespace); why != "" {
+	in.Insecure = slices.Contains(r.insecure, host)
+	if len(r.trustedRoot) > 0 {
+		if why := r.store.ensureTrustedRoot(ctx, s, stage.Namespace); why != "" {
 			return errors.New(why)
 		}
 		in.TrustedRootSecret = delivery.TrustedRootSecretName
-		if err := r.writeState(ctx, *s); err != nil {
+		if err := r.store.writeState(ctx, *s); err != nil {
 			return err
 		}
 	}
@@ -214,7 +233,7 @@ func (r *EnvironmentReconciler) ensurePointer(ctx context.Context, s *managedSta
 	unstructured.RemoveNestedField(ptr.Object, "spec", "suspend")
 	cur := &unstructured.Unstructured{}
 	cur.SetGroupVersionKind(gvkOCIRepository)
-	err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(ptr), cur)
+	err := r.reader.Get(ctx, client.ObjectKeyFromObject(ptr), cur)
 	switch {
 	case err == nil && rec.Pointer != "" && cur.GetUID() == rec.Pointer:
 		return nil
@@ -223,24 +242,24 @@ func (r *EnvironmentReconciler) ensurePointer(ctx context.Context, s *managedSta
 	case !apierrors.IsNotFound(err):
 		return err
 	}
-	if err := r.Client.Create(ctx, ptr); err != nil {
+	if err := r.client.Create(ctx, ptr); err != nil {
 		return err
 	}
 	rec.Pointer = ptr.GetUID()
-	return r.writeState(ctx, *s)
+	return r.store.writeState(ctx, *s)
 }
 
 // releaseSource restores the spec fields recorded for s.Sources[i] on u,
 // drops the apply-ref label, deletes the pointer Pacto created and forgets
 // the recorded source, so the pass raises no second release.
-func (r *EnvironmentReconciler) releaseSource(ctx context.Context, s *managedState, i int, u *unstructured.Unstructured, stage *dv1.Stage) error {
+func (r sourceSwitch) releaseSource(ctx context.Context, s *managedState, i int, u *unstructured.Unstructured, stage *dv1.Stage) error {
 	rec := s.Sources[i]
 	meta := map[string]any{"labels": map[string]any{delivery.ApplyRefLabel: nil}}
 	if rec.Object.Kind == delivery.KindApplication {
 		meta["annotations"] = map[string]any{"argocd.argoproj.io/refresh": "normal"}
 	}
 	if u.GetLabels()[delivery.ApplyRefLabel] != "" || isSwitched(rec.Object.Kind, u) {
-		if err := mergePatch(ctx, r.Client, u, map[string]any{"metadata": meta, "spec": rec.Spec}); err != nil {
+		if err := mergePatch(ctx, r.client, u, map[string]any{"metadata": meta, "spec": rec.Spec}); err != nil {
 			return err
 		}
 	}
@@ -250,15 +269,15 @@ func (r *EnvironmentReconciler) releaseSource(ctx context.Context, s *managedSta
 		}
 	}
 	s.Sources = slices.Delete(s.Sources, i, i+1)
-	return r.writeState(ctx, *s)
+	return r.store.writeState(ctx, *s)
 }
 
 // deletePointer deletes the pointer of stage when it is still the one
 // Pacto created (uid): one someone recreated under the name is left.
-func (r *EnvironmentReconciler) deletePointer(ctx context.Context, stage *dv1.Stage, uid types.UID) error {
+func (r sourceSwitch) deletePointer(ctx context.Context, stage *dv1.Stage, uid types.UID) error {
 	ptr := &unstructured.Unstructured{}
 	ptr.SetGroupVersionKind(gvkOCIRepository)
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: stage.Namespace, Name: stage.Spec.ApplyRef.Name}, ptr)
+	err := r.reader.Get(ctx, client.ObjectKey{Namespace: stage.Namespace, Name: stage.Spec.ApplyRef.Name}, ptr)
 	switch {
 	case apierrors.IsNotFound(err):
 		return nil
@@ -267,5 +286,5 @@ func (r *EnvironmentReconciler) deletePointer(ctx context.Context, stage *dv1.St
 	case ptr.GetUID() != uid:
 		return nil
 	}
-	return client.IgnoreNotFound(r.Client.Delete(ctx, ptr, client.Preconditions{UID: &uid}))
+	return client.IgnoreNotFound(r.client.Delete(ctx, ptr, client.Preconditions{UID: &uid}))
 }

@@ -2,7 +2,7 @@ package memberlink
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 )
 
 // Reconnect backoff: doubling from backoffBase up to backoffMax, each wait
@@ -37,7 +39,7 @@ type MemberOptions struct {
 	// Cluster is this cluster's UID and KeyID the ID of Key, its approved
 	// installation key.
 	Cluster, KeyID string
-	Key            ed25519.PrivateKey
+	Key            crypto.Signer
 	// Answer reviews one request in this cluster.
 	Answer func(context.Context, Review) Answer
 	Logger *slog.Logger
@@ -154,7 +156,10 @@ func (m *Member) hello(w *writer, host string) error {
 		return err
 	}
 	_ = w.ws.SetReadDeadline(time.Time{})
-	sig := ed25519.Sign(m.opts.Key, SignedMessage(host, c.Nonce, m.opts.Cluster))
+	sig, err := evidenceenvelope.SignMessage(m.opts.Key, SignedMessage(host, c.Nonce, m.opts.Cluster))
+	if err != nil {
+		return err
+	}
 	return w.send(Hello{Type: frameHello, Cluster: m.opts.Cluster, KeyID: m.opts.KeyID, Signature: base64.RawURLEncoding.EncodeToString(sig)})
 }
 

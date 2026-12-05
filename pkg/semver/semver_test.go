@@ -66,3 +66,20 @@ func TestCompare(t *testing.T) {
 		})
 	}
 }
+
+func TestParseModes(t *testing.T) {
+	for in, want := range map[string][2]bool{ // {lenient, strict}
+		"1.2":        {true, false},
+		"v1":         {true, false},
+		"v1.0.0":     {true, false},
+		"1.0.0-rc.1": {true, true},
+		"1.0.0":      {true, true},
+		"latest":     {false, false},
+	} {
+		_, le := Parse(in, Lenient)
+		_, se := Parse(in, Strict)
+		if (le == nil) != want[0] || (se == nil) != want[1] {
+			t.Errorf("Parse(%q): lenient ok=%v strict ok=%v, want %v", in, le == nil, se == nil, want)
+		}
+	}
+}

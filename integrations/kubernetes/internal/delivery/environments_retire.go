@@ -16,11 +16,10 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -88,20 +87,37 @@ func (s *managedState) drop(gone managedObject) {
 	}
 }
 
+// retirer retires the managed Stages whose environment stopped being desired, with what Pacto created for them
+// (deleted through the state store), and reports the environment events a pass records.
+type retirer struct {
+	client   client.Client
+	store    stateStore
+	now      func() time.Time
+	after    time.Duration // the grace, EnvironmentReconciler.after
+	events   record.EventRecorder
+	cdEvents *Events
+}
+
+// retirer is the reconciler's retirer, over its client, clock, grace and event sinks.
+func (r *EnvironmentReconciler) retirer() retirer {
+	return retirer{client: r.Client, store: r.store(), now: r.Now, after: r.RetireAfter, events: r.Events,
+		cdEvents: r.CDEvents}
+}
+
 // emitFromState reports events, once the state that records them is written:
 // the Kubernetes Event on the Stage, or on its namespace when the Stage is
 // gone, and the CDEvent.
 // ponytail: a promoter that stops between the state write and here loses
 // those events; it never reports one twice.
-func (r *EnvironmentReconciler) emitFromState(ctx context.Context, events []envEvent) {
+func (r retirer) emitFromState(ctx context.Context, events []envEvent) {
 	for _, e := range events {
 		if e.created {
-			event(r.Events, e.stage, false, "EnvironmentCreated", createdMessage(e.stage))
+			event(r.events, e.stage, false, "EnvironmentCreated", createdMessage(e.stage))
 		} else {
-			event(r.Events, &corev1.Namespace{TypeMeta: metav1.TypeMeta{Kind: "Namespace", APIVersion: "v1"},
+			event(r.events, &corev1.Namespace{TypeMeta: metav1.TypeMeta{Kind: "Namespace", APIVersion: "v1"},
 				ObjectMeta: metav1.ObjectMeta{Name: e.stage.Namespace}}, false, "EnvironmentDeleted", deletedMessage(e.stage))
 		}
-		r.CDEvents.emitEnvironment(ctx, e.stage, e.created, r.Now())
+		r.cdEvents.emitEnvironment(ctx, e.stage, e.created, r.now())
 	}
 }
 
@@ -124,8 +140,8 @@ func (st *placementState) retiringSince(o managedObject, now time.Time) string {
 // retireManaged marks each managed Stage retiring or desired again, mirrored
 // in RetiringSinceAnnotation, and, on a complete pass only, retires those
 // whose grace (RetireAfter) has passed.
-func (r *EnvironmentReconciler) retireManaged(ctx context.Context, st *placementState) {
-	now := r.Now()
+func (r retirer) retireManaged(ctx context.Context, st *placementState) {
+	now := r.now()
 	for i, o := range st.state.Objects {
 		if o.Kind != kindStage {
 			continue
@@ -136,7 +152,7 @@ func (r *EnvironmentReconciler) retireManaged(ctx context.Context, st *placement
 			if since != "" {
 				v = since
 			}
-			if err := mergePatch(ctx, r.Client, st.byName[o.Namespace+"/"+o.Name], map[string]any{"metadata": map[string]any{
+			if err := mergePatch(ctx, r.client, st.byName[o.Namespace+"/"+o.Name], map[string]any{"metadata": map[string]any{
 				"annotations": map[string]any{delivery.RetiringSinceAnnotation: v}}}); err != nil {
 				st.missed = append(st.missed, "the Stage "+o.Namespace+"/"+o.Name+" could not be marked: "+err.Error())
 			}
@@ -147,7 +163,7 @@ func (r *EnvironmentReconciler) retireManaged(ctx context.Context, st *placement
 	}
 	for _, o := range slices.Clone(st.state.Objects) {
 		since, _ := time.Parse(time.RFC3339, o.RetiringSince)
-		if o.Kind == kindStage && o.RetiringSince != "" && !now.Before(delivery.RetireAt(since, r.RetireAfter)) {
+		if o.Kind == kindStage && o.RetiringSince != "" && !now.Before(delivery.RetireAt(since, r.after)) {
 			r.retire(ctx, st, o)
 		}
 	}
@@ -158,7 +174,7 @@ func (r *EnvironmentReconciler) retireManaged(ctx context.Context, st *placement
 // deployer identity: only objects whose UID the state records, never a
 // namespace or a workload. Flux's deletionPolicy Orphan keeps what they
 // applied. A delete that fails keeps s for the next pass.
-func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, s managedObject) {
+func (r retirer) retire(ctx context.Context, st *placementState, s managedObject) {
 	if held, err := r.provisionOpen(ctx, s); err != nil || held {
 		if err != nil {
 			st.missed = append(st.missed, "the Stage "+s.Namespace+"/"+s.Name+" could not be retired: "+err.Error())
@@ -166,7 +182,7 @@ func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, 
 		return
 	}
 	for _, o := range append(st.state.dependents(s), s) {
-		if err := r.deleteOwned(ctx, o); err != nil {
+		if err := r.store.deleteOwned(ctx, o); err != nil {
 			st.missed = append(st.missed, "the "+o.Kind+" "+o.Namespace+"/"+o.Name+" could not be retired: "+err.Error())
 			return
 		}
@@ -185,8 +201,8 @@ func (r *EnvironmentReconciler) retire(ctx context.Context, st *placementState, 
 //
 // ponytail: a provision the promoter has not raised yet is not waited for;
 // the grace (DefaultRetireAfter) leaves it days to raise one.
-func (r *EnvironmentReconciler) provisionOpen(ctx context.Context, s managedObject) (bool, error) {
-	ops, err := stageOps(ctx, r.Client, s.Namespace, s.Name)
+func (r retirer) provisionOpen(ctx context.Context, s managedObject) (bool, error) {
+	ops, err := stageOps(ctx, r.client, s.Namespace, s.Name)
 	return slices.ContainsFunc(ops, func(o dv1.Operation) bool {
 		return o.Spec.Type == delivery.TypeProvision && o.Status.Phase != delivery.PhaseConcluded
 	}), err
@@ -212,27 +228,6 @@ func (s managedState) dependents(stage managedObject) []managedObject {
 		}
 	}
 	return out
-}
-
-// deleteOwned deletes o when the object of that name is still the one Pacto
-// created. One gone, or replaced by another, is no longer Pacto's.
-func (r *EnvironmentReconciler) deleteOwned(ctx context.Context, o managedObject) error {
-	u := &unstructured.Unstructured{}
-	u.SetGroupVersionKind(ownedGVK(o.Kind))
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u)
-	switch {
-	case apierrors.IsNotFound(err):
-		return nil
-	case err != nil:
-		return err
-	case u.GetUID() != o.UID:
-		return nil
-	}
-	uid := o.UID
-	if err := r.Client.Delete(ctx, u, client.Preconditions{UID: &uid}); err != nil && !apierrors.IsNotFound(err) {
-		return err
-	}
-	return nil
 }
 
 // ownedGVK is the kind of an object the private state records, other than a

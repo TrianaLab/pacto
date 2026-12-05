@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -94,21 +95,15 @@ func TestForOperatorBadSettingsAreErrors(t *testing.T) {
 		!strings.Contains(err.Error(), "installation key") {
 		t.Fatalf("no key: %v", err)
 	}
-	for _, cfg := range []Config{{GateSelector: "a in (b"}, {GateNamespaceSelector: "!!"}} {
-		cfg.Registry, cfg.ClusterID, cfg.Key = "ghcr.io/acme", snapCluster, key
-		if _, err := ForOperator(cfg); err == nil || !strings.Contains(err.Error(), "--adoption-gate") {
-			t.Fatalf("bad selector: %v", err)
-		}
-	}
 }
 
-func TestForOperatorParsesGateSelectors(t *testing.T) {
+func TestForOperatorKeepsTheDeclarationScope(t *testing.T) {
 	reg := newTestRegistry(t)
 	cfg := operatorConfig(t, reg, fakeReader())
-	cfg.GateSelector, cfg.GateNamespaceSelector = "team=web", "pacto.trianalab.io/gated"
+	cfg.Scope, _ = declscope.Parse("team=web", "pacto.trianalab.io/gated")
 	p := forOperator(t, cfg)
-	if p.GateSelector.String() != "team=web" || p.GateNamespaceSelector.String() != "pacto.trianalab.io/gated" {
-		t.Fatalf("%v %v", p.GateSelector, p.GateNamespaceSelector)
+	if p.Scope.Object.String() != "team=web" || p.Scope.Namespace.String() != "pacto.trianalab.io/gated" {
+		t.Fatalf("%+v", p.Scope)
 	}
 }
 

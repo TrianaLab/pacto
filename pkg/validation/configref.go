@@ -258,16 +258,10 @@ func refNeeded(c *contract.Contract, cfg contract.Configuration, given map[strin
 	if RefValuesAllowed(c.PactoVersion) || given[cfg.Name] {
 		return true
 	}
-	repo := refRepository(cfg.Ref)
+	repo := contract.OCIRepository(cfg.Ref)
 	return slices.ContainsFunc(c.Dependencies, func(d contract.Dependency) bool {
-		return contract.IsRange(d.Compatibility) && refRepository(d.Ref) == repo
+		return contract.IsRange(d.Compatibility) && contract.OCIRepository(d.Ref) == repo
 	})
-}
-
-// refRepository is the repository a ref names, without scheme, tag or digest.
-func refRepository(ref string) string {
-	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
-	return repo
 }
 
 // EnvironmentValueNames is each configuration some environment of c gives
@@ -393,9 +387,9 @@ func checkRefValues(res *ValidationResult, path string, i int, who string, cfg c
 // compatibility the resolved provider's version is outside of. A range or
 // version that does not read is unknown and reports nothing.
 func checkRefRange(res *ValidationResult, c *contract.Contract, path string, cfg contract.Configuration, provider *contract.Contract) {
-	repo := refRepository(cfg.Ref)
+	repo := contract.OCIRepository(cfg.Ref)
 	for _, d := range c.Dependencies {
-		if d.Compatibility == "" || refRepository(d.Ref) != repo {
+		if d.Compatibility == "" || contract.OCIRepository(d.Ref) != repo {
 			continue
 		}
 		rng, err := contract.ParseRange(d.Compatibility)

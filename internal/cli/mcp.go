@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,11 +27,13 @@ import (
 	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/graph"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/openapi"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -158,7 +161,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 		"(RFC 8693); its secret comes from PACTO_MCP_EXCHANGE_CLIENT_SECRET")
 	cmd.Flags().String("exchange-audience", "pacto-cli", "with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts")
 	addClaimFlags(cmd)
-	cmd.Flags().String("base-url", "", "base URL for live invocation (overrides the OpenAPI servers[] URL)")
+	cmd.Flags().String("base-url", "", "base URL for live invocation (overrides the OpenAPI servers[] URL; a servers[] URL that reaches a loopback, private or link-local address is refused, name it here to call it)")
 	cmd.Flags().StringArray("auth", nil, "credential for a security scheme as name=value (repeatable)")
 	cmd.Flags().Bool("allow-writes", false, "expose mutating operations (POST/PUT/PATCH/DELETE) as tools")
 	cmd.Flags().Bool("allow-self-api", false, "generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's")
@@ -674,12 +677,32 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 // reach agents as curated tools, never generated ones.
 var selfComponents = []string{"pacto-dashboard", "pacto-operator", "pacto-promoter", "pacto-evidence"}
 
+// selfWriteRoutes are routes only Pacto's own API serves: the block
+// kernel's publish and the delivery operations, whose decision route
+// approves. A copy of the dashboard bundle under another service name, or
+// one that keeps only some of its routes, still declares one.
+var selfWriteRoutes = regexp.MustCompile(`/api/block/publish$|/api/delivery/operations(/|$)`)
+
+// isSelfAPI says bundle is Pacto's own: by service name, or by an OpenAPI
+// interface that serves one of Pacto's write routes (a renamed copy).
+func isSelfAPI(bundle *contract.Bundle) bool {
+	if slices.Contains(selfComponents, bundle.Contract.Service.Name) {
+		return true
+	}
+	for _, it := range capability.ToolsForContract(bundle.Contract, bundle.FS, true) {
+		if it.Doc != nil && slices.ContainsFunc(it.Doc.Operations, func(op openapi.Operation) bool { return selfWriteRoutes.MatchString(op.Path) }) {
+			return true
+		}
+	}
+	return false
+}
+
 func buildBundleMode(cmd *cobra.Command, svc *app.Service, version, ref string) (*pactomcp.BundleMode, error) {
 	bundle, err := svc.ResolveBundle(cmd.Context(), ref)
 	if err != nil {
 		return nil, err
 	}
-	if self, _ := cmd.Flags().GetBool("allow-self-api"); !self && slices.Contains(selfComponents, bundle.Contract.Service.Name) {
+	if self, _ := cmd.Flags().GetBool("allow-self-api"); !self && isSelfAPI(bundle) {
 		return nil, refusal.New(refusal.ArgumentInvalid, "bundle-ref", "Pacto's own API is served as curated tools; use pacto mcp --fleet --delivery "+
 			"(--allow-self-api generates tools from "+bundle.Contract.Service.Name+"'s OpenAPI anyway, acting with this server's credential)")
 	}

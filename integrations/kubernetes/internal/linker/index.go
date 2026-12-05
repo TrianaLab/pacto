@@ -11,8 +11,8 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/semver"
@@ -86,7 +86,7 @@ func (x *Index) Candidates(ctx context.Context, tags, imageTags []string, read R
 			if !budget() {
 				continue
 			}
-			repo, digest, _ := strings.Cut(e.Bundle, "@")
+			repo, digest := contract.SplitOCIDigest(e.Bundle)
 			got, cut, err := read.Images(ctx, repo, digest)
 			partial = partial || cut || err != nil
 			if err != nil {
@@ -127,7 +127,7 @@ func (x *Index) keepImages(bundle string, recs []publish.ImagesRecord) {
 // published to the organization.
 func (x *Index) Indexed(repo string) bool {
 	for _, e := range x.entries {
-		if r, _, _ := strings.Cut(e.Bundle, "@"); r == repo {
+		if r, _ := contract.SplitOCIDigest(e.Bundle); r == repo {
 			return true
 		}
 	}
@@ -142,7 +142,7 @@ func keep[V any](m map[string]V, k string, v V) {
 }
 
 func addCandidates(byDigest map[string][]Candidate, e orgindex.Entry, recs []publish.ImagesRecord) {
-	repo, _, _ := strings.Cut(e.Bundle, "@")
+	repo, _ := contract.SplitOCIDigest(e.Bundle)
 	for _, r := range recs {
 		for _, img := range r.Records {
 			byDigest[img.Digest] = append(byDigest[img.Digest], Candidate{

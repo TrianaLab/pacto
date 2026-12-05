@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/mldsa"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -71,6 +72,11 @@ type PublishOptions struct {
 	// planTag and planDigest are the baseline pacto ci's plan read and
 	// carried from, checked before a bundle citing a declaration publishes.
 	planTag, planDigest string
+	// FluxVerifies says a Flux OCIRepository verifies the deploy artifact:
+	// the Stage --propose names reads its candidates from one. An ML-DSA
+	// signing key is then refused (FluxSignatureUnsupported); otherwise it
+	// is a note.
+	FluxVerifies bool
 }
 
 // flagErr refuses a pull request run outside pacto ci and flag values that
@@ -182,6 +188,7 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 		checkOf("references", "dependencies", refusal.LocalReference, rejectLocalDeps(c), rejectLocalRefs(c)),
 		checkOf("lock", "pacto.lock", refusal.LockMismatch, s.verifyLockIfPresent(ctx, path, b)),
 		checkOf("build outputs", ".pactoignore", refusal.BuildOutputNotIgnored, sbomsIgnored(pub, path)))
+	in.Checks, notes = fluxSignature(ctx, tools, pub, opts.FluxVerifies, in.Checks, notes)
 	in.Preflight = preflight(ctx, env, tools, path, pub, d.programs, fsys, opts.Revision == "" && in.Revision != "", in.Revision)
 	if opts.Plan {
 		return &publish.Result{Plan: derivedFrom(publish.MakePlan(ctx, reg, in), dv), Notes: notes}, nil
@@ -325,6 +332,30 @@ func publishChecks(d *derived) []publish.Check {
 		return nil
 	}
 	return []publish.Check{{Name: "build", Passed: true, Message: d.build}}
+}
+
+// fluxSignature judges the key pub signs the deploy artifact with, adding
+// to checks or notes: Flux and cosign verify ML-DSA only experimentally,
+// so an ML-DSA key is a note, and a refused check when flux says a Flux
+// OCIRepository verifies the artifact. A keyless or classical signer, an
+// unreadable key (the signer check refuses it) or no deploy artifact adds
+// nothing.
+func fluxSignature(ctx context.Context, tools execTools, pub *contract.Publish, flux bool, checks []publish.Check, notes []string) ([]publish.Check, []string) {
+	sign := publish.SignOf(pub)
+	if pub == nil || pub.Deploy == "" || sign.Key == "" {
+		return checks, notes
+	}
+	_, p, err := tools.signing(ctx, sign)
+	if _, ml := p.Key.(*mldsa.PublicKey); err != nil || !ml {
+		return checks, notes
+	}
+	msg := "the deploy artifact is signed with the ML-DSA key " + sign.Key + ", which Flux and cosign verify only experimentally: " +
+		"sign what a Flux OCIRepository verifies with an ecdsa-p256 key (pacto key generate --algorithm ecdsa-p256)"
+	if flux {
+		return append(checks, publish.Failed("flux signature", "publish.sign.key", refusal.FluxSignatureUnsupported,
+			msg+"; the Stage --propose names reads its candidates from one")), notes
+	}
+	return checks, append(notes, upperFirst(msg))
 }
 
 // ciSource is the URL of the repository CI builds from: GitHub Actions, else

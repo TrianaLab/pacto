@@ -69,7 +69,7 @@ func TestManifestsGateUnknownAsksAPerson(t *testing.T) {
 	acceptedByCheckout(t, &in)
 	p := PlanFor(context.Background(), in)
 	if p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown ||
-		!strings.HasPrefix(p.Question, "Pacto cannot tell what sha256:bbbbbbbbbbbb applies: the chart carries a subchart: charts/x.tgz. Accept the unknown?") {
+		!strings.HasPrefix(p.Question, "Pacto cannot tell what sha256:bbbbbbbbbbbb… applies: the chart carries a subchart: charts/x.tgz. Accept the unknown?") {
 		t.Fatalf("an unread artifact asks a person: %+v", p)
 	}
 }
@@ -87,7 +87,7 @@ func TestManifestsUnknownSurvivesBreakingImpact(t *testing.T) {
 	// ships it.
 	p := PlanFor(context.Background(), inspectedInput(t, unreadInspection, &reads))
 	if p.Floor.Decision != Approve || !reflect.DeepEqual(p.Floor.Owners, control.Floor.Owners) ||
-		!strings.HasPrefix(p.Question, "Pacto cannot tell what sha256:bbbbbbbbbbbb applies: the chart carries a subchart: charts/x.tgz. ") ||
+		!strings.HasPrefix(p.Question, "Pacto cannot tell what sha256:bbbbbbbbbbbb… applies: the chart carries a subchart: charts/x.tgz. ") ||
 		!strings.Contains(p.Question, control.Question) ||
 		!slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateImpact }) {
 		t.Fatalf("the unknown inspection and the breaking impact are both asked: %+v", p)
@@ -99,8 +99,8 @@ func TestManifestsAndPublishUnknownBothAsked(t *testing.T) {
 	in := inspectedInput(t, unreadInspection, &reads)
 	in.To = Revision{Digest: dB, Err: "registry down"}
 	p := PlanFor(context.Background(), in)
-	if !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published sha256:bbbbbbbbbbbb: ") ||
-		!strings.Contains(p.Question, "registry down; and what sha256:bbbbbbbbbbbb applies: the chart carries a subchart: charts/x.tgz. Accept the unknown?") {
+	if !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published sha256:bbbbbbbbbbbb…: ") ||
+		!strings.Contains(p.Question, "registry down; and what sha256:bbbbbbbbbbbb… applies: the chart carries a subchart: charts/x.tgz. Accept the unknown?") {
 		t.Fatalf("one question names both: %q", p.Question)
 	}
 	// A refused artifact rejects even while the publication is unknown.

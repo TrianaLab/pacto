@@ -628,7 +628,7 @@ func TestAdoptPlanReadsThePassObjects(t *testing.T) {
 	stage := e.getStage()
 	envs := &EnvironmentReconciler{}
 	d := &delivery.ObjectsDiff{Unchanged: 1, Completeness: "complete"}
-	envs.keepAdoptRead(stage, d, nil)
+	envs.adopted.keep(stage, d, nil)
 	e.op.Environments = envs
 	op := opObj("a1", delivery.TypeAdopt, "", dB, adoptController)
 	op.Spec.Facet = delivery.FacetSource

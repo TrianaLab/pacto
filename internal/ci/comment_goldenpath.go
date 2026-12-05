@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v4/internal/mdsafe"
+	"github.com/trianalab/pacto/v4/pkg/words"
 )
 
 // maxUsageNames bounds the service names a usage or conflict cell lists.
@@ -12,7 +15,7 @@ const maxUsageNames = 3
 // behindLine is the one line a service behind its golden path gets, with
 // the golden paths page when the dashboard URL is set.
 func behindLine(o CommentOptions, b Behind) string {
-	s := "ⓘ Behind its golden path " + mdCode(b.GoldenPath) + " " + ver(b.Version) + " → " + ver(b.Newest) + " · " + mdCode(b.Upgrade)
+	s := "ⓘ Behind its golden path " + mdsafe.Code(b.GoldenPath) + " " + ver(b.Version) + " → " + ver(b.Newest) + " · " + mdsafe.Code(b.Upgrade)
 	if d := linkURL(o.DashboardURL); d != "" {
 		s += " · [Plan the upgrade](" + linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths") + ")"
 	}
@@ -41,11 +44,11 @@ func goldenHeading(g GoldenPathChange) string {
 	for _, u := range g.Usage {
 		n += u.Services
 	}
-	created := count(n, "service") + " created from it"
+	created := words.Count(n, "service", "services") + " created from it"
 	if g.unchecked(UncheckedUsage) {
 		created = "services created from it unknown"
 	}
-	return "⚠ Golden path " + mdCode(g.Name) + " " + ver(g.From) + " → " + ver(g.To) + " · " + created
+	return "⚠ Golden path " + mdsafe.Code(g.Name) + " " + ver(g.From) + " → " + ver(g.To) + " · " + created
 }
 
 // goldenBadges are the variables, upgrade and template files badges.
@@ -70,7 +73,7 @@ func goldenBadges(g GoldenPathChange) string {
 		if g.Conflicted > 0 {
 			colour = colourAmber
 		}
-		upgrade = badge("upgrade", strconv.Itoa(g.Sampled-g.Conflicted)+" clean · "+count(g.Conflicted, "conflict"), colour)
+		upgrade = badge("upgrade", strconv.Itoa(g.Sampled-g.Conflicted)+" clean · "+words.Count(g.Conflicted, "conflict", "conflicts"), colour)
 	}
 	files := badge("template files", "none sensitive", colourGreen)
 	if len(g.Sensitive) > 0 {
@@ -85,7 +88,7 @@ func total(n int, cs []Change) int { return max(n, len(cs)) }
 // goldenSentence says what the revision changes for new and existing
 // services.
 func goldenSentence(g GoldenPathChange) string {
-	s := "This revision changes " + count(len(g.Files), "template file")
+	s := "This revision changes " + words.Count(len(g.Files), "template file", "template files")
 	if len(g.OfferingsAdded) > 0 {
 		s += ", adds " + codeList(g.OfferingsAdded, len(g.OfferingsAdded))
 	}
@@ -95,7 +98,7 @@ func goldenSentence(g GoldenPathChange) string {
 	s += "."
 	if g.Variables != nil {
 		if n := total(g.Variables.BreakingTotal, g.Variables.Breaking); n > 0 {
-			s += " " + plural(n, "One variable becomes", strconv.Itoa(n)+" variables become") +
+			s += " " + words.Plural(n, "One variable becomes", strconv.Itoa(n)+" variables become") +
 				" stricter, so `pacto init --from` calls that no longer fit are refused with `ParameterOutOfRange`."
 		}
 	}
@@ -136,7 +139,7 @@ func usageTable(g GoldenPathChange) string {
 		if u.Revision == g.To {
 			after = "current"
 		}
-		b.WriteString("| " + cellCode(u.Revision) + " | " + cell + " | " + after + " |\n")
+		b.WriteString("| " + mdsafe.Cell(u.Revision) + " | " + cell + " | " + after + " |\n")
 	}
 	return b.String()
 }
@@ -146,7 +149,7 @@ func codeList(names []string, n int) string {
 	shown := names[:min(len(names), maxUsageNames)]
 	out := make([]string, len(shown))
 	for i, s := range shown {
-		out[i] = cellCode(s)
+		out[i] = mdsafe.Cell(s)
 	}
 	s := strings.Join(out, ", ")
 	if more := n - len(shown); more > 0 {
@@ -162,17 +165,17 @@ func upgradeSection(g GoldenPathChange) string {
 	b.WriteString("\n### What the upgrade would do for them\n\n```mermaid\nflowchart LR\n")
 	fmt.Fprintf(&b, "  G[\"%s\"]:::path\n", mermaidLabel(g.Name+" "+g.To))
 	if clean := g.Sampled - g.Conflicted; clean > 0 {
-		fmt.Fprintf(&b, "  A[\"%s · merge cleanly\"]:::ok\n  G --> A\n", count(clean, "service"))
+		fmt.Fprintf(&b, "  A[\"%s · merge cleanly\"]:::ok\n  G --> A\n", words.Count(clean, "service", "services"))
 	}
 	if g.Conflicted > 0 {
-		fmt.Fprintf(&b, "  B[\"%s · conflict\"]:::warn\n  G --> B\n", count(g.Conflicted, "service"))
+		fmt.Fprintf(&b, "  B[\"%s · conflict\"]:::warn\n  G --> B\n", words.Count(g.Conflicted, "service", "services"))
 	}
 	b.WriteString("  classDef path fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b\n" +
 		"  classDef ok fill:#dcfce7,stroke:#15803d,color:#052e16\n" +
 		"  classDef warn fill:#fef9c3,stroke:#a16207,color:#422006\n```\n\n")
 	b.WriteString("Sampled with a three-way merge (recorded revision → " + ver(g.To) + " → each repository)")
 	if g.Total > g.Sampled {
-		b.WriteString(" over " + strconv.Itoa(g.Sampled) + " of " + count(g.Total, "service"))
+		b.WriteString(" over " + strconv.Itoa(g.Sampled) + " of " + words.Count(g.Total, "service", "services"))
 	}
 	b.WriteString(". Pacto never pushes: each team runs the upgrade and reviews it.\n")
 	if len(g.Files) > 0 {
@@ -182,7 +185,7 @@ func upgradeSection(g GoldenPathChange) string {
 			if len(f.ConflictNames) > 0 {
 				conflict += " · " + codeList(f.ConflictNames, f.Conflict)
 			}
-			b.WriteString("| " + cellCode(f.Path) + " | " + strconv.Itoa(f.Clean) + " | " + conflict + " |\n")
+			b.WriteString("| " + mdsafe.Cell(f.Path) + " | " + strconv.Itoa(f.Clean) + " | " + conflict + " |\n")
 		}
 	}
 	return b.String()
@@ -196,11 +199,11 @@ func safetySection(g GoldenPathChange) string {
 		b.WriteString("- ✓ No sensitive template file changes.\n")
 	}
 	for _, f := range g.Sensitive {
-		b.WriteString("- ⚠ **" + mdCode(string(f.Code)) + "** · ")
+		b.WriteString("- ⚠ **" + mdsafe.Code(string(f.Code)) + "** · ")
 		if f.Subject != "" {
-			b.WriteString(mdCode(f.Subject) + ": ")
+			b.WriteString(mdsafe.Code(f.Subject) + ": ")
 		}
-		b.WriteString(mdCode(f.Message) + "\n")
+		b.WriteString(mdsafe.Code(f.Message) + "\n")
 	}
 	return b.String()
 }
@@ -220,8 +223,8 @@ func newFilesDetails(g GoldenPathChange) string {
 		t.WriteString(strings.NewReplacer("\r", " ", "\n", " ").Replace(line) + "\n")
 	}
 	text := t.String()
-	fc := fence(text)
-	return "\n<details>\n<summary><b>Files a new service gets</b> · " + count(len(g.NewServiceFiles), "file") + "</summary>\n\n" +
+	fc := mdsafe.Fence(text)
+	return "\n<details>\n<summary><b>Files a new service gets</b> · " + words.Count(len(g.NewServiceFiles), "file", "files") + "</summary>\n\n" +
 		fc + "text\n" + text + fc + "\n\n</details>\n"
 }
 
@@ -237,13 +240,13 @@ func upgradeDetails(o CommentOptions, g GoldenPathChange) string {
 		}
 	}
 	cmdText := "pacto block plan golden-path/" + service + " --upgrade-origin --dir <checkout of " + service + ">\n"
-	f := fence(cmdText)
+	f := mdsafe.Fence(cmdText)
 	s := "\n<details>\n<summary><b>Plan the upgrade for one service</b></summary>\n\n" + f + "text\n" + cmdText + f + "\n"
 	if d := linkURL(o.DashboardURL); d != "" {
 		prompt := "Connect to Pacto over MCP (" + strings.TrimSuffix(d, "/") + "/mcp). For service " + service + ", call\n" +
 			"pacto_block_plan with upgrade_origin to " + g.To + ", apply the clean files, show me the\n" +
 			"conflicts side by side, run pacto_check, and open a pull request for the owners.\n"
-		pf := fence(prompt)
+		pf := mdsafe.Fence(prompt)
 		s += "\nAgent prompt:\n\n" + pf + "text\n" + prompt + pf + "\n"
 	}
 	return s + "\n</details>\n"

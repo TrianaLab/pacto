@@ -166,18 +166,10 @@ func readerOff(e detect.Entry, running bool) detect.Entry {
 // Start implements manager.Runnable. Runnables default to leader election,
 // so only the leader writes. Sync never fails, so neither does Start.
 func (d *Detector) Start(ctx context.Context) error {
-	_ = d.Sync(ctx)
-	t := time.NewTicker(cmp.Or(d.Interval, component.DefaultInterval))
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		case <-d.Wake: // a nil Wake never fires
-		}
-		_ = d.Sync(ctx)
-	}
+	sync := func(ctx context.Context) { _ = d.Sync(ctx) }
+	sync(ctx)
+	component.Every(ctx, d.Interval, nil, d.Wake, sync)
+	return nil
 }
 
 // Sync detects once and writes the ConfigMap. It always returns nil: a failed

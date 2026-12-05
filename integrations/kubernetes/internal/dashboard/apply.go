@@ -163,6 +163,7 @@ func authEnv(cfg Config) []*corev1ac.EnvVarApplyConfiguration {
 	// only when the install chose anonymous access.
 	if a.AllowAnonymous && a.IssuerURL == "" && !a.TokenLogin {
 		add("PACTO_DASHBOARD_ALLOW_ANONYMOUS", "true")
+		add("PACTO_DASHBOARD_ALLOWED_HOSTS", a.AllowedHosts)
 	}
 	if a.mcpServed() {
 		add("PACTO_DASHBOARD_MCP", "true")
@@ -448,6 +449,7 @@ func deploymentAC(cfg Config) runtime.ApplyConfiguration {
 				WithLabels(Labels()).
 				WithSpec(corev1ac.PodSpec().
 					WithServiceAccountName(Name).
+					WithImagePullSecrets(component.PullSecrets(cfg.ImagePullSecrets)...).
 					WithSecurityContext(
 						corev1ac.PodSecurityContext().
 							WithRunAsNonRoot(true).

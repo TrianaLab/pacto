@@ -46,6 +46,28 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --dashboard-token-login
 
+  - it: an anonymous dashboard answers only on its Ingress and HTTPRoute names
+    template: templates/deployment.yaml
+    set:
+      dashboard.auth.tokenSignIn.enabled: false
+      dashboard.auth.allowAnonymous: true
+      dashboard.ingress: {enabled: true, hosts: [{host: dash.example, paths: [{path: /, pathType: Prefix}]}, {host: dash.example}]}
+      dashboard.httpRoute: {enabled: true, hostnames: [pacto.corp.example]}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --dashboard-allowed-hosts=dash.example,pacto.corp.example
+
+  - it: an anonymous dashboard with no Ingress or HTTPRoute names no extra host
+    template: templates/deployment.yaml
+    set:
+      dashboard.auth.tokenSignIn.enabled: false
+      dashboard.auth.allowAnonymous: true
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[-1]
+          pattern: allowed-hosts
+
   - it: renders no anonymous flag with an issuer, even with allowAnonymous true
     template: templates/deployment.yaml
     set:

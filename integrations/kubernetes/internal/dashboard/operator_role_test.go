@@ -92,3 +92,39 @@ func TestClusterRoleListsGitOpsObjects(t *testing.T) {
 		}
 	}
 }
+
+// TestOperatorRBACWritesOnlyTheDashboardsOwn: the operator's write on
+// ClusterRoles and ClusterRoleBindings is limited to the dashboard's own by
+// name, and it holds no escalate, bind or impersonate, so the apiserver lets it
+// grant nothing it does not already hold and touch no other role.
+func TestOperatorRBACWritesOnlyTheDashboardsOwn(t *testing.T) {
+	raw, err := os.ReadFile("../../config/rbac/role.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen bool
+	for doc := range strings.SplitSeq(string(raw), "\n---\n") {
+		var r rbacv1.ClusterRole
+		if err := yaml.Unmarshal([]byte(doc), &r); err != nil {
+			t.Fatal(err)
+		}
+		for _, rule := range r.Rules {
+			for _, v := range rule.Verbs {
+				if v == "escalate" || v == "bind" || v == "impersonate" || v == "*" {
+					t.Errorf("%s holds %s on %v", r.Name, v, rule.Resources)
+				}
+			}
+			if !slices.Contains(rule.APIGroups, rbacv1.GroupName) ||
+				!slices.Contains(rule.Resources, "clusterroles") && !slices.Contains(rule.Resources, "clusterrolebindings") {
+				continue
+			}
+			seen = true
+			if !slices.Equal(rule.ResourceNames, []string{Name}) {
+				t.Errorf("%s: %v on %v is not limited to %s by name", r.Name, rule.Verbs, rule.Resources, Name)
+			}
+		}
+	}
+	if !seen {
+		t.Fatal("no rule on rbac.authorization.k8s.io on clusterroles in config/rbac/role.yaml: the dashboard ClusterRole cannot be applied")
+	}
+}

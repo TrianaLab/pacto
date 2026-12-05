@@ -535,19 +535,6 @@ func TestLinkerStartStopsOnCancel(t *testing.T) {
 	}
 }
 
-func TestRefRepository(t *testing.T) {
-	for in, want := range map[string]string{
-		"oci://reg.io/c/payments:2.3.0":           "reg.io/c/payments",
-		"reg.io/c/payments@" + dA:                 "reg.io/c/payments",
-		"oci://localhost:5000/c/payments":         "localhost:5000/c/payments",
-		"oci://localhost:5000/c/payments:1@" + dA: "localhost:5000/c/payments",
-	} {
-		if got := refRepository(in); got != want {
-			t.Errorf("refRepository(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func observerSibling(ns, service, ref string) observer.LinkedSibling {
 	return observer.LinkedSibling{Namespace: ns, ServiceName: service, ResolvedRef: ref, Version: "2.3.0"}
 }

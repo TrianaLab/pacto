@@ -5,13 +5,17 @@ Licensed under the MIT License.
 See LICENSE file in the project root for full license text.
 */
 
-package evidence
+// Package installerworkload runs the producer installer under profile
+// platform: the producer-installer Deployment and the accepted ConfigMap the
+// operator, never the installer, writes.
+package installerworkload
 
 import (
 	"cmp"
 	"context"
-	"crypto/ed25519"
+	"crypto"
 	"strings"
+	"sync"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -25,12 +29,17 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
-	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 const (
+	// FieldManager is the server-side apply field manager of the
+	// installer's objects; releases before core 7 applied them as
+	// evidence.FieldManager.
+	FieldManager = "pacto-operator-producer-installer"
+
 	// InstallerComponent tags every resource the producer installer gate owns.
 	InstallerComponent = "producer-installer"
 
@@ -69,7 +78,9 @@ type Installer struct {
 	// Reader reads uncached; Client applies and deletes.
 	Reader client.Reader
 	Client client.Client
-	Config Config
+	// Config is the Evidence Server's: its namespace, registry access, pull
+	// secrets and owner.
+	Config evidence.Config
 	// Fullname is the operator's fullname every installer object is named after.
 	Fullname string
 	// Image is the delivery image, which ships /producer-installer.
@@ -77,17 +88,20 @@ type Installer struct {
 	// Registry is the installation registry producers are published under.
 	Registry string
 	// Key is the installation key; its hint is this cluster's identity.
-	Key ed25519.PrivateKey
+	Key crypto.Signer
 	// Packages reads the packages the verified producers naming an identity
 	// install (producerinstaller.Runner.Packages).
 	Packages func(ctx context.Context, id string) ([]string, error)
 	// Served reports whether the cluster serves a group/version.
 	Served    func(gv string) (bool, error)
-	Resources ResourcesConfig
+	Resources component.Resources
 	Interval  time.Duration
 	// Off is an installer this installation does not turn on: a Deployment
 	// an earlier configuration applied is removed.
 	Off bool
+
+	once    sync.Once
+	applier component.Applier
 }
 
 // Name is the installer's Deployment and ServiceAccount name.
@@ -165,8 +179,13 @@ func (i *Installer) acceptedAC(pkgs []string) *corev1ac.ConfigMapApplyConfigurat
 		WithData(map[string]string{producerinstaller.IdentityKey: signing.Hint(i.Key.Public()), AcceptedPackagesKey: strings.Join(pkgs, "\n")})
 }
 
+// apply applies ac as FieldManager, taking over what evidence.FieldManager
+// applied before.
 func (i *Installer) apply(ctx context.Context, ac runtime.ApplyConfiguration) error {
-	return i.Client.Apply(ctx, ac, client.FieldOwner(FieldManager), client.ForceOwnership)
+	i.once.Do(func() {
+		i.applier = component.Applier{Reader: i.Reader, Client: i.Client, Manager: FieldManager, From: evidence.FieldManager}
+	})
+	return i.applier.Apply(ctx, ac)
 }
 
 // defaultInstallerResources are the installer container's built-in requirements.
@@ -187,21 +206,13 @@ func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
 	args := []string{"--registry=" + i.Registry, "--publishers=" + PublishersMountPath + "/" + PublishersFile,
 		"--trusted-root=" + PublishersMountPath + "/" + TrustedRootFile,
 		"--accepted-configmap=" + i.AcceptedConfigMap(), "--namespace=" + cfg.Namespace}
-	mounts := []*corev1ac.VolumeMountApplyConfiguration{
+	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
+	mounts := append([]*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName(volumePublishers).WithMountPath(PublishersMountPath).WithReadOnly(true),
-	}
-	volumes := []*corev1ac.VolumeApplyConfiguration{
+	}, regMounts...)
+	volumes := append([]*corev1ac.VolumeApplyConfiguration{
 		corev1ac.Volume().WithName(volumePublishers).WithConfigMap(corev1ac.ConfigMapVolumeSource().WithName(i.PublishersConfigMap())),
-	}
-	var env []*corev1ac.EnvVarApplyConfiguration
-	if cfg.InsecureRegistries != "" {
-		env = append(env, corev1ac.EnvVar().WithName(loader.InsecureRegistriesEnvVar).WithValue(cfg.InsecureRegistries))
-	}
-	if cfg.CredentialsSecret != "" {
-		mounts = append(mounts, corev1ac.VolumeMount().WithName(volumeRegistry).WithMountPath(RegistryMountPath).WithReadOnly(true))
-		volumes = append(volumes, registryVolume(cfg.CredentialsSecret))
-		env = append(env, corev1ac.EnvVar().WithName(DockerConfigEnvVar).WithValue(RegistryMountPath))
-	}
+	}, regVolumes...)
 	res := i.Resources.Build(defaultInstallerResources())
 	container := corev1ac.Container().WithName(InstallerComponent).WithImage(i.Image).
 		WithCommand("/producer-installer").WithArgs(args...).WithEnv(env...).WithVolumeMounts(mounts...).
@@ -212,9 +223,7 @@ func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
 			WithStrategy(appsv1ac.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)).
 			WithSelector(metav1ac.LabelSelector().WithMatchLabels(component.SelectorLabels(InstallerComponent, i.Name()))).
 			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(labels).
-				WithSpec(corev1ac.PodSpec().WithServiceAccountName(i.Name()).
-					WithSecurityContext(corev1ac.PodSecurityContext().WithRunAsNonRoot(true).WithRunAsUser(65532).
-						WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault))).
+				WithSpec(component.PodSpec(cfg.ImagePullSecrets).WithServiceAccountName(i.Name()).
 					WithContainers(container).WithVolumes(volumes...))))
 	if cfg.OwnerRef != nil {
 		deploy.WithOwnerReferences(cfg.OwnerRef)

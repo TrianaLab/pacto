@@ -5,7 +5,7 @@ Licensed under the MIT License.
 See LICENSE file in the project root for full license text.
 */
 
-package evidence
+package adapterworkload
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
@@ -84,12 +85,11 @@ func secretRef(named bool, name string) map[string]any {
 // name is left alone. It returns the note the provisioner row carries: a
 // failure is a note, never an error, so it holds back nothing else; the next
 // sync tries again.
-func (r *Reconciler) syncMemberBaseline(ctx context.Context, on bool) string {
-	a := r.Adapter
+func (a *Adapter) syncMemberBaseline(ctx context.Context, on bool) string {
 	if a.Baseline == nil {
 		return ""
 	}
-	failed := func(err error) string { return "the member baseline could not be synced: " + reason(err) }
+	failed := func(err error) string { return "the member baseline could not be synced: " + evidence.APIReason(err) }
 	cur := &unstructured.Unstructured{}
 	cur.SetGroupVersionKind(EnvironmentConfigGVK)
 	served, err := a.Served(EnvironmentConfigGVK.GroupVersion().String())
@@ -99,14 +99,14 @@ func (r *Reconciler) syncMemberBaseline(ctx context.Context, on bool) string {
 	case !served:
 		return "" // nothing to write or delete
 	}
-	err = r.APIReader.Get(ctx, client.ObjectKey{Name: MemberBaselineName}, cur)
+	err = a.Reader.Get(ctx, client.ObjectKey{Name: MemberBaselineName}, cur)
 	switch {
 	case err != nil && !apierrors.IsNotFound(err):
 		return failed(err)
 	case err == nil && cur.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy:
 		return "the EnvironmentConfig " + MemberBaselineName + " was not written by Pacto, so the member baseline is left as it is"
 	case !on && err == nil:
-		if err := r.Delete(ctx, cur); client.IgnoreNotFound(err) != nil {
+		if err := a.Client.Delete(ctx, cur); client.IgnoreNotFound(err) != nil {
 			return failed(err)
 		}
 		return ""
@@ -117,7 +117,7 @@ func (r *Reconciler) syncMemberBaseline(ctx context.Context, on bool) string {
 	want.SetGroupVersionKind(EnvironmentConfigGVK)
 	want.SetName(MemberBaselineName)
 	want.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
-	if err := r.apply(ctx, client.ApplyConfigurationFromUnstructured(want)); err != nil {
+	if err := a.apply(ctx, client.ApplyConfigurationFromUnstructured(want)); err != nil {
 		return failed(err)
 	}
 	return "member baseline written to EnvironmentConfig " + MemberBaselineName

@@ -7,13 +7,13 @@ package catalogpack
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 
+	"github.com/trianalab/pacto/v4/pkg/k8sname"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
 
@@ -54,8 +54,6 @@ type Entry struct {
 	References []string `json:"references,omitempty"`
 }
 
-var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
-
 // Repo is the repository of e's source.
 func (e Entry) Repo() string {
 	repo, _, _ := strings.Cut(e.Ref, "@")
@@ -95,7 +93,7 @@ func Decode(b []byte) (Pack, error) {
 // entry that is not valid.
 func (p Pack) Validate() error {
 	switch {
-	case !dnsLabel.MatchString(p.Name):
+	case !k8sname.Label(p.Name):
 		return fmt.Errorf("pack name %q is no DNS label", p.Name)
 	case !isVersion(p.Version):
 		return fmt.Errorf("pack version %q is no semantic version", p.Version)
@@ -123,7 +121,7 @@ func (p Pack) Validate() error {
 // pack does not list.
 func (e Entry) validate(names map[string]bool) error {
 	switch {
-	case !dnsLabel.MatchString(e.Name):
+	case !k8sname.Label(e.Name):
 		return fmt.Errorf("name %q is no DNS label", e.Name)
 	case !slices.Contains([]string{KindOffering, KindTemplate, KindPackage}, e.Kind):
 		return fmt.Errorf("%s: kind %q is none of offering, template and package", e.Name, e.Kind)
@@ -150,6 +148,6 @@ func pinned(ref string) bool {
 
 // isVersion says v is a strict semantic version (no leading v).
 func isVersion(v string) bool {
-	_, err := semver.StrictNewVersion(v)
+	_, err := semver.Parse(v, semver.Strict)
 	return err == nil
 }

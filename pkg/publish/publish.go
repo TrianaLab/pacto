@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	mver "github.com/Masterminds/semver/v3"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -498,7 +497,7 @@ func VersionRefusal(p Plan, at time.Time) (delivery.PublishRefusal, bool) {
 
 // prerelease reports whether the semver tag t is a release candidate.
 func prerelease(t string) bool {
-	v, err := mver.NewVersion(t)
+	v, err := semver.Parse(t, semver.Lenient)
 	return err == nil && v.Prerelease() != ""
 }
 

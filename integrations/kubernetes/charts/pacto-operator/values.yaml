@@ -41,6 +41,14 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
+# -- Algorithm of the installation key the operator creates, which signs the
+# target snapshot, the provider adapter's reports and the member link hello:
+# `ed25519` or a post-quantum ML-DSA key (FIPS 204), `ml-dsa-44`, `ml-dsa-65`
+# or `ml-dsa-87`. ML-DSA keys and signatures are larger. A key Secret that
+# already holds another algorithm stops the operator: delete the Secret to
+# rotate, then give readers the new trust entry.
+installationKeyAlgorithm: ed25519
+
 # -- What Pacto may write, one ordered level: observe (reads only: nothing is
 # written outside the release namespace, and every value that would write is
 # refused), govern (contracts, gates and approvals over the GitOps tool you run;
@@ -247,6 +255,11 @@ blocks:
   # identity and issuer its signature must carry. A catalog lists blocks; each
   # one is still judged by `blocks.publishers`. At most 16.
   catalogs: []
+  # -- Accept only post-quantum (ML-DSA) signatures by a publisher, a catalog
+  # or an offering's producer: a classical key or a keyless identity, which
+  # stays classical until Sigstore issues post-quantum certificates, is
+  # refused with `PostQuantumSignatureRequired`. See "Post-quantum readiness".
+  requirePostQuantum: false
 
 sources:
   # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
@@ -1020,8 +1033,12 @@ delivery:
     trustedRootNamespaces: []
 
   metrics:
-    # -- Expose the promoter's metrics (plain HTTP, port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring`
+    # -- Expose the promoter's metrics (port 8080) through a Service. The recorder's come with `delivery.recorder.monitoring`
     enabled: true
+    # -- Serve the promoter's and the recorder's metrics over HTTPS (HTTP/2 off), each scrape authenticated and authorized
+    # with a TokenReview and a SubjectAccessReview: the scraper's ServiceAccount needs `get` on the `/metrics` URL, which the
+    # `<fullname>-<namespace>-metrics-reader` ClusterRole grants (bind it to your Prometheus). Off serves plain HTTP
+    secure: false
     serviceMonitor:
       # -- Create a Prometheus Operator ServiceMonitor for that Service
       enabled: false
@@ -1053,6 +1070,10 @@ delivery:
     # agent names nothing. `pacto.contract` and `pacto.runtime` are built in. The URL must be
     # https: a verdict ends up in a signed record, so an answer forged in transit could get a
     # Pass signed. Plain http works only on loopback, or with `allowPlainHTTP: true` on a test cluster.
+    # The promoter dials a loopback, private or link-local address (a provider inside the cluster)
+    # only for a provider that sets `allowPrivate: true`; it checks the address after name resolution,
+    # and a refused provider's checks are Unknown. It sends a provider through an HTTP(S) proxy
+    # (HTTPS_PROXY) only with `allowPrivate: true`, since the proxy picks the address; list the host in NO_PROXY instead.
     # An `eval` provider also needs `signers`: the runners whose signed answers it trusts, each
     # `{name, publicKey}` or `{name, identity, issuer, trustedRoot}`. An answer no signer signed is
     # Unknown, and the verdict names the runner that signed it. Each provider's name and type (never its
@@ -1153,7 +1174,8 @@ delivery:
       secretName: ""
     signing:
       ed25519:
-        # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests)
+        # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one
+        # (`pacto key generate --algorithm ml-dsa-65`) under a `requirePostQuantum` trust
         secretName: ""
         # -- The key in that Secret
         key: key.pem

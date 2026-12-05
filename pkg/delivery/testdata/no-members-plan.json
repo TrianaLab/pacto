@@ -13,7 +13,7 @@
         "contract": "oci://reg.example/pactos/payments@sha256:2222222222222222222222222222222222222222222222222222222222222222",
         "source": "payments-candidates"
       },
-      "message": "sha256:bbbbbbbbbbbb is signed and names its contract"
+      "message": "sha256:bbbbbbbbbbbb… is signed and names its contract"
     },
     {
       "gate": "pacto.readiness",
@@ -58,7 +58,7 @@
         "contract": "oci://reg.example/pactos/payments@sha256:2222222222222222222222222222222222222222222222222222222222222222",
         "environment": "prod"
       },
-      "message": "not applicable: the contract of sha256:bbbbbbbbbbbb declares no environments"
+      "message": "not applicable: the contract of sha256:bbbbbbbbbbbb… declares no environments"
     }
   ],
   "floor": {
