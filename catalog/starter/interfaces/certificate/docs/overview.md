@@ -9,18 +9,17 @@ installation's allowed ClusterIssuers.
 The platform team runs cert-manager (`platform.certManager.install` in the
 Pacto operator chart installs it) and creates the ClusterIssuers. It lists
 their names in `platform.allowed.issuers` and the domains in
-`platform.allowed.domains`, then applies the `certificate` Configuration package
-of this catalog.
+`platform.allowed.domains`, then applies the `certificate` and
+`certificate-cert-manager` Configuration packages of this catalog.
 
 The Composition reads the installation's lists from the ConfigMap
 `pacto-operator-idp-allowed` in `pacto-operator-system`, which the operator
 chart renders when installed as release `pacto-operator` in that namespace.
 
-## Parameters
+## Core
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `class` | contract | `issued` |
 | `host` | contract | a host under one of the allowed domains |
 | `issuer` | contract | one of the allowed issuers |
 | `durationDays` | tunable | 2 to 397, default 90 |
@@ -43,3 +42,22 @@ The resource status carries `expiresAt`, the certificate's expiry. Pacto
 raises an attention item 14 days before it and an error once it is past. A
 certificate cert-manager cannot issue reads not Ready with cert-manager's
 message as the reason.
+
+## Outputs
+
+Every adapter writes the connection Secret keys `tls.crt` and `tls.key` and
+the status `secretName`. `expiresAt` follows where the adapter reports it.
+
+## Guarantees
+
+Every adapter keeps the interface's state (`state`: stateless, local,
+ephemeral, `dataCriticality: medium`).
+
+## Adapters
+
+- **certManager** (the starter offering's binding): tLS certificates issued
+  by cert-manager from an allowed ClusterIssuer. No extensions.
+
+The starter `certificate` offering binds certManager in every environment;
+an environment binds another adapter under `adapters.<environment>` in the
+offering's `producers.yaml`.

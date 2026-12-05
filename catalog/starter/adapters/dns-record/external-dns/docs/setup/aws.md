@@ -1,4 +1,4 @@
-# Set up dns-record on AWS
+# Set up dns-record-external-dns on AWS
 
 external-dns publishes records in a Route 53 hosted zone. It reaches the
 zone through an IAM role bound to its ServiceAccount (`external-dns` in the

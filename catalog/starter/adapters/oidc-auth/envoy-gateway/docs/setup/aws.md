@@ -1,4 +1,4 @@
-# Set up oidc-auth on AWS
+# Set up oidc-auth-envoy-gateway on AWS
 
 The login comes from an Amazon Cognito user pool. The oidc-auth offering
 puts it in front of a route through an OpenID Connect app client.

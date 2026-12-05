@@ -1,4 +1,4 @@
-# Set up certificate on AWS
+# Set up certificate-cert-manager on AWS
 
 cert-manager gets certificates from an ACME certificate authority such as
 Let's Encrypt and validates each host through a DNS-01 challenge in Route 53. It

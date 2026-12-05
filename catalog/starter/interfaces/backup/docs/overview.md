@@ -6,28 +6,27 @@ Scheduled backups of one service's namespace and its stateful claims by
 ## Before you use it
 
 The platform team installs Velero with at least one backup storage location
-(`docs/setup/generic.md`) and applies the `backup` Configuration package of
-this catalog.
+(the `backup-velero` adapter's `docs/setup/generic.md`) and applies the
+`backup` and `backup-velero` Configuration packages of this catalog.
 
-## Parameters
+## Core
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `class` | contract | `velero` |
 | `method` | contract | `csiSnapshot` (default), `fileCopy` or `databaseNative`, set once |
 | `storageLocation` | contract | the Velero backup storage location |
-| `volumeSnapshotClass` | tunable | `name` and CSI `driver` of the VolumeSnapshotClass `csiSnapshot` uses; unset, Velero's labelled default |
 | `schedule` | tunable | a five-field cron expression, default `0 2 * * *` |
 | `retentionDays` | tunable | 1 to 365, default 30 |
 
 ## Methods
 
-- `csiSnapshot` takes CSI volume snapshots with the VolumeSnapshotClass
-  the claim names in `volumeSnapshotClass`, or, unset, the class of each
-  driver labelled `velero.io/csi-volumesnapshot-class: "true"`.
+- `csiSnapshot` takes CSI volume snapshots with the VolumeSnapshotClass the
+  offering's binding names in the velero adapter's `volumeSnapshotClass`
+  (platform-owned), or, unset, the class of each driver labelled
+  `velero.io/csi-volumesnapshot-class: "true"`.
 - `fileCopy` copies the files of each volume into the storage location.
-- `databaseNative` keeps the namespace's objects and leaves the data to
-  the claimed database's own backup, such as the `postgresql` offering's
+- `databaseNative` keeps the namespace's objects and leaves the data to the
+  claimed database's own backup, such as the `postgresql` offering's
   point-in-time recovery.
 
 ## Restore
@@ -46,3 +45,23 @@ namespace and updates the objects already there; `status.restore` names it.
 Velero restores whole backups, so this offering restores no point in time:
 for that, restore the `postgresql` offering. Pair the offering with
 `deletionPolicy: Orphan` on the claims it protects.
+
+## Outputs
+
+Every adapter writes the status `schedule` and `phase`. `restore` follows
+where the adapter reports it.
+
+## Guarantees
+
+Every adapter keeps the interface's state (`state`: stateless, local,
+ephemeral, `dataCriticality: high`).
+
+## Adapters
+
+- **velero** (the starter offering's binding): scheduled backups by Velero,
+  as CSI snapshots, file copies or database-native backups. Extensions:
+  `volumeSnapshotClass` (platform-owned).
+
+The starter `backup` offering binds velero in every environment; an
+environment binds another adapter under `adapters.<environment>` in the
+offering's `producers.yaml`.

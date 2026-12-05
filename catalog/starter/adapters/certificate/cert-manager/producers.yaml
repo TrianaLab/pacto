@@ -1,0 +1,12 @@
+# How the certManager adapter implements the certificate interface: the
+# package that installs its Composition, the interface's composite kind it
+# writes, the Composition every provision picks (the interface has no class,
+# so default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/certificate-cert-manager:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: TLSCertificate}
+classes:
+  default: certificate-cert-manager
+creates:
+  - {group: cert-manager.io, kind: Certificate}
+outputs:
+  keys: [tls.crt, tls.key]

@@ -1,22 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Agent sandbox",
-  "description": "Isolated sandboxes one agent runs code in, with a warm pool and an egress allowlist.",
+  "description": "The common core of isolated sandboxes one agent runs code in: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "class"
-  ],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "The RuntimeClass the sandboxes run under: gvisor (the default) or kata.",
-      "enum": [
-        "gvisor",
-        "kata"
-      ],
-      "x-pacto-tier": "contract"
-    },
     "warmPoolSize": {
       "type": "integer",
       "description": "How many sandboxes stay ready to claim.",
@@ -51,6 +39,7 @@
         "maxLength": 43,
         "x-pacto-tier": "contract"
       },
+      "default": [],
       "x-pacto-tier": "contract"
     },
     "idleTimeoutMinutes": {
@@ -60,6 +49,9 @@
       "maximum": 1440,
       "default": 30,
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

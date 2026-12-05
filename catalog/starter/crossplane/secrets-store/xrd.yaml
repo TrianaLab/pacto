@@ -1,6 +1,11 @@
-# The keys one service reads from a secret backend, synced by External
-# Secrets Operator into one Secret in the XR's namespace. Status names that
-# Secret.
+# The XRD of the secrets-store interface: the keys one service reads from a
+# secret backend, synced into one Secret in its namespace. The core every
+# adapter honours sits at spec, each adapter's extensions at
+# spec.extensions.<adapterKey>, which Pacto validates against that adapter's
+# schema; the adapter picks the Composition. region and ui stay declared for
+# the composites starter 1.0.0 wrote, and the adapters that take them map
+# their own extensions onto them. Status carries the outputs the interface
+# declares.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -62,6 +67,10 @@ spec:
                     login: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
                   x-kubernetes-validations:
                     - {rule: "!has(self.expose) || !self.expose || has(self.login)", message: "an exposed UI needs a login slot (UIExposedWithoutLogin)"}
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

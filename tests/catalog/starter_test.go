@@ -419,14 +419,14 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 20 ||
-		kinds[catalogpack.KindInterface] != 3 || kinds[catalogpack.KindAdapter] != 5 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 36 ||
+		kinds[catalogpack.KindInterface] != 15 || kinds[catalogpack.KindAdapter] != 21 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each offering it consumes at the digest the pack
 	// lists, and says so in its references.
 	gp := built.Bundles["http-postgres"]
-	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "1.0.0"} {
+	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "2.0.0"} {
 		want := "oci://" + base + "/catalog/" + ref + ":" + version + "@" + digests["offering/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
 			t.Errorf("http-postgres does not reference %s", want)

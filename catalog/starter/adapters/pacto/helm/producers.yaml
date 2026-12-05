@@ -1,0 +1,12 @@
+# How the helm adapter implements the pacto interface: the package that
+# installs its Composition, the interface's composite kind it writes, the
+# Composition every provision picks (the interface has no class, so default)
+# and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/pacto-helm:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PactoInstallation}
+classes:
+  default: pacto-helm
+creates:
+  - {group: "", kind: ConfigMap}
+  - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
+  - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}

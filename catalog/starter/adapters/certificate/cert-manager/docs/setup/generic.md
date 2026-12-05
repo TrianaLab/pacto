@@ -1,4 +1,4 @@
-# Set up certificate on any environment
+# Set up certificate-cert-manager on any environment
 
 cert-manager gets certificates from an ACME certificate authority such as
 Let's Encrypt and validates each host through an HTTP-01 challenge served by the

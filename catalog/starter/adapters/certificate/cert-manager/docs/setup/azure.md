@@ -1,4 +1,4 @@
-# Set up certificate on Azure
+# Set up certificate-cert-manager on Azure
 
 cert-manager gets certificates from an ACME certificate authority such as
 Let's Encrypt and validates each host through a DNS-01 challenge in Azure DNS. It

@@ -1,4 +1,4 @@
-# Set up observability on any cluster
+# Set up observability-otel-collector on any cluster
 
 1. Install cert-manager if the cluster has none (the operator's webhook
    needs it), then the OpenTelemetry Operator:

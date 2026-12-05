@@ -3,6 +3,7 @@ package catalog
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +31,8 @@ func legacyPick(data string) string {
 }
 
 // renames are every renamed Composition of the migrated interfaces, the
-// postgresql split per adapter included, with and without a restore.
+// postgresql split per adapter included, with and without a restore, and
+// every bare legacy name of the twelve class-less interfaces.
 func renames() []renamed {
 	const restore = ", backupBucket: backups, restore: {pointInTime: \"2026-11-30T10:00:00Z\", targetNamespace: team-a}"
 	pick := legacyPick(`producer: rds, region: eu-west-1, subnetGroup: data, securityGroups: "sg-1,sg-2"`)
@@ -54,6 +56,45 @@ func renames() []renamed {
 			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists}, nil})
 		}
 	}
+	dnsAPI := "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: dnsendpoints.externaldns.k8s.io}"
+	secrets := "serviceAccountName: orders, entries: [{name: API_KEY, remoteRef: orders/api-key}], refreshMinutes: 30, region: eu-west-1"
+	backup := "method: csiSnapshot, schedule: '0 3 * * *', retentionDays: 14, storageLocation: backups, volumeSnapshotClass: {name: csi-snap, driver: ebs.csi.aws.com}"
+	sandbox := "warmPoolSize: 2, cpuMillis: 1000, memoryMiB: 1024, egressCIDRs: ['10.0.0.0/8'], idleTimeoutMinutes: 15"
+	// The credentials each composite already composed, so both renders
+	// keep them instead of drawing new ones.
+	observed := map[string]string{
+		"bucket": "apiVersion: v1\nkind: Secret\nmetadata: {name: orders-db-prod-s3, namespace: team-a, annotations: {crossplane.io/composition-resource-name: credentials}}\n" +
+			"data: {AWS_ACCESS_KEY_ID: aWQ=, AWS_SECRET_ACCESS_KEY: a2V5}",
+		"cache": "apiVersion: v1\nkind: Secret\nmetadata: {name: orders-db-prod-valkey-auth, namespace: team-a, annotations: {crossplane.io/composition-resource-name: auth}}\ndata: {password: cHc=}",
+	}
+	for _, c := range []struct {
+		iface, legacy, adapter, spec string
+		required                     []string
+	}{
+		{"bucket", "seaweedfs", "seaweedfs", "quotaGi: 20", nil},
+		{"queue", "jetstream", "nats-jetstream", "retentionHours: 240, maxMessageKiB: 512", nil},
+		{"cache", "valkey", "valkey", "memoryMiB: 512, replicas: 2, persistence: true, evictionPolicy: allkeys-lfu", nil},
+		{"certificate", "issued", "cert-manager", "host: invoices.apps.acme.io, issuer: e2e-ca, durationDays: 30, renewBeforeDays: 10", []string{acmeLists}},
+		{"dns-record", "external-dns", "external-dns", "name: shop.apps.acme.io, type: CNAME, target: lb.example.net", []string{acmeLists, dnsAPI}},
+		{"http-route", "gateway", "gateway-api", "host: invoices.apps.acme.io, visibility: public, tls: {certificate: cert}, path: /api, rewrite: /, timeoutSeconds: 60, port: 8081", []string{acmeLists}},
+		{"oidc-auth", "oidc", "envoy-gateway", "identityProvider: corp, route: invoices-route-staging", []string{acmeLists, clientSecret("corp"), securityPolicyAPI}},
+		{"secrets-store", "openbao", "openbao", secrets, nil},
+		{"secrets-store", "aws-secrets-manager", "aws-secrets-manager", secrets, nil},
+		{"secrets-store", "azure-key-vault", "azure-key-vault", secrets, nil},
+		{"secrets-store", "gcp-secret-manager", "gcp-secret-manager", secrets, nil},
+		{"observability", "otel-collector", "otel-collector", "endpoint: https://otlp.example.com, exporter: otlp, headersRef: otlp-auth, samplingRatio: 0.5", nil},
+		{"backup", "velero", "velero", backup, nil},
+		{"backup", "velero", "velero", backup + ", restore: {snapshot: nightly, targetNamespace: team-a-restore}", nil},
+		{"agent-sandbox", "gvisor", "gvisor", sandbox, nil},
+		{"agent-sandbox", "kata", "kata", sandbox, nil},
+		{"pacto", "pacto-installation", "helm", "profile: platform, registry: ghcr.io/acme/b, cluster: {kubeconfigRef: cluster-b-kubeconfig}, memberClusters: [eu-1], readerAuthRef: b-pull", []string{parentChart}},
+	} {
+		var seen []string
+		if o := observed[c.iface]; o != "" {
+			seen = []string{o}
+		}
+		out = append(out, renamed{c.iface, c.legacy, "adapters/" + c.iface + "/" + c.adapter + "/crossplane", c.iface + "-" + c.adapter, c.spec, c.spec, c.required, seen})
+	}
 	return out
 }
 
@@ -70,9 +111,9 @@ func TestRenamedCompositionsComposeTheSame(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			kind := map[string]string{"postgresql": "PostgreSQL", "vcluster": "VCluster", "model": "Model"}[c.oldPkg]
+			kind := yamlDoc(t, filepath.Join(tree, "crossplane", c.oldPkg, "xrd.yaml"))["spec"].(map[string]any)["names"].(map[string]any)["kind"].(string)
 			xr := func(comp, spec string) string {
-				return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: " + kind + "\nmetadata: {name: orders-db-prod, namespace: team-a, creationTimestamp: '2026-12-01T10:00:00Z'}\n" +
+				return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: " + kind + "\nmetadata: {name: orders-db-prod, namespace: team-a, creationTimestamp: '2026-12-01T10:00:00Z', labels: {pacto.trianalab.io/service: orders}}\n" +
 					"spec: {" + spec + ", crossplane: {compositionRef: {name: " + comp + "}}}"
 			}
 			observed := strings.Join(c.observed, "\n---\n")

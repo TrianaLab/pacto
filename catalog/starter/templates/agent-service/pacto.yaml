@@ -31,23 +31,22 @@ interfaces:
 dependencies:
   - name: agent-sandbox
     required: true
-    compatibility: ^1.0.0
+    compatibility: ^2.0.0
   - name: model
     required: true
     compatibility: ^2.0.0
   - name: secrets-store
     required: true
-    compatibility: ^1.0.0
+    compatibility: ^2.0.0
   - name: observability
     required: true
-    compatibility: ^1.0.0
+    compatibility: ^2.0.0
 configurations:
   - name: sandbox
-    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-sandbox:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-sandbox:2.0.0
     configuration: provisioning
     required: true
     values:
-      class: gvisor
       warmPoolSize: 1
   - name: model
     ref: oci://ghcr.io/trianalab/pacto/catalog/model:2.0.0
@@ -57,19 +56,17 @@ configurations:
       class: granite-3-1-8b
       requestsPerMinute: 60
   - name: secrets
-    ref: oci://ghcr.io/trianalab/pacto/catalog/secrets-store:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/secrets-store:2.0.0
     configuration: provisioning
     required: true
     values:
-      class: openbao
       serviceAccountName: agent
       entries: []
   - name: telemetry
-    ref: oci://ghcr.io/trianalab/pacto/catalog/observability:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/observability:2.0.0
     configuration: provisioning
     required: true
     values:
-      class: otel-collector
       endpoint: https://otlp.example.com
 workload: service
 state:

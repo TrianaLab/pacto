@@ -34,17 +34,17 @@ allowed domains:
 ```yaml
 configurations:
   - name: route
-    ref: oci://<registry>/http-route:1.0.0@sha256:<digest>
+    ref: oci://<registry>/http-route:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: gateway, host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
+    values: {host: <name>.<allowed domain>, visibility: public, tls: {certificate: certificate}, auth: {policy: login}}
   - name: certificate
-    ref: oci://<registry>/certificate:1.0.0@sha256:<digest>
+    ref: oci://<registry>/certificate:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: issued, host: <name>.<allowed domain>, issuer: <allowed issuer>}
+    values: {host: <name>.<allowed domain>, issuer: <allowed issuer>}
   - name: login
-    ref: oci://<registry>/oidc-auth:1.0.0@sha256:<digest>
+    ref: oci://<registry>/oidc-auth:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: oidc, identityProvider: <allowed identity provider>, route: route}
+    values: {identityProvider: <allowed identity provider>, route: route}
 ```
 
 The certificate is what the `tls-certificate` readiness check asks for.

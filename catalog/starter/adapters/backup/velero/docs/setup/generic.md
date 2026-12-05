@@ -1,4 +1,4 @@
-# Set up backup on any cluster
+# Set up backup-velero on any cluster
 
 1. Create a bucket for backups and grant Velero access to it through the
    cloud's workload identity.

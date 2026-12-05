@@ -1,4 +1,4 @@
-# Set up dns-record on Google Cloud
+# Set up dns-record-external-dns on Google Cloud
 
 external-dns publishes records in a Cloud DNS managed zone. It reaches the
 zone through a Google service account bound to its ServiceAccount

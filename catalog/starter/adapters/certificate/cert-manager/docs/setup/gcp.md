@@ -1,4 +1,4 @@
-# Set up certificate on Google Cloud
+# Set up certificate-cert-manager on Google Cloud
 
 cert-manager gets certificates from an ACME certificate authority such as
 Let's Encrypt and validates each host through a DNS-01 challenge in Cloud DNS.

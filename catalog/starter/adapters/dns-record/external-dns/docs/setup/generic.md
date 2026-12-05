@@ -1,4 +1,4 @@
-# Set up dns-record on any DNS provider
+# Set up dns-record-external-dns on any DNS provider
 
 external-dns supports many DNS providers. Under profile `platform` the Pacto
 operator chart refuses static DNS keys, so pick a provider external-dns

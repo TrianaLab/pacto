@@ -1,4 +1,4 @@
-# Set up oidc-auth on any OpenID Connect provider
+# Set up oidc-auth-envoy-gateway on any OpenID Connect provider
 
 The login comes from any OpenID Connect provider, such as Keycloak, Dex,
 Okta or Auth0, that serves a discovery document over HTTPS.

@@ -1,4 +1,4 @@
-# Set up cache on any cluster
+# Set up cache-valkey on any cluster
 
 1. Run Flux's source and helm controllers, which install the Valkey
    chart. An installation with `profile: platform` runs them already

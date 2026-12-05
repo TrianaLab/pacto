@@ -9,7 +9,7 @@
 pactoVersion: "2.6"
 service:
   name: worker-queue
-  version: 1.0.0
+  version: 2.0.0
   summary: A worker that consumes a durable message queue
   owner:
     team: platform
@@ -24,14 +24,13 @@ service:
 dependencies:
   - name: queue
     required: true
-    compatibility: ^1.0.0
+    compatibility: ^2.0.0
 configurations:
   - name: jobs
-    ref: oci://ghcr.io/trianalab/pacto/catalog/queue:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/queue:2.0.0
     configuration: provisioning
     required: true
     values:
-      class: jetstream
       retentionHours: 168
 environments:
   - name: staging

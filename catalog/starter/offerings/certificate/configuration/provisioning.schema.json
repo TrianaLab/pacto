@@ -1,17 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "TLS certificate",
-  "description": "The parameters of a TLS certificate for one host under the installation's allowed domains.",
+  "description": "The common core of a TLS certificate for one host under the installation's allowed domains: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["class", "host", "issuer"],
+  "required": ["host", "issuer"],
   "properties": {
-    "class": {
-      "type": "string",
-      "description": "How the certificate is issued: issued requests it from a cert-manager ClusterIssuer.",
-      "enum": ["issued"],
-      "x-pacto-tier": "contract"
-    },
     "host": {
       "type": "string",
       "description": "The host the certificate names, under one of the installation's allowed domains.",
@@ -44,6 +38,9 @@
       "default": 30,
       "x-pacto-below": "durationDays",
       "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
     }
   }
 }

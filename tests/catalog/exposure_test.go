@@ -37,7 +37,7 @@ func TestRouteRuleRefusesPublicWithoutTLS(t *testing.T) {
 		return out
 	}
 	base := func(visibility string) map[string]any {
-		return map[string]any{"class": "gateway", "host": "invoices.apps.acme.io", "visibility": visibility}
+		return map[string]any{"host": "invoices.apps.acme.io", "visibility": visibility}
 	}
 	if got := codes(base("public")); !slices.Equal(got, []string{string(refusal.PublicRouteWithoutTLS)}) {
 		t.Errorf("a public route with no tls: %v", got)
@@ -57,9 +57,9 @@ func TestRouteRuleRefusesPublicWithoutTLS(t *testing.T) {
 // no login slot it is refused with UIExposedWithoutLogin, the code check,
 // MCP, the form and the plan all answer.
 func TestUIRuleRefusesExposedWithoutLogin(t *testing.T) {
-	doc := offeringSchema(t, offering(t, "secrets-store"))
+	doc := offeringSchema(t, offering(t, "pacto"))
 	codes := func(ui map[string]any) []string {
-		values := map[string]any{"class": "openbao", "serviceAccountName": "orders", "entries": []any{}}
+		values := map[string]any{"registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "cluster-b-kubeconfig"}}
 		if ui != nil {
 			values["ui"] = ui
 		}
@@ -407,7 +407,7 @@ func TestCertificateDurationValidated(t *testing.T) {
 	doc := offeringSchema(t, offering(t, "certificate"))
 	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"e2e-ca"}}
 	codes := func(values map[string]any, perEnv map[string]map[string]any) []string {
-		base := map[string]any{"class": "issued", "host": "invoices.apps.acme.io", "issuer": "e2e-ca"}
+		base := map[string]any{"host": "invoices.apps.acme.io", "issuer": "e2e-ca"}
 		maps.Copy(base, values)
 		var out []string
 		for _, f := range validation.BlockFindings(doc, base, perEnv, nil, lists) {

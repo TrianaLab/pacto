@@ -1,4 +1,4 @@
-# Set up oidc-auth on Google Cloud
+# Set up oidc-auth-envoy-gateway on Google Cloud
 
 The login comes from Google accounts through an OAuth client of your Google
 Cloud project.

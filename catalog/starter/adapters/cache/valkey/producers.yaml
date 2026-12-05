@@ -1,0 +1,14 @@
+# How the valkey adapter implements the cache interface: the package that
+# installs its Composition, the interface's composite kind it writes, the
+# Composition every provision picks (the interface has no class, so default)
+# and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/cache-valkey:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Cache}
+classes:
+  default: cache-valkey
+creates:
+  - {group: "", kind: Secret}
+  - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
+  - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}
+outputs:
+  keys: [password]

@@ -11,46 +11,90 @@ entries:
   - {name: postgresql, kind: interface, path: interfaces/postgresql, version: 1.0.0}
   - {name: vcluster, kind: interface, path: interfaces/vcluster, version: 1.0.0}
   - {name: model, kind: interface, path: interfaces/model, version: 1.0.0}
+  - {name: bucket, kind: interface, path: interfaces/bucket, version: 1.0.0}
+  - {name: queue, kind: interface, path: interfaces/queue, version: 1.0.0}
+  - {name: cache, kind: interface, path: interfaces/cache, version: 1.0.0}
+  - {name: certificate, kind: interface, path: interfaces/certificate, version: 1.0.0}
+  - {name: dns-record, kind: interface, path: interfaces/dns-record, version: 1.0.0}
+  - {name: http-route, kind: interface, path: interfaces/http-route, version: 1.0.0}
+  - {name: oidc-auth, kind: interface, path: interfaces/oidc-auth, version: 1.0.0}
+  - {name: secrets-store, kind: interface, path: interfaces/secrets-store, version: 1.0.0}
+  - {name: observability, kind: interface, path: interfaces/observability, version: 1.0.0}
+  - {name: backup, kind: interface, path: interfaces/backup, version: 1.0.0}
+  - {name: agent-sandbox, kind: interface, path: interfaces/agent-sandbox, version: 1.0.0}
+  - {name: pacto, kind: interface, path: interfaces/pacto, version: 1.0.0}
   - {name: postgresql-cloudnativepg, kind: adapter, path: adapters/postgresql/cloudnativepg, version: 1.0.0, interface: postgresql, adapter: cloudnativepg}
   - {name: postgresql-aws-rds, kind: adapter, path: adapters/postgresql/aws-rds, version: 1.0.0, interface: postgresql, adapter: awsRds}
   - {name: vcluster-vcluster, kind: adapter, path: adapters/vcluster/vcluster, version: 1.0.0, interface: vcluster, adapter: vcluster}
   - {name: model-kserve, kind: adapter, path: adapters/model/kserve, version: 1.0.0, interface: model, adapter: kserve}
   - {name: model-envoy-ai-gateway, kind: adapter, path: adapters/model/envoy-ai-gateway, version: 1.0.0, interface: model, adapter: envoyAiGateway}
+  - {name: bucket-seaweedfs, kind: adapter, path: adapters/bucket/seaweedfs, version: 1.0.0, interface: bucket, adapter: seaweedfs}
+  - {name: queue-nats-jetstream, kind: adapter, path: adapters/queue/nats-jetstream, version: 1.0.0, interface: queue, adapter: natsJetstream}
+  - {name: cache-valkey, kind: adapter, path: adapters/cache/valkey, version: 1.0.0, interface: cache, adapter: valkey}
+  - {name: certificate-cert-manager, kind: adapter, path: adapters/certificate/cert-manager, version: 1.0.0, interface: certificate, adapter: certManager}
+  - {name: dns-record-external-dns, kind: adapter, path: adapters/dns-record/external-dns, version: 1.0.0, interface: dns-record, adapter: externalDns}
+  - {name: http-route-gateway-api, kind: adapter, path: adapters/http-route/gateway-api, version: 1.0.0, interface: http-route, adapter: gatewayApi}
+  - {name: oidc-auth-envoy-gateway, kind: adapter, path: adapters/oidc-auth/envoy-gateway, version: 1.0.0, interface: oidc-auth, adapter: envoyGateway}
+  - {name: secrets-store-openbao, kind: adapter, path: adapters/secrets-store/openbao, version: 1.0.0, interface: secrets-store, adapter: openbao}
+  - {name: secrets-store-aws-secrets-manager, kind: adapter, path: adapters/secrets-store/aws-secrets-manager, version: 1.0.0, interface: secrets-store, adapter: awsSecretsManager}
+  - {name: secrets-store-azure-key-vault, kind: adapter, path: adapters/secrets-store/azure-key-vault, version: 1.0.0, interface: secrets-store, adapter: azureKeyVault}
+  - {name: secrets-store-gcp-secret-manager, kind: adapter, path: adapters/secrets-store/gcp-secret-manager, version: 1.0.0, interface: secrets-store, adapter: gcpSecretManager}
+  - {name: observability-otel-collector, kind: adapter, path: adapters/observability/otel-collector, version: 1.0.0, interface: observability, adapter: otelCollector}
+  - {name: backup-velero, kind: adapter, path: adapters/backup/velero, version: 1.0.0, interface: backup, adapter: velero}
+  - {name: agent-sandbox-gvisor, kind: adapter, path: adapters/agent-sandbox/gvisor, version: 1.0.0, interface: agent-sandbox, adapter: gvisor}
+  - {name: agent-sandbox-kata, kind: adapter, path: adapters/agent-sandbox/kata, version: 1.0.0, interface: agent-sandbox, adapter: kata}
+  - {name: pacto-helm, kind: adapter, path: adapters/pacto/helm, version: 1.0.0, interface: pacto, adapter: helm}
   - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.1.0}
-  - {name: bucket, kind: offering, path: offerings/bucket, version: 1.0.0}
-  - {name: queue, kind: offering, path: offerings/queue, version: 1.0.0}
-  - {name: http-route, kind: offering, path: offerings/http-route, version: 1.0.0}
-  - {name: certificate, kind: offering, path: offerings/certificate, version: 1.0.0}
-  - {name: oidc-auth, kind: offering, path: offerings/oidc-auth, version: 1.0.0}
-  - {name: dns-record, kind: offering, path: offerings/dns-record, version: 1.0.0}
+  - {name: bucket, kind: offering, path: offerings/bucket, version: 2.0.0}
+  - {name: queue, kind: offering, path: offerings/queue, version: 2.0.0}
+  - {name: http-route, kind: offering, path: offerings/http-route, version: 2.0.0}
+  - {name: certificate, kind: offering, path: offerings/certificate, version: 2.0.0}
+  - {name: oidc-auth, kind: offering, path: offerings/oidc-auth, version: 2.0.0}
+  - {name: dns-record, kind: offering, path: offerings/dns-record, version: 2.0.0}
   - {name: vcluster, kind: offering, path: offerings/vcluster, version: 2.0.0}
-  - {name: secrets-store, kind: offering, path: offerings/secrets-store, version: 1.0.0}
-  - {name: agent-sandbox, kind: offering, path: offerings/agent-sandbox, version: 1.0.0}
-  - {name: cache, kind: offering, path: offerings/cache, version: 1.0.0}
-  - {name: observability, kind: offering, path: offerings/observability, version: 1.0.0}
-  - {name: backup, kind: offering, path: offerings/backup, version: 1.0.0}
+  - {name: secrets-store, kind: offering, path: offerings/secrets-store, version: 2.0.0}
+  - {name: agent-sandbox, kind: offering, path: offerings/agent-sandbox, version: 2.0.0}
+  - {name: cache, kind: offering, path: offerings/cache, version: 2.0.0}
+  - {name: observability, kind: offering, path: offerings/observability, version: 2.0.0}
+  - {name: backup, kind: offering, path: offerings/backup, version: 2.0.0}
   - {name: model, kind: offering, path: offerings/model, version: 2.0.0}
-  - {name: pacto, kind: offering, path: offerings/pacto, version: 1.0.0}
+  - {name: pacto, kind: offering, path: offerings/pacto, version: 2.0.0}
   - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.1.0}
-  - {name: worker-queue, kind: template, path: templates/worker-queue, version: 1.0.0}
+  - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.0.0}
   - {name: agent-service, kind: template, path: templates/agent-service, version: 2.0.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 2.0.0}
-  - {name: bucket, kind: package, path: crossplane/bucket, version: 1.0.0}
-  - {name: queue, kind: package, path: crossplane/queue, version: 1.0.0}
-  - {name: http-route, kind: package, path: crossplane/http-route, version: 1.0.0}
-  - {name: certificate, kind: package, path: crossplane/certificate, version: 1.0.0}
-  - {name: oidc-auth, kind: package, path: crossplane/oidc-auth, version: 1.0.0}
-  - {name: dns-record, kind: package, path: crossplane/dns-record, version: 1.0.0}
+  - {name: bucket, kind: package, path: crossplane/bucket, version: 2.0.0}
+  - {name: queue, kind: package, path: crossplane/queue, version: 2.0.0}
+  - {name: http-route, kind: package, path: crossplane/http-route, version: 2.0.0}
+  - {name: certificate, kind: package, path: crossplane/certificate, version: 2.0.0}
+  - {name: oidc-auth, kind: package, path: crossplane/oidc-auth, version: 2.0.0}
+  - {name: dns-record, kind: package, path: crossplane/dns-record, version: 2.0.0}
   - {name: vcluster, kind: package, path: crossplane/vcluster, version: 2.0.0}
-  - {name: secrets-store, kind: package, path: crossplane/secrets-store, version: 1.0.0}
-  - {name: agent-sandbox, kind: package, path: crossplane/agent-sandbox, version: 1.0.0}
-  - {name: cache, kind: package, path: crossplane/cache, version: 1.0.0}
-  - {name: observability, kind: package, path: crossplane/observability, version: 1.0.0}
-  - {name: backup, kind: package, path: crossplane/backup, version: 1.0.0}
+  - {name: secrets-store, kind: package, path: crossplane/secrets-store, version: 2.0.0}
+  - {name: agent-sandbox, kind: package, path: crossplane/agent-sandbox, version: 2.0.0}
+  - {name: cache, kind: package, path: crossplane/cache, version: 2.0.0}
+  - {name: observability, kind: package, path: crossplane/observability, version: 2.0.0}
+  - {name: backup, kind: package, path: crossplane/backup, version: 2.0.0}
   - {name: model, kind: package, path: crossplane/model, version: 2.0.0}
-  - {name: pacto, kind: package, path: crossplane/pacto, version: 1.0.0}
+  - {name: pacto, kind: package, path: crossplane/pacto, version: 2.0.0}
   - {name: postgresql-cloudnativepg, kind: package, path: adapters/postgresql/cloudnativepg/crossplane, version: 1.0.0}
   - {name: postgresql-aws-rds, kind: package, path: adapters/postgresql/aws-rds/crossplane, version: 1.0.0}
   - {name: vcluster-vcluster, kind: package, path: adapters/vcluster/vcluster/crossplane, version: 1.0.0}
   - {name: model-kserve, kind: package, path: adapters/model/kserve/crossplane, version: 1.0.0}
   - {name: model-envoy-ai-gateway, kind: package, path: adapters/model/envoy-ai-gateway/crossplane, version: 1.0.0}
+  - {name: bucket-seaweedfs, kind: package, path: adapters/bucket/seaweedfs/crossplane, version: 1.0.0}
+  - {name: queue-nats-jetstream, kind: package, path: adapters/queue/nats-jetstream/crossplane, version: 1.0.0}
+  - {name: cache-valkey, kind: package, path: adapters/cache/valkey/crossplane, version: 1.0.0}
+  - {name: certificate-cert-manager, kind: package, path: adapters/certificate/cert-manager/crossplane, version: 1.0.0}
+  - {name: dns-record-external-dns, kind: package, path: adapters/dns-record/external-dns/crossplane, version: 1.0.0}
+  - {name: http-route-gateway-api, kind: package, path: adapters/http-route/gateway-api/crossplane, version: 1.0.0}
+  - {name: oidc-auth-envoy-gateway, kind: package, path: adapters/oidc-auth/envoy-gateway/crossplane, version: 1.0.0}
+  - {name: secrets-store-openbao, kind: package, path: adapters/secrets-store/openbao/crossplane, version: 1.0.0}
+  - {name: secrets-store-aws-secrets-manager, kind: package, path: adapters/secrets-store/aws-secrets-manager/crossplane, version: 1.0.0}
+  - {name: secrets-store-azure-key-vault, kind: package, path: adapters/secrets-store/azure-key-vault/crossplane, version: 1.0.0}
+  - {name: secrets-store-gcp-secret-manager, kind: package, path: adapters/secrets-store/gcp-secret-manager/crossplane, version: 1.0.0}
+  - {name: observability-otel-collector, kind: package, path: adapters/observability/otel-collector/crossplane, version: 1.0.0}
+  - {name: backup-velero, kind: package, path: adapters/backup/velero/crossplane, version: 1.0.0}
+  - {name: agent-sandbox-gvisor, kind: package, path: adapters/agent-sandbox/gvisor/crossplane, version: 1.0.0}
+  - {name: agent-sandbox-kata, kind: package, path: adapters/agent-sandbox/kata/crossplane, version: 1.0.0}
+  - {name: pacto-helm, kind: package, path: adapters/pacto/helm/crossplane, version: 1.0.0}

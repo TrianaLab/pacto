@@ -48,17 +48,17 @@ point at each other by name:
 ```yaml
 configurations:
   - name: route
-    ref: oci://ghcr.io/acme/pacto/http-route:1.0.0@sha256:<digest>
+    ref: oci://ghcr.io/acme/pacto/http-route:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: gateway, host: invoices.apps.acme.io, visibility: public, tls: {certificate: tls}, auth: {policy: login}}
+    values: {host: invoices.apps.acme.io, visibility: public, tls: {certificate: tls}, auth: {policy: login}}
   - name: tls
-    ref: oci://ghcr.io/acme/pacto/certificate:1.0.0@sha256:<digest>
+    ref: oci://ghcr.io/acme/pacto/certificate:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: issued, host: invoices.apps.acme.io, issuer: letsencrypt}
+    values: {host: invoices.apps.acme.io, issuer: letsencrypt}
   - name: login
-    ref: oci://ghcr.io/acme/pacto/oidc-auth:1.0.0@sha256:<digest>
+    ref: oci://ghcr.io/acme/pacto/oidc-auth:2.0.0@sha256:<digest>
     configuration: provisioning
-    values: {class: oidc, identityProvider: corp-sso, route: route}
+    values: {identityProvider: corp-sso, route: route}
 ```
 
 `tls.certificate` names the configuration that provides the `certificate`

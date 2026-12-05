@@ -1,8 +1,9 @@
-# A child Pacto installation: the Pacto operator chart, installed by Flux
-# into the cluster a kubeconfig Secret in the XR's namespace names. Status
-# names the child's endpoint, the repository its signed target snapshots
-# are published to, the read-only credential Secret the parent reads them
-# with and the ConfigMap that records what the child starts with.
+# The XRD of the pacto interface: a child Pacto installation in the cluster
+# a kubeconfig Secret names, inheriting its parent's publishers. The core
+# every adapter honours sits at spec, each adapter's extensions at
+# spec.extensions.<adapterKey>, which Pacto validates against that adapter's
+# schema; the adapter picks the Composition. Status carries the outputs the
+# interface declares.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -73,6 +74,10 @@ spec:
                     login: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
                   x-kubernetes-validations:
                     - {rule: "!has(self.expose) || !self.expose || has(self.login)", message: "an exposed UI needs a login slot (UIExposedWithoutLogin)"}
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
             status:
               type: object
               properties:

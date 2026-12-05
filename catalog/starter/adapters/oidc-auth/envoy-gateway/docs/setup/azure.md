@@ -1,4 +1,4 @@
-# Set up oidc-auth on Azure
+# Set up oidc-auth-envoy-gateway on Azure
 
 The login comes from Microsoft Entra ID through an app registration.
 

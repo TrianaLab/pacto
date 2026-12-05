@@ -35,21 +35,25 @@ list.
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
 
-Each offering comes with a Crossplane Configuration package: an XRD and
-Compositions that compose Kubernetes objects in the consumer's namespace
-through provider-agnostic Crossplane functions, with no Crossplane provider
-and no stored credential. The one exception is the `rds` producer of
-`postgresql`, which an environment picks and which needs the Crossplane AWS
-RDS provider signed in by workload identity. Some compose another project's
-objects, so that project must run: CloudNativePG for `postgresql`, the
-Gateway API and Envoy Gateway for `http-route` and `oidc-auth`, cert-manager for `certificate`,
-external-dns for `dns-record`, Flux for `vcluster`, `cache` and `pacto`, External Secrets
-Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
-OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
-AI Gateway (plus KServe for self-hosted models) for `model`. Each of these
-ships setup steps: `pacto block get offering/<name> --setup generic`. Every offering schema is closed and
-tiered and lists its classes as an enum, as the
-[offering parameter rules](offering-schema.md) require of any offering.
+Each offering implements the canonical interface of its name, published
+beside it under `interfaces/<name>`: the core every implementation honours,
+the outputs a consumer reads and its guarantees. The offering's
+`producers.yaml` binds an interface adapter per environment, published under
+`adapters/<name>/<adapter>`, such as `cloudnativepg` or `awsRds` for
+`postgresql` and `openbao` or a cloud secret manager for `secrets-store`.
+Each interface and each adapter comes with a Crossplane Configuration
+package: the interface's holds its XRD, an adapter's its Compositions, which
+compose Kubernetes objects in the consumer's namespace with no stored
+credential. Only `awsRds` needs a Crossplane provider, the AWS RDS one signed
+in by workload identity. Only postgresql, vcluster and model keep a `class`,
+a size or a model; on the other offerings the adapter replaces it, and a
+consumer that sets one gets `ParameterNotDeclared`. A setting only one
+adapter takes, such as a cloud secret manager's `region`, is that adapter's
+extension, which the offering's binding sets. Each adapter that needs
+another project ships setup steps:
+`pacto block get adapter/<interface>-<adapter> --setup generic`. Every core
+is closed and tiered, as the [offering parameter rules](offering-schema.md)
+require of any offering.
 Every image, function and upstream chart a Composition uses is pinned by
 digest. The vcluster chart has no upstream OCI release, so each Pacto
 release mirrors its upstream archive byte for byte to

@@ -1,4 +1,4 @@
-# Set up dns-record on Azure
+# Set up dns-record-external-dns on Azure
 
 external-dns publishes records in an Azure DNS zone. It reaches the zone
 through a managed identity federated with its ServiceAccount

@@ -1,8 +1,7 @@
-# Set up agent-sandbox on any cluster
+# Set up agent-sandbox-gvisor on any cluster
 
 1. Install gVisor on the nodes that run sandboxes and create its
-   RuntimeClass (for the `kata` class, install Kata Containers and its
-   RuntimeClass `kata` instead):
+   RuntimeClass:
 
    ```bash
    kubectl apply -f - <<'EOF'

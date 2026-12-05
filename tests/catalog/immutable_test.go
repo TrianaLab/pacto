@@ -51,12 +51,12 @@ func TestCatalogImmutable(t *testing.T) {
 		return string(out), 0
 	}
 
-	if out, code := check(host+"/pacto", host); code != 0 || !strings.Contains(out, "absent    "+host+"/pacto/catalog/bucket:1.0.0") {
+	if out, code := check(host+"/pacto", host); code != 0 || !strings.Contains(out, "absent    "+host+"/pacto/catalog/bucket:2.0.0") {
 		t.Fatalf("nothing published: exit %d\n%s", code, out)
 	}
 
 	img, _ := random.Image(64, 1)
-	ref, err := name.ParseReference(host+"/pacto/catalog/bucket:1.0.0", name.Insecure)
+	ref, err := name.ParseReference(host+"/pacto/catalog/bucket:2.0.0", name.Insecure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +64,8 @@ func TestCatalogImmutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code := check(host+"/pacto", host)
-	if code != 1 || !strings.Contains(out, "conflict  "+host+"/pacto/catalog/bucket:1.0.0") || !strings.Contains(out, "raise each entry's version") {
-		t.Fatalf("bucket 1.0.0 published with other bytes: exit %d\n%s", code, out)
+	if code != 1 || !strings.Contains(out, "conflict  "+host+"/pacto/catalog/bucket:2.0.0") || !strings.Contains(out, "raise each entry's version") {
+		t.Fatalf("bucket 2.0.0 published with other bytes: exit %d\n%s", code, out)
 	}
 
 	closed := httptest.NewServer(quietRegistry())

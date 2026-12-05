@@ -41,11 +41,11 @@ configurations:
       version: "17"
       backupBucket: backups
   - name: backups
-    ref: oci://ghcr.io/trianalab/pacto/catalog/bucket:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/bucket:2.0.0
     configuration: provisioning
     required: true
     values:
-      class: seaweedfs
+      quotaGi: 10
 environments:
   - name: staging
     file: environments/staging.yaml

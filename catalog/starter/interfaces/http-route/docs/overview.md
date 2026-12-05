@@ -8,19 +8,19 @@ domains, through a Gateway API Gateway and HTTPRoute.
 The platform team runs a Gateway API implementation that serves the
 GatewayClasses `pacto` (public) and `pacto-internal` (inside the cluster
 only), lists the domains in `platform.allowed.domains` and applies the
-`http-route` Configuration package of this catalog. With
-`platform.gateway.install` the Pacto operator chart installs Envoy Gateway and
-both classes. Any conformant implementation works with no contract change.
+`http-route` and `http-route-gateway-api` Configuration packages of this
+catalog. With `platform.gateway.install` the Pacto operator chart installs
+Envoy Gateway and both classes. Any conformant implementation works with no
+contract change.
 
 The Composition reads the installation's lists from the ConfigMap
 `pacto-operator-idp-allowed` in `pacto-operator-system`, which the operator
 chart renders when installed as release `pacto-operator` in that namespace.
 
-## Parameters
+## Core
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `class` | contract | `gateway` |
 | `host` | contract | a host under one of the allowed domains |
 | `visibility` | contract | `public` or `internal` |
 | `tls.certificate` | contract | the name of another configuration of the service that provisions a `certificate` for the host |
@@ -38,21 +38,39 @@ service already holds.
 ## What the service gets
 
 Requests to the host under `path` reach the Kubernetes Service named after
-the consuming service on `port`. The resource status names the URL in
-`url`. With `auth.policy` the route is served only once that login exists
-and targets it.
+the consuming service on `port`. The resource status names the URL in `url`.
+With `auth.policy` the route is served only once that login exists and
+targets it.
 
 ## Exposing a service
 
 ```yaml
 configurations:
   - name: route
-    ref: oci://<registry>/http-route:1.0.0@sha256:<digest>
+    ref: oci://<registry>/http-route:2.0.0@sha256:<digest>
     configuration: provisioning
     values:
-      class: gateway
       host: invoices.apps.example.io
       visibility: public
       tls: {certificate: certificate}
       auth: {policy: login}
 ```
+
+## Outputs
+
+Every adapter writes the status `url`.
+
+## Guarantees
+
+Every adapter keeps the interface's state (`state`: stateless, local,
+ephemeral, `dataCriticality: low`) and the guarantees of its `route`
+interface (timeout 300s).
+
+## Adapters
+
+- **gatewayApi** (the starter offering's binding): hTTP and HTTPS routes to
+  a service through a Gateway API Gateway and HTTPRoute. No extensions.
+
+The starter `http-route` offering binds gatewayApi in every environment; an
+environment binds another adapter under `adapters.<environment>` in the
+offering's `producers.yaml`.

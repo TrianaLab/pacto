@@ -6,7 +6,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -15,12 +14,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
-
-// standalone are the starter offerings not yet moved to an interface;
-// CI7b moves each and empties the list, so no offering keeps the
-// single-package pattern.
-var standalone = []string{"bucket", "queue", "http-route", "certificate", "oidc-auth", "dns-record",
-	"secrets-store", "agent-sandbox", "cache", "observability", "backup", "pacto"}
 
 // shapeRoots are the trees whose interfaces, adapters and offerings keep
 // the one shared shape: the starter catalog (docs included) and the
@@ -39,8 +32,8 @@ var shapeRoots = map[string]bool{tree: true, "../../cmd/gencatalogpack/catalogsr
 // An implementing offering: one required provisioning core, a byte copy
 // of its interface's, and a producers file that only binds adapters. In
 // the starter catalog every interface has docs/overview.md, every adapter
-// docs/setup/generic.md and agent-prompt.md, and no offering outside
-// standalone keeps a package of its own.
+// docs/setup/generic.md and agent-prompt.md, and every offering implements
+// an interface: none keeps a package of its own.
 func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 	for root, strict := range shapeRoots {
 		bundles := map[string]*contract.Contract{}
@@ -62,7 +55,7 @@ func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 				adapterShape(t, rel, dir, c, strict)
 			case c.Service.Implements != nil:
 				offeringShape(t, root, rel, dir, c)
-			case strict && c.Service.Offering != "" && !slices.Contains(standalone, c.Service.Name):
+			case strict && c.Service.Offering != "":
 				t.Errorf("%s: an offering that implements no interface", rel)
 			}
 		}

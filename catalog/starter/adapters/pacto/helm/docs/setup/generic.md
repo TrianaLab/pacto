@@ -1,4 +1,4 @@
-# Set up pacto on any cluster
+# Set up pacto-helm on any cluster
 
 1. Run Flux's source and helm controllers in the parent, which install
    the Pacto chart. An installation with `profile: platform` runs them already
