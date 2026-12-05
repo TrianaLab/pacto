@@ -34,14 +34,7 @@ type placementPlanner struct {
 // the objects its target carries.
 func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
-		// the kernel lets it through only once the map no longer lists its environment; a name no placement was
-		// published under has nothing to remove
-		if c.Registry != "" && c.Name != "" {
-			if doc, _, err := p.s.readDeclaration(ctx, placementStore(c.Registry, c.Name), ""); err == nil && doc == nil {
-				return block.Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.NotFound, "name", "no placement "+c.Name+" is published under "+c.Registry+": there is nothing to remove")}}, nil
-			}
-		}
-		return removalPlan(c), nil
+		return p.removal(ctx, c), nil
 	}
 	out, err := p.plan(ctx, c, nil)
 	if err != nil || len(out.Refusals) > 0 {
@@ -73,6 +66,18 @@ func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		out.Refusals, out.Notes = append(out.Refusals, r...), append(out.Notes, n...)
 	}
 	return out, nil
+}
+
+// removal is the plan of a placement's delete: the kernel lets it through
+// only once the map no longer lists its environment, and a name no placement
+// was published under has nothing to remove (NotFound).
+func (p placementPlanner) removal(ctx context.Context, c block.Change) block.Plan {
+	if c.Registry != "" && c.Name != "" {
+		if doc, _, err := p.s.readDeclaration(ctx, placementStore(c.Registry, c.Name), ""); err == nil && doc == nil {
+			return block.Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.NotFound, "name", "no placement "+c.Name+" is published under "+c.Registry+": there is nothing to remove")}}
+		}
+	}
+	return removalPlan(c)
 }
 
 // Publish signs the placement as the caller (a person: where an
