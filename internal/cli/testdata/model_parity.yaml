@@ -631,9 +631,18 @@ crud:
       dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-label=\"Saved views\""}
       pending: "M13c3: no journey opens a saved view"
     update:
-      pending: "M13c2: a saved view has no Rename or Edit; saving under the same name replaces it silently"
+      # Rename in place (a name another view holds is refused); saving the same filters again says it replaced the view
+      api: "n/a: a saved view lives in this browser's storage"
+      mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
+      cli: "n/a: the same filters are fleet audit's flags"
+      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: data-savedren}
+      pending: "M13c3: no journey renames a saved view"
     delete:
-      pending: "M13c2: a saved view has no Remove"
+      api: "n/a: a saved view lives in this browser's storage"
+      mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
+      cli: "n/a: the same filters are fleet audit's flags"
+      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: data-savedrm}
+      pending: "M13c3: no journey removes a saved view"
 
   # The immutable signed records (#600 M13c amendment 2026-12-05 22:00): no
   # Update, and their delete is the product's retire, deprecate, withdraw or

@@ -63,10 +63,13 @@
   function save() {
     const R = AUD_RANGES.find((r) => r[0] === range);
     const n = [...sel('act'), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...sel('obj'), range === 'custom' ? rangeTxt : R?.[1]].filter(Boolean).join(' · ') || 'Everything';
-    saved = [{ n, h: withQ('#/audit', { focus: '', ap: '' }) }].concat(saved.filter((v) => v.n !== n)).slice(0, 6);
-    localStorage.setItem(SAVE, JSON.stringify(saved));
-    toast(`Saved the view "${n}"`);
+    const had = saved.some((v) => v.n === n);
+    keep([{ n, h: withQ('#/audit', { focus: '', ap: '' }) }].concat(saved.filter((v) => v.n !== n)).slice(0, 6));
+    toast(had ? `Replaced the saved view "${n}" with these filters` : `Saved the view "${n}"`);
   }
+  const keep = (v: typeof saved) => { saved = v; try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch { /* storage off: the views live for this page */ } };
+  const rename = (from: string, to: string) => { keep(saved.map((v) => (v.n === from ? { ...v, n: to } : v))); toast(`Renamed the saved view to "${to}"`); };
+  const unsave = (n: string) => { keep(saved.filter((v) => v.n !== n)); toast(`Removed the saved view "${n}"`); };
   async function exp(e: MouseEvent, format: 'ndjson' | 'csv') {
     e.preventDefault();
     try {
@@ -104,7 +107,7 @@
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
-<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} />
+<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
 <ul class="aud-comp" aria-label="Completeness by registry">{#each regs as r (r.registry)}<li>{#if r.state === 'read'}<Sw status="ok" word="{r.registry}{r.asOf ? ' · as of ' + r.asOf.slice(11, 16) : ''}" />{:else}<Sw status="unknown" word="{r.registry} · Unknown{r.asOf ? ': unreachable since ' + r.asOf.slice(11, 16) : ''}" />{/if}<span class="more">{r.state === 'read' ? `${fmt(r.events)} events` : 'its events are not counted; missing means unknown'}</span></li>{/each}</ul>
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <div class="aud-f" role="search" aria-label="Filter the audit log">
