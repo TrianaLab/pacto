@@ -105,6 +105,7 @@ Blind-audit findings (2026-12-03) whose journey check runs green against the cur
 now, and the check keeps it so. They are not defects, so they have no row and no `known()` wrapper. `gate.mjs` fails on
 a finding a journey title names that is neither in a row nor here.
 
+- [home-18] Grouped by Team and fitted, every team bubble carries its whole title, wrapped after a space or a dash when it is too wide: audit `[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles`.
 - [contracts-09] Accept loads a draft's plan and Declare signs it with the simulated person sign-in: audit `[UC-DECLARE] happy: save a draft, accept it and declare signed`.
 - [contracts-27] Enter keeps the typed versions in `?compare=`: audit `[UC-VERSION-HISTORY] edge: Enter keeps the typed versions`.
 - [contracts-03] The default Compare (running against latest) draws its changes as the mockup's chips: audit `[UC-VERSION-HISTORY] happy: the default Compare draws a diff`.
