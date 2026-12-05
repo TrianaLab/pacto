@@ -362,10 +362,11 @@ describe('the arrives-with routes (M10)', () => {
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
     api.fleetEntities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'target' ? [{ label: 'hub / shop / redis', key: 't' }] : q.kinds?.[0] === 'owner' ? [{ label: 'payments', key: 'o', services: 1 }, { label: 'team/payments', key: 'old' }] : [], count: 0, total: 0, meta }));
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/acme', state: 'read', events: 1 }], facets: { kinds: [] }, total: 1, hidden: 0, ...meta });
-    api.fleetProviders.mockResolvedValue({ providers: [{ name: 'crossplane-1', cluster: 'production' }], ...meta });
+    api.fleetProviders.mockResolvedValue({ providers: [{ name: 'crossplane-1', cluster: 'production' }, { name: 'crossplane-2', cluster: 'hub' }], ...meta });
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     const p = await load(at('#/build/new?goal=offer&step=1'));
     expect(p.registry).toBe('ghcr.io/acme');
-    expect(p.where).toEqual({ 'crossplane-1': 'production' });
+    expect(p.where).toEqual({ 'crossplane-1': 'production', 'crossplane-2': 'control plane' });
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis' }]);
     expect(p.teams).toEqual(['payments']);
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });

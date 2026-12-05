@@ -157,7 +157,10 @@ export const readRegistry = (): Promise<RegistryData> => cached('arr:registry', 
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
-export type Repo = { k: string; t: string; kinds: string[]; count: number };
+export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string };
+// what a repository holds, in the mockup's words (regRepos' q)
+const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
+  ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
 // The kind an artifact type names, in the mockup's words: a Pacto bundle is a contract, a sigstore bundle a signature,
 // conformance results evidence; any other type keeps its own name.
 export function kindWord(t: string): string {
@@ -171,7 +174,7 @@ export function reposOf(kinds: Count[]): Repo[] {
   const by = new Map<string, Repo>();
   for (const c of kinds) {
     const w = kindWord(c.value), ref = REFERRER_KINDS.has(w), k = ref ? 'records' : w;
-    const r = by.get(k) ?? { k, t: ref ? 'Records and evidence' : title(w), kinds: [], count: 0 };
+    const r = by.get(k) ?? { k, t: ref ? 'Records and evidence' : title(w), kinds: [], count: 0, q: REPO_Q[k] ?? '' };
     r.kinds.push(c.value); r.count += c.count; by.set(k, r);
   }
   const all = [...by.values()];
@@ -473,9 +476,10 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (a === 'build' && b === 'new') {
     if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusters()]); return { map, clusters }; }
     const offer = r.query.get('goal') === 'offer';
-    const [cat, releases, teams, reg, prov] = await Promise.all([readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null]);
-    // the cluster each producer reads, which a found offering's card names
-    const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster!]));
+    const [cat, releases, teams, reg, prov, joins] = await Promise.all([readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
+      offer ? soft(cached('clusters', () => api.fleetClusters())) : null]);
+    // the cluster each producer reads, which a found offering's card names: the hub is the control plane (the mockup's words)
+    const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
     // the registry the block publishes to: the one the Audit log reads
     const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
     return { cat, releases, teams, registry, where };

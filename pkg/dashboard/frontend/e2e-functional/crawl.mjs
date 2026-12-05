@@ -152,7 +152,8 @@ async function endState(p) {
 // a toast that says the click did not do its job is a failure, never an effect
 const FAIL_TOAST = /Copy failed|Not done|not available|arrives? with|Copied the command|could not|failed/i;
 // a link target that opened, drew a heading and then says it has nothing there
-const NOT_THERE = /not found|no such|unknown address|does not exist|isn.t (known|in)|cannot find|couldn.t find|\bNo [a-z]+ [a-z0-9-]+-[0-9a-f]{6,}|not on the new dashboard yet|could not load|\[object Object\]|\bundefined\b/i;
+// "if it does not exist" is a condition (the mockup's "Pacto creates it if it does not exist"), never a missing page
+const NOT_THERE = /not found|no such|unknown address|(?<!if it )does not exist|isn.t (known|in)|cannot find|couldn.t find|\bNo [a-z]+ [a-z0-9-]+-[0-9a-f]{6,}|not on the new dashboard yet|could not load|\[object Object\]|\bundefined\b/i;
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|Timeout/.test(e.message);
 const results = []; // { route, vp, key, nth, kind, label, sel, eff, editable, suggest, err, parent }
 const linkTargets = new Map(); // href -> first {route, vp, sel, label}

@@ -36,7 +36,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-76 | services | The parity service, payments-reconciler, has no "Runtime details live in your observability tool" link: the page reads the observability URL the contract declares in its readiness claims, and the Showcase declares none on purpose (DeclaresReadiness excludes it). The mockup's link is a fixed Grafana URL no source gives. Needs a product decision on which declared URL to read (a target's or a source's). | asym service |
 | D-78 | declare | The inferred service's figure now names the workload and the Backstage system Pacto read for legacy-billing, but the mockup also names the mesh edge (Istio: caller → service), the traces that saw a call and a CODEOWNERS line: the figure does not yet draw the observed calls by the source that saw them, and the demo reads no CODEOWNERS file. | asym service-inferred, service-declare |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
-| D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |
 | D-88.4 | build | The Build map has no "More for <env>" menus. | asym build |
 | D-88.5 | build | The Build map has no placement rows ("<ladder>: <x> · would hold N"). | asym build |
 | D-88.6 | build | The Build map and code view have chips the mockup does not (gate chips check, person, readiness, impact; offering chips redis, messaging, "provided by …"; per-ladder gate lists). | asym build, build-code (extra) |
@@ -67,7 +66,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
 | D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
-| D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-165 | catalog | A link opens a page that says the entity is not found (a domain named after a registry path, "Domain unknown", pacto-dashboard, k8s-production-mesh, a cluster named prod). [catalog-36, build-18] | crawl link targets |
 | D-168 | navigation | A link points at the page it is on where the mockup navigates. [delivery-03, metrics-06] | crawl |
