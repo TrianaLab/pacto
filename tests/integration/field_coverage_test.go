@@ -93,6 +93,7 @@ const (
 	unmet           = "GUARANTEE_UNMET" // a requirement the provider bundle does not meet
 	needs26         = "NEEDS_PACTO_2_6" // a 2.6-only part in an older contract
 	invalidIface    = "InterfaceInvalid"
+	taxonomy        = "InterfaceTaxonomyUnknown"
 )
 
 var fieldCoverageCases = []fcCase{
@@ -629,6 +630,21 @@ var fieldCoverageCases = []fcCase{
 	invalid("interface.apiVersion/invalid", schemaViolation, iface(set("interface.apiVersion", "v1"))...),
 	valid("interface.kind/valid", iface(set("interface.kind", "PostgreSQL"))...),
 	invalid("interface.kind/invalid", schemaViolation, iface(set("interface.kind", "postgres"))...),
+	valid("interface.category/valid", iface(set("interface.category", "database"), set("interface.family", "keyValue"))...),
+	invalid("interface.category/invalid", taxonomy, iface(set("interface.category", "databases"))...),
+	valid("interface.category=database", iface(set("interface.category", "database"), set("interface.family", "relational"))...),
+	valid("interface.category=cache", iface(set("interface.category", "cache"), set("interface.family", "keyValue"))...),
+	valid("interface.category=messaging", iface(set("interface.category", "messaging"), set("interface.family", "queue"))...),
+	valid("interface.category=storage", iface(set("interface.category", "storage"), set("interface.family", "object"))...),
+	valid("interface.category=network", iface(set("interface.category", "network"), set("interface.family", "dns"))...),
+	valid("interface.category=identity", iface(set("interface.category", "identity"), set("interface.family", "oidc"))...),
+	valid("interface.category=security", iface(set("interface.category", "security"), set("interface.family", "certificate"))...),
+	valid("interface.category=observability", iface(set("interface.category", "observability"), set("interface.family", "telemetry"))...),
+	valid("interface.category=compute", iface(set("interface.category", "compute"), set("interface.family", "cluster"))...),
+	valid("interface.category=ai", iface(set("interface.category", "ai"), set("interface.family", "model"))...),
+	valid("interface.category=platform", iface(set("interface.category", "platform"), set("interface.family", "controlPlane"))...),
+	valid("interface.family/valid", iface(set("interface.family", "document"))...),
+	invalid("interface.family/invalid", taxonomy, iface(set("interface.family", "queue"))...),
 	valid("interface.xrd/valid", iface(set("interface.xrd", "interface/xrd.yaml"))...),
 	invalid("interface.xrd/invalid", invalidIface, iface(set("interface.xrd", "interface/missing.yaml"))...),
 	valid("interface.outputs/valid", iface(del("interface.outputs.keys"))...),
@@ -678,7 +694,7 @@ const interfaceRef = "oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresq
 func iface(more ...fcOp) []fcOp {
 	return append([]fcOp{del("service.offering"),
 		set("configurations.1", map[string]any{"name": "provisioning", "schema": "interface/core.json", "required": false}),
-		set("interface", map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL", "xrd": "interface/xrd.yaml",
+		set("interface", map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "PostgreSQL", "category": "database", "family": "relational", "xrd": "interface/xrd.yaml",
 			"outputs":    map[string]any{"keys": []any{"uri"}, "status": []any{map[string]any{"path": "secretName", "required": true}}},
 			"conditions": []any{"Ready"}, "creates": []any{map[string]any{"group": "postgresql.cnpg.io"}}})}, more...)
 }

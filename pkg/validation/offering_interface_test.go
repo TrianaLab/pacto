@@ -150,7 +150,7 @@ func TestInterfaceCoreRules(t *testing.T) {
 }
 
 func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
-	const iface = "interface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, xrd: crossplane/xrd.yaml, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: postgresql.cnpg.io}]}\n"
+	const iface = "interface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, category: database, family: relational, xrd: crossplane/xrd.yaml, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: postgresql.cnpg.io}]}\n"
 	for name, tc := range map[string]struct {
 		doc, code string
 	}{
@@ -164,6 +164,7 @@ func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
 		"adapter key not camel case":   {"pactoVersion: \"2.6\"\nservice: {name: pg-rds, implements: {ref: oci://r/i, adapter: aws-rds}}\n", "SCHEMA_VIOLATION"},
 		"implements in a 2.5 contract": {"pactoVersion: \"2.5\"\nservice: {name: pg-rds, implements: {ref: oci://r/i, adapter: awsRds}}\n", string(finding.CodeNeedsPacto26)},
 		"interface in a 2.5 contract":  {"pactoVersion: \"2.5\"\nservice: {name: postgresql}\n" + iface, string(finding.CodeNeedsPacto26)},
+		"interface without a family":   {"pactoVersion: \"2.6\"\nservice: {name: postgresql}\n" + strings.Replace(iface, " family: relational,", "", 1), "SCHEMA_VIOLATION"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := ValidateStructuralRaw([]byte(tc.doc))
@@ -173,6 +174,34 @@ func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
 				t.Fatalf("want valid, got %+v", r.Errors)
 			case tc.code != "" && (len(got) != 1 || got[0] != tc.code):
 				t.Fatalf("want only %s, got %+v", tc.code, r.Errors)
+			}
+		})
+	}
+}
+
+// TestInterfaceTaxonomy: the schema's closed table judges an interface's
+// category and family, and an unknown one is the one code
+// InterfaceTaxonomyUnknown at the field, never a generic schema violation.
+func TestInterfaceTaxonomy(t *testing.T) {
+	doc := func(category, family string) []byte {
+		return []byte("pactoVersion: \"2.6\"\nservice: {name: queue}\ninterface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Queue, category: " + category +
+			", family: " + family + ", xrd: crossplane/xrd.yaml, outputs: {keys: [url]}, conditions: [Ready], creates: [{group: jetstream.nats.io}]}\n")
+	}
+	for name, tc := range map[string]struct{ category, family, path string }{
+		"known":                      {"messaging", "stream", ""},
+		"unknown category":           {"queues", "queue", "interface.category"},
+		"family of another category": {"database", "queue", "interface.family"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := ValidateStructuralRaw(doc(tc.category, tc.family))
+			if tc.path == "" {
+				if len(r.Errors) > 0 {
+					t.Fatalf("want valid, got %+v", r.Errors)
+				}
+				return
+			}
+			if len(r.Errors) != 1 || r.Errors[0].Code != string(refusal.InterfaceTaxonomyUnknown) || r.Errors[0].Path != tc.path {
+				t.Fatalf("want one InterfaceTaxonomyUnknown at %s, got %+v", tc.path, r.Errors)
 			}
 		})
 	}

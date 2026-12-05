@@ -18,6 +18,8 @@ service: {name: postgresql, version: 1.0.0, owner: {team: platform}}
 interface:
   apiVersion: catalog.pacto.trianalab.io/v1
   kind: PostgreSQL
+  category: database
+  family: relational
   xrd: crossplane/xrd.yaml
   outputs:
     keys: [host, port, dbname, user, password, uri]
@@ -34,11 +36,36 @@ configurations:
 |---|---|---|---|
 | `apiVersion` | string | Yes | The group and version of the embedded XRD. A new major publishes a new XRD under group `v<N>.catalog.pacto.trianalab.io` |
 | `kind` | string | Yes | The composite kind the XRD defines |
+| `category` | string | Yes | The interface's category: `database`, `cache`, `messaging`, `storage`, `network`, `identity`, `security`, `observability`, `compute`, `ai` or `platform` |
+| `family` | string | Yes | The interface's family, from the list its category allows |
 | `xrd` | string | Yes | The path of the embedded XRD in the bundle |
 | `outputs.keys` | string list | No | The keys of the connection Secret every adapter writes |
 | `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
 | `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
 | `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
+
+### Category and family
+
+`category` and `family` classify the interface for catalog navigation,
+fleet filters and policy selectors. They promise no portability: the
+interface itself does. Each category allows a closed list of families:
+
+| Category | Families |
+|---|---|
+| `database` | `relational`, `document`, `keyValue`, `wideColumn`, `graph`, `timeSeries` |
+| `cache` | `keyValue` |
+| `messaging` | `queue`, `stream` |
+| `storage` | `object`, `block`, `file`, `backup` |
+| `network` | `dns`, `route`, `gateway` |
+| `identity` | `oidc`, `workloadIdentity` |
+| `security` | `certificate`, `secrets`, `policy` |
+| `observability` | `telemetry` |
+| `compute` | `cluster`, `sandbox` |
+| `ai` | `model`, `agent` |
+| `platform` | `controlPlane` |
+
+A category or family outside this table fails validation with
+`InterfaceTaxonomyUnknown`.
 
 ### The core
 

@@ -772,6 +772,123 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.kind/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.kind/invalid
       e2e: []
+  interface.category:
+    meaning: The category of the interface, a facet for catalog navigation, fleet filters and policy selectors.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; fleet search, pacto fleet offerings --category and pacto_fleet_search filter by it'
+    rule: 'schema: one of the closed categories (InterfaceTaxonomyUnknown); diff: modified is non-breaking'
+    outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
+    limitations: a classification only, it promises no portability
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceTaxonomy
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/invalid
+      e2e: []
+    values:
+      database:
+        meaning: a database protocol, such as postgresql
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=database
+          e2e: []
+      cache:
+        meaning: a cache protocol, such as the Redis protocol
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=cache
+          e2e: []
+      messaging:
+        meaning: a queue or a stream
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=messaging
+          e2e: []
+      storage:
+        meaning: object, block or file storage, or backups
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage
+          e2e: []
+      network:
+        meaning: DNS records, routes and gateways
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network
+          e2e: []
+      identity:
+        meaning: authentication, such as OIDC
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity
+          e2e: []
+      security:
+        meaning: certificates, secrets and policy
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security
+          e2e: []
+      observability:
+        meaning: telemetry collection
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=observability
+          e2e: []
+      compute:
+        meaning: clusters and sandboxes
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute
+          e2e: []
+      ai:
+        meaning: models and agents
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai
+          e2e: []
+      platform:
+        meaning: a Pacto control plane
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=platform
+          e2e: []
+  interface.family:
+    meaning: The family of the interface within its category.
+    runtime: static-only
+    evidence: 'none: Pacto reads it from the bundle; fleet search, pacto fleet offerings --family and pacto_fleet_search filter by it'
+    rule: 'schema: one of the families its category allows (InterfaceTaxonomyUnknown); diff: modified is non-breaking'
+    outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
+    limitations: a classification only, it promises no portability
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestInterfaceTaxonomy
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/invalid
+      e2e: []
   interface.xrd:
     meaning: The path of the embedded XRD in the bundle.
     runtime: static-only

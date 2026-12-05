@@ -71,6 +71,7 @@ LadderNotLinear
 EnvironmentSelfUpstream
 GateAlreadyOnStep
 InterfaceInvalid
+InterfaceTaxonomyUnknown
 ExtensionRequired
 ExtensionShadowsCore
 AdapterInterfaceMismatch

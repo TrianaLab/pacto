@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 //go:embed schema/pacto-v2.0.schema.json
@@ -470,7 +471,11 @@ func addSchemaError(result *ValidationResult, err error) {
 func collectErrors(result *ValidationResult, ve *jsonschema.ValidationError) {
 	if len(ve.Causes) == 0 {
 		path := instancePath(ve)
-		result.AddError(path, "SCHEMA_VIOLATION", ve.Error()+enumSuggestion(ve.ErrorKind))
+		code := "SCHEMA_VIOLATION"
+		if path == "interface.category" || path == "interface.family" {
+			code = string(refusal.InterfaceTaxonomyUnknown) // the schema holds the table; one code names the mistake
+		}
+		result.AddError(path, code, ve.Error()+enumSuggestion(ve.ErrorKind))
 		return
 	}
 	for _, cause := range ve.Causes {

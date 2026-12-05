@@ -6,6 +6,8 @@ service:
 interface:
   apiVersion: catalog.pacto.trianalab.io/v1
   kind: PostgreSQL
+  category: database
+  family: relational
   xrd: crossplane/xrd.yaml
   outputs:
     keys: [host, port, user, password]

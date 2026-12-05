@@ -83,7 +83,10 @@ const (
 	// interface that is malformed, an adapter extension schema that breaks
 	// a rule, and an offering or adapter whose interface differs from the
 	// one it names.
-	InterfaceInvalid         Code = "InterfaceInvalid"
+	InterfaceInvalid Code = "InterfaceInvalid"
+	// InterfaceTaxonomyUnknown: an interface names a category, or a family
+	// of its category, outside the closed table the schema holds (MQ7).
+	InterfaceTaxonomyUnknown Code = "InterfaceTaxonomyUnknown"
 	ExtensionRequired        Code = "ExtensionRequired"
 	ExtensionShadowsCore     Code = "ExtensionShadowsCore"
 	AdapterInterfaceMismatch Code = "AdapterInterfaceMismatch"
@@ -465,6 +468,7 @@ var catalog = []Entry{
 	{Code: EnvironmentSelfUpstream, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of each environment and one names the environment itself", Next: "remove the environment from its own upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
 	{Code: GateAlreadyOnStep, Family: FamilyWrite, Meaning: "Pacto checked the gates on the promotion step and a gate of the same type is already there: a step holds one gate of each type", Next: "edit the gate already on the step: pacto block plan policy/<gate>", MCP: "pacto_block_plan"},
 	{Code: InterfaceInvalid, Family: FamilyWrite, Meaning: "Pacto checked the interface against the rules of a canonical core and it breaks one: the core is open, lacks the reserved extensions property, marks a field x-pacto-owner, leaves a field with neither a tier nor a default or required entry, or is not what its embedded XRD declares", Next: "fix the field the message names in the interface's core or XRD, then check it again: pacto validate", MCP: "pacto_check"},
+	{Code: InterfaceTaxonomyUnknown, Family: FamilyWrite, Meaning: "Pacto checked the interface's category and family against the closed table of the contract schema and one is not in it: the category is unknown, or the family is not one the category allows", Next: "set interface.category and interface.family to values the message lists, then check it again: pacto validate", MCP: "pacto_check"},
 	{Code: ExtensionRequired, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema and it requires a consumer-owned field, so a portable consumer could not use the adapter", Next: "drop the field from required: the adapter's Composition applies its own default when it is absent", MCP: "pacto_check"},
 	{Code: ExtensionShadowsCore, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema against the interface core and an extension carries the name of a core field", Next: "rename the extension field, or map the core field with fields in producers.yaml", MCP: "pacto_check"},
 	{Code: AdapterInterfaceMismatch, Family: FamilyWrite, Meaning: "Pacto checked the interface an offering or adapter names and it differs from the one it carries: the offering's vendored core is not a byte-identical copy of the interface core at the pinned digest, or the adapter implements another interface", Next: "copy the interface core at the pinned digest into the offering unchanged, or bind an adapter of the same interface", MCP: "pacto_check"},
