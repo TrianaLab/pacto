@@ -44,6 +44,23 @@ other value falls back to the kind and the record gets a
 `SLUG_ANNOTATION_INVALID` finding. The Crossplane adapter resolves an offering
 to its XRD with the same rule.
 
+## Candidate interfaces
+
+The operator also ranks the [canonical interfaces](interfaces-and-adapters.md)
+each XRD may implement and records them in the inferred record as the field
+`service.implements`, best first. The annotation
+`pacto.trianalab.io/implements: <interface>` on the XRD puts that interface
+first. After it come the interface XRDs installed in the cluster whose
+required fields the XRD declares by name, at the top of its spec or under
+`spec.parameters`, ranked by how many fields they share. The inferred row
+lists them as `candidates`; start an adapter from the first with
+`--implements`. A person who accepts the XRD as an adapter creates no declared
+offering, and the row says `acceptedAsAdapter`.
+
+The mapper leaves `spec.extensions` and `spec.restore` out of the parameters:
+each adapter reads its own extensions there, and the provider adapter writes
+a governed restore there.
+
 ## The format
 
 Any tool may push an inferred offering: the operator is one producer. The
