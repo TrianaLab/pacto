@@ -56,12 +56,15 @@ const fold = (key0) => {
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
   // the control plane's node names the fleet's hub: the mockup's hub, the demo's production (names.mjs maps the hub by id)
-  if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane$/.test(l)) return 'button:<hub>control plane';
+  if (k === 'button' && !key.includes(' > ') && /^[a-z][a-z0-9-]*control plane(# managed · # observed)?$/.test(l)) return 'button:<hub>' + l.replace(/^[a-z][a-z0-9-]*/, '');
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
   // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
   if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
   if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
+  // a link that opens with a state mark and reads no sentence is a row of a list (a service card, a Stage chip): its name
+  // is the fleet's data ("✓ 12 changes went through the gate" reads a sentence and stays itself)
+  if (k === 'link' && /^[✓▲✕?]\S/.test(l) && !/\b[a-z]{3,} [a-z]{3,}\b/.test(l)) return 'link:<data rows>';
   // a chain ghost names the digest of the subject the filters hide, a few hex letters or none (before <data rows>)
   if (k === 'button' && /^subject hidden by the filters/.test(l)) return 'button:subject hidden by the filters';
   // a digest of digits only folds to sha#, with no hex letter left to say it is one
