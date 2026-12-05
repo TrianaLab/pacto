@@ -320,12 +320,15 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: a source page opens no Edit (endpoint, scope, credentials reference)"
+      # Edit opens the Connect choices prefilled from the source's state and named as it is: the next version of the block
+      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: data-srcedit}
+      pending: "M13c3: no journey edits a source and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      pending: "M13c2: a source page offers no Disconnect"
+      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "label: 'Disconnect'"}
+      pending: "M13c3: no journey disconnects a source"
 
   producer:
     block: producer

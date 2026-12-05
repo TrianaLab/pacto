@@ -88,7 +88,7 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
 export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/api/ops.ts';
-import { srcModel, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
+import { srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
 // The mockup's srcAgg(): a kind's instances in one line, its worst state and its newest read.
 export function srcAgg(k: SrcKind) {
   const c = (s: string) => k.I.filter((x) => x.st === s).length;
@@ -110,6 +110,17 @@ export function sourceOf(d: SrcData, id: string) {
   const rows = (P.providers ?? []).filter((r) => r.source === id);
   const lims = [...(P.meta.limitations ?? []), ...rows.flatMap((r) => r.limitations ?? [])].filter((l, i, A) => l.source === id && A.findIndex((x) => x.code === l.code && x.source === l.source && x.message === l.message) === i);
   return { s, rows, lims };
+}
+// Edit a source (#600 M13c2): the Connect flow's Choices, prefilled from what the source states and named as it is, so
+// Review and publish plans the next version of the same source block; empty for a source no source block declares.
+export function sourceEditHref(s: { id: string; kind: string; ref?: string; cluster?: { name?: string }; namespaces?: string[] | null }): string {
+  const kind = KIND_OF[s.kind] ?? (SRC_DOC[s.kind] ? s.kind : '');
+  if (!kind) return '';
+  const q: Record<string, string> = { kind, step: '2', name: s.id, edit: '1' };
+  if (SRC_DOC[kind].ep && s.ref) q.ep = s.ref;
+  if (s.cluster?.name) q.scl = s.cluster.name;
+  if (s.namespaces?.length === 1) q.sns = s.namespaces[0];
+  return '#/sources/connect?' + new URLSearchParams(q).toString();
 }
 // An object as YAML lines: JSON values are valid YAML scalars.
 const yamlOf = (o: object) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');

@@ -188,6 +188,15 @@ describe('Source page', async () => {
     expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about mesh-a');
     expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
   });
+  it('opens Edit on the Connect choices prefilled and named as the source, and Disconnect as its delete (M13c2)', async () => {
+    const { sourceEditHref } = await import('./ops.ts');
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    flushSync();
+    expect(document.querySelector('[data-srcedit]')?.getAttribute('href')).toBe('#/sources/connect?kind=k8s&step=2&name=mesh-a&edit=1');
+    expect(document.querySelector('[data-del="source:mesh-a"]')?.textContent).toBe('Disconnect');
+    expect(sourceEditHref({ id: 'argo', kind: 'argocd', ref: 'https://argo.example', cluster: { name: 'hub' }, namespaces: ['ops'] })).toBe('#/sources/connect?kind=argocd&step=2&name=argo&edit=1&ep=https%3A%2F%2Fargo.example&scl=hub&sns=ops');
+    expect(sourceEditHref({ id: 'x', kind: 'unheard-of' })).toBe('');
+  });
   it('refuses an endpoint Pacto cannot read with its code', () => {
     expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
     expect(connectCheck('')?.code).toBe('ParameterRequired');
