@@ -147,9 +147,10 @@ async function endState(p) {
   for (let i = 0; i < 24; i++) { last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
-  // a field the write needs and the crawler left empty is refused with its code beside the field: the result it names, as
-  // the mockup's own Scale and Break-glass end without a reason
-  const r = t.match(/\bParameter(Required|OutOfRange)\b/); if (r) return 'named: ' + t.slice(r.index, r.index + 80).replace(/\s+/g, ' ');
+  // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the mockup's
+  // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
+  // toast, a plan's verdicts or an audit row is not a refusal of this write
+  const r = await p.evaluate(() => [...document.querySelectorAll('.ferr')].filter((e) => e.offsetParent).map((e) => e.innerText.trim()).find((x) => /^Parameter(Required|OutOfRange)\b/.test(x)) || '').catch(() => ''); if (r) return 'named: ' + r.slice(0, 80).replace(/\s+/g, ' ');
   return 'no end: ' + (last || 'no toast and no signed state in the view').slice(0, 100);
 }
 // a toast that says the click did not do its job is a failure, never an effect
