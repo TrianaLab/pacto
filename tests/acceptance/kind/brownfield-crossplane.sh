@@ -34,7 +34,9 @@
 #   3. inferred_offering: the XRD is the inferred offering xpostgres
 #      (pacto fleet offerings --inferred), its provisioning schema read from
 #      the XRD (storageGi 10..500, the classes pg-large and pg-small, every
-#      object closed); the dashboard's GET /api/fleet/entities and MCP
+#      object closed); orders-db and invoices-db read as its resources
+#      (observed, Ready) and orders joins orders-db through the connection
+#      Secret in its pod spec; the dashboard's GET /api/fleet/entities and MCP
 #      pacto_fleet_entities list the same inferred offerings;
 #   4. accept_offering: carol, a person who logs in to the organization's
 #      private Sigstore, accepts xpostgres 1.0.0 with pacto block publish
@@ -58,12 +60,7 @@
 #      with the uid and generation they had, and the audit log holds no write
 #      by a ServiceAccount of the release or delivery namespace to
 #      crossplane-system or to a Crossplane package or definition.
-#
-# Not proved here (the plan's step 3 claim it defers, see the story's gaps):
-# Pacto reads the existing XRs as resources of the inferred offering joined to
-# their consumers. The managed-resources reader reads only catalog managed
-# kinds (a cloud resource); an XR composing in-cluster objects is no resource
-# Pacto lists yet.
+
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-brownfield}"
 NS=pacto-system
@@ -154,7 +151,9 @@ no_pacto_crossplane() {
     && [ -z "$(kubectl -n "$NS" get deploy -l app.kubernetes.io/name=crossplane -o name 2>/dev/null)" ]
 }
 no_adapter() { ! kubectl -n "$NS" get deploy "$ADAPTER" >/dev/null 2>&1; }
-inferred() { reg "$PACTO" fleet offerings --inferred --discover "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --local "" --output-format json 2>/dev/null; }
+# inferred — the inferred offerings, read with the cluster's workloads (--k8s)
+# so an XR's connection Secret joins the service whose pod reads it.
+inferred() { reg "$PACTO" fleet offerings --inferred --k8s --discover "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --local "" --output-format json 2>/dev/null; }
 inferred_has() { inferred | jq -e 'any(.offerings[]; .inferredOffering.offering == "xpostgres")' >/dev/null 2>&1; }
 # audit_writes FILTER — the writes the control plane's audit log holds by a
 # ServiceAccount of the release or the delivery namespace that FILTER (jq)
@@ -266,6 +265,17 @@ jq -e '.properties as $p
   and ([.. | objects | select(.type == "object")] | all(.additionalProperties == false))' "$SCHEMA" >/dev/null \
   || fail "the inferred schema is not the XRD's (storageGi 10..500, classes pg-large and pg-small, closed): $(jq -c . "$SCHEMA")"
 pass "xpostgres is inferred from $XRK ($FROM): storageGi 10..500, classes pg-large and pg-small"
+# xr_resources — the resources the inferred xpostgres row lists: orders-db and
+# invoices-db in team-shop, observed and Ready, and orders joined to orders-db.
+XR_RES=""
+xr_resources() {
+  XR_RES="$(inferred | jq -c '[.offerings[] | select(.inferredOffering.offering == "xpostgres") | .inferredOffering.resources.items[]?]')" || return 1
+  jq -e --arg ns "$SHOP_NS" '
+    (map(select(.namespace == $ns and .provenance == "observed" and .ready == "true") | .name) | sort) == ["invoices-db", "orders-db"]
+    and any(.[]; .name == "orders-db" and any(.consumers[]?; .key | test("(^|[/:])orders$")))' <<<"$XR_RES" >/dev/null
+}
+eventually 60 xr_resources || fail "orders-db and invoices-db do not read as Ready resources of xpostgres with orders joined to orders-db: ${XR_RES:-none}"
+pass "orders-db and invoices-db read as resources of xpostgres; orders joins orders-db through orders-db-conn: $(jq -c 'map({name, ready, consumers: [.consumers[]?.key]})' <<<"$XR_RES")"
 kubectl create clusterrolebinding brownfield-viewer-view --clusterrole=view --serviceaccount="$NS:pacto-viewer" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 DASH_PF="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
@@ -285,7 +295,7 @@ same_inferred() {
 eventually 60 same_inferred || fail "the dashboard and MCP do not list the same inferred offerings with xpostgres: dashboard $DASH_KEYS, MCP $MCP_KEYS"
 pass "GET /api/fleet/entities and pacto_fleet_entities list the same inferred offerings: $DASH_KEYS"
 for x in orders-db invoices-db; do xr_is_ready "$SHOP_NS" "$x" || fail "the XR $SHOP_NS/$x stopped reading Ready"; done
-pass "orders-db and invoices-db stay Ready and orders keeps reading orders-db-conn (Pacto does not list them as resources yet: the story's gaps)"
+pass "orders-db and invoices-db stay Ready and orders keeps reading orders-db-conn"
 
 section "STEP 4 (accept_offering): carol accepts xpostgres with the platform team as owner"
 TIMING_PHASE=accept_offering
