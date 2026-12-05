@@ -96,7 +96,7 @@ func (s *Server) fleetOverview(ctx context.Context, _ *struct{}) (*fleetOverview
 
 type fleetEntitiesInput struct {
 	Text            string   `query:"text"`
-	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme"`
+	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment,interface,adapter" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme. An interface is a canonical interface and an adapter one implementation of it, each keyed by its service key and never consumable"`
 	Owner           string   `query:"owner" doc:"Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts"`
 	OwnerKey        string   `query:"ownerKey" doc:"Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing"`
 	Domain          string   `query:"domain" doc:"Exact registry path (the domain part of the canonical service key), shown as Registry"`
@@ -130,6 +130,8 @@ type fleetEntitiesInput struct {
 	Caller          string   `query:"caller" enum:"old,workflow,none,unknown" doc:"Keeps the repositories whose CI caller is this: old the retired pacto-actions, workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories"`
 	Plan            string   `query:"plan" enum:"clear,blocked,unverified,none,unknown" doc:"Keeps the repositories whose last CI plan is in this state; with no kinds it lists repositories"`
 	NoCI            bool     `query:"noCi" doc:"Keeps the repositories a declared service names as its source with no verified CI publish; with no kinds it lists repositories"`
+	Category        string   `query:"category" doc:"Keeps the interfaces, adapters and implementing offerings of this interface category, from the contract schema's closed table; with no kinds it lists those three kinds"`
+	Family          string   `query:"family" doc:"Keeps the interfaces, adapters and implementing offerings of this interface family; with no kinds it lists those three kinds"`
 	Sort            string   `query:"sort" enum:"name,health,services,nonCompliant,rate,created,failed,consumers,gaps" doc:"Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key"`
 	Limit           int      `query:"limit" minimum:"0" doc:"Max entities to return (negatives rejected; excessive values capped)"`
 	Offset          int      `query:"offset" minimum:"0"`
@@ -153,6 +155,13 @@ func listKinds(in *fleetEntitiesInput) []string {
 	case in.Caller != "" || in.Plan != "" || in.NoCI:
 		// caller, plan and noCI apply only to repositories, as on the CLI and MCP.
 		return []string{string(fleet.KindRepository)}
+	case in.Category != "" || in.Family != "":
+		// the kinds the fleet's own rule lists for a taxonomy filter, as on the CLI and MCP
+		var out []string
+		for _, k := range fleet.ListKinds("", fleet.EntityFilter{Category: in.Category, Family: in.Family}) {
+			out = append(out, string(k))
+		}
+		return out
 	}
 	return nil
 }
@@ -178,6 +187,7 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract,
 		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness, Repository: in.Repository, Caller: in.Caller, Plan: in.Plan, NoCI: in.NoCI,
+		Category: in.Category, Family: in.Family,
 		Service: in.Service, Template: in.Template, Declaration: in.Declaration, Group: in.Group, CreatedFrom: in.CreatedFrom, Sort: in.Sort, Limit: in.Limit, Offset: in.Offset,
 	})
 	if err != nil {

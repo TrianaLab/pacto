@@ -540,7 +540,8 @@ func TestCatalogSkipsPactoOwnedRepositories(t *testing.T) {
 	if len(coll.Revisions) != 0 || coll.State.Status != fleet.SourceAvailable {
 		t.Fatalf("%v %+v", discoveredNames(coll), coll.Limitations)
 	}
-	if n := e.ir.count("GET", "/tags/list") - e.ir.count("GET", "/pacto-index/tags/list"); n != 0 {
+	// The platform map is the one installation repository a discovery reads.
+	if n := e.ir.count("GET", "/tags/list") - e.ir.count("GET", "/pacto-index/tags/list") - e.ir.count("GET", "/pacto-ladder/tags/list"); n != 0 {
 		t.Fatalf("%d tag listings of installation repositories", n)
 	}
 }

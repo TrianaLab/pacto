@@ -241,9 +241,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // on each of 55 tools). Canonical interfaces (CI1) raised it by 5 KB: six
 // refusal codes the refusal schema of every tool repeats. The conformance
 // kit (CI2) raised it by 5 KB: five more. Adapter bindings (CI3) raised it
-// by 2 KB: two more. The interface taxonomy (CI10) raised it by 1.5 KB: one
-// more.
-const toolsListCeiling = 463_500
+// by 2 KB: two more. The interface taxonomy and the canonical fleet reads
+// (CI10) raised it by 4 KB: one more code, the category and family filters
+// of pacto_fleet_entities and the offering argument of pacto_fleet_get.
+const toolsListCeiling = 466_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
