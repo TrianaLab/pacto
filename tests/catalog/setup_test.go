@@ -21,9 +21,12 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 	s := source(t)
 	needs := map[string]string{"dns-record": "dns-zone", "certificate": "acme-issuer", "oidc-auth": "identity-provider"}
 	// The starters whose producer the platform team installs: the external
-	// requirement each declares, set up through its generic steps.
+	// requirement each declares, set up through its generic steps. Once a
+	// starter implements an interface its adapters declare it.
 	producers := map[string]string{"secrets-store": "external-secrets", "agent-sandbox": "agent-sandbox-controller",
-		"cache": "flux", "observability": "opentelemetry-operator", "backup": "velero", "model": "ai-gateway", "pacto": "flux"}
+		"cache": "flux", "observability": "opentelemetry-operator", "backup": "velero", "pacto": "flux",
+		"model-kserve": "ai-gateway", "model-envoy-ai-gateway": "ai-gateway",
+		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account"}
 	seen := map[string]bool{}
 	for _, e := range s.Bundles() {
 		b, err := s.Bundle(t.Context(), e)

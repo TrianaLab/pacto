@@ -198,15 +198,28 @@ func crossplaneCLI(t *testing.T) string {
 	return bin
 }
 
+// pkgDir is the directory of the package pkg: crossplane/<pkg> for an
+// interface or standalone package, the path itself (relative to the tree)
+// for an adapter's (adapters/<x>/<adapter>/crossplane).
+func pkgDir(pkg string) string {
+	if strings.Contains(pkg, "/") {
+		return filepath.Join(tree, pkg)
+	}
+	return filepath.Join(tree, "crossplane", pkg)
+}
+
 // functions writes the Function objects of package pkg's dependsOn, named
 // as Crossplane names a dependency, and returns the file.
 func functions(t *testing.T, dir, pkg string) string {
 	t.Helper()
-	meta := yamlDoc(t, filepath.Join(tree, "crossplane", pkg, "crossplane.yaml"))
+	meta := yamlDoc(t, filepath.Join(pkgDir(pkg), "crossplane.yaml"))
 	var b strings.Builder
 	for _, d := range meta["spec"].(map[string]any)["dependsOn"].([]any) {
 		dep := d.(map[string]any)
-		fn := dep["function"].(string)
+		fn, _ := dep["function"].(string)
+		if fn == "" {
+			continue // a configuration or a provider: render runs no package
+		}
 		parts := strings.Split(fn, "/")
 		name := parts[len(parts)-2] + "-" + parts[len(parts)-1]
 		b.WriteString("---\napiVersion: pkg.crossplane.io/v1\nkind: Function\nmetadata: {name: " + name + "}\nspec: {package: " + fn + "@" + dep["version"].(string) + "}\n")
@@ -225,7 +238,7 @@ func writeFile(t *testing.T, dir, name, content string) string {
 
 // renderCase is one crossplane render of a package's Composition.
 type renderCase struct {
-	pkg, composition string
+	pkg, composition string   // pkg: see pkgDir
 	xr               string   // the XR, YAML
 	required         []string // required resources, YAML documents
 	observed         string   // observed composed resources, YAML
@@ -237,7 +250,7 @@ func render(t *testing.T, c renderCase) rendered {
 	bin := crossplaneCLI(t)
 	dir := t.TempDir()
 	args := []string{"render", writeFile(t, dir, "xr.yaml", c.xr),
-		filepath.Join(tree, "crossplane", c.pkg, "composition-"+c.composition+".yaml"), functions(t, dir, c.pkg)}
+		filepath.Join(pkgDir(c.pkg), "composition-"+c.composition+".yaml"), functions(t, dir, c.pkg)}
 	if len(c.required) > 0 {
 		args = append(args, "-e", writeFile(t, dir, "required.yaml", strings.Join(c.required, "\n---\n")))
 	}

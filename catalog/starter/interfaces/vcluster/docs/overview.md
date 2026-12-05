@@ -1,6 +1,7 @@
 # vcluster
 
-A virtual Kubernetes cluster for one environment, run by
+The vcluster interface: a virtual Kubernetes cluster for one environment,
+the same on every adapter. The starter adapter runs
 [vcluster](https://www.vcluster.com) in the environment's namespace of the
 host cluster. It needs no cloud account, which makes it the default for
 previews. Inside it runs the member baseline: the Pacto operator at the
@@ -10,7 +11,7 @@ host's version with profile `platform`, Flux, the gateway and cert-manager.
 
 The platform team runs the Pacto operator chart with profile `platform` and
 `platform.flux.install` (or its own Flux) and Crossplane, then applies the
-`vcluster` Configuration package of this catalog. Crossplane composes
+`vcluster` and `vcluster-vcluster` Configuration packages of this catalog. Crossplane composes
 ServiceAccounts, Roles, RoleBindings, Flux sources and HelmReleases in the
 environment's namespace: the platform team grants that to Crossplane's
 ServiceAccount with a ClusterRole labelled
@@ -25,26 +26,39 @@ the digest it is pulled by and `platform.member.values` adds values such as an
 image mirror. The baseline values always win. Without a digest the
 Composition composes nothing (`MemberChartUnpinned`).
 
-## Parameters
+## Core
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `class` | contract | `vcluster-small`, `vcluster-standard` |
+| `class` | contract | `vcluster-small` or `vcluster-standard` |
 | `kubernetesVersion` | contract | `1.35` or `1.36`, default `1.36`, set once |
-| `ttlHours` | tunable | 1 to 720; without it the virtual cluster never expires |
+| `ttlHours` | tunable | 0 to 720, default 0: the virtual cluster never expires |
 
 `vcluster-small` caps the control plane at 1 CPU and 1Gi with a 5Gi volume;
 `vcluster-standard` at 2 CPU and 4Gi with a 20Gi volume.
 
-## What the service reads
+## Outputs
 
-The resource status names the Secret `<environment>-kubeconfig`, whose key
-`kubeconfig` holds a kubeconfig for the virtual cluster with the server
-`https://<resource>.<namespace>.svc:443`, reachable inside the host
-cluster. `<environment>` is the resource's label
+The resource status names the Secret `<environment>-kubeconfig`
+(`kubeconfigSecret`), whose key `kubeconfig` holds a kubeconfig for the
+virtual cluster with the server `https://<resource>.<namespace>.svc:443`,
+reachable inside the host cluster. `<environment>` is the resource's label
 `pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
-issuer of the virtual cluster's service account tokens,
-`https://<resource>.<namespace>.svc`.
+issuer of the virtual cluster's service account tokens; `cluster.uid` and
+`cluster.memberKeyID` follow once the member Pacto runs, and `expiresAt`
+with `ttlHours`.
+
+## Guarantees
+
+Every adapter keeps the cluster's state (`state`: stateful, local,
+persistent, `dataCriticality: medium`) and reports the identity above, by
+which a produced cluster joins the hub.
+
+## Adapters
+
+- **vcluster** (the starter offering's binding): vcluster in the
+  environment's namespace through Flux, with the member baseline inside it.
+  No extensions. Its `docs/setup/generic.md` lists what the host runs for it.
 
 ## As an environment
 

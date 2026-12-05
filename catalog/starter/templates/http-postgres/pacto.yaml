@@ -10,7 +10,7 @@
 pactoVersion: "2.6"
 service:
   name: http-postgres
-  version: 1.0.0
+  version: 1.1.0
   summary: An HTTP API with a PostgreSQL database and point-in-time recovery into a bucket
   owner:
     team: platform
@@ -33,7 +33,7 @@ dependencies:
     compatibility: ^1.0.0
 configurations:
   - name: database
-    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.1.0
     configuration: provisioning
     required: true
     values:

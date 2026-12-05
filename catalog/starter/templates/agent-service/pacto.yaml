@@ -11,7 +11,7 @@
 pactoVersion: "2.6"
 service:
   name: agent-service
-  version: 1.0.0
+  version: 2.0.0
   summary: An AI agent with its tools, a sandbox for its code, a model within quota, its secrets and telemetry
   owner:
     team: platform
@@ -34,7 +34,7 @@ dependencies:
     compatibility: ^1.0.0
   - name: model
     required: true
-    compatibility: ^1.0.0
+    compatibility: ^2.0.0
   - name: secrets-store
     required: true
     compatibility: ^1.0.0
@@ -50,7 +50,7 @@ configurations:
       class: gvisor
       warmPoolSize: 1
   - name: model
-    ref: oci://ghcr.io/trianalab/pacto/catalog/model:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/model:2.0.0
     configuration: provisioning
     required: true
     values:

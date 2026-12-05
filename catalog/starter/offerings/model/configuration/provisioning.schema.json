@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Model",
-  "description": "An OpenAI-compatible model endpoint for one service, with a quota per calling workload.",
+  "description": "The common core of an OpenAI-compatible model endpoint for one service, with a quota per calling workload: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,12 +10,9 @@
   "properties": {
     "class": {
       "type": "string",
-      "description": "The model, from the offering's allowlist: granite-3-1-8b and gpt-oss-20b run in the cluster, claude-sonnet-4-5 goes to Anthropic. An environment allows only the models its installation lists in platform.allowed.models.",
-      "enum": [
-        "claude-sonnet-4-5",
-        "gpt-oss-20b",
-        "granite-3-1-8b"
-      ],
+      "description": "The model: each adapter serves its own models (the classes it maps), and an environment allows only the models its installation lists in platform.allowed.models. The starter adapters serve granite-3-1-8b and gpt-oss-20b in the cluster (kserve) and claude-sonnet-4-5 from Anthropic (envoyAiGateway).",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
       "x-pacto-allowed": "models",
       "x-pacto-tier": "contract"
     },
@@ -35,37 +32,8 @@
       "default": 8192,
       "x-pacto-tier": "contract"
     },
-    "providerAuthRef": {
-      "type": "string",
-      "description": "With a provider model, the Secret whose key apiKey holds the provider key (synced by the secrets-store offering); unused by a self-hosted model.",
-      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
-      "maxLength": 253,
-      "default": "",
-      "x-pacto-tier": "contract"
+    "extensions": {
+      "type": "object"
     }
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": {
-          "class": {
-            "const": "claude-sonnet-4-5"
-          }
-        },
-        "required": [
-          "class"
-        ]
-      },
-      "then": {
-        "properties": {
-          "providerAuthRef": {
-            "minLength": 1
-          }
-        },
-        "required": [
-          "providerAuthRef"
-        ]
-      }
-    }
-  ]
+  }
 }

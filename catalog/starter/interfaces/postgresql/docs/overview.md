@@ -1,68 +1,51 @@
 # postgresql
 
-A PostgreSQL database for one service. A team asks for the engine and a
-named size; the platform team picks the producer per environment:
-[CloudNativePG](https://cloudnative-pg.io) in the service's namespace (the
-default) or Amazon RDS through the Crossplane AWS RDS provider.
+The postgresql interface: a PostgreSQL database for one service, the same on
+every adapter. A team asks for the engine and a named size; the platform's
+postgresql offering binds the adapter each environment provisions through.
+A consumer that sets only the core stays portable across adapters.
 
-## Before you use it
-
-The platform team applies the `postgresql` Configuration package of this
-catalog, then sets up the producer of each environment:
-
-- **cloudnativepg** (default): install the CloudNativePG operator in the
-  cluster. No cloud account is needed.
-- **rds**: install the Crossplane AWS RDS provider
-  (`xpkg.upbound.io/upbound/provider-aws-rds`) with its default provider
-  configuration authenticated by workload identity (IRSA or EKS Pod
-  Identity), never by static keys. Then pick the producer in the cluster:
-
-```bash
-kubectl -n crossplane-system create configmap pacto-producer-postgresql \
-  --from-literal=producer=rds --from-literal=region=eu-west-1 \
-  --from-literal=subnetGroup=<db-subnet-group> \
-  --from-literal=securityGroups=<sg-id>,<sg-id>
-```
-
-With no ConfigMap the environment uses cloudnativepg. A pick Pacto cannot
-use (an unknown producer, or rds without its network settings) composes
-nothing and reads Ready False with reason `ProducerNotConfigured`.
-
-## Parameters
+## Core
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `class` | contract | `small` (one instance; RDS `db.t4g.small`), `medium` (a primary and one replica; RDS `db.m7g.large` Multi-AZ), `large` (a primary and two replicas; RDS `db.m7g.xlarge` Multi-AZ) |
-| `version` | contract | `16`, `17` or `18`, default `17` |
+| `class` | contract | `small` (one instance), `medium` (a primary and one replica) or `large` (a primary and two replicas) |
+| `version` | contract | `16`, `17` or `18`, default `17`, set once |
 | `storageGi` | tunable | 1 to 500, default 10 |
 | `backupRetentionDays` | tunable | 1 to 35, default 7 |
-| `backupBucket` | contract | the name of another configuration of the service that provisions a `bucket` (cloudnativepg only) |
+| `backupBucket` | contract | the name of another configuration of the service that provisions a `bucket`; without it the database keeps no backup |
 
-## What the service reads
+Adapter-specific settings go under `extensions.<adapterKey>`, validated
+against that adapter's schema, and make the configuration non-portable.
 
-The Secret `<resource>-app` holds `uri`, `host`, `port`, `dbname`, `user` and
-`password`. The resource status names it in `secretName`.
+## Outputs
 
-## Backups and recovery
+The connection Secret holds `uri`, `host`, `port`, `dbname`, `user` and
+`password`. The resource status names it in `secretName` and, after a
+restore, names the new database in `restored`.
 
-With cloudnativepg and `backupBucket`, the database archives its write-ahead log continuously
-and takes a base backup every day at 03:00 into that bucket, and keeps both
-for `backupRetentionDays`. To recover to a point in time, run a restore
-(below). Without
-`backupBucket` the database keeps no backup.
+## Guarantees
 
-With rds, the instance keeps automated snapshots and its transaction log
-for `backupRetentionDays`, so it can be recovered to any point within them,
-takes a final snapshot when it is deleted and has deletion protection on.
-
-A restore, to a snapshot or a point in time, is the delivery operation
+Every adapter keeps the data (`state`: stateful, shared, persistent,
+`dataCriticality: high`), recovers to a point in time within
+`backupRetentionDays` and restores a snapshot or a point in time
+(`x-pacto-restore`). A restore is the delivery operation
 `delivery.pacto.trianalab.io/restore` (`pacto delivery plan --type restore
 --configuration <name> --point-in-time <RFC 3339>` or `--snapshot <name>`).
 It never writes over the running database: it creates a new one beside it,
-in the same namespace, and `status.restored` names it. With cloudnativepg
-the new Cluster bootstraps by recovery from the archive in `backupBucket`
-(`recoveryTarget.targetTime`) or from a named CloudNativePG Backup. With rds
-the new instance is restored to the point in time or from the snapshot;
-CI does not exercise this path against AWS. A restore into another
-namespace is refused (`RestoreNotAllowed`), and a person approves a restore
-that replaces objects.
+in the same namespace, and `status.restored` names it. A restore into
+another namespace is refused (`RestoreNotAllowed`), and a person approves a
+restore that replaces objects.
+
+## Adapters
+
+- **cloudnativepg** (the starter offering's default): a
+  [CloudNativePG](https://cloudnative-pg.io) Cluster in the service's
+  namespace, with the write-ahead log archived and a daily base backup into
+  `backupBucket`. Extensions: `instances`, `cpu` and `memory`.
+- **awsRds**: an Amazon RDS instance through the Crossplane AWS RDS
+  provider, with automated snapshots and a final snapshot on delete.
+  Extensions: `instanceClass` and `multiAz`; the offering's binding sets
+  `region`, `subnetGroup` and `securityGroups`.
+
+Each adapter's `docs/setup/generic.md` lists what the cluster runs for it.

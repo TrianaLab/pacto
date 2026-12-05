@@ -1,4 +1,4 @@
-# Set up model on any cluster
+# Set up model-kserve on any cluster
 
 1. Install Envoy Gateway with its rate limit service failing closed, so a
    call is refused when the quota cannot be checked:
@@ -16,8 +16,8 @@
    helm install aieg oci://docker.io/envoyproxy/ai-gateway-helm -n envoy-ai-gateway-system --create-namespace
    ```
 
-3. For self-hosted models, install KServe and give the cluster GPU nodes
-   with the NVIDIA device plugin.
+3. Install KServe and give the cluster GPU nodes with the NVIDIA device
+   plugin.
 
 4. List the models this installation's environments may claim in the
    Pacto operator chart, for example

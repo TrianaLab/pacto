@@ -1,9 +1,6 @@
 package diff
 
 import (
-	"encoding/json"
-	"os"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -117,39 +114,5 @@ func TestDiffImplements(t *testing.T) {
 	}
 	if got, at := worstChange(diffCanonical(minimalContract(), ref("oci://r/i@sha256:a", ""))); got != NonBreaking {
 		t.Errorf("implements added: %v at %v", got, at)
-	}
-}
-
-// TestDiffPostgresqlVendoredCoreIsMinor: the starter postgresql offering
-// 1.0.0 moving to 1.1.0, which implements the postgresql interface and
-// vendors its core (the 1.0.0 schema plus the reserved extensions
-// property), needs no more than a minor version: 1.1.0 is enough.
-func TestDiffPostgresqlVendoredCoreIsMinor(t *testing.T) {
-	const dir = "../../catalog/starter/offerings/postgresql/"
-	raw, err := os.ReadFile(dir + "pacto.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	old, err := contract.Parse(strings.NewReader(string(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema, err := os.ReadFile(dir + "configuration/provisioning.schema.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var core map[string]any
-	if err := json.Unmarshal(schema, &core); err != nil {
-		t.Fatal(err)
-	}
-	core["properties"].(map[string]any)["extensions"] = map[string]any{"type": "object"}
-	vendored, _ := json.Marshal(core)
-	next, _ := contract.Parse(strings.NewReader(string(raw)))
-	next.Service.Version = "1.1.0"
-	next.Service.Implements = &contract.Implements{Ref: "oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql@sha256:" + strings.Repeat("a", 64)}
-	path := "configuration/provisioning.schema.json"
-	r := Compare(t.Context(), old, next, fstest.MapFS{path: {Data: schema}}, fstest.MapFS{path: {Data: vendored}})
-	if need := RequiredBump(r.Classification, "1.0.0"); need == BumpMajor || CheckBump("1.0.0", "1.1.0", need) != nil {
-		t.Fatalf("needs %s: %+v", need, r.Changes)
 	}
 }

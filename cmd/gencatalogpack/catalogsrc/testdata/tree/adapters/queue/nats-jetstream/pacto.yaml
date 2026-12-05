@@ -6,3 +6,5 @@ service:
   implements:
     ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0
     adapter: natsJetstream
+configurations:
+  - {name: extensions, schema: configuration/extensions.schema.json, required: false}
