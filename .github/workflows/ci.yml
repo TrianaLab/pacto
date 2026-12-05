@@ -600,7 +600,8 @@ jobs:
   # group: each is its own step with its own log and diagnostics, a failed one
   # does not skip the next (!cancelled()), and the job fails at the end.
   # One cluster serves the group (KIND_GROUP): scripts/ci/kind-scenario.sh
-  # resets it to fresh after each scenario that passed and deletes it after
+  # resets it after each scenario that passed (to fresh, or to the install
+  # the next scenario keys the same, lib.sh shared_install) and deletes it after
   # one that failed, and lib.sh creates it again for a scenario that needs
   # another kind config or its own audit log.
   # The operator and dashboard images come from delivery-images' archive. A
