@@ -44,6 +44,7 @@ spec:
               type: object
               properties:
                 storageGi: {type: integer}
+                tls: {type: object}
                 extensions: {type: object, x-kubernetes-preserve-unknown-fields: true}
             status:
               type: object
@@ -104,6 +105,16 @@ func TestInterfaceCoreRules(t *testing.T) {
 			delete(props(core)["storageGi"].(map[string]any), "default")
 			props(core)["storageGi"].(map[string]any)["x-pacto-dependency"] = "bucket"
 		}, ""},
+		"an object of dependencies and defaults with neither required nor default": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
+			props(core)["tls"] = map[string]any{"type": "object", "additionalProperties": false, "x-pacto-tier": "contract", "required": []any{"certificate"}, "properties": map[string]any{
+				"certificate": map[string]any{"type": "string", "x-pacto-dependency": "certificate"},
+				"expose":      map[string]any{"type": "boolean", "default": false}}}
+		}, ""},
+		"an object with a field that has neither": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
+			props(core)["tls"] = map[string]any{"type": "object", "additionalProperties": false, "x-pacto-tier": "contract", "properties": map[string]any{
+				"certificate": map[string]any{"type": "string", "x-pacto-dependency": "certificate"},
+				"host":        map[string]any{"type": "string"}}}
+		}, "neither a required entry nor a default, so an omitted value means different things across adapters: tls"},
 		"no tier": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			delete(props(core)["storageGi"].(map[string]any), "x-pacto-tier")
 		}, "no x-pacto-tier (contract or tunable): storageGi"},

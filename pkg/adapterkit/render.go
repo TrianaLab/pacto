@@ -149,7 +149,8 @@ func renderFailure(name string) (refusal.Code, string) {
 // in path order, then FixtureExtensions (the first core-only fixture with
 // every consumer-owned extension of the adapter drawn from seed) and
 // FixtureRandom (every core value drawn within its bounds from seed, the
-// class among those the adapter serves).
+// class among those the adapter serves; a field with no value to draw keeps
+// the first core-only fixture's, so the fixture stays valid).
 func Fixtures(iface, adapter Bundle, seed int64) []Fixture {
 	var out []Fixture
 	for _, p := range slices.Sorted(maps.Keys(iface.Files)) {
@@ -176,7 +177,9 @@ func Fixtures(iface, adapter Bundle, seed int64) []Fixture {
 		base[schemax.ExtensionsProperty] = map[string]any{adapter.Contract.Service.Implements.Adapter: ext}
 	}
 	out = append(out, Fixture{Name: FixtureExtensions, Values: base})
-	random := drawn(SchemaFile(iface, contract.CoreConfiguration), rng, func(p schemax.Parameter, _ map[string]any) bool {
+	random := cloneValues(base)
+	delete(random, schemax.ExtensionsProperty)
+	drawInto(random, SchemaFile(iface, contract.CoreConfiguration), rng, func(p schemax.Parameter, _ map[string]any) bool {
 		return p.Path != schemax.ClassProperty && !strings.HasPrefix(p.Path, schemax.ExtensionsProperty)
 	})
 	doc, _ := producer.ParseBinding(adapter.Files[AdapterFile])
@@ -186,12 +189,28 @@ func Fixtures(iface, adapter Bundle, seed int64) []Fixture {
 	return append(out, Fixture{Name: FixtureRandom, Values: random})
 }
 
+// cloneValues is a deep copy of v, a decoded YAML or JSON object.
+func cloneValues(v map[string]any) map[string]any {
+	out := make(map[string]any, len(v))
+	for k, x := range v {
+		if m, ok := x.(map[string]any); ok {
+			x = cloneValues(m)
+		}
+		out[k] = x
+	}
+	return out
+}
+
 // drawn is a value for each leaf field of the schema doc that keep takes,
 // drawn from rng within its bounds; a field with no value to draw (a
 // pattern, an object or a list with no default) is left out.
 // ponytail: a pattern is never sampled; a default stands in, else the field stays unset.
 func drawn(doc map[string]any, rng *rand.Rand, keep func(schemax.Parameter, map[string]any) bool) map[string]any {
-	out := map[string]any{}
+	return drawInto(map[string]any{}, doc, rng, keep)
+}
+
+// drawInto is drawn setting each value into out, over what out holds.
+func drawInto(out, doc map[string]any, rng *rand.Rand, keep func(schemax.Parameter, map[string]any) bool) map[string]any {
 	for _, p := range schemax.Parameters(doc) {
 		if !keep(p, doc) {
 			continue
@@ -355,12 +374,13 @@ func setPath(root map[string]any, segs []string, v any) {
 }
 
 // composite is the composite of target, named fixture in the namespace
-// fixture, picking the Composition comp, with spec.
+// fixture with the service label Pacto writes on every composite, picking
+// the Composition comp, with spec.
 func composite(target producer.AdapterTarget, comp string, spec map[string]any) ([]byte, error) {
 	spec = maps.Clone(spec)
 	spec["crossplane"] = map[string]any{"compositionRef": map[string]any{"name": comp}}
 	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind,
-		"metadata": map[string]any{"name": "fixture", "namespace": "fixture"}, "spec": spec})
+		"metadata": map[string]any{"name": "fixture", "namespace": "fixture", "labels": map[string]any{"pacto.trianalab.io/service": "fixture"}}, "spec": spec})
 }
 
 // compositionsOf are the Compositions of files (under crossplane/), each

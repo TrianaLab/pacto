@@ -164,3 +164,29 @@ func TestSpecPlacesThroughFields(t *testing.T) {
 		t.Error("the seed is not the digest's first eight bytes")
 	}
 }
+
+// TestRandomFixtureKeepsWhatItCannotDraw: a core field the random leg
+// draws no value for (a pattern with no default) keeps the first core-only
+// fixture's value, so the random fixture stays valid against the core; the
+// composite carries the service label Pacto writes on every composite.
+func TestRandomFixtureKeepsWhatItCannotDraw(t *testing.T) {
+	iface, rds := load(t, "interface"), load(t, "aws-rds")
+	core := `{"type": "object", "additionalProperties": false, "required": ["class", "backupBucket"], "properties": {
+	  "class": {"type": "string", "enum": ["small"], "x-pacto-tier": "contract"},
+	  "backupBucket": {"type": "string", "pattern": "^[a-z]+$", "maxLength": 63, "x-pacto-tier": "contract"},
+	  "storageGi": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 10, "x-pacto-tier": "tunable"},
+	  "extensions": {"type": "object"}}}`
+	iface = withFile(withFile(iface, "configuration/provisioning.schema.json", core), "conformance/small.yaml", "class: small\nbackupBucket: backups\nstorageGi: 10\n")
+	f := Fixtures(iface, rds, 42)
+	random := f[len(f)-1].Values
+	if random["backupBucket"] != "backups" {
+		t.Errorf("random fixture %v drops backupBucket", random)
+	}
+	if f[0].Values["storageGi"] != 10 {
+		t.Errorf("the random leg changed the core-only fixture: %v", f[0].Values)
+	}
+	xr, err := composite(producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "PostgreSQL"}, "c", map[string]any{})
+	if err != nil || !strings.Contains(string(xr), "pacto.trianalab.io/service: fixture") {
+		t.Errorf("composite %s carries no service label: %v", xr, err)
+	}
+}

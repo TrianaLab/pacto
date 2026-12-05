@@ -27,8 +27,8 @@ func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResul
 // c whose core (its CoreConfiguration) breaks a rule: it is open, lacks the
 // reserved extensions property, marks a field x-pacto-owner, has a field
 // with no tier or with neither a required entry nor a default (a field
-// naming another configuration, x-pacto-dependency, needs neither: absent,
-// it names none), or is not a
+// that only names other configurations needs neither, see namesOnly), or
+// is not a
 // subset of the v<major> spec of its embedded XRD, or whose outputs name a
 // status path the XRD cannot report. A core file that does not read is
 // the file and bounds checks' to report. Nil for a contract that is no
@@ -83,8 +83,7 @@ func coreFindings(core map[string]any) []string {
 		if t, _ := node[schemax.TierKeyword].(string); t != schemax.TierContract && t != schemax.TierTunable {
 			untiered = append(untiered, name)
 		}
-		_, dependency := schemax.Dependency(node) // absent, it names no other configuration: one meaning everywhere
-		if _, def := node["default"]; !def && !dependency && !slices.Contains(required, any(name)) {
+		if _, def := node["default"]; !def && !namesOnly(node) && !slices.Contains(required, any(name)) {
 			unset = append(unset, name)
 		}
 	}
@@ -95,6 +94,28 @@ func coreFindings(core map[string]any) []string {
 		out = append(out, "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: "+strings.Join(unset, ", "))
 	}
 	return out
+}
+
+// namesOnly reports whether node, a core field, names other configurations
+// and nothing else: a dependency, or an object each of whose fields is a
+// dependency or carries a default (a tls slot, a ui block). Absent, it
+// names none and its fields keep their defaults: one meaning everywhere.
+func namesOnly(node map[string]any) bool {
+	if _, dependency := schemax.Dependency(node); dependency {
+		return true
+	}
+	props, _ := node["properties"].(map[string]any)
+	if node["type"] != "object" || len(props) == 0 {
+		return false
+	}
+	for _, p := range props {
+		sub, _ := p.(map[string]any)
+		_, dependency := schemax.Dependency(sub)
+		if _, def := sub["default"]; !def && !dependency {
+			return false
+		}
+	}
+	return true
 }
 
 // xrdFindings is each way the embedded XRD of the interface ci differs

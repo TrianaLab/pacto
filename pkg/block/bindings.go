@@ -22,8 +22,8 @@ import (
 // (27f, KB-S7-2): a parameter that binds to none is ParameterNotDeclared,
 // one wider than its bound field ParameterOutOfRange, and one that exposes
 // a privileged field other than as a contract const or a tunable enum
-// TierNotTunable. Exposing a privileged field at all needs a person
-// (ParameterPrivileged). A schema that cannot be read leaves every
+// TierNotTunable, a canonical core aside (canonicalCore). Exposing a
+// privileged field at all needs a person (ParameterPrivileged). A schema that cannot be read leaves every
 // parameter unknown, which refuses the block.
 func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refusals []refusal.Refusal, person []refusal.Code) {
 	params := leafParams(b.Params)
@@ -61,6 +61,9 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 			continue
 		}
 		person = []refusal.Code{refusal.ParameterPrivileged}
+		if canonicalCore(spec, b) {
+			continue // what the composite's field grants is each adapter's Composition's: a person decides
+		}
 		tier, _ := p.node[schemax.TierKeyword].(string)
 		_, isConst := p.node["const"]
 		_, isEnum := p.node["enum"]
@@ -70,6 +73,18 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		}
 	}
 	return refusals, person
+}
+
+// canonicalCore is whether b's parameters are a canonical interface core:
+// the interface's own, or an offering's that implements one. They land on
+// the interface's composite, and only an adapter's Composition turns a
+// field of it into access.
+func canonicalCore(spec KindSpec, b Block) bool {
+	if spec.Kind == KindInterface {
+		return true
+	}
+	c, re := contractOf(b)
+	return spec.Kind == KindOffering && re == nil && c.Service.Implements != nil && c.Service.Implements.Adapter == ""
 }
 
 // unreadableSchema is the refusal of a kind's schema that cannot be read: a
