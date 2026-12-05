@@ -20,13 +20,17 @@ import (
 // a service moved to a newer revision of the golden path it came from
 // (start upgrade-origin), in the caller's working tree; and a golden path
 // another installation published, imported by digest as a template
-// (start import).
+// (start import). With no start, the next version of a published golden
+// path sets its summary or owner (Edit).
 type goldenPathPlanner struct{ s *Service }
 
 // Plan plans the created service c names. A golden path whose signature
 // no template key verified is held: the plan needs a person
 // (BlockSignatureUnverified), says who signs and has no intent digest.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if editsContract(c) {
+		return planLifecycle(ctx, pl.s, c)
+	}
 	if c.Start.Name() == "import" {
 		return importPlanner{pl.s, block.KindGoldenPath}.Plan(ctx, c)
 	}
@@ -85,6 +89,9 @@ func withRuleIntent(ctx context.Context, intent string, rule block.MapAssignment
 // written into the caller's working tree, never pushed: the person or agent
 // proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsContract(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "edit", block.LifecycleFromFolder)
+	}
 	if p.Change.Start.Name() == "import" {
 		return importPlanner{pl.s, block.KindGoldenPath}.Publish(ctx, p, a)
 	}

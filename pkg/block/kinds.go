@@ -98,9 +98,10 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
+			EditPaths: ContractEditPaths,
 			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
-			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
+			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true, EditPaths: ContractEditPaths,
 			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
@@ -164,8 +165,14 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 // change sets in its next version: its lifecycle, a dependency it drops
 // (set to null), and its owner: the team and dri it is reassigned to and its
 // contact routes (the whole service.owner.contacts list).
-var ServiceEditPaths = []string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>",
-	"service.owner.team", "service.owner.dri", "service.owner.contacts"}
+var ServiceEditPaths = append([]string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"},
+	ContractEditPaths...)
+
+// ContractEditPaths are the paths every published contract's next version
+// sets in place (#600 M13c2, Edit): its summary and its owner. An offering
+// and a golden path take only these; their values and parameters change in
+// their folder.
+var ContractEditPaths = []string{"service.summary", "service.owner.team", "service.owner.dri", "service.owner.contacts"}
 
 // installationNA is the reasons a row of the installation's own kinds
 // (settings, gates, agent access, the platform map, placements) records:

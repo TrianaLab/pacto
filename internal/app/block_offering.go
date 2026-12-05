@@ -23,11 +23,15 @@ const wrapSchemaFile = "configuration/provisioning.schema.json"
 // through the declare engine (start inferred), a workload that already
 // runs wrapped as a draft offering (start wrap), a signed catalog copied
 // into the registry (start catalog) and a block another installation
-// published, imported by digest (start import).
+// published, imported by digest (start import). With no start, the next
+// version of a published offering sets its summary or owner (Edit).
 type offeringPlanner struct{ s *Service }
 
 // Plan plans c through the engine its start names.
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if editsContract(c) {
+		return planLifecycle(ctx, pl.s, c)
+	}
 	switch c.Start.Name() {
 	case "inferred":
 		p, err := planDeclared(ctx, pl.s, offeringRequest(ctx, c))
@@ -48,6 +52,9 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does. A wrapped
 // draft is published from its folder: nothing here writes it.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsContract(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "edit", block.LifecycleFromFolder)
+	}
 	switch p.Change.Start.Name() {
 	case "inferred":
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)

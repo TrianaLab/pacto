@@ -70,6 +70,9 @@ func TestLifecycleDraftOwner(t *testing.T) {
 	if !slices.Contains(ServiceEditPaths, "service.owner.team") || !slices.Contains(ServiceEditPaths, "service.owner.contacts") {
 		t.Fatalf("the owner paths are edit paths: %v", ServiceEditPaths)
 	}
+	if got, err := draft(map[string]any{"service.summary": "Card payments"}); err != nil || !strings.Contains(got, "  summary: Card payments\n") {
+		t.Fatalf("summary:\n%s %v", got, err)
+	}
 	owned := strings.Replace(lifecycleContract, "  version: 1.4.2 # current\n", "  version: 1.4.2 # current\n  owner:\n    team: pay\n    dri: ana\n", 1)
 	p, err := LifecycleDraft([]byte(owned), Change{Name: "pay", Edit: &Edit{Set: map[string]any{"service.owner.dri": nil}}}, day)
 	if got := string(p.Declarations); err != nil || strings.Contains(got, "dri") || !strings.Contains(got, "team: pay") {
@@ -80,7 +83,8 @@ func TestLifecycleDraftOwner(t *testing.T) {
 		t.Fatalf("an owner with no field left goes:\n%s %v", got, err)
 	}
 	for _, set := range []map[string]any{{"service.owner.team": 3}, {"service.owner.contacts": "x"}, {"service.owner.contacts": []any{}},
-		{"service.owner.contacts": []any{map[string]any{"type": "chat"}}}, {"service.owner.contacts": []any{map[string]any{"type": "chat", "value": "x", "extra": "y"}}}, {"service.owner.name": "x"}} {
+		{"service.owner.contacts": []any{map[string]any{"type": "chat"}}}, {"service.owner.contacts": []any{map[string]any{"type": "chat", "value": "x", "extra": "y"}}}, {"service.owner.name": "x"},
+		{"service.summary": 3}, {"service.summary": ""}} {
 		if _, err := draft(set); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: want ArgumentInvalid, got %v", set, err)
 		}

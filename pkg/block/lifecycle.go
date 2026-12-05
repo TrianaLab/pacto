@@ -155,6 +155,17 @@ func raiseForLifecycle(root, svc *yaml.Node) {
 
 // setPath applies one edit path of a lifecycle change.
 func setPath(root, svc *yaml.Node, key string, v any) error {
+	if key == "service.summary" {
+		switch s, isString := v.(string); {
+		case v == nil:
+			dropKey(svc, "summary")
+		case isString && s != "":
+			setScalar(svc, "summary", s)
+		default:
+			return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" takes one line of text, or null to drop it")
+		}
+		return nil
+	}
 	if field, ok := strings.CutPrefix(key, "service.owner."); ok {
 		return setOwner(svc, key, field, v)
 	}
