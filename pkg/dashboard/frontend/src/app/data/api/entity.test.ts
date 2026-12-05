@@ -18,6 +18,7 @@ import ViewTarget from '../../views/entity/ViewTarget.svelte';
 import ViewOwner from '../../views/entity/ViewOwner.svelte';
 import ViewContract from '../../views/entity/ViewContract.svelte';
 import { asOfText } from '../../kit/kit.ts';
+import { removeCommand } from '../../../lib/clusters.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
 const AS_OF = '2026-11-30T15:18:18Z';
@@ -294,6 +295,18 @@ describe('the entity pages', () => {
     expect(evidenceOf(['mesh', 'kubernetes-workloads', 'weird', 'traces', 'weird'])).toEqual(['workloads', 'edges', 'traces', 'weird']);
     expect(document.querySelector('.fold a[href="#/sources/targets-eu"]')).not.toBeNull();
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    // a member with no join read offers no person-signed decision
+    expect(document.querySelector('[data-clact]')).toBeNull();
+    unmount(app);
+    // Re-approve and Remove (M13c2): each hands off a person's signed command, never a write of the dashboard's
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins' } } as never } });
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-clact="remove"]')!.click();
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Remove eu-prod' });
+    document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!.click();
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Re-approve eu-prod' });
+    expect(removeCommand('aaaa0000', 'ghcr.io/acme/joins')).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
+    ui.dialog = null;
   });
 
   const att = (errors: number, warnings: number) => ({ errors, warnings, info: 0, worst: [] });

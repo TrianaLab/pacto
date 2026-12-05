@@ -375,12 +375,15 @@ crud:
       api: "n/a: a person signs the new approval at a shell prompt"
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster approve
-      pending: "M13c2: a member's state is its own signed snapshot; no Edit hands off a person's signed re-approval (its key after a rotation, its group mapping through cluster map-groups)"
+      # Re-approve hands off the person's signed approval (its key after a rotation) and its group mapping (map-groups)
+      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "data-clact=\"approve\""}
+      pending: "M13c3: no journey opens Re-approve on a member and copies its command"
     delete:
       api: "n/a: a person signs the removal at a shell prompt"
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster remove
-      pending: "M13c2: a joined cluster offers no Remove that hands off the signed removal"
+      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "data-clact=\"remove\""}
+      pending: "M13c3: no journey opens Remove on a member and copies its command"
 
   placement:
     block: placement
