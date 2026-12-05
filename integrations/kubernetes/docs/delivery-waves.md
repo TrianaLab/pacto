@@ -43,10 +43,22 @@ a multi-cluster rollout on member clusters.
 
 A client plan reads the members' Stages with the same reader when it
 knows the hub's detection: `pacto delivery plan --detected`,
-`pacto_delivery_operation_plan` and `POST /api/delivery/plan` place the
-Stage in the same wave as the promoter. A client plan on a member cluster
-reads them as unknown, and the dashboard hides a member cluster from a
-reader who may not see it, so in both cases the waves hold for a person.
+`pacto mcp --delivery --detected`, a remote `pacto mcp` started with
+`--k8s --detected k8s:<namespace>/<name>`, and a dashboard started with
+`--detected` place the Stage in the same wave as the promoter.
+
+A client plan has two limits:
+
+- A client without the hub's detection reads no Stages of other clusters.
+  It plans only the Stages of the cluster it reaches, so it can predict a
+  wave proceeds where the promoter waits. The promoter's plan decides.
+- A client plan on a member cluster cannot check the hub's member list as
+  the member's promoter does, so it answers `WavesUnknown` and holds for a
+  person where the promoter may proceed. The dashboard does the same when a
+  Stage sits in a member cluster the reader may not see.
+
+A client plan only predicts. The promoter judges every promote with its
+own reader, so neither limit lets a promote proceed early.
 
 The plan lists every wave, its Stages with what each did with the version
 and the wave the Stage is in, on `pacto delivery plan`,
