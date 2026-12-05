@@ -103,7 +103,7 @@ func enforcePolicies(doc *contract.Document, policies []ResolvedPolicy) Validati
 	contractDoc, err := doc.JSON()
 	if err != nil {
 		result.AddError("", "POLICY_ENFORCEMENT_ERROR",
-			fmt.Sprintf("failed to parse contract for policy enforcement: %v", err))
+			fmt.Sprintf("failed to parse contract for policy checks: %v", err))
 		return result
 	}
 

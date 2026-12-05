@@ -153,7 +153,7 @@ func (s *Service) signAcceptance(ctx context.Context, res *AcceptResult, r deliv
 		return err
 	}
 	res.Executed = true
-	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now())
+	res.State, res.Reason = delivery.JudgeAcceptance(st, got, rules, p.owner, p.Expires, s.env().now(), s.env().now())
 	return nil
 }
 

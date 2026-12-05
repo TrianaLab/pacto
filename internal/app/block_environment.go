@@ -254,7 +254,9 @@ func (s *Service) environmentPolicy(ctx context.Context, d *Delivery) (delivery.
 		return delivery.DefaultClassPolicy(), nil
 	}
 	view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // an unread ladder is no ladder
-	return caller.Policy, view.Rungs()
+	p := caller.Policy
+	p.ProductionEnvironments = slices.Concat(p.ProductionEnvironments, view.Production()) // as the promoter's environmentInput
+	return p, view.Rungs()
 }
 
 // environmentOffering reads the offering ref names: its bundle through

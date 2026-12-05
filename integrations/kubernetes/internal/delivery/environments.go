@@ -225,7 +225,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 		unread = append(unread, lr.unread)
 	}
 	view.Confirmed, view.Notes = lr.rungs, lr.notes
-	known := slices.Clone(r.Ladder)
+	var known []string
 	for _, c := range lr.rungs {
 		known = append(known, c.Name)
 	}
@@ -238,15 +238,16 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 	if r.LadderRepository != "" {
 		view.Repository, view.Stream = r.LadderRepository, delivery.LadderStream(r.ClusterID)
 	}
-	view.Declared = r.declaredRungs()
-	view.Proposal = delivery.ProposeLadder(known, in)
-	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
+	seeded := r.declaredRungs()
 	st := placementState{namespaces: map[string]bool{}, pactos: pactos, occupants: map[string][]delivery.NamespaceOccupant{},
-		ladder: slices.Concat(view.Declared, view.Confirmed), candidates: map[string]bool{},
+		ladder: slices.Concat(seeded, view.Confirmed), candidates: map[string]bool{},
 		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
 		gateOnly: r.Cluster.GateOnly()}
 	view.PromotionOwnedBy = st.gateOnly
 	unread = r.usePlatform(ctx, &st, unread)
+	view.Declared, view.Seed = st.declaredLadder(seeded, r.Ladder)
+	view.Proposal = delivery.ProposeLadder(append(known, rungNames(view.Declared)...), in)
+	view.ProposalDigest = delivery.ProposalDigest(view.Proposal)
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}

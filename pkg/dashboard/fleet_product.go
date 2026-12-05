@@ -202,7 +202,7 @@ func (s *Server) fleetVersions(ctx context.Context, in *fleetVersionsInput) (*fl
 	res, err := q.OfferingVersions(in.Offering, in.Provider, in.Range)
 	var bad *fleet.InvalidQueryError
 	if errors.As(err, &bad) {
-		return nil, huma.Error400BadRequest(bad.Error(), err)
+		return nil, fleetRefusal(err)
 	}
 	if err != nil {
 		return nil, productQueryError(err)
@@ -490,7 +490,7 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 func productQueryError(err error) error {
 	var nf *fleet.NotFoundError
 	if errors.As(err, &nf) {
-		return huma.Error404NotFound("not found", err)
+		return fleetRefusal(err)
 	}
 	if amb := ambiguousTargetKey(err); amb != nil {
 		return amb

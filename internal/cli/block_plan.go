@@ -98,7 +98,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
 	f.StringVar(&a.vuln.ID, "accept-vulnerability", "", "with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason")
-	f.StringVar(&a.vuln.Until, "until", "", "with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead")
+	f.StringVar(&a.vuln.Until, "until", "", "with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 30 days ahead")
 	f.StringVar(&a.vuln.Reason, "reason", "", "with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)")
 	f.StringVar(&a.acc.From, "from", "", "with --break, the provider's checkout or oci:// ref to read an unpublished break from")
 	f.IntVar(&a.req.MaxItems, "max-items", 0, "with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)")
@@ -726,7 +726,7 @@ block get --detail schema --path does.`,
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
 
   # Plan accepting CVE-2026-0001 in the newest version of reports until a date
-  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
+  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-15 --reason 'not reachable'
 
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform

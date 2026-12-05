@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -175,7 +176,7 @@ func newDeliveryDescribeCommand(v *viper.Viper) *cobra.Command {
 				t, ok = delivery.TypeByID("delivery.pacto.trianalab.io/" + args[0])
 			}
 			if !ok {
-				return fmt.Errorf("unknown operation type %q; see `pacto delivery types`", args[0])
+				return refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", args[0]))
 			}
 			return formatResult(cmd, v.GetString(outputFormatKey), t, func() error {
 				w := cmd.OutOrStdout()
@@ -1025,7 +1026,9 @@ func historyFilters(cmd *cobra.Command, all bool, now time.Time) (since, until t
 	}
 	if since, err = whenFlag(cmd, "since", now); err == nil {
 		if until, err = whenFlag(cmd, "until", now); err == nil {
-			err = delivery.CheckWindow(since, until)
+			if err = delivery.CheckWindow(since, until); err != nil {
+				err = refusal.New(refusal.ArgumentInvalid, "--until", err.Error())
+			}
 		}
 	}
 	return since, until, of, err
@@ -1037,7 +1040,7 @@ func whenFlag(cmd *cobra.Command, name string, now time.Time) (time.Time, error)
 	v, _ := cmd.Flags().GetString(name)
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, fmt.Errorf("--%s %w", name, err)
+		return t, refusal.New(refusal.ArgumentInvalid, "--"+name, "--"+name+" "+err.Error())
 	}
 	return t, nil
 }

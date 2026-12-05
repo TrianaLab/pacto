@@ -119,6 +119,9 @@ type PlanInput struct {
 	// not hold: a resource a service's earlier revision provisioned, and no
 	// later provision changed, still holds its host.
 	Provisioned []fleet.RawProvisioning
+	// Rotated is the revision the Stage runs, whose claim a rotate-secret
+	// names (rotateRefusal); zero for any other type.
+	Rotated Revision
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -186,6 +189,9 @@ type PlanInput struct {
 	// it only on a Stage that opts into the gate; nil reads nothing, so the
 	// gate is Unknown.
 	Vulnerabilities func(ctx context.Context) (vuln.Evidence, []vuln.Exception)
+	// VulnerabilityDefaults is the published ClassPolicy.Vulnerabilities:
+	// the limits a Stage's gates.vulnerabilities may only tighten.
+	VulnerabilityDefaults VulnerabilityDefaults
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.
@@ -462,7 +468,7 @@ func describeUnmet(cs []impact.AffectedConsumer) string {
 func planRefusal(in PlanInput) string {
 	switch {
 	case !MayRaise(in.Spec.Type, in.Class, in.Spec.Witnessed):
-		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
+		return fmt.Sprintf("NotPermitted: %s may not raise %s: ask a person to propose it", ClassPhrase(in.Class), in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
 	case in.Spec.Facet == FacetProvision && in.Spec.Environment == "" && !sameRef(in.Spec.Params.From, in.LastProvisioned):
@@ -487,6 +493,9 @@ func admitRefusal(in PlanInput) string {
 		return why
 	}
 	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
+		return why
+	}
+	if why := rotateRefusal(in); why != "" {
 		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)

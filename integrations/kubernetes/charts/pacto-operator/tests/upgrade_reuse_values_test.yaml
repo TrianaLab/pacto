@@ -51,6 +51,7 @@ tests:
           - --metrics-bind-address=:8443
           - --metrics-secure=true
           - --chart-version=9.9.9
+          - --vulnerability-scan-max-age=168h
           - --node-agent-namespace=pacto-node-agent
           - --enable-dashboard
           - --dashboard-cpu-request=50m
@@ -74,6 +75,7 @@ tests:
           - --metrics-bind-address=:8443
           - --metrics-secure=true
           - --chart-version=9.9.9
+          - --vulnerability-scan-max-age=168h
           - --node-agent-namespace=pacto-node-agent
           - --enable-dashboard
           - --dashboard-cpu-request=50m
@@ -106,6 +108,7 @@ tests:
           - --metrics-bind-address=:8443
           - --metrics-secure=true
           - --chart-version=9.9.9
+          - --vulnerability-scan-max-age=168h
           - --enable-kernel-evidence
           - --caller-coverage-ignore-namespace=kube-flannel
           - --caller-coverage-ignore-namespace=calico-system
@@ -139,6 +142,7 @@ tests:
           - --metrics-bind-address=:8443
           - --metrics-secure=true
           - --chart-version=9.9.9
+          - --vulnerability-scan-max-age=168h
           - --enable-kernel-evidence
           - --caller-coverage-ignore-namespace=kube-flannel
           - --caller-coverage-ignore-namespace=calico-system
@@ -179,6 +183,7 @@ tests:
           - --metrics-bind-address=:8443
           - --metrics-secure=true
           - --chart-version=9.9.9
+          - --vulnerability-scan-max-age=168h
           - --enable-probing
           - --enable-metrics-observation
           - --node-agent-namespace=pacto-node-agent
@@ -237,6 +242,7 @@ tests:
           - --metrics-bind-address=:8443
           - --metrics-secure=true
           - --chart-version=9.9.9
+          - --vulnerability-scan-max-age=168h
           - --node-agent-namespace=pacto-node-agent
           - --enable-dashboard
           - --dashboard-cpu-request=50m

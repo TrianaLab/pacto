@@ -82,6 +82,12 @@ type AcceptedBreak struct {
 	Bundle       string `json:"bundle,omitempty"`
 }
 
+// MaxExceptionDays is how far ahead of its signing a vulnerability
+// exception's until date may be: an exception is a dated decision, never a
+// standing waiver. A plan refuses a later date, and an exception signed
+// with one covers nothing.
+const MaxExceptionDays = 30
+
 // AcceptedVulnerability is one accepted vulnerability: its id (a CVE or the
 // scanner's own id), the last day it is accepted (YYYY-MM-DD, UTC) and why.
 type AcceptedVulnerability struct {
@@ -255,8 +261,10 @@ func DeclaredAcceptanceOwner(owner contract.Owner) AcceptanceOwner {
 // or a default approver counts; with none it is the declared owner's DRI or
 // an email contact, case-insensitively, as before owner policies. expires
 // is the break's YYYY-MM-DD expiry, "" when none is recorded: unknown never
-// counts.
-func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []SignerClassRule, owner AcceptanceOwner, expires string, asOf time.Time) (state, reason string) {
+// counts. A vulnerability exception also counts only while its until date
+// is at most MaxExceptionDays after signedAt, the day it was signed (a zero
+// signedAt is unknown and never counts).
+func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []SignerClassRule, owner AcceptanceOwner, expires string, signedAt, asOf time.Time) (state, reason string) {
 	class, by := ClassifySigner(signer, rules)
 	if !ReadsAsDecision(class) {
 		return impact.AcceptProposal, fmt.Sprintf("signed by %s, a %s signer (%s): a proposal until a person accepts it", signer.Subject, class, by)
@@ -282,6 +290,9 @@ func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []S
 		if !asOf.Before(v.Expires()) {
 			return impact.AcceptExpired, "the exception expired on " + v.Until
 		}
+		if pastExceptionCap(*v, signedAt) {
+			return impact.AcceptExpired, fmt.Sprintf("the exception ends on %s, more than %d days after it was signed: a standing waiver, never an exception", v.Until, MaxExceptionDays)
+		}
 	}
 	return impact.AcceptCounted, ""
 }
@@ -301,20 +312,28 @@ func (j JudgedAcceptance) Exception() (vuln.Exception, bool) {
 // (sha256:<hex>), with verify and judges it as a pacto.vulnerabilities
 // exception of service (a service key) at version: one only for a
 // vulnerability record that belongs to that subject, service and version,
-// signed by a person owner lets accept, unexpired at asOf. Any other
-// record, or one that does not verify, covers nothing. A client and the
+// signed by a person owner lets accept, unexpired at asOf and ending at
+// most MaxExceptionDays after the day it was signed. Any other record, or
+// one that does not verify, covers nothing. A client and the
 // promoter judge every exception through it.
 func JudgeException(bundle []byte, verify func([]byte) (PublisherIdentity, time.Time, error), subject, service, version string, rules []SignerClassRule, owner AcceptanceOwner, asOf time.Time) (vuln.Exception, bool) {
 	var signer PublisherIdentity
+	var signedAt time.Time
 	st, _, err := OpenAcceptance(bundle, func(b []byte) (err error) {
-		signer, _, err = verify(b)
+		signer, signedAt, err = verify(b)
 		return err
 	})
 	if err != nil || ForeignAcceptance(st, service, version, subject) != "" {
 		return vuln.Exception{}, false
 	}
-	state, _ := JudgeAcceptance(st, signer, rules, owner, "", asOf)
+	state, _ := JudgeAcceptance(st, signer, rules, owner, "", signedAt, asOf)
 	return JudgedAcceptance{Record: st.Predicate, Signer: signer.Subject, State: state}.Exception()
+}
+
+// pastExceptionCap reports whether v ends more than MaxExceptionDays after
+// the day signedAt falls on, UTC. A zero signedAt is always past it.
+func pastExceptionCap(v AcceptedVulnerability, signedAt time.Time) bool {
+	return signedAt.IsZero() || v.Expires().After(signedAt.UTC().Truncate(24*time.Hour).AddDate(0, 0, MaxExceptionDays+1))
 }
 
 // ForeignAcceptance says why a verified statement does not belong to

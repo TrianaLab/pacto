@@ -126,7 +126,7 @@ func LegacyBundleImage(b *contract.Bundle) (v1.Image, error) {
 // labels and one tar+gzip layer.
 func legacyBundleImage(b *contract.Bundle) (v1.Image, error) {
 	if b == nil || b.Contract == nil || b.FS == nil {
-		return nil, fmt.Errorf("bundle, contract, and filesystem are required")
+		return nil, fmt.Errorf("bundle, contract and filesystem are required")
 	}
 
 	// Start with empty image, store metadata as labels.

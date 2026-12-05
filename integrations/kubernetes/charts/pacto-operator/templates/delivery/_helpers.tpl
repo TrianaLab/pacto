@@ -129,11 +129,13 @@ issuer vouches for approve, so it fails the render. */ -}}
 {{- /* Under profile platform infrastructure reaches a cluster only as a dependency
 on an offering: the inspector refuses raw infrastructure in a deploy artifact. */ -}}
 {{- if and (include "pacto-operator.delivery.manifestInspector" .) (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}{{ $_ := set $p "refuseRawInfra" true }}{{ end -}}
-{{- /* Production is canonical production and the last rung of the
-installation ladder: the readiness gate and the provisioning floor read it. */ -}}
-{{- $prod := list "production" -}}
-{{- with dig "environments" "ladder" list .Values.delivery }}{{ $prod = append $prod (last .) | uniq }}{{ end -}}
-{{- $_ := set $p "productionEnvironments" $prod -}}
+{{- /* Production is canonical production. The rungs that end the declared
+ladder (the platform map, or the delivery.environments.ladder seed until a
+person publishes one) the promoter adds from its environments view, never
+from this value. */ -}}
+{{- $_ := set $p "productionEnvironments" (list "production") -}}
+{{- /* The vulnerability gate's limits, which a Stage may only tighten. */ -}}
+{{- with .Values.vulnerabilities }}{{ $_ := set $p "vulnerabilities" (pick . "severityThreshold" "scanMaxAge") }}{{ end -}}
 {{- /* The floor of environments built from offerings: the targets that need
 no person and how many one owner holds with none. */ -}}
 {{- if include "pacto-operator.platform" . }}

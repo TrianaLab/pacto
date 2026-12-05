@@ -151,7 +151,7 @@ type PublisherVerdict struct {
 	// +kubebuilder:validation:Enum=accepted;new-signer;refused;unsigned;unknown
 	Verdict string `json:"verdict" enum:"accepted,new-signer,refused,unsigned,unknown" doc:"What the check concluded; only accepted lets the digest through"`
 	// +kubebuilder:validation:Enum=rule;pin;policy;inferred;none
-	Source string `json:"source" enum:"rule,pin,policy,inferred,none,operator" doc:"What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing, or operator when only this installation's operator signed, which never makes a publisher"`
+	Source string `json:"source" enum:"rule,pin,policy,inferred,none,operator" doc:"What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing or operator when only this installation's operator signed, which never makes a publisher"`
 	// +optional
 	Identity *PublisherIdentity `json:"identity,omitempty" doc:"Who signed it, when a signature verified"`
 	Reason   string             `json:"reason" doc:"Why, in words"`

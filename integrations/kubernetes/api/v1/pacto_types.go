@@ -59,7 +59,7 @@ type TargetRef struct {
 	// +optional
 	ServiceName string `json:"serviceName,omitempty"`
 
-	// WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job, or CronJob).
+	// WorkloadRef identifies the workload (Deployment, StatefulSet, ReplicaSet, Job or CronJob).
 	// If omitted, defaults to name=serviceName, kind=Deployment.
 	// +optional
 	WorkloadRef *WorkloadRef `json:"workloadRef,omitempty"`
@@ -358,13 +358,13 @@ type ContractInfo struct {
 	Summary string `json:"summary,omitempty"`
 
 	// Owner contains the structured ownership metadata from the contract
-	// (team, DRI, and contacts).
+	// (team, DRI and contacts).
 	// +optional
 	Owner *OwnerInfo `json:"owner,omitempty"`
 
 	// OwnerDisplay is the canonical display string derived from owner metadata.
 	// Precedence: team > DRI.
-	// Useful for printer columns, dashboards, and backward-compatible consumers.
+	// Useful for printer columns, dashboards and backward-compatible consumers.
 	// +optional
 	OwnerDisplay string `json:"ownerDisplay,omitempty"`
 
@@ -667,7 +667,7 @@ type FindingStatus struct {
 	// Code is the stable finding identifier (e.g. WORKLOAD_MISMATCH).
 	Code string `json:"code"`
 
-	// Severity is error, warning, info, or unknown.
+	// Severity is error, warning, info or unknown.
 	// +kubebuilder:validation:Enum=error;warning;info;unknown
 	Severity string `json:"severity"`
 

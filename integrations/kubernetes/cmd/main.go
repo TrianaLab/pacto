@@ -195,7 +195,9 @@ type options struct {
 	allowed *pvalidation.AllowedLists
 	// blocks is the trust list --blocks-file names (blocks.publishers and
 	// blocks.catalogs): empty, and still read, when none is given.
-	blocks              block.Trust
+	blocks block.Trust
+	// scanMaxAge is vulnerabilities.scanMaxAge (--vulnerability-scan-max-age), advertised for fleet affected.
+	scanMaxAge          string
 	crossplaneOfferings bool
 	adapter             adapterOptions
 	producerInstaller   installerOptions
@@ -576,6 +578,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"The chart version this operator was installed with, advertised in the detected ConfigMap so a generated "+
 			"member install pins the same chart.")
 	delivery.BindAllowed(fs, &o.allowed)
+	fs.StringVar(&o.scanMaxAge, "vulnerability-scan-max-age", "",
+		"The chart value vulnerabilities.scanMaxAge, a Go duration, advertised in the detected ConfigMap: the scan age "+
+			"pacto fleet affected applies when a query names none.")
 	fs.Func("blocks-file", "The trust list (blocks.yaml of the ConfigMap <fullname>-blocks): the publishers and catalogs "+
 		"this installation trusts, advertised in the detected ConfigMap. Without it no publisher is trusted.",
 		func(path string) error {
@@ -1580,7 +1585,7 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	}
 	inst := &detect.Installation{Profile: o.profiles, Namespace: namespace, ChartVersion: o.chartVersion,
 		Member:  o.hubURL != "",
-		Allowed: allowedAd(o.allowed), Blocks: &o.blocks}
+		Allowed: allowedAd(o.allowed), Blocks: &o.blocks, ScanMaxAge: o.scanMaxAge}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,

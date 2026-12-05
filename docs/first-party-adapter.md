@@ -94,7 +94,7 @@ intent with the recorder's provision-scoped key and applies it:
   `Insufficient` with that manager instead;
 - it refuses an intent older than the one that last wrote the object.
 
-The Resources section then shows the phase it reported, signed, and the
+The Resources section then shows the signed phase it reported and the
 consumption line reads "not reported by crossplane-adapter", since the adapter
 reports no usage.
 

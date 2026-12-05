@@ -314,6 +314,30 @@ func TestAffectedMaxScanAge(t *testing.T) {
 	if got := secLine(secItem(t, a, "payments", "1.0.0")); got != "payments@1.0.0:unknown:scanTooOld" {
 		t.Errorf("payments = %s", got)
 	}
+	if a.MaxScanAge != "1m" {
+		t.Errorf("the answer names scan age %q, want the query's 1m", a.MaxScanAge)
+	}
+	if a := secAffected(t, securityFleet(t), AffectedQuery{Query: "CVE-2026-0001"}); a.MaxScanAge != "168h" {
+		t.Errorf("the answer names scan age %q, want the default 168h", a.MaxScanAge)
+	}
+}
+
+// InstallationScanMaxAge is the advertised scan age, zero with no reader
+// or none declared.
+func TestInstallationScanMaxAge(t *testing.T) {
+	read := func(d *InstallationDeclared) func(context.Context) (*InstallationDeclared, SourceState) {
+		return func(context.Context) (*InstallationDeclared, SourceState) { return d, SourceState{} }
+	}
+	for want, cfg := range map[time.Duration]func(context.Context) (*InstallationDeclared, SourceState){
+		0: nil, 72 * time.Hour: read(&InstallationDeclared{ScanMaxAge: 72 * time.Hour}),
+	} {
+		if got := InstallationScanMaxAge(t.Context(), cfg); got != want {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	}
+	if got := InstallationScanMaxAge(t.Context(), read(nil)); got != 0 {
+		t.Errorf("an unread detection gives %v", got)
+	}
 }
 
 // A VEX under_investigation keeps the revision in the blast radius, and a

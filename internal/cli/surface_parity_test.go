@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
@@ -1022,10 +1023,9 @@ func collectSurfaces(t *testing.T) surfaces {
 	return s
 }
 
-// mcpNames are "<tool>.<argument>", or the tool's name when it takes none,
-// for every tool of a composed fleet, delivery and block server that may
+// surfaceMCPServer is a composed fleet, delivery and block server that may
 // write, with every contract tool.
-func mcpNames(t *testing.T) map[string]bool {
+func surfaceMCPServer(t *testing.T) *mcpsdk.Server {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
@@ -1042,6 +1042,15 @@ func mcpNames(t *testing.T) map[string]bool {
 		Blocks:   blocks,
 	})
 	expect(t, err == nil, "server: %v", err)
+	return server
+}
+
+// mcpNames are "<tool>.<argument>", or the tool's name when it takes none,
+// for every tool of a composed fleet, delivery and block server that may
+// write, with every contract tool.
+func mcpNames(t *testing.T) map[string]bool {
+	t.Helper()
+	server := surfaceMCPServer(t)
 	res, err := sessionOn(t, server).ListTools(context.Background(), nil)
 	expect(t, err == nil, "tools: %v", err)
 	out := map[string]bool{}

@@ -125,7 +125,7 @@ func TestSettingsSchemaIsClosed(t *testing.T) {
 // ones the schema marks, and removing the keyword drops the key.
 func TestSettingsSensitiveKeysFromSchema(t *testing.T) {
 	keys := SensitiveKeys(settingsDocument)
-	for _, k := range []string{"profile", "delivery.identities", "delivery.publishers", "declare.defaultApprovers", "delivery.gates.providers"} {
+	for _, k := range []string{"profile", "delivery.identities", "delivery.publishers", "declare.defaultApprovers", "delivery.gates.providers", "vulnerabilities"} {
 		if !slices.Contains(keys, k) {
 			t.Errorf("%s is not sensitive: %v", k, keys)
 		}

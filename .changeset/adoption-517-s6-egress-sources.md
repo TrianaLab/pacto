@@ -19,7 +19,7 @@ the Istio egress gateways in `istio-system`, through a Role there that grants
 `pods/log get`; the default `auto` reads nothing and proposes the value.
 Cilium `toFQDNs` rules that select a workload become inferred `ciliumFQDN`
 external uses, which never clear a gate. Every call joins the External the
-catalog names, observed, and partial egress coverage turns external answers
+catalog names, observed and partial egress coverage turns external answers
 partial. The `kernel-egress`, `istio-egress`, `cilium-fqdn` and
 `egress-gateway` rows show in Detected providers, `pacto fleet providers`,
 `pacto_fleet_status` and `GET /api/sources`.

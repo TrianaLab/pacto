@@ -238,10 +238,12 @@ flowchart LR
   is Unknown. A hand-written automatic
   production Stage whose service declares no readiness now asks a person.
   `pacto.vulnerabilities` runs after `pacto.readiness` on a Stage that sets
-  `gates.vulnerabilities` (`minSeverity`: `critical`, `high`, `medium` or
-  `low`; `maxScanAge`, default `168h`). It reads the signed SBOMs, scans and
+  `gates.vulnerabilities`. The chart values `vulnerabilities.severityThreshold`
+  (`critical`, `high`, `medium` or `low`, default `critical`) and
+  `vulnerabilities.scanMaxAge` (a Go duration, default `168h`) set its limits;
+  the Stage's `minSeverity` and `maxScanAge` may only tighten them. It reads the signed SBOMs, scans and
   VEX statements attached to each image the version deploys. A finding at or
-  above `minSeverity` that no trusted VEX statement or unexpired exception
+  above the threshold that no trusted VEX statement or unexpired exception
   covers fails with `VulnerabilityBlocksPromotion`; the promote is rejected.
   No SBOM or scan, a stale scan or only unsigned evidence reads Unknown with
   `VulnerabilityUnknown`, `ScanTooOld` or `EvidenceUnsigned` and holds the

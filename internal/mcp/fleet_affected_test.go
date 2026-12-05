@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -72,6 +73,25 @@ func TestAffectedTool(t *testing.T) {
 	} {
 		if res, text := call(args); !res.IsError {
 			t.Errorf("%v: want an error, got %s", args, text)
+		}
+	}
+}
+
+// TestAffectedToolInstallationScanAge: a call that names no scan age gets
+// the installation's vulnerabilities.scanMaxAge, and one that names it wins.
+func TestAffectedToolInstallationScanAge(t *testing.T) {
+	cfg := func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return &fleet.InstallationDeclared{ScanMaxAge: 72 * time.Hour}, fleet.SourceState{}
+	}
+	h := fleetAffectedHandler(buildFleetQuery(t), cfg)
+	for args, want := range map[string]string{"": "72h", "24h": "24h"} {
+		res, _, err := h(t.Context(), nil, fleetAffectedArgs{Query: "openssl@*", MaxScanAge: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got fleet.AffectedAnswer
+		if decode(t, res, &got); got.MaxScanAge != want {
+			t.Errorf("max_scan_age %q: the answer applied %q, want %s", args, got.MaxScanAge, want)
 		}
 	}
 }

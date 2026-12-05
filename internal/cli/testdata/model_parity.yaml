@@ -1,0 +1,242 @@
+# Model parity (coherence C2): every enum and field of the canonical domain
+# model (docs/superpowers/domain-model.yaml, local to the maintainer's
+# checkout) has one home per surface, and no surface invents a value, a field
+# or a unit.
+#
+# enums.<id>
+#   model         where domain-model.yaml states the values: a dotted path,
+#                 * matching every key; a map gives its keys, a string the
+#                 first "a | b | c" run in it
+#   values        the canonical values: the model's and surface_only's
+#   model_only    values the model names that no surface carries, each with
+#                 "n/a: <reason>" or "pending: <story>"
+#   surface_only  values the surfaces carry beyond the model, with the reason
+#   refused       old spellings a home still admits only to refuse them with
+#                 the new one, each with the reason; not values of the enum
+#   homes         one cell per surface, like testdata/kind_inventory.yaml:
+#                 the names of the home, "n/a: <reason>" or "pending: <story>"
+#     core        the Go constants (modelEnumCore in model_parity_test.go)
+#     cli         "<command> --<flag>" whose usage names every value
+#     mcp         "<tool>.<argument>" whose input schema enumerates them
+#     api         "<Schema>.<property>" of the dashboard's OpenAPI document
+#     chart       dotted path of the operator chart's values.schema.json
+#     dashboard   a file under pkg/dashboard/frontend/src quoting every value
+#     docs        a page under docs/ that names every value in backticks
+#
+# TestModelParity checks every home against values minus model_only, and
+# fails on any OpenAPI, MCP or chart enum that restates two or more values of
+# an enum without being one of its homes or a distinct concept listed below.
+enums:
+  installation-level:
+    model: levels
+    values: [observe, govern, platform]
+    homes:
+      core: [block.LevelObserve, block.LevelGovern, block.LevelPlatform]
+      cli: "n/a: pacto block get --detail install prints block.InstallDetail, the type the api home is generated from"
+      mcp: "n/a: pacto_block_get {detail: install} answers block.InstallDetail, the type the api home is generated from"
+      api: [Block.InstallDetail.level]
+      chart: "n/a: the chart's profile is the settings kind's level (settings-level's chart home); block.LevelOf maps it to the installation level"
+      dashboard: "pending: #600"
+      docs: [docs/producers.md]
+  renders-on:
+    model: kinds.offering.relations.renders_on.to
+    values: [workload, control-plane]
+    homes:
+      core: [producer.RendersOnWorkload, producer.RendersOnControlPlane]
+      cli: "n/a: an offering's producers file sets it; pacto block get prints block.BlockView"
+      mcp: "n/a: pacto_block_get answers block.BlockView, the type the api homes are generated from"
+      api: [BlockDetail.rendersOn, BlockView.rendersOn, Delivery.ProvisionChange.rendersOn]
+      chart: "n/a: no installation setting picks where an offering renders"
+      dashboard: "pending: #600"
+      docs: [docs/producers.md]
+  source-type:
+    model: kinds.source.types
+    values: [argocd, backstage, ci, cloud-inventory, cost, crossplane, flux, grafana, kubernetes, pacto-installation, registry, terraform-state]
+    homes:
+      core: [block.SourceTypes]
+      cli: "n/a: the type is the document's type field, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the type is the document's type field, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the type is the document's type field, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: "n/a: sources are source blocks, never chart values"
+      dashboard: "pending: #600"
+      docs: [docs/building-blocks.md]
+  block-kind:
+    model: kinds.*.id
+    values: [service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, claim, skeleton, vex-statement, vulnerability-exception]
+    model_only:
+      claim: "n/a: a claim is a contract edit of a service (configurations[]), planned with the service kind"
+      skeleton: "n/a: a skeleton is the language part a golden path bundle ships; it is planned with the golden path (kind_inventory.yaml)"
+      vex-statement: "n/a: a VEX statement is an OpenVEX or CycloneDX VEX document in the contract directory's vex/ folder that pacto publish attaches as an evidence referrer (515-S15), never planned as a block"
+      vulnerability-exception: "n/a: an exception is a service edit, pacto block plan service/<ref> --accept-vulnerability (pacto_block_plan accept_vulnerability), planned with the service kind (515-S15)"
+    surface_only:
+      environment-offering: "the model's environment targets an offering with capability cluster; the kernel plans that offering as its own kind"
+      adoption: "the model treats adopting what runs as a start (BB 1.1); the kernel plans the change as its own kind (511-S9)"
+    homes:
+      core: [block.Kinds]
+      cli: "n/a: pacto block plan <kind>/<name> takes the kind as an argument and refuses an unknown one with ArgumentInvalid"
+      mcp: "n/a: pacto_block_plan takes the kind in its block argument and refuses an unknown one with ArgumentInvalid"
+      api: "n/a: POST /api/block/plan takes the kind in its block argument and refuses an unknown one with ArgumentInvalid"
+      chart: [blocks.publishers.kinds]
+      dashboard: "pending: #600"
+      docs: [docs/building-blocks.md]
+  block-action:
+    model: kinds.*.lifecycle
+    values: [edit, delete, retire]
+    surface_only:
+      edit: "an edit is every change that neither deletes nor retires; the model lists only the lifecycle ends"
+    homes:
+      core: [block.ActionEdit, block.ActionDelete, block.ActionRetire]
+      cli: ["block plan --action", "block publish --action"]
+      mcp: [pacto_block_plan.action]
+      api: [BlockChangeInput.action, BlockPublishInput.action]
+      chart: "n/a: no installation setting picks a change's action"
+      dashboard: "pending: #600"
+      docs: [docs/cli-reference.md]
+  operation-type:
+    model: kinds.operation.types
+    values: [restart, scale-override, rotate-secret, pause, resume, restore, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release, unplanned-change]
+    surface_only:
+      promote: "the promote journey's operation; the model's operation kind lists the day-2 verbs"
+      override: "a person overriding a holding gate, part of the promote journey"
+      unfreeze: "a Stage's freeze window, part of the promote journey"
+      freeze: "a Stage's freeze window, part of the promote journey"
+      autonomy: "a change of a Stage's level, part of the promote journey"
+      acknowledge: "accepting a stand-in in the upstream stream, part of the promote journey"
+      trust: "confirming a CI identity, part of the promote journey"
+      autonomy-ramp: "the service-wide raise of the autonomy ladder, part of the promote journey"
+      provision: "the provisioning journey's operation; the model's offering and claim kinds own it"
+      adopt: "taking over what another applier runs (the model's adoption kind, 511-S9 declarative adoption), raised as an operation"
+      release: "handing a workload back to its applier, the reverse of adopt (511-S9)"
+      unplanned-change: "a change made outside Pacto that the promoter records (511-S9 day-2), never raised by a caller"
+    homes:
+      core: [delivery.Types]
+      cli: ["delivery plan --type", "delivery propose --type"]
+      mcp: "n/a: pacto_delivery_operation_types lists delivery.Types() as data"
+      api: "n/a: GET /api/delivery/types lists delivery.Types() as data"
+      chart: "n/a: no installation setting picks an operation type"
+      dashboard: "pending: #600"
+      docs: [docs/cli-reference.md]
+  gate-type:
+    model: kinds.gate.types
+    values: [policy, impact, readiness, approval, runtime, window, progressive, external, vulnerability]
+    model_only:
+      vulnerability: "n/a: the vulnerability gate is a Stage's gates.vulnerabilities over the installation's vulnerabilities settings (515-S15, orchestrator decision 2026-12-04), not a type of the gate document"
+    homes:
+      core: [block.KindPolicy document type]
+      cli: "n/a: the type is the gate document's type field, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the type is the gate document's type field, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the type is the gate document's type field, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: "n/a: gates are policy blocks, never chart values"
+      dashboard: "pending: #600"
+      docs: [docs/building-blocks.md]
+  impact-gate-unknown:
+    model: kinds.gate.types.impact.fields.unknown
+    values: [hold, holdAndNotify]
+    homes:
+      core: [block.KindPolicy document impact unknown]
+      cli: "n/a: the impact gate's unknown field, closed by the gate document's schema (pacto block get --detail schema)"
+      mcp: "n/a: the impact gate's unknown field, closed by the gate document's schema (pacto_block_get {detail: schema})"
+      api: "n/a: the impact gate's unknown field, closed by the gate document's schema (GET /api/block/get?detail=schema)"
+      chart: "n/a: a gate's field, never a chart value"
+      dashboard: "pending: #600"
+      docs: [docs/building-blocks.md]
+  settings-level:
+    model: kinds.settings.relations.level.to
+    values: [observe, govern, platform]
+    refused:
+      default: "the name of govern before 511-S9; the chart refuses it with the new spelling"
+      hardened: "the name before 511-S9 of scope namespace; the chart refuses it with the new spelling"
+      idp: "the name of platform before 511-S9; the chart refuses it with the new spelling"
+    homes:
+      core: [block.Profiles]
+      cli: "n/a: the level is the settings document's profile, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the level is the settings document's profile, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the level is the settings document's profile, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: [profile]
+      dashboard: "pending: #600"
+      docs: [integrations/kubernetes/docs/profiles.md]
+  settings-scope:
+    model: kinds.settings.relations.scope.to
+    values: [cluster, namespace]
+    homes:
+      core: "n/a: the chart's templates read the scope; no Go code branches on it beyond detection's namespace guard"
+      cli: "n/a: the scope is the settings document's scope, closed by its schema (pacto block get --detail schema)"
+      mcp: "n/a: the scope is the settings document's scope, closed by its schema (pacto_block_get {detail: schema})"
+      api: "n/a: the scope is the settings document's scope, closed by its schema (GET /api/block/get?detail=schema)"
+      chart: [scope]
+      dashboard: "pending: #600"
+      docs: [integrations/kubernetes/docs/profiles.md]
+  vulnerability-threshold:
+    model: kinds.settings.relations.vulnerability_threshold.to
+    values: [critical, high, medium, low]
+    homes:
+      core: [vuln.SeverityCritical, vuln.SeverityHigh, vuln.SeverityMedium, vuln.SeverityLow]
+      cli: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (pacto block plan settings/<name>), and a Stage's stricter spec.gates.vulnerabilities.minSeverity; pacto delivery plan cites the one it applied in the pacto.vulnerabilities verdict"
+      mcp: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (pacto_block_plan {kind: settings}); pacto_delivery_operation_plan cites the one it applied in the pacto.vulnerabilities verdict"
+      api: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (POST /api/block/plan); POST /api/delivery/plan cites the one it applied in the pacto.vulnerabilities verdict"
+      chart: [vulnerabilities.severityThreshold]
+      dashboard: "pending: #600"
+      docs: [docs/vulnerabilities.md]
+  vex-status:
+    model: kinds.vex-statement.schema_source
+    values: [notAffected, affected, fixed, underInvestigation]
+    homes:
+      core: [vuln.VEXNotAffected, vuln.VEXAffected, vuln.VEXFixed, vuln.VEXUnderInvestigation]
+      cli: "n/a: a VEX statement is a document in the contract directory's vex/ folder; pacto fleet affected prints vuln.VEXStatus, the type the api home is generated from"
+      mcp: "n/a: pacto_fleet_affected answers fleet.AffectedVEX, the type the api home is generated from"
+      api: [Fleet.AffectedVEX.status]
+      chart: "n/a: a VEX statement's field, never a chart value"
+      dashboard: "pending: #600"
+      docs: [docs/vulnerabilities.md]
+
+# distinct: surface enums that share values with a model enum but name
+# another concept, each with why.
+distinct:
+  "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
+  "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
+  "api Delivery.Offer.action": "the actions a Stage offers its caller (promote, unfreeze, freeze, undo); each plans an operation of that type, and undo plans the one that reverses the last"
+  "api Fleet.AffectedItem.severity": "a finding's severity band (critical, high, medium, low, unknown), not the settings threshold a gate compares it with"
+  "api Fleet.AffectedItem.status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
+  "api GET /api/fleet/affected?status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
+  "api Fleet.CompletenessSection.section": "contract sections (runtime, readiness, ...), not gate types"
+  "api Fleet.EntityRef.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "api Fleet.SectionCount.section": "contract sections (runtime, readiness, ...), not gate types"
+  "api GET /api/fleet/clusters/install?from": "the applier a cluster install is generated for (argocd or flux), spelled like the source types"
+  "api GET /api/fleet/cost?by": "the dimensions cost is grouped by (service, owner, offering, environment)"
+  "api GET /api/fleet/entities?kinds": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "api GET /api/fleet/related?kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "api GET /api/stats/records?window": "the stats window (7d, 30d, 90d), a closed list of periods, not a scan age (scan ages are Go durations such as 168h)"
+  "api GET /api/stats?window": "the stats window (7d, 30d, 90d), a closed list of periods, not a scan age (scan ages are Go durations such as 168h)"
+  "api ProductAttentionItem.category": "attention categories (golden-path, adoption, ...): why a service needs attention, not block kinds"
+  "api ProductRiskItem.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "api ProductRef.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "mcp pacto_edit.data_loss_impact": "the impact of losing a service's state (low, medium, high), not a vulnerability severity"
+  "mcp pacto_fleet_attention.category": "attention categories (golden-path, adoption, ...): why a service needs attention, not block kinds"
+  "mcp pacto_fleet_attention.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "mcp pacto_fleet_cost.by": "the dimensions cost is grouped by (service, owner, offering, environment)"
+  "mcp pacto_fleet_entities.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "mcp pacto_fleet_entity.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "mcp pacto_fleet_explain.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+
+# fields: the model's field rules.
+fields:
+  # Sizes are offered only when the item's own schema has a sizing field,
+  # and only offerings have one. The schemas of every other kind present at
+  # HEAD carry no field matching the pattern; a Pacto pod's own resources
+  # (the chart's $defs cpuMemory and resources, upstream ResourceRequirements)
+  # are no size a person picks for an item.
+  sizing:
+    model: sizing.field_pattern
+    pattern: '^(size|class|instanceClass|nodeType|skuName|storageGiB|storage|cpu|memory|resources)$'
+    only_for: [offering]
+  # Settings keys that would be a second store of a kind's relation; waits
+  # names the merging story that removes one, finding the open coherence
+  # finding that names the work left, seed the test that pins a key which
+  # only seeds the kind's first declaration.
+  second_stores:
+    - {key: delivery.ladder, owner: ladder}
+    - {key: delivery.productionGate, owner: policy}
+    - {key: delivery.readinessMinimum, owner: policy}
+    - {key: mcp.scopes, owner: agent-access}
+    - {key: vulnerabilities.gate, owner: policy}
+    - {key: delivery.environments.ladder, owner: ladder, seed: integrations/kubernetes/internal/delivery/environments_platform_test.go TestChartLadderOnlySeedsThePlatformMap, why: "the chart ladder seeds the platform map until a person publishes the first one, which the promoter offers as a draft; the promoter, the readiness gate and production then read only the map"}

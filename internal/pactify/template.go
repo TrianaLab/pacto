@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
 	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -274,7 +275,13 @@ func (p *planner) validateTemplate(ctx context.Context) error {
 	for i, e := range r.Errors {
 		lines[i] = e.Code + " " + e.Path + ": " + e.Message
 	}
-	return fmt.Errorf("the contract created from %s is not valid:\n%s", t.Ref, strings.Join(lines, "\n"))
+	// The refusal is the first error's catalog code, else ContractInvalid,
+	// so pacto init --from codes it as pacto_block_plan and the dashboard do.
+	code, path := refusal.ContractInvalid, "pacto.yaml"
+	if e, ok := refusal.Lookup(refusal.Code(r.Errors[0].Code)); ok && e.Family != refusal.FamilyInfo {
+		code, path = e.Code, r.Errors[0].Path
+	}
+	return refusal.New(code, path, fmt.Sprintf("the contract created from %s is not valid:\n%s", t.Ref, strings.Join(lines, "\n")))
 }
 
 // localStages validates with no resolver: references stay unchecked.

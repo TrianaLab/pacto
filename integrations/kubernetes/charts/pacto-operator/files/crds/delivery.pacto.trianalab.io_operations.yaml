@@ -1417,22 +1417,22 @@ spec:
                           gate is off.
                         properties:
                           maxScanAge:
-                            description: MaxScanAge is how old a scan may be, as a
-                              Go duration (default 168h).
+                            description: |-
+                              MaxScanAge is how old a scan may be, as a Go duration such as 72h
+                              (default the installation's vulnerabilities.scanMaxAge).
                             pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
                             type: string
                           minSeverity:
                             description: |-
-                              MinSeverity is the lowest severity that refuses a promote. A finding
-                              of unknown severity meets every threshold.
+                              MinSeverity is the lowest severity that refuses a promote (default
+                              the installation's vulnerabilities.severityThreshold). A finding of
+                              unknown severity meets every threshold.
                             enum:
                             - critical
                             - high
                             - medium
                             - low
                             type: string
-                        required:
-                        - minSeverity
                         type: object
                     type: object
                   records:
@@ -3022,22 +3022,22 @@ spec:
                           gate is off.
                         properties:
                           maxScanAge:
-                            description: MaxScanAge is how old a scan may be, as a
-                              Go duration (default 168h).
+                            description: |-
+                              MaxScanAge is how old a scan may be, as a Go duration such as 72h
+                              (default the installation's vulnerabilities.scanMaxAge).
                             pattern: ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$
                             type: string
                           minSeverity:
                             description: |-
-                              MinSeverity is the lowest severity that refuses a promote. A finding
-                              of unknown severity meets every threshold.
+                              MinSeverity is the lowest severity that refuses a promote (default
+                              the installation's vulnerabilities.severityThreshold). A finding of
+                              unknown severity meets every threshold.
                             enum:
                             - critical
                             - high
                             - medium
                             - low
                             type: string
-                        required:
-                        - minSeverity
                         type: object
                     type: object
                   records:

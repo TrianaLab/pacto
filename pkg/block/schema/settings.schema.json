@@ -5908,6 +5908,31 @@
       },
       "type": "array"
     },
+    "vulnerabilities": {
+      "additionalProperties": false,
+      "description": "The limits of the pacto.vulnerabilities gate on every Stage that opts in; a Stage's gates.vulnerabilities may only tighten them.",
+      "properties": {
+        "scanMaxAge": {
+          "default": "168h",
+          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h.",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "severityThreshold": {
+          "default": "critical",
+          "description": "The lowest severity that refuses a promote.",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "x-pacto-tier": "sensitive-person"
+    },
     "zot": {
       "additionalProperties": false,
       "description": "The bundled zot registry. Every key besides enabled passes through to the upstream chart. Validated by the upstream zot chart: set through Helm values, never through Pacto settings.",

@@ -1,0 +1,38 @@
+# Edges between stories (coherence C6): the interactions no single story of
+# release C owned, each pinned by a test.
+#
+# edges.<id>
+#   what     the interaction, in one line
+#   found    what the edge got wrong before its test, or "none"
+#   tests    each a "<repo path>: <test>" a Go test function or a
+#            helm-unittest suite (its suite name) at that path
+#   pending  a part that lands with a story still merging: "pending:
+#            <story>: <what>", or absent
+#
+# TestStoryEdgesLedger checks that the plan's four edges are here and that
+# every test exists; with PACTO_WAVE_FINAL=1 no edge may be pending.
+edges:
+  profiles-x-federation:
+    what: "a member (hub.url) at every profile level and scope: it dials its hub and answers reviews at observe, govern and platform, takes member requests where delivery runs and drops the channel under scope namespace"
+    found: "values.yaml, profiles.md and mcp-reference.md still named profile hardened and default, renamed by 511-S9, for the member channel, the namespace guard, member requests and createNamespaces"
+    tests:
+      - "integrations/kubernetes/charts/pacto-operator/tests/profile_federation_test.yaml: profiles x federation"
+  producers-x-cluster-identity-x-day-2:
+    what: "a rotate-secret of a claim whose producers give each cluster's workload a cloud identity, or keys"
+    found: "a rotate-secret was planned for any claim and key: one whose producers output only an identity, or a key they do not output, was handed to the adapter"
+    tests:
+      - "pkg/delivery/day2_test.go: TestRotateSecretFollowsTheClaimsProducer"
+  ociindex-x-audit-log-x-cost:
+    what: "the audit log reads every record family, cost and usage evidence included, through the registry index's shared annotations"
+    found: "delivery records and accepted evidence records named no action, actor, object or time, so the audit log listed them blank and the index never folded them past its window; the keys had three homes"
+    tests:
+      - "pkg/deliveryrecord/index_annotations_test.go: TestIndexAnnotations"
+      - "pkg/deliveryrecord/index_annotations_test.go: TestPushNamesIndexFields"
+      - "internal/evidenceoci/cluster_test.go: TestRecordNamesItsIndexFields"
+      - "integrations/kubernetes/internal/delivery/recordstore_test.go: TestRecordStoreKeepsNativeReferrerPlacement"
+    pending: "pending: #600: pkg/auditlog lists a delivery operation and an accepted cost record with their action, actor and object"
+  action-x-golden-path-comments:
+    what: "the Action's pull request comment for a change that revises a golden path and changes a service"
+    found: "the comment showed the golden path alone and hid the service's verdict, a breaking change included"
+    tests:
+      - "internal/ci/comment_promotions_test.go: TestGoldenPathAndServiceInOneChange"

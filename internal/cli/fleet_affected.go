@@ -37,6 +37,10 @@ func newFleetAffectedCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			aq.Status, _ = cmd.Flags().GetStringSlice("status")
 			aq.Running, _ = cmd.Flags().GetBool("running")
 			aq.MaxScanAge, _ = cmd.Flags().GetDuration("max-scan-age")
+			if aq.MaxScanAge == 0 {
+				detected, _ := cmd.Flags().GetString("detected")
+				aq.MaxScanAge = fleet.InstallationScanMaxAge(cmd.Context(), svc.InstallationConfig(detected))
+			}
 			p, offset, limit, err := cliPage(cmd, q, aq, 0, fleet.Budgets().Defaults.PageSize)
 			if err != nil {
 				return err
@@ -55,7 +59,7 @@ func newFleetAffectedCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	}
 	cmd.Flags().StringSlice("status", nil, "only items with these statuses: affected, underInvestigation, unknown, notAffected, notFound")
 	cmd.Flags().Bool("running", false, "only revisions a target runs")
-	cmd.Flags().Duration("max-scan-age", 0, fmt.Sprintf("how old a scan may be before it reads scanTooOld (0 = %s)", vuln.DefaultMaxScanAge))
+	cmd.Flags().Duration("max-scan-age", 0, fmt.Sprintf("how old a scan may be before it reads scanTooOld (0 = the installation's vulnerabilities.scanMaxAge read from --detected, else %s)", vuln.DurationText(vuln.DefaultMaxScanAge)))
 	addPageFlags(cmd)
 	return cmd
 }

@@ -1788,7 +1788,7 @@ export interface components {
             /** @description What an agent does to install the producer on this member */
             prompt: string;
             /**
-             * @description installed, missing, or unread when the member's inventory was not read
+             * @description installed, missing or unread when the member's inventory was not read
              * @enum {string}
              */
             state: "installed" | "missing" | "unread";
@@ -1932,7 +1932,7 @@ export interface components {
             id: string;
             /** @description Why the vulnerability is accepted */
             reason: string;
-            /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead */
+            /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead */
             until: string;
         };
         BlockChangeInput: {
@@ -4097,7 +4097,7 @@ export interface components {
             /** @description Why, in words */
             reason: string;
             /**
-             * @description What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing, or operator when only this installation's operator signed, which never makes a publisher
+             * @description What decided: an installation rule, a person's pin, the signed policy, a rule inferred from where the artifact lives, nothing or operator when only this installation's operator signed, which never makes a publisher
              * @enum {string}
              */
             source: "rule" | "pin" | "policy" | "inferred" | "none" | "operator";
@@ -4321,7 +4321,7 @@ export interface components {
             missing: number;
             /**
              * Format: int64
-             * @description Every other line: in flight, cancelled, rejected, expired, superseded, or a change that moved nothing
+             * @description Every other line: in flight, cancelled, rejected, expired, superseded or a change that moved nothing
              */
             other: number;
             /**
@@ -4359,7 +4359,7 @@ export interface components {
             missing: number;
             /**
              * Format: int64
-             * @description Every other line: in flight, cancelled, rejected, expired, superseded, or a change that moved nothing
+             * @description Every other line: in flight, cancelled, rejected, expired, superseded or a change that moved nothing
              */
             other: number;
             /**
@@ -4450,7 +4450,7 @@ export interface components {
         };
         "Delivery.VulnerabilityGate": {
             maxScanAge?: string;
-            minSeverity: string;
+            minSeverity?: string;
         };
         "Delivery.Watch": {
             message?: string;
@@ -9738,6 +9738,8 @@ export interface components {
             items: components["schemas"]["Fleet.AffectedItem"][] | null;
             /** @enum {string} */
             kind: "vulnerability" | "package";
+            /** @description The scan age applied, a Go duration: the query's, else the installation's vulnerabilities.scanMaxAge, else 168h */
+            maxScanAge: string;
             /** @description The cursor of the next page; absent on the last page */
             nextCursor?: string;
             query: string;
@@ -13457,9 +13459,9 @@ export interface operations {
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
                 domain?: string;
-                /** @description RFC 3339 time: keep only changes that ran at or after it. A change with no time, or still in flight, is kept */
+                /** @description RFC 3339 time, or a duration before now such as 2h: keep only changes that ran at or after it. A change with no time, or still in flight, is kept */
                 since?: string;
-                /** @description RFC 3339 time: keep only changes that started at or before it. A change with no time is kept */
+                /** @description RFC 3339 time, or a duration before now such as 30m: keep only changes that started at or before it. A change with no time is kept */
                 until?: string;
                 /** @description With since or until: keep only the changes whose own time (finished, else applied, else since when waiting) is at or after since and before until, as a timeline column counts them. A change with no time, or one that only overlaps the window, is left out */
                 timed?: boolean;
@@ -14728,7 +14730,7 @@ export interface operations {
                 status?: ("affected" | "underInvestigation" | "unknown" | "notAffected" | "notFound")[] | null;
                 /** @description Only revisions a target runs */
                 running?: boolean;
-                /** @description How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default 168h) */
+                /** @description How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else 168h) */
                 maxScanAge?: string;
                 /** @description nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content */
                 cursor?: string;

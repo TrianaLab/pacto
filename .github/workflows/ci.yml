@@ -387,6 +387,22 @@ jobs:
           files: coverage.out
           fail_ci_if_error: true
 
+  # Coherence C4 flow parity: each journey (create offering, golden path,
+  # promote, day-2, break-glass, federation, audit) runs on the CLI, over MCP
+  # and through the dashboard API with the same results and refusal codes
+  # (internal/cli/testdata/flow_parity.yaml). It runs inside ci-engine too;
+  # its own job names the check a reviewer reads.
+  flow-parity:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/ci
+        with:
+          target: flow-parity
+
   ci-dashboard:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
@@ -1045,6 +1061,8 @@ jobs:
       - ci-gates
       - ci-engine
       - ci-dashboard
+      # The seven journeys of coherence C4 on the CLI, MCP and the dashboard API.
+      - flow-parity
       - ci-integration-kubernetes
       - ci-e2e-envtest
       - ci-perf-envtest

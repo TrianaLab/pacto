@@ -189,7 +189,7 @@ func runPromoter(args []string) error {
 			"contract, or a temporary environment expires, before Pacto retires it.")
 	provisionEnvironments := fs.Bool("environment-provision", false,
 		"Raise the provision operation of each environment an accepted revision or a rung declares on an offering "+
-			"(profile platform): create, update, and retire it once it expires or nothing declares it.")
+			"(profile platform): create, update and retire it once it expires or nothing declares it.")
 	envOfferings := fs.String("environment-offerings", "",
 		"A file (YAML) of the rungs of the installation ladder an accepted offering builds, by rung name: "+
 			"{ref, compatibility, values}. Empty builds none.")

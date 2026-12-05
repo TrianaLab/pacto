@@ -19,9 +19,9 @@ func behindLine(o CommentOptions, b Behind) string {
 	return s
 }
 
-// renderGoldenPaths is the comment of a change that revises golden paths:
-// one section group per path, then the links line.
-func renderGoldenPaths(p *Plan, o CommentOptions) string {
+// goldenSections are the sections of a change that revises golden paths,
+// the comment marker first: one section group per path.
+func goldenSections(p *Plan, o CommentOptions) []block {
 	var bs []block
 	for i, g := range p.GoldenPaths {
 		head := "\n## "
@@ -31,7 +31,7 @@ func renderGoldenPaths(p *Plan, o CommentOptions) string {
 		bs = append(bs, block{text: head + goldenHeading(g) + "\n\n" + goldenBadges(g) + "\n\n" + goldenSentence(g) + "\n"})
 		bs = append(bs, goldenBlocks(o, g)...)
 	}
-	return assemble(bs, "\n"+goldenLinks(p, o)+"\n")
+	return bs
 }
 
 // goldenHeading names the path, its revisions and the services created
@@ -249,11 +249,20 @@ func upgradeDetails(o CommentOptions, g GoldenPathChange) string {
 	return s + "\n</details>\n"
 }
 
+// goldenLink is the golden paths page link and its separator, "" without
+// a dashboard URL.
+func goldenLink(o CommentOptions) string {
+	if d := linkURL(o.DashboardURL); d != "" {
+		return "[Open the golden paths](" + linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths") + ") · "
+	}
+	return ""
+}
+
 // goldenLinks is the links line of a golden path comment.
 func goldenLinks(p *Plan, o CommentOptions) string {
 	var out []string
-	if d := linkURL(o.DashboardURL); d != "" {
-		out = append(out, "[Open the golden paths]("+linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths")+")")
+	if l := goldenLink(o); l != "" {
+		out = append(out, strings.TrimSuffix(l, " · "))
 	}
 	if u := linkURL(o.RunURL); u != "" {
 		out = append(out, "[Machine-readable result]("+u+")")

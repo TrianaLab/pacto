@@ -13,7 +13,7 @@ engineers](platform-engineers.md).
 `pacto dashboard` opens a web dashboard over the contracts the CLI manages
 and the operator checks. Its four views are the Overview, which leads with the
 [fleet map](fleet-map.md) and what needs attention, the service list, the
-Operational graph and change analysis. It finds its sources at startup and merges them per service. Next to
+Operational graph and change analysis. Next to
 the Kubernetes operator it needs no OCI arguments: it reads registry
 addresses from the `resolvedRef` field of each Pacto resource's status and
 shows version history, interfaces, configuration schemas and diffs. The [`pacto dashboard`
@@ -167,14 +167,13 @@ delivery records read with your credentials; see
 
 `pacto fleet overview` prints the answer the dashboard overview draws: the
 first risks (undeclared calls, dependencies outside their range and services
-with no owner, each a count with up to three items, a `kind`, `key` and
-`code` each, or `unknown` with the reason), target compliance with its stale
-Compliant subset, operational health, knowledge gaps, ownership, evaluation
-coverage, the business domains and where to look next.
-`pacto_fleet_overview` returns the same answer. With
+with no owner, each a count with up to three items or `unknown` with the
+reason; each item names its `kind`, `key` and attention `code`), target compliance with its stale Compliant subset, operational
+health, knowledge gaps, ownership, evaluation coverage, the business domains
+and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. With
 no contract written the workloads are the fleet: an inferred service with no
 `team` label and no catalog owner counts as a service with no owner, listed
-after the declared ones. On the demo fixture, abridged:
+after the declared ones with the code `UNOWNED_INFERRED`. On the demo fixture, abridged:
 
 ```console
 $ pacto fleet overview --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
@@ -197,7 +196,7 @@ every field. The CLI names each incomplete source, and the dashboard's
 Incomplete sources entry point opens them.
 
 `pacto fleet` and `pacto mcp --fleet` mark target evidence older
-than 24 hours as stale by default, the window the dashboard uses.
+than 24 hours as stale by default, as the dashboard does.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
 
@@ -330,7 +329,8 @@ where it lives.
 | Why is this operation where it is? | `pacto delivery explain` | `pacto_delivery_explain` | - | The dashboard explains on its operation page |
 | How would I undo this operation? | `pacto delivery undo` | `pacto_delivery_undo_plan` | `GET /api/delivery/undo` | |
 | Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
-| Which operation types exist? | `pacto delivery describe` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| Which operation types exist? | `pacto delivery types` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| What does this operation type check? | `pacto delivery describe <type>` | `pacto_delivery_operation_types` with `type` | - | |
 | What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
 | Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |

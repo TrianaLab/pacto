@@ -481,15 +481,18 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		}
 	}
 	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = caller.Policy.RequireOwnerTeam, caller.Policy.PlanGates(), caller.Policy.RefuseRawInfra
+	in.VulnerabilityDefaults = caller.Policy.Vulnerabilities
 	in.BreakGlassMinutes = caller.Policy.BreakGlassMinutes
-	in.ProductionEnvironments = caller.Policy.ProductionEnvironments
+	// Production reads the declared ladder the promoter publishes (the
+	// platform map, or the chart seed until one is published), as the
+	// promoter does. A ladder the caller cannot read is unknown: the floor
+	// then asks a person, as the promoter does without one.
+	view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
+	in.ProductionEnvironments = slices.Concat(caller.Policy.ProductionEnvironments, view.Production())
 	if caller.PolicyErr != "" {
 		in.ProductionUnknown = "the delivery policy is unreadable: " + caller.PolicyErr
 	}
 	if spec.Type == delivery.TypeProvision {
-		// A ladder the caller cannot read is unknown: the floor then asks a
-		// person, as the promoter does without one.
-		view, _ := d.ladderView(ctx, cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)) //nolint:errcheck // unknown, never an error
 		in.Production, in.Ladder = view.Production(), view.Rungs()
 	}
 	plan := delivery.PlanFor(ctx, in)
@@ -774,13 +777,13 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	}
 	t, ok := delivery.TypeByID(typ)
 	if !ok {
-		return delivery.OperationSpec{}, fmt.Errorf("unknown operation type %q; see `pacto delivery types`", typ)
+		return delivery.OperationSpec{}, refusal.New(refusal.UnknownType, "type", fmt.Sprintf("unknown operation type %q; see `pacto delivery types`", typ))
 	}
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
 		return delivery.OperationSpec{}, err
 	}
 	if req.Sandbox != nil && t.Facet != delivery.FacetProvision {
-		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
+		return delivery.OperationSpec{}, refusal.New(refusal.ArgumentInvalid, "sandbox", fmt.Sprintf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ))
 	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
 		IdempotencyKey: req.IdempotencyKey, Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
@@ -908,7 +911,7 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return to, nil
 	}
 	if to == "" {
-		return "", errors.New("to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; " + delivery.CandidatesHint)
+		return "", refusal.New(refusal.ParameterRequired, "to", "to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; "+delivery.CandidatesHint)
 	}
 	to = strings.TrimPrefix(to, ":")
 	c, err := d.candidates(ctx, stage)
@@ -916,8 +919,9 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return "", err
 	}
 	resolved, err := c.Resolve(to, d.tagDigest(ctx, stage, to))
-	if err != nil {
-		return "", fmt.Errorf("%w; %s", err, delivery.CandidatesHint)
+	if r, ok := refusal.As(err); ok {
+		r.Message += "; " + delivery.CandidatesHint
+		return "", r
 	}
 	return resolved, nil
 }
@@ -1028,6 +1032,11 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
 		return nil, plan, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	// Admission refuses an agent's type it may not raise; say so before
+	// creating an Operation the plan already predicts Rejected.
+	if caller.Class == delivery.ClassAgent && !delivery.MayRaise(spec.Type, caller.Class, spec.Witnessed) {
+		return nil, plan, refusal.New(refusal.NotPermitted, "--type", delivery.ClassPhrase(caller.Class)+" may not raise "+spec.Type+": ask a person to propose it")
 	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}

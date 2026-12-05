@@ -1173,7 +1173,7 @@ func (r *Result) dependents(snap *fleet.FleetSnapshot, q *fleet.Query, key fleet
 		r.Limitations = append(r.Limitations, fleet.Limitation{
 			Code: "GRAPH_TRUNCATED", Source: limitationSource,
 			Message: "the dependents traversal hit the " + strconv.Itoa(fleet.MaxGraphNodes) +
-				"-node cap; the consumer list is a prefix of the blast radius, not the whole of it",
+				"-node cap; the consumer list is a prefix of the affected consumers, not all of them",
 		})
 	}
 	if rp := graph.ReplacedFrom; rp != nil {

@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 	"github.com/trianalab/pacto/v4/pkg/vuln"
@@ -59,9 +60,9 @@ const (
 // AnnotationAction is the key the registry index reads an entry's action
 // from.
 const (
-	AnnotationAction = "io.pacto.action"
-	AnnotationActor  = "io.pacto.actor"
-	AnnotationObject = "io.pacto.object"
+	AnnotationAction = ociindex.AnnAction
+	AnnotationActor  = ociindex.AnnActor
+	AnnotationObject = ociindex.AnnObject
 	AnnotationTool   = "io.pacto.tool"
 )
 

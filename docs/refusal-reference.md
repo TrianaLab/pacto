@@ -257,7 +257,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `AdoptionTargetAmbiguous` | Pacto checked the Applications, Kustomizations and HelmReleases for the name the adoption plan asks for and found more than one | `pacto block plan adoption/<name> --kind <kind> --namespace <namespace>` | `pacto_block_plan` |
 | `VulnerabilityBlocksPromotion` | Pacto checked the signed scans of the images the version deploys and found a vulnerability at or above the Stage's minimum severity that no VEX statement or exception covers | publish a version with the fixed package or attach a VEX statement that covers it | `pacto_fleet_affected` |
 | `VulnerabilityUnknown` | Pacto checked the signed evidence attached to the images the version deploys and found no SBOM or fresh scan it could read | `pacto ci scan <bundle-ref>, or a person accepts the unknown` | `pacto_delivery_explain` |
-| `ScanTooOld` | Pacto checked the time of a scan and it is older than allowed: older than the Stage's maxScanAge or written before the build it describes | `pacto ci scan <bundle-ref>` | `pacto_delivery_explain` |
+| `ScanTooOld` | Pacto checked the time of a scan and it is older than allowed: older than the gate's maxScanAge (the installation's vulnerabilities.scanMaxAge, or a stricter Stage value) or written before the build it describes | `pacto ci scan <bundle-ref>` | `pacto_delivery_explain` |
 | `EvidenceUnsigned` | Pacto checked the signatures of the evidence attached to the images the version deploys and none is signed by an identity the installation trusts | attach the evidence from the CI identity that publishes the service: pacto ci scan | `pacto_delivery_explain` |
 
 ## Member clusters

@@ -265,8 +265,13 @@ func TestResultDeclared(t *testing.T) {
 	if res.Installation.Profile[0] != "hardened" {
 		t.Error("Declared shares the block's profile")
 	}
-	if d := (Result{Installation: &Installation{}}).Declared("x"); d.Profile != nil {
-		t.Errorf("a block with no profile declared %v", d.Profile)
+	if d := (Result{Installation: &Installation{}}).Declared("x"); d.Profile != nil || d.ScanMaxAge != 0 {
+		t.Errorf("a block with no profile or scan age declared %v %v", d.Profile, d.ScanMaxAge)
+	}
+	for adv, want := range map[string]time.Duration{"72h": 72 * time.Hour, "7d": 0, "-1h": 0} {
+		if d := (Result{Installation: &Installation{ScanMaxAge: adv}}).Declared("x"); d.ScanMaxAge != want {
+			t.Errorf("scan age %q declared %v, want %v", adv, d.ScanMaxAge, want)
+		}
 	}
 }
 

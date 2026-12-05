@@ -26,7 +26,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "entities [text]",
 		Short: "List services, owners, business domains, platform offerings or any other entity kind",
-		Long: "Lists services, owners, business domains and platform offerings, paged, or the one --kind you name. " +
+		Long: "Lists services, owners, business domains and platform offerings one page at a time, or the one --kind you name. " +
 			"A filter that applies to one kind only (--readiness, --scope, --source-kind, --source-health) lists that kind when --kind is empty. " +
 			"Use --kind owner to learn the owner keys (team:NAME, dri:NAME) that --owner-key takes.",
 		Args:              cobra.MaximumNArgs(1),
@@ -94,7 +94,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source", "", "entities read from this fleet source, by source key")
 	f.String("scope", "", "targets in this scope, such as a namespace")
 	f.String("readiness", "", "revisions by declared readiness (passing, below-threshold, expired, not-declared)")
-	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
+	f.String("source-health", "", "sources by health (available, partial, stale or unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
 	f.String("repository", "", "a repository URL or key: that repository and the services and revisions it publishes or that name it")

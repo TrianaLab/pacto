@@ -72,7 +72,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"An attention item's nextAction names the operation, the CLI command and, when this server registers it, the tool that fixes it; " +
 	"Pacto infers it from the item's code, and it grants nothing. " +
 	"pacto_fleet_neighborhood lists the services around one service with their owners, for the " +
-	"blast radius of a problem. Observed edges from a source of kind mira come from Mira's sampled " +
+	"consumers a problem affects. Observed edges from a source of kind mira come from Mira's sampled " +
 	"service map: an edge Mira did not see may still exist. For when a problem started and which " +
 	"signals degrade, ask Mira's own MCP tools (list_alerts, query_metric, service_map, correlate, " +
 	"get_trace and render_rca) with the service names Pacto reports, and cite them; ask query_metric about a " +
@@ -258,7 +258,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 		return fleetMapHandler(q, link)
 	}, pagedSpec[fleetMapArgs]())
 	addFleetTool(server, fleetVersionsTool(), src, opts, fleetVersionsHandler)
-	addFleetTool(server, fleetAffectedTool(), src, opts, fleetAffectedHandler, pagedSpec[fleetAffectedArgs]())
+	addFleetTool(server, fleetAffectedTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
+		return fleetAffectedHandler(q, opts.InstallationConfig)
+	}, pagedSpec[fleetAffectedArgs]())
 	addFleetTool(server, fleetCostTool(), src, opts, fleetCostHandler, pagedSpec[fleetCostArgs]())
 	addFleetTool(server, fleetOverviewTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[struct{}, any] {
 		return fleetOverviewHandler(q, link, served)

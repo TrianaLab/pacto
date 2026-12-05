@@ -1,0 +1,5 @@
+---
+"@pacto/core": patch
+---
+
+One bad input is one refusal code on the CLI, over MCP and on the dashboard. A promote to a version nothing published is `NotPublished`, an unknown operation type `UnknownType` and a promote with no version `ParameterRequired` everywhere, where the CLI printed no code and MCP and the dashboard answered `CallFailed` and `Refused`. A break-glass role outside `view` and `edit` is `ParameterOutOfRange` over MCP too. The CLI's JSON exit document and the dashboard carry the code of a refusal worded `Code: message`. A fleet query the CLI or the dashboard refuses (an unknown child installation, a service the snapshot does not hold, a bad filter) answers `ArgumentInvalid` or `NotFound` with its next step, as MCP did. `pacto init --from` refuses a created contract with the code of its first error, such as `ParameterOutOfRange`, and the dashboard's history reads `since` and `until` as a duration before now (`2h`) as the CLI and MCP do. An installation under profile `observe` or `govern` now plans producer installs at its own level.

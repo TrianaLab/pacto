@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 )
 
 func manifestAnnotations(t *testing.T, art Artifact) map[string]string {
@@ -47,8 +49,33 @@ func TestCommitWithoutClusterWritesNoAnnotation(t *testing.T) {
 		t.Fatalf("records = %+v; want one with no cluster", res.Records)
 	}
 	art := mustBuild(t, testRecord(subj), subj)
-	if a := manifestAnnotations(t, art); a != nil || art.ManifestDesc.Annotations != nil {
-		t.Fatalf("annotations = %v; a server without a cluster writes none", a)
+	if _, ok := manifestAnnotations(t, art)[acceptedClusterAnnotation]; ok {
+		t.Fatalf("annotations = %v; a server without a cluster names none", manifestAnnotations(t, art))
+	}
+}
+
+// TestRecordNamesItsIndexFields (coherence C6, ociindex x audit log x cost):
+// an accepted record, usage and cost figures included, names its action,
+// producer, service and acceptance time with the registry index's shared
+// keys, on the manifest and its descriptor alike, so the audit log over
+// pkg/ociindex lists it and the index folds it past its window.
+func TestRecordNamesItsIndexFields(t *testing.T) {
+	_, subj := oneSubjectStore(t)
+	rec := testRecord(subj)
+	art := mustBuild(t, rec, subj)
+	want := map[string]string{
+		ociindex.AnnAction: ActionAccepted, ociindex.AnnActor: rec.Envelope.Producer.ID,
+		ociindex.AnnObject: rec.Service, ociindex.AnnCreated: rec.AcceptedAt.UTC().Format(time.RFC3339),
+	}
+	for _, got := range []map[string]string{manifestAnnotations(t, art), art.ManifestDesc.Annotations} {
+		for k, v := range want {
+			if v == "" || got[k] != v {
+				t.Errorf("%s = %q, want %q", k, got[k], v)
+			}
+		}
+	}
+	if again := mustBuild(t, rec, subj); again.ManifestDesc.Digest != art.ManifestDesc.Digest {
+		t.Fatal("the same record built twice gave two digests")
 	}
 }
 

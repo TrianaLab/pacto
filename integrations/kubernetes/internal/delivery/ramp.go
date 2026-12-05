@@ -88,7 +88,7 @@ func (r *StageReconciler) earnedRamp(ctx context.Context, stage *dv1.Stage, item
 	for i := range items {
 		stages[i] = stageObject(&items[i])
 	}
-	svc, production, now := stage.Spec.Service, r.Policy.ProductionEnvironments, r.Now()
+	svc, production, now := stage.Spec.Service, r.Environments.withProduction(ctx, r.Policy).ProductionEnvironments, r.Now()
 	if a := delivery.ProposeRamp(svc, stages, nil, production, nil, now).Anchor; a.Name != stage.Name || a.Namespace != stage.Namespace {
 		return nil, nil
 	}
