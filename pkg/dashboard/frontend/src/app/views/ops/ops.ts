@@ -54,6 +54,21 @@ export function audObjHref(e: Ev): string {
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
+// An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
+// which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
+// golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the
+// same subject (evidence sent again), which supersedes this one; both stay in the registry.
+export function audRetireOf(e: Ev): [label: string, href: string] | null {
+  const n = e.object || '', o = encodeURIComponent(n);
+  if (!n || e.subject) return null;
+  if (/vnd\.pacto\.bundle/.test(e.kind)) return [`Retire or deprecate ${n}`, `#/services/${o}`];
+  if (/vnd\.pacto\.block\.offering/.test(e.kind)) return [`Retire ${n}`, `#/offerings/${o}`];
+  if (/vnd\.pacto\.block\.golden/.test(e.kind)) return [`Retire ${n}`, `#/golden-paths/${o}`];
+  if (/vnd\.pacto\.settings/.test(e.kind)) return ['Change or reset the settings', '#/settings'];
+  return null;
+}
+export const audSupersededBy = (e: Ev, wide: Ev[]): Ev | undefined => (!e.subject ? undefined
+  : wide.filter((x) => x.subject === e.subject && x.kind === e.kind && x.digest !== e.digest && x.time > e.time).sort((a, b) => a.time.localeCompare(b.time))[0]);
 // The mockup's chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
 // its referrers, newest object first. The Audit log's Chain view draws them all; an entity's Audit log draws the first.
 export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: Ev[]; refs: Ev[]; last: string };

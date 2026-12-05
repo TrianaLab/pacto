@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref, actWord, actGroup } from './ops.ts';
+import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -30,6 +30,13 @@ describe('ops helpers', () => {
     expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX recorded', 'published', 'stored']);
     expect(actGroup('vexAttached')).toBe('pub');
     expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
+    // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
+    expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay' } as never)).toEqual(['Retire or deprecate pay', '#/services/pay']);
+    expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay', subject: 'sha256:a' } as never)).toBeNull();
+    expect(audRetireOf({ kind: 'application/x-unheard', object: 'x' } as never)).toBeNull();
+    const ev = (digest: string, time: string, kind = 'application/vnd.pacto.evidence.v1+json') => ({ digest, time, kind, subject: 'sha256:s' }) as never;
+    expect((audSupersededBy(ev('sha256:1', '2026-12-01'), [ev('sha256:1', '2026-12-01'), ev('sha256:3', '2026-12-04'), ev('sha256:2', '2026-12-02'), ev('sha256:x', '2026-12-03', 'other')]) as unknown as { digest: string }).digest).toBe('sha256:2');
+    expect(audSupersededBy(ev('sha256:3', '2026-12-04'), [ev('sha256:1', '2026-12-01')])).toBeUndefined();
     expect(audObjHref({ kind: 'application/vnd.pacto.settings.v1+yaml', object: 'pacto-settings', repository: 'pacto-settings' } as never)).toBe('#/settings');
     expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As');
   });

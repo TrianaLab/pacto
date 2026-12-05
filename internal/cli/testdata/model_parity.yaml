@@ -715,7 +715,9 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      pending: "M13c2: an audit entry links to no retire, withdraw or supersede of the record it reports"
+      # an entry's card links to where the record it reports retires (contract, offering, golden path, settings)
+      dashboard: {route: "#/audit?focus=<digest>", file: views/ops/AudCard.svelte, marker: data-audretire}
+      pending: "M13c3: no journey follows an audit entry to the retire of its record"
 
   evidence:
     block: "n/a: evidence is a signed EvidenceSet a producer or reporter sends to the ingestion host"
@@ -735,4 +737,6 @@ crud:
       api: "n/a: evidence is sent to the ingestion host, not through the dashboard"
       mcp: "n/a: evidence is sent to the ingestion host, not through an agent"
       cli: evidence send
-      pending: "M13c2: the Audit log marks no evidence superseded by newer evidence for the same subject"
+      # a referrer's card names the newer one of its kind about the same subject that supersedes it
+      dashboard: {route: "#/audit?focus=<digest>", file: views/ops/AudCard.svelte, marker: data-audnewer}
+      pending: "M13c3: no journey reads evidence superseded by newer evidence"
