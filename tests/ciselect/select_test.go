@@ -121,6 +121,14 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-lifecycle": allKind["environment-offerings-lifecycle"], "idp": {"idp-share-blocks"}, "idp-starter": {"idp-starter-extend"}}, vitest: []string{"none"}}},
 		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/App.svelte"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/App.svelte"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a view runs the layout matrix and the specs of its routes in one rest shard", []string{frontend + "src/views/DeliveryPublishView.svelte"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/views/DeliveryPublishView.svelte"}, e2e: 7, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the router is shared UI code: every browser shard", []string{frontend + "src/lib/router.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.ts"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"the design system is shared UI code: every browser shard", []string{frontend + "src/styles/tokens.css"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/styles/tokens.css"}, e2e: 9, goLacks: []string{rootModule + "/cmd/pacto"}}},
+		{"a unit test runs no browser shard", []string{frontend + "src/lib/router.test.ts"}, pr,
+			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/lib/router.test.ts"}, e2e: 0, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"a browser spec runs only itself", []string{frontend + "e2e/settings.spec.ts"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"none"}, e2e: 1, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"a doc generator runs its package and no cluster", []string{"cmd/gendocs/main.go"}, pr,
@@ -294,5 +302,42 @@ func TestCIWiresTheSelection(t *testing.T) {
 		if !strings.Contains(req, "      - "+job+"\n") {
 			t.Errorf("required does not need %s", job)
 		}
+	}
+}
+
+// TestAViewRunsTheSpecsOfItsRoutes: a change to one view runs the specs that
+// open its routes and the ones that name no route, and leaves the others.
+func TestAViewRunsTheSpecsOfItsRoutes(t *testing.T) {
+	r := selectJobs([]string{frontend + "src/views/DeliveryPublishView.svelte"}, event{Name: "pull_request"}, realIndex(t), realMap(t))
+	var specs []string
+	for _, s := range r.DashboardE2E {
+		if s.Leg == "rest" {
+			specs = strings.Fields(s.Specs)
+		}
+	}
+	for _, want := range []string{"e2e/delivery.spec.ts", "e2e/settings.spec.ts"} {
+		if !slices.Contains(specs, want) {
+			t.Errorf("a DeliveryPublishView change does not run %s: %v", want, specs)
+		}
+	}
+	if slices.Contains(specs, "e2e/fleet-map.spec.ts") {
+		t.Errorf("a DeliveryPublishView change runs the fleet map spec: %v", specs)
+	}
+}
+
+// TestEveryViewIsOnARoute: generate refuses a view no route names and a route
+// naming a view that does not exist, so a new page cannot leave its specs
+// unselected.
+func TestEveryViewIsOnARoute(t *testing.T) {
+	saved := routeViews["delivery/publish"]
+	t.Cleanup(func() { routeViews["delivery/publish"] = saved; delete(routeViews, "ghost") })
+	routeViews["delivery/publish"] = nil
+	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "DeliveryPublishView") {
+		t.Errorf("a view on no route passed: %v", err)
+	}
+	routeViews["delivery/publish"] = saved
+	routeViews["ghost"] = []string{"GhostView"}
+	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "GhostView") {
+		t.Errorf("a route naming a missing view passed: %v", err)
 	}
 }

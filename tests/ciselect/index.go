@@ -25,6 +25,16 @@ type index struct {
 	test  map[string][]string // import path -> local packages it or its tests compile in (transitive)
 	root  string
 	lits  map[string][]string // import path -> path-like string literals in its .go files, read lazily
+	fg    *frontendGraph      // the frontend's import graph, read lazily
+	fgErr error
+}
+
+// frontend is the frontend's import graph, nil when it cannot be read.
+func (idx *index) frontend() *frontendGraph {
+	if idx.fg == nil && idx.fgErr == nil {
+		idx.fg, idx.fgErr = loadFrontendGraph(idx.root)
+	}
+	return idx.fg
 }
 
 type listed struct {

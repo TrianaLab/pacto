@@ -126,7 +126,11 @@ func generate(root string) (*selectionMap, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2}
+	routes, anyRoute, err := specRoutes(root)
+	if err != nil {
+		return nil, err
+	}
+	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute}
 	return m, nil
 }
 

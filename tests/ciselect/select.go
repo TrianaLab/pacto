@@ -1,7 +1,7 @@
 package main
 
 import (
-	"path"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -57,7 +57,7 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.EngineShards = engineShards(r.GoRoot, changed, idx)
 	r.KindGroups, r.KindOwn = kindScenarios(changed, idx, m)
 	r.VitestRelated = vitestRelated(changed, m)
-	r.DashboardE2E = dashboardE2E(changed, m)
+	r.DashboardE2E = dashboardE2E(changed, idx, m)
 	return r
 }
 
@@ -216,34 +216,73 @@ func vitestRelated(changed []string, m *selectionMap) []string {
 	return out
 }
 
-// dashboardE2E narrows the browser suite to the changed specs when nothing
-// else it builds or serves changed; anything else runs every shard.
-func dashboardE2E(changed []string, m *selectionMap) []legShard {
-	var specs []string
-	layout := false
+// dashboardE2E narrows the browser suite to what the change can alter: a
+// changed spec runs itself; a frontend source runs the specs of the routes
+// whose views import it (the map's routes) and the specs that name no route;
+// a source the app shell reaches without a view (layout, router, design
+// system), anything else the suite builds or serves, or a source the graph
+// cannot place runs every shard. A spec set larger than a shard's share is
+// split over up to restShards shards. The layout matrix walks every route,
+// so any route change runs all of its shards.
+func dashboardE2E(changed []string, idx *index, m *selectionMap) []legShard {
+	specs := map[string]bool{}
 	for _, f := range changed {
-		rel, inE2E := strings.CutPrefix(f, frontend+"e2e/")
+		rel, inFrontend := strings.CutPrefix(f, frontend)
 		switch {
-		case inE2E && !strings.Contains(rel, "/") && strings.HasSuffix(rel, ".spec.ts"):
-			if rel == "layout-matrix.spec.ts" {
-				layout = true
-			} else {
-				specs = append(specs, path.Join("e2e", rel))
+		case inFrontend && strings.HasPrefix(rel, "e2e/") && !strings.Contains(rel[len("e2e/"):], "/") && strings.HasSuffix(rel, ".spec.ts"):
+			specs[rel] = true
+		case inFrontend && strings.HasPrefix(rel, "src/") && isFrontendTest(rel):
+			// the unit job's
+		case inFrontend && strings.HasPrefix(rel, "src/"):
+			if !addRouteSpecs(rel, idx, m, specs) {
+				return m.Dashboard.E2E // shared UI code, or nothing imports it
 			}
 		case matchAny(m.Dashboard.Inputs, f):
-			return m.Dashboard.E2E // a source, a helper or the demo: every shard
+			return m.Dashboard.E2E // a server source, a helper or the demo: every shard
 		}
 	}
 	out := []legShard{}
-	if layout {
+	if specs[layoutSpec] {
+		delete(specs, layoutSpec)
 		for _, s := range m.Dashboard.E2E {
 			if s.Leg == "layout" {
 				out = append(out, s)
 			}
 		}
 	}
-	if len(specs) > 0 {
-		out = append(out, legShard{Leg: "rest", Shard: 1, Of: 1, Specs: strings.Join(specs, " ")})
+	rest := slices.Sorted(maps.Keys(specs))
+	n := min(restShards, (len(rest)+specsPerShard-1)/specsPerShard)
+	for i := 1; i <= n; i++ {
+		out = append(out, legShard{Leg: "rest", Shard: i, Of: n, Specs: strings.Join(rest, " ")})
 	}
 	return out
 }
+
+// addRouteSpecs adds the specs of every route whose views import src, and
+// the specs that name no route; false when the graph cannot place src.
+func addRouteSpecs(src string, idx *index, m *selectionMap, specs map[string]bool) bool {
+	g := idx.frontend()
+	if g == nil {
+		return false
+	}
+	views, ok := g.views(src)
+	if !ok {
+		return false
+	}
+	for _, rs := range m.Dashboard.Routes {
+		if slices.ContainsFunc(rs.Views, func(v string) bool { return slices.Contains(views, v) }) {
+			for _, s := range slices.Concat(rs.Specs, m.Dashboard.AnyRoute) {
+				specs[s] = true
+			}
+		}
+	}
+	return true
+}
+
+const (
+	layoutSpec = "e2e/layout-matrix.spec.ts"
+	// restShards is the rest leg's shard count in a full run, and
+	// specsPerShard about its share of the specs.
+	restShards    = 3
+	specsPerShard = 30
+)
