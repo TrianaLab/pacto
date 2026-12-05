@@ -106,6 +106,12 @@ the same rows. On the dashboard, the **Inferred offerings** checkbox of the
 Offerings list switches it to them, muted. A viewer without cluster-scope read
 on the cluster an inferred offering came from does not see it.
 
+Each row also lists, under `resources`, the XRs and claims of its XRD that run
+in the cluster, observed: their Ready condition and the services whose pod spec
+reads their connection Secret (with `--k8s`, which reads the workloads). Once a
+person accepts the offering, its page shows them in the collapsed **Resources**
+block.
+
 Readers pull records only under a registry they already read, such as one
 `--discover` or `--oci` names. They pull the operator's records only from the
 repository its detection advertises, verified with the installation key the

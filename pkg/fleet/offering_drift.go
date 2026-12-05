@@ -59,6 +59,9 @@ type InferredOfferingFacts struct {
 	AsOf       *time.Time `json:"asOf,omitempty" doc:"When the producer made the record, from its signed manifest"`
 	Ref        string     `json:"ref,omitempty" doc:"The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_block_plan start inferred)"`
 	AcceptedAs *EntityRef `json:"acceptedAs,omitempty" doc:"The declared offering a person accepted it as, when visible"`
+	// Resources previews the observed instances of the platform API it was
+	// read from, at most MaxRowResources; set only when a query serves the row.
+	Resources *OfferingResourcesPreview `json:"resources,omitempty" doc:"The observed instances of the platform API it was read from (Crossplane XRs and claims of its XRD), each with the services that read its connection Secret"`
 }
 
 // recordHead keeps rev, a contribution just accepted, when it is its
@@ -337,6 +340,9 @@ func (q *Query) inferredOfferingRef(s *ServiceRecord, accepted map[string]*Servi
 	if a := accepted[facts.Producer+"/"+s.Name]; a != nil {
 		r := serviceEntityRef(a)
 		facts.AcceptedAs = &r
+	}
+	if res := q.offeringResources(facts.Offering, MaxRowResources); res.Total+res.Hidden > 0 {
+		facts.Resources = &res
 	}
 	ref.InferredOffering = &facts
 	return ref

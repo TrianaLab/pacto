@@ -61,17 +61,18 @@ func TestDetectionSourceCarriesManagedResources(t *testing.T) {
 	}
 }
 
-// TestDetectionSourceStampsResourceCluster: every resource and ref carries
+// TestDetectionSourceStampsResourceCluster: every resource, offering resource and ref carries
 // the cluster the Result was read in, whatever cluster the ConfigMap names,
 // and the Result itself is left unchanged.
 func TestDetectionSourceStampsResourceCluster(t *testing.T) {
 	res := managedResult()
+	res.OfferingResources = []fleet.RawOfferingResource{{Offering: "xpostgres", Type: "platform.acme.io/XPostgres", Cluster: "forged", Namespace: "shop", Name: "orders-db"}}
 	col := collectDetection(t, NewDetectionResultSource("detection", res, clockAt(detectionNow)))
-	m, r := col.ManagedResources[0], col.SecretRefs[0]
-	if m.Cluster != "uid-prod" || m.ClusterName != "prod" || r.Cluster != "uid-prod" || r.ClusterName != "prod" {
-		t.Fatalf("resource %+v, ref %+v: want cluster uid-prod/prod", m, r)
+	m, r, o := col.ManagedResources[0], col.SecretRefs[0], col.OfferingResources[0]
+	if m.Cluster != "uid-prod" || m.ClusterName != "prod" || r.Cluster != "uid-prod" || r.ClusterName != "prod" || o.Cluster != "uid-prod" || o.ClusterName != "prod" {
+		t.Fatalf("resource %+v, ref %+v, offering resource %+v: want cluster uid-prod/prod", m, r, o)
 	}
-	if res.ManagedResources[0].Cluster != "forged" || res.SecretRefs[0].Cluster != "forged" {
+	if res.ManagedResources[0].Cluster != "forged" || res.SecretRefs[0].Cluster != "forged" || res.OfferingResources[0].Cluster != "forged" {
 		t.Error("stamping changed the Result")
 	}
 }

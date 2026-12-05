@@ -275,7 +275,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible, stageTied(s, clusters, hiddenNS))
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) {
+		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) && !hidesOfferingResources(s, visible) {
 		if !providersNarrowed(s, visible, workloadVisible, clusters) {
 			return q
 		}
@@ -334,6 +334,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	restrictOfferingDrift(&out, s, hiddenSvc, visible)
 	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
 	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
+	restrictOfferingResources(&out, s, visible)
 	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
 	out.hiddenEnvironmentTargets, out.hiddenEnvironmentServices = hiddenByEnvironment(&out, s)
 	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)

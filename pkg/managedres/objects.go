@@ -200,3 +200,36 @@ func text(v any) string {
 	s, _ := v.(string)
 	return s
 }
+
+// OfferingResource is obj, an XR or claim of the kind group/kind whose XRD
+// backs offering, observed at now, as names only: its Ready condition
+// status and the connection Secrets it names, never a value. A claim's
+// Secret is its spec.writeConnectionSecretToRef; an XR's is that ref (its
+// namespace, else the XR's) and every Secret it composes (spec.resourceRefs,
+// or spec.crossplane.resourceRefs on Crossplane v2), in the XR's namespace
+// when the ref names none. A Secret with no namespace to read it in is left out.
+func OfferingResource(offering, group, kind string, obj map[string]any, now time.Time) fleet.RawOfferingResource {
+	ns := str(obj, "metadata", "namespace")
+	r := fleet.RawOfferingResource{Offering: offering, Type: group + "/" + kind, Namespace: ns, Name: str(obj, "metadata", "name"), ObservedAt: &now}
+	conds, _ := dig(obj, "status", "conditions").([]any)
+	for _, c := range conds {
+		if str(c, "type") == "Ready" {
+			r.Ready = str(c, "status")
+		}
+	}
+	add := func(secretNS, name string) {
+		if secretNS = cmp.Or(secretNS, ns); secretNS != "" && name != "" {
+			r.ConnectionSecrets = append(r.ConnectionSecrets, secretNS+"/"+name)
+		}
+	}
+	add(str(obj, "spec", "writeConnectionSecretToRef", "namespace"), str(obj, "spec", "writeConnectionSecretToRef", "name"))
+	for _, path := range [][]string{{"spec", "resourceRefs"}, {"spec", "crossplane", "resourceRefs"}} {
+		refs, _ := dig(obj, path...).([]any)
+		for _, ref := range refs {
+			if str(ref, "kind") == "Secret" && str(ref, "apiVersion") == "v1" {
+				add(str(ref, "namespace"), str(ref, "name"))
+			}
+		}
+	}
+	return r
+}

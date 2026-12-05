@@ -6307,6 +6307,8 @@ export interface components {
             producer: string;
             /** @description The oci:// ref of the newest record: the start an acceptance takes (pacto block plan offering/<name> --start inferred:<ref>, pacto_block_plan start inferred) */
             ref?: string;
+            /** @description The observed instances of the platform API it was read from (Crossplane XRs and claims of its XRD), each with the services that read its connection Secret */
+            resources?: components["schemas"]["Fleet.OfferingResourcesPreview"];
         };
         "Fleet.InferredPort": {
             /** @description The object path Pacto read the port from */
@@ -7298,6 +7300,56 @@ export interface components {
              */
             tier: "contract" | "tunable";
             type?: string;
+        };
+        "Fleet.OfferingResource": {
+            /** @description The cluster id of the cluster that read it */
+            cluster?: string;
+            /** @description A display name for the cluster that read it; never an identity */
+            clusterName?: string;
+            /** @description The services whose workloads reference one of its connection Secrets in their pod spec */
+            consumers?: components["schemas"]["Fleet.EntityRef"][] | null;
+            /**
+             * Format: int64
+             * @description Consumers the caller's permissions hide; never named
+             */
+            hiddenConsumers?: number;
+            name: string;
+            /** @description Empty for a cluster-scoped XR */
+            namespace?: string;
+            /**
+             * Format: date-time
+             * @description When the source last read it
+             */
+            observedAt?: string;
+            /** @enum {string} */
+            provenance: "observed";
+            /**
+             * @description Its Ready condition; unknown when it reports none
+             * @enum {string}
+             */
+            ready: "true" | "false" | "unknown";
+            /** @description The <group>/<Kind> of the XR or claim */
+            type: string;
+        };
+        "Fleet.OfferingResourcesPreview": {
+            /**
+             * Format: date-time
+             * @description When the newest listed resource was read
+             */
+            asOf?: string;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Resources in namespaces or clusters the caller may not read; never named
+             */
+            hidden?: number;
+            items: components["schemas"]["Fleet.OfferingResource"][] | null;
+            /** Format: int64 */
+            total: number;
+            truncated: boolean;
         };
         "Fleet.OfferingTargets": {
             /**
@@ -10329,6 +10381,7 @@ export interface components {
             hiddenProviders?: number;
             observedConsumers: components["schemas"]["ProductObservedConsumersPreview"];
             providers: components["schemas"]["ProductOfferingProvidersPreview"];
+            resources: components["schemas"]["ProductOfferingResourcesPreview"];
             /** @description The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster */
             targets?: components["schemas"]["Fleet.OfferingTargets"];
             unresolvedUses: components["schemas"]["Fleet.UnresolvedUses"];
@@ -10366,6 +10419,55 @@ export interface components {
             /** Format: int64 */
             count: number;
             items: components["schemas"]["ProductOfferingProvider"][] | null;
+            /** Format: int64 */
+            total: number;
+            truncated: boolean;
+        };
+        ProductOfferingResource: {
+            /** @description The cluster id of the cluster that read it */
+            cluster?: string;
+            /** @description A display name for the cluster that read it; never an identity */
+            clusterName?: string;
+            consumers?: components["schemas"]["ProductRef"][] | null;
+            /**
+             * Format: int64
+             * @description Consumers the caller's permissions hide; never named
+             */
+            hiddenConsumers?: number;
+            name: string;
+            /** @description Empty for a cluster-scoped XR */
+            namespace?: string;
+            /**
+             * Format: date-time
+             * @description When the source last read it
+             */
+            observedAt?: string;
+            /** @enum {string} */
+            provenance: "observed";
+            /**
+             * @description Its Ready condition; unknown when it reports none
+             * @enum {string}
+             */
+            ready: "true" | "false" | "unknown";
+            /** @description The <group>/<Kind> of the XR or claim */
+            type: string;
+        };
+        ProductOfferingResourcesPreview: {
+            /**
+             * Format: date-time
+             * @description When the newest listed resource was read
+             */
+            asOf?: string;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Resources in namespaces or clusters the caller may not read; never named
+             */
+            hidden?: number;
+            items: components["schemas"]["ProductOfferingResource"][] | null;
             /** Format: int64 */
             total: number;
             truncated: boolean;

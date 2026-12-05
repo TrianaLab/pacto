@@ -155,6 +155,10 @@ func (s *DetectionSource) Collect(ctx context.Context) (*fleet.Collection, error
 		s.offerings(ctx, res, col)
 		col.ProviderConfigs = providerConfigs(res, state)
 		col.ManagedResources, col.SecretRefs = stampManaged(res)
+		col.OfferingResources = slices.Clone(res.OfferingResources)
+		for i := range col.OfferingResources {
+			col.OfferingResources[i].Cluster, col.OfferingResources[i].ClusterName = res.Cluster, res.ClusterName
+		}
 		col.Limitations = append(col.Limitations, detect.CappedLimitations(res, s.id)...)
 		col.Notes = append(col.Notes, fleet.UnclassifiedNotes(res.ManagedResourcesUnclassified, s.id)...)
 	}

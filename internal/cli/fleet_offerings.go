@@ -263,6 +263,11 @@ func printInferredOffering(w io.Writer, o fleetOffering, f *fleet.InferredOfferi
 	classes := orDash(strings.Join(f.Classes, ", "))
 	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t-\n", f.Offering, fleet.DeclarationInferred, from, classes, timeText(f.AsOf))
 	_, _ = fmt.Fprintf(w, "\t\tproducer %s\n", f.Producer)
+	if f.Resources != nil {
+		for _, l := range f.Resources.Lines() {
+			_, _ = fmt.Fprintf(w, "\t\t%s\n", strings.TrimSpace(l))
+		}
+	}
 	accept := app.DeclareRequest{Service: fleet.OfferingSubjectPrefix + f.Offering, From: o.From, Detected: cmp.Or(detected, "k8s:<namespace>/<configmap>")}.Command("")
 	if f.AcceptedAs != nil {
 		_, _ = fmt.Fprintf(w, "\taccepted as %s; accept again: %s\n", f.AcceptedAs.Key, accept)

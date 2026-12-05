@@ -390,3 +390,36 @@ func TestXRDVersion(t *testing.T) {
 		}
 	}
 }
+
+// TestDetectorListsOfferingResources: every claim, and a root composite that
+// names no claim, is an offering resource of its XRD's slug; a composite a
+// claim owns and a nested composite are not, and the list is bounded.
+func TestDetectorListsOfferingResources(t *testing.T) {
+	o := objects()
+	o["XPostgreSQLInstanceList"] = append(o["XPostgreSQLInstanceList"], map[string]any{"metadata": map[string]any{"name": "shared-xr", "uid": "shared-uid"},
+		"spec":   map[string]any{"writeConnectionSecretToRef": map[string]any{"namespace": "crossplane-system", "name": "shared-conn"}},
+		"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}})
+	res := managedResult(t, &cluster{objects: o})
+	got := make([]string, 0, len(res.OfferingResources))
+	for _, r := range res.OfferingResources {
+		got = append(got, r.Offering+" "+r.Type+" "+r.Namespace+"/"+r.Name+" "+r.Ready+" "+strings.Join(r.ConnectionSecrets, ","))
+		if r.Cluster != "cluster-uid" || r.ClusterName != "kind-pacto" || !r.ObservedAt.Equal(now) {
+			t.Errorf("provenance %+v", r)
+		}
+	}
+	want := []string{
+		"postgresqlinstance platform.example.org/XPostgreSQLInstance /shared-xr True crossplane-system/shared-conn",
+		"postgresqlinstance platform.example.org/PostgreSQLInstance shop/orders-db  shop/orders-db-conn",
+		"postgresqlinstance platform.example.org/PostgreSQLInstance shop/no-secret  ",
+	}
+	if !slices.Equal(got, want) || res.OfferingResourcesTotal != 3 {
+		t.Errorf("offering resources = %q (total %d)", got, res.OfferingResourcesTotal)
+	}
+	o["PostgreSQLInstanceList"] = make([]map[string]any, detect.MaxOfferingResources+1)
+	for i := range o["PostgreSQLInstanceList"] {
+		o["PostgreSQLInstanceList"][i] = map[string]any{"metadata": map[string]any{"namespace": "shop", "name": fmt.Sprint("db-", i)}}
+	}
+	if res := managedResult(t, &cluster{objects: o}); len(res.OfferingResources) != detect.MaxOfferingResources || !res.OfferingResourcesCapped() {
+		t.Errorf("kept %d of %d", len(res.OfferingResources), res.OfferingResourcesTotal)
+	}
+}

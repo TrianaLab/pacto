@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/detect"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -47,6 +48,10 @@ type managedRun struct {
 	// Secret of each claim by its ref.
 	composites   map[string]managedres.ComposedClaim
 	claimSecrets map[string]string
+	// offering are the XRs and claims, each under its XRD's offering slug,
+	// at most detect.MaxOfferingResources; offeringTotal counts every one.
+	offering      []fleet.RawOfferingResource
+	offeringTotal int
 }
 
 // managed reads the managed resources of the catalog kinds discovery serves,
@@ -96,6 +101,7 @@ func (d *Detector) managed(ctx context.Context, res *detect.Result) {
 		}
 	}
 	res.ManagedResources, res.ManagedResourcesTotal, res.ManagedResourcesUnclassified = run.resources, run.total, run.unclassified
+	res.OfferingResources, res.OfferingResourcesTotal = run.offering, run.offeringTotal
 	res.Entries = append(res.Entries, detect.ManagedEntry(slices.Compact(groups), run.unread, run.total, run.unverified, false))
 }
 
@@ -127,8 +133,10 @@ func (d *Detector) addManaged(run *managedRun, gvk schema.GroupVersionKind, u *u
 
 // claims reads every CompositeResourceDefinition, then the composites (for
 // the claim each names) and the claims (for the connection Secret each
-// writes to) of each. A list the operator may not run is an unread detail;
-// an API that is not served reads none.
+// writes to) of each. Every claim, and every root composite that names no claim, is
+// kept as an offering resource of the XRD's offering slug. A list the
+// operator may not run is an unread detail; an API that is not served reads
+// none.
 // ponytail: composites and claims are held whole for one run; bound them if a
 // cluster runs hundreds of thousands.
 func (d *Detector) claims(ctx context.Context, run *managedRun) error {
@@ -142,7 +150,7 @@ func (d *Detector) claims(ctx context.Context, run *managedRun) error {
 		return err
 	}
 	for _, xrd := range xrds {
-		group, version := str(xrd, "spec", "group"), xrdVersion(xrd)
+		group, version, slug := str(xrd, "spec", "group"), xrdVersion(xrd), xrdoffering.Slug(xrd)
 		lists := []struct{ kind, plural string }{
 			{str(xrd, "spec", "names", "kind"), str(xrd, "spec", "names", "plural")},
 			{str(xrd, "spec", "claimNames", "kind"), str(xrd, "spec", "claimNames", "plural")},
@@ -154,12 +162,17 @@ func (d *Detector) claims(ctx context.Context, run *managedRun) error {
 			composite := i == 0
 			err := d.listAll(ctx, schema.GroupVersionKind{Group: group, Version: version, Kind: l.kind}, func(u *unstructured.Unstructured) {
 				if composite {
-					run.composites[string(u.GetUID())] = composedClaim(u)
+					c := composedClaim(u)
+					run.composites[string(u.GetUID())] = c
+					if c.Name == "" && len(c.Owners) == 0 { // a nested XR is part of its root's resource
+						d.addOffering(run, slug, group, l.kind, u)
+					}
 					return
 				}
 				if s, ref := managedres.FromClaim(l.kind, u.Object); s != "" {
 					run.claimSecrets[ref] = s
 				}
+				d.addOffering(run, slug, group, l.kind, u)
 			})
 			switch {
 			case errors.Is(err, errUnread):
@@ -170,6 +183,17 @@ func (d *Detector) claims(ctx context.Context, run *managedRun) error {
 		}
 	}
 	return nil
+}
+
+// addOffering counts u, an XR or claim of group/kind whose XRD backs slug,
+// and keeps it while fewer than detect.MaxOfferingResources are kept.
+func (d *Detector) addOffering(run *managedRun, slug, group, kind string, u *unstructured.Unstructured) {
+	if run.offeringTotal++; len(run.offering) == detect.MaxOfferingResources {
+		return
+	}
+	r := managedres.OfferingResource(slug, group, kind, u.Object, d.Now().UTC())
+	r.Cluster, r.ClusterName = d.Cluster, d.ClusterName
+	run.offering = append(run.offering, r)
 }
 
 // xrdVersion is the version of xrd's kinds to read: the referenceable one,
