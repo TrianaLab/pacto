@@ -99,7 +99,7 @@ func blockCallers(snap *FleetSnapshot, providers []ServiceKey) []string {
 		if rec := snap.Services[rel.FromService]; rec != nil {
 			name = rec.Name
 		}
-		names = append(names, name)
+		names = append(names, readableCaller(name))
 	}
 	for _, c := range snap.UncontractedCallers {
 		if slices.Contains(providers, c.ToService) {
@@ -115,12 +115,18 @@ func blockCallers(snap *FleetSnapshot, providers []ServiceKey) []string {
 // cluster id of its identity.
 func callerName(snap *FleetSnapshot, c UncontractedCaller) string {
 	if rec := snap.Services[c.Entity]; c.Entity != "" && rec != nil {
-		return rec.Name
+		return readableCaller(rec.Name)
 	}
-	if _, ns, kind, name, ok := ParseK8sCaller(c.Caller); ok {
-		return name + " (" + kind + " in " + ns + ")"
+	return readableCaller(c.Caller)
+}
+
+// readableCaller is a workload's [K8sCaller] identity as its name, kind and
+// namespace; any other name as it is.
+func readableCaller(name string) string {
+	if _, ns, kind, n, ok := ParseK8sCaller(name); ok {
+		return n + " (" + kind + " in " + ns + ")"
 	}
-	return c.Caller
+	return name
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only

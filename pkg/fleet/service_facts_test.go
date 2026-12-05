@@ -508,4 +508,7 @@ func TestCallerNameIsReadable(t *testing.T) {
 	if got := callerName(snap, UncontractedCaller{Caller: K8sCaller("uid-1", "shop", "Deployment", "worker")}); got != "worker (Deployment in shop)" {
 		t.Errorf("workload: %q", got)
 	}
+	if got := readableCaller(K8sCaller("uid-1", "shop", "CronJob", "export")); got != "export (CronJob in shop)" {
+		t.Errorf("inferred service named by its workload: %q", got)
+	}
 }
