@@ -153,7 +153,10 @@ func TestFixturesDrawnFromSeed(t *testing.T) {
 // spec.extensions.<key>, the class nowhere.
 func TestSpecPlacesThroughFields(t *testing.T) {
 	doc := producer.Binding{Fields: map[string]producer.AdapterField{"storageGi": {To: "spec.parameters.size", Format: "{}Gi"}}}
-	got := Spec(map[string]any{"class": "small", "storageGi": 20, "version": "17", "extensions": map[string]any{"awsRds": map[string]any{"region": "eu"}}}, doc)
+	got, err := Spec(map[string]any{"class": "small", "storageGi": 20, "version": "17", "extensions": map[string]any{"awsRds": map[string]any{"region": "eu"}}}, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := map[string]any{"parameters": map[string]any{"size": "20Gi"}, "version": "17", "extensions": map[string]any{"awsRds": map[string]any{"region": "eu"}}}
 	gy, _ := yaml.Marshal(got)
 	wy, _ := yaml.Marshal(want)
@@ -162,6 +165,36 @@ func TestSpecPlacesThroughFields(t *testing.T) {
 	}
 	if SeedOf("sha256:0102030405060708ff") != 0x0102030405060708 {
 		t.Error("the seed is not the digest's first eight bytes")
+	}
+}
+
+// TestSpecReachesInsideAnObject: a fields entry of a nested path lands
+// that one field and leaves its siblings under spec, the value placed is
+// a copy, and a target under a value that is no object is an error.
+func TestSpecReachesInsideAnObject(t *testing.T) {
+	doc := producer.Binding{Fields: map[string]producer.AdapterField{"tls.issuer": {To: "spec.parameters.issuer"}}}
+	tls := map[string]any{"issuer": "le", "mode": map[string]any{"strict": true}}
+	got, err := Spec(map[string]any{"tls": tls}, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"parameters": map[string]any{"issuer": "le"}, "tls": map[string]any{"mode": map[string]any{"strict": true}}}
+	gy, _ := yaml.Marshal(got)
+	wy, _ := yaml.Marshal(want)
+	if string(gy) != string(wy) {
+		t.Fatalf("got\n%s\nwant\n%s", gy, wy)
+	}
+	got["tls"].(map[string]any)["mode"].(map[string]any)["strict"] = false
+	if tls["mode"].(map[string]any)["strict"] != true {
+		t.Error("the spec aliases the value it placed")
+	}
+	doc.Fields = map[string]producer.AdapterField{"size": {To: "spec.name.size"}}
+	if _, err := Spec(map[string]any{"name": "orders", "size": 20}, doc); err == nil {
+		t.Error("a target under a string is placed")
+	}
+	doc.Fields = map[string]producer.AdapterField{"tls.issuer": {To: "spec.name.issuer"}}
+	if _, err := Spec(map[string]any{"name": "orders", "tls": tls}, doc); err == nil {
+		t.Error("a nested target under a string is placed")
 	}
 }
 

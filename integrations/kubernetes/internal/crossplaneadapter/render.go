@@ -30,6 +30,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -125,7 +126,7 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 	if err != nil {
 		return nil, err
 	}
-	spec, err := Spec(values, ad)
+	spec, err := specOf(values, ad)
 	if err != nil {
 		return nil, err
 	}
@@ -165,57 +166,14 @@ func compositionOf(class string, classes []string, ad *producer.Binding) (string
 	return "", fmt.Errorf("%w: %q", ErrClassNotOffered, class)
 }
 
-// Spec is the spec content values render as: every value but the class,
-// for an adapter ad each core value at its fields target (else the same
-// path under spec) and each extension field at its own (else
-// spec.extensions.<key>.<field>), formatted where its entry sets a format.
-// A fields entry of a nested path reaches inside an object value. With no
-// adapter every value lands at its own key.
-func Spec(values map[string]any, ad *producer.Binding) (map[string]any, error) {
-	root := map[string]any{"spec": map[string]any{}}
-	for _, k := range slices.Sorted(maps.Keys(values)) {
-		if k == classKey {
-			continue
-		}
-		if err := place(root, []string{k}, values[k], ad); err != nil {
-			return nil, err
-		}
+// specOf is the spec content values render as for the adapter ad (nil for
+// a standalone offering: every value but the class at its own key),
+// through adapterkit.Spec, the mapping the conformance kit proves.
+func specOf(values map[string]any, ad *producer.Binding) (map[string]any, error) {
+	if ad == nil {
+		return adapterkit.Spec(values, producer.Binding{})
 	}
-	return root["spec"].(map[string]any), nil
-}
-
-// place sets v, the value at the source path segs, in root where ad's
-// fields map lands it.
-func place(root map[string]any, segs []string, v any, ad *producer.Binding) error {
-	if ad != nil {
-		src := strings.Join(segs, ".")
-		if f, ok := ad.Fields[src]; ok {
-			if f.Format != "" {
-				v = strings.Replace(f.Format, "{}", fmt.Sprint(v), 1)
-			}
-			return setPath(root, strings.Split(f.To, "."), v)
-		}
-		if m, ok := v.(map[string]any); ok && slices.ContainsFunc(slices.Collect(maps.Keys(ad.Fields)), func(k string) bool {
-			return strings.HasPrefix(k, src+".")
-		}) {
-			for _, k := range slices.Sorted(maps.Keys(m)) {
-				if err := place(root, append(slices.Clone(segs), k), m[k], ad); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}
-	return setPath(root, append([]string{"spec"}, segs...), v)
-}
-
-// setPath sets a copy of v, JSON-decoded from the intent, at path in root;
-// an error when a value that is no object sits on the way.
-func setPath(root map[string]any, path []string, v any) error {
-	if err := unstructured.SetNestedField(root, runtime.DeepCopyJSONValue(v), path...); err != nil {
-		return fmt.Errorf("the adapter maps a field to %s, under a value that is no object: %w", strings.Join(path, "."), err)
-	}
-	return nil
+	return adapterkit.Spec(values, *ad)
 }
 
 // landing is where, relative to spec, the source path src lands for the

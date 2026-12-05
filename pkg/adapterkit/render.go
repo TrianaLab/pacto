@@ -105,7 +105,11 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 			continue // a class the adapter does not serve: partial coverage, the static leg's note
 		}
 		values := withPlatform(f.Values, key, platform)
-		xr, err := composite(*doc.Target, comp, Spec(values, doc))
+		spec, err := Spec(values, doc)
+		var xr []byte
+		if err == nil {
+			xr, err = composite(*doc.Target, comp, spec)
+		}
 		if err == nil {
 			var out []byte
 			if out, err = run(ctx, xr, comps[comp], adapter.Files[RequiredFile]); err == nil {
@@ -323,40 +327,71 @@ func withPlatform(values map[string]any, key string, platform map[string]any) ma
 	return out
 }
 
-// Spec is the spec content values render as on the adapter doc's target:
-// every value but the class at its fields target (else the same path
-// under spec), each extension field of an adapter key at its own (else
-// spec.extensions.<key>.<field>), formatted where its entry sets a format.
-// The class picks the Composition and lands nowhere.
-func Spec(values map[string]any, doc producer.Binding) map[string]any {
-	root := map[string]any{}
+// Spec is the spec content values render as on the adapter doc's target,
+// the one value-to-composite mapping the kit and the provider adapter
+// share: every value but the class at its fields target (else the same
+// path under spec), each extension field of an adapter key at its own
+// (else spec.extensions.<key>.<field>), formatted where its entry sets a
+// format. A fields entry of a nested path reaches inside an object value.
+// The class picks the Composition and lands nowhere. An error when a
+// target sits under a value that is no object. Values are copied.
+func Spec(values map[string]any, doc producer.Binding) (map[string]any, error) {
+	root := map[string]any{"spec": map[string]any{}}
 	for _, k := range slices.Sorted(maps.Keys(values)) {
-		switch k {
-		case schemax.ClassProperty:
-		case schemax.ExtensionsProperty:
-			exts, _ := values[k].(map[string]any)
-			for _, key := range slices.Sorted(maps.Keys(exts)) {
-				own, _ := exts[key].(map[string]any)
-				for _, f := range slices.Sorted(maps.Keys(own)) {
-					place(root, doc.FieldTarget(k+"."+key+"."+f), own[f])
-				}
-			}
-		default:
-			place(root, doc.FieldTarget(k), values[k])
+		if k == schemax.ClassProperty {
+			continue
+		}
+		if err := place(root, []string{k}, values[k], doc); err != nil {
+			return nil, err
 		}
 	}
-	if spec, ok := root["spec"].(map[string]any); ok {
-		return spec
-	}
-	return map[string]any{}
+	return root["spec"].(map[string]any), nil
 }
 
-// place sets v at f's target in root, formatted when f sets a format.
-func place(root map[string]any, f producer.AdapterField, v any) {
-	if f.Format != "" {
-		v = strings.Replace(f.Format, "{}", fmt.Sprint(v), 1)
+// place sets v, the value at the source path segs, in root where doc's
+// fields map lands it, descending into an object value when a fields
+// entry names a path inside it.
+func place(root map[string]any, segs []string, v any, doc producer.Binding) error {
+	src := strings.Join(segs, ".")
+	if f, ok := doc.Fields[src]; ok {
+		if f.Format != "" {
+			v = strings.Replace(f.Format, "{}", fmt.Sprint(v), 1)
+		}
+		return placeAt(root, strings.Split(f.To, "."), v)
 	}
-	setPath(root, strings.Split(f.To, "."), v)
+	if m, ok := v.(map[string]any); ok && slices.ContainsFunc(slices.Collect(maps.Keys(doc.Fields)), func(k string) bool {
+		return strings.HasPrefix(k, src+".")
+	}) {
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			if err := place(root, append(slices.Clone(segs), k), m[k], doc); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return placeAt(root, append([]string{"spec"}, segs...), v)
+}
+
+// placeAt sets a copy of v at segs in root, making the objects on the way;
+// an error when a value that is no object sits on the way.
+func placeAt(root map[string]any, segs []string, v any) error {
+	for _, s := range segs[:len(segs)-1] {
+		cur, set := root[s]
+		next, ok := cur.(map[string]any)
+		if set && !ok {
+			return fmt.Errorf("the adapter maps a field to %s, under a value that is no object", strings.Join(segs, "."))
+		}
+		if !ok {
+			next = map[string]any{}
+			root[s] = next
+		}
+		root = next
+	}
+	if m, ok := v.(map[string]any); ok {
+		v = cloneValues(m)
+	}
+	root[segs[len(segs)-1]] = v
+	return nil
 }
 
 // setPath sets v at segs in root, making the objects on the way; a value
