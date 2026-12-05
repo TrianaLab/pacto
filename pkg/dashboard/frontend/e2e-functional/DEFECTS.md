@@ -127,6 +127,7 @@ a finding a journey title names that is neither in a row nor here.
 - [contracts-23] The impact drawing keeps its labels inside the card, with no raw JSON path: audit `[UC-CHECK-CHANGE] edge: the impact drawing keeps its labels inside and readable`.
 - [contracts-24] Every consumer chip names its cluster and service: audit `[UC-CHECK-CHANGE] edge: every consumer chip names its cluster and service`.
 - [contracts-26] The jump field suggests on an empty focus: audit `[UC-VERSION-HISTORY] edge: the jump field suggests on an empty focus`.
+- [contracts-30] Each infrastructure claim names the digest it is pinned to and its phase: invariants `[UC-CONTRACT] happy: each infrastructure claim is pinned by digest`.
 - [contracts-31] The contract page and the service page agree on what is observed: invariants `[UC-CONTRACT] edge: the contract page and the service page agree`.
 - [home-19] A chunk that fails to load on Delivery says so with a retry: audit `[UC-HOME] edge: a chunk that fails to load`.
 - [catalog-39] A chunk that fails to load on an offering says so with a retry: audit `[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering`.
