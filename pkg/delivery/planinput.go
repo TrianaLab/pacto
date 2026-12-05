@@ -43,6 +43,11 @@ type PlanSources interface {
 	// Offerings checks, under the installation's publisher rules, the
 	// signature of the offering each configuration reference in refs names.
 	Offerings(ctx context.Context, stage StageObject, refs []string) []OfferingRevision
+	// AdapterProofs reads, under the installation's trust, the
+	// conformance proofs attached to each adapter ref in refs, the
+	// adapter's publisher and, for a brownfield proof, the target as the
+	// cluster holds it now. A reader that reads none says so in Err.
+	AdapterProofs(ctx context.Context, stage StageObject, refs []string) []AdapterProofs
 	// Provisioned reads the provisioning reports providers' adapters sent,
 	// and why they are not all read ("" when they are): with no report
 	// source Pacto cannot tell who else uses a resource.
@@ -223,6 +228,9 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	}
 	in.Stages, in.StagesErr = src.Stages(ctx)
 	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
+	if refs := adapterRefs(in.To); len(refs) > 0 {
+		in.Adapters = src.AdapterProofs(ctx, stage, refs)
+	}
 	in.Place = src.Place(ctx)
 	raws, why := src.Provisioned(ctx)
 	col := &fleet.Collection{Provisioning: raws}

@@ -172,6 +172,15 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 // noProvisioningReports is why the promoter reads no provisioning reports.
 const noProvisioningReports = "the promoter reads no provisioning reports, so the Evidence Server is off or not wired to it"
 
+// AdapterProofs reads the adapters' conformance proofs with the
+// configured reader; with none every adapter's conformance is unknown.
+func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
+	if p.c.AdapterProofs == nil {
+		return delivery.UnreadProofs(refs, "the promoter reads no conformance proofs")
+	}
+	return p.c.AdapterProofs(ctx, refs)
+}
+
 // Offerings checks the offerings' signatures with Cluster.Offerings; with
 // none configured it checks nothing, which reads acceptance unknown.
 func (p planSources) Offerings(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.OfferingRevision {

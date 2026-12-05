@@ -11,6 +11,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/producer"
 )
@@ -33,10 +34,10 @@ type ResolvedConfigRef struct {
 	Offering   *contract.Contract
 	OfferingFS fs.FS
 	// Interface is the canonical interface an implementing offering
-	// implements and Adapters the adapters its producers file binds, each
-	// read by its ref; both nil for an offering that implements none, and
-	// Interface nil when it did not read.
-	Interface  *contract.Contract
+	// implements, read whole at the ref it pins, and Adapters the adapters
+	// its producers file binds, each read by its ref; both nil for an
+	// offering that implements none, and Interface nil when it did not read.
+	Interface  *adapterkit.Bundle
 	Adapters   *OfferingAdapters
 	Schema     *jsonschema.Schema
 	SchemaPath string
@@ -239,7 +240,7 @@ func (r *ResolvedConfigRef) implementing(ctx context.Context, resolve resolveFro
 		return bundle
 	}
 	if bundle := read(o.Service.Implements.Ref); bundle != nil {
-		r.Interface = bundle.Contract
+		r.Interface = &adapterkit.Bundle{Ref: contract.TrimOCIScheme(o.Service.Implements.Ref), Contract: bundle.Contract, Files: adapterkit.FilesOf(bundle.FS)}
 	}
 	data, _ := fs.ReadFile(r.OfferingFS, producer.OfferingFile) // no file binds nothing
 	b, err := producer.ParseBinding(data)
@@ -254,6 +255,7 @@ func (r *ResolvedConfigRef) implementing(ctx context.Context, resolve resolveFro
 			continue
 		}
 		if ad, _, err := ReadOfferingAdapter(bundle.Contract, bundle.FS); err == nil {
+			ad.Bundle.Ref = contract.TrimOCIScheme(ref)
 			r.Adapters.ByRef[ref] = ad
 		} else {
 			r.Adapters.Partial = true

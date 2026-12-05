@@ -930,7 +930,23 @@ spec:
                               - delete
                               - restore
                               type: string
+                            adapter:
+                              description: |-
+                                Adapter is the repository of the adapter the offering binds for this
+                                change's environment and class, and AdapterDigest its digest; both
+                                empty for an offering that implements no interface, so the plan
+                                digests of those are unchanged.
+                              type: string
+                            adapterDigest:
+                              description: |-
+                                AdapterDigest is the digest of that adapter: an existing resource
+                                keeps it until a person approves a move to another adapter.
+                              type: string
                             class:
+                              description: |-
+                                Class is the class the consumer requests; for an offering that
+                                implements an interface, the Composition the bound adapter picks for
+                                it (its classes entry, the default one for an absent class).
                               type: string
                             cluster:
                               description: |-
@@ -2535,7 +2551,23 @@ spec:
                               - delete
                               - restore
                               type: string
+                            adapter:
+                              description: |-
+                                Adapter is the repository of the adapter the offering binds for this
+                                change's environment and class, and AdapterDigest its digest; both
+                                empty for an offering that implements no interface, so the plan
+                                digests of those are unchanged.
+                              type: string
+                            adapterDigest:
+                              description: |-
+                                AdapterDigest is the digest of that adapter: an existing resource
+                                keeps it until a person approves a move to another adapter.
+                              type: string
                             class:
+                              description: |-
+                                Class is the class the consumer requests; for an offering that
+                                implements an interface, the Composition the bound adapter picks for
+                                it (its classes entry, the default one for an absent class).
                               type: string
                             cluster:
                               description: |-

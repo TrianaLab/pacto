@@ -1,0 +1,115 @@
+package adapterkit
+
+import (
+	"io/fs"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// PredicateConformance is the predicate type of a conformance proof: a
+// signed OCI referrer on an adapter that says the kit found it implements
+// its interface.
+const PredicateConformance = "pacto.trianalab.io/adapter-conformance/v1"
+
+// The results of a render or live leg a proof records; "" for a leg that
+// did not run.
+const (
+	ResultPassed = "passed"
+	ResultFailed = "failed"
+)
+
+// Proof is the predicate of a conformance proof (D14): the interface it
+// was proven against (identity and canonical core digest), the adapter's
+// canonical digest, the kit version and fixture seed, the classes it
+// serves, the core domains it narrows, each guarantee as verified or
+// attested, the render and live results with a hash of the platform values
+// used and, for a brownfield adapter, the hashes of its target XRD and of
+// each class Composition with the cluster they were read on.
+type Proof struct {
+	Interface  Identity    `json:"interface"`
+	Core       string      `json:"core"`
+	Adapter    string      `json:"adapter"`
+	Kit        string      `json:"kit"`
+	Seed       int64       `json:"seed,omitempty"`
+	Serves     []string    `json:"serves,omitempty"`
+	Narrows    []string    `json:"narrows,omitempty"`
+	Guarantees []Guarantee `json:"guarantees,omitempty"`
+	Render     string      `json:"render,omitempty"`
+	Live       string      `json:"live,omitempty"`
+	Platform   string      `json:"platform,omitempty"`
+	Brownfield *Brownfield `json:"brownfield,omitempty"`
+}
+
+// Brownfield is what a brownfield adapter's proof holds of the platform it
+// was proven on: the hash of the target XRD's spec, the hash of each class
+// Composition's spec by Composition name, and the cluster's identity. The
+// operator recomputes it from what the cluster holds now.
+type Brownfield struct {
+	XRD          string            `json:"xrd"`
+	Compositions map[string]string `json:"compositions"`
+	Cluster      string            `json:"cluster"`
+}
+
+// Stale is why p no longer proves the adapter rep checked, "" when it
+// does: another adapter digest, another interface (slug, major or, when
+// both name one, signer), another core digest or a failed render or live
+// leg.
+func (p Proof) Stale(rep Report) string {
+	is, was := rep.Interface, p.Interface
+	switch {
+	case p.Adapter != rep.Adapter:
+		return "it proves the adapter " + p.Adapter + ", not " + rep.Adapter
+	case is.Slug != was.Slug || is.Major != was.Major || is.Signer != "" && was.Signer != "" && is.Signer != was.Signer:
+		return "it proves another interface (" + was.Slug + " signed by " + was.Signer + ")"
+	case p.Core != rep.Core:
+		return "it proves the core " + p.Core + ", and the interface's core is now " + rep.Core
+	case p.Render == ResultFailed || p.Live == ResultFailed:
+		return "its render or live leg failed"
+	}
+	return ""
+}
+
+// Drift is how the brownfield target the cluster holds now differs from
+// the one p was proven on, "" when it does not (or p is no brownfield
+// proof): another cluster, another XRD spec, or a class Composition
+// changed, added or removed.
+func (p Proof) Drift(now Brownfield) string {
+	was := p.Brownfield
+	if was == nil {
+		return ""
+	}
+	var out []string
+	if was.Cluster != now.Cluster {
+		out = append(out, "it was proven on cluster "+was.Cluster+", not "+now.Cluster)
+	}
+	if was.XRD != now.XRD {
+		out = append(out, "the target XRD changed")
+	}
+	for _, name := range slices.Sorted(maps.Keys(was.Compositions)) {
+		if now.Compositions[name] != was.Compositions[name] {
+			out = append(out, "the Composition "+name+" changed")
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// FilesOf is every regular file of fsys by slash path: a bundle's files as
+// the kit reads them. A file that does not read is left out, and the kit
+// refuses what it then misses.
+func FilesOf(fsys fs.FS) map[string][]byte {
+	out := map[string][]byte{}
+	if fsys == nil {
+		return out
+	}
+	_ = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if data, err := fs.ReadFile(fsys, p); err == nil {
+			out[p] = data
+		}
+		return nil
+	})
+	return out
+}

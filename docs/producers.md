@@ -125,6 +125,8 @@ adapters:
 The adapter's own `producers.yaml` names its Crossplane package
 (`producer`), the composite kind it writes (`target`), the Composition each
 class picks (`classes`), where each field lands (`fields`) and its outputs.
+[Interfaces and adapters](interfaces-and-adapters.md) says how a provision
+picks the adapter.
 
 ## Plan and publish a producer
 

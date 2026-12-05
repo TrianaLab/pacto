@@ -69,14 +69,27 @@ type ProvisionChange struct {
 	OfferingRepository string `json:"offeringRepository,omitempty" doc:"The repository of the offering contract"`
 	// +optional
 	OfferingDigest string `json:"offeringDigest,omitempty" doc:"The offering contract digest the change renders; empty when the reference pins none"`
+	// Class is the class the consumer requests; for an offering that
+	// implements an interface, the Composition the bound adapter picks for
+	// it (its classes entry, the default one for an absent class).
 	// +optional
-	Class string `json:"class,omitempty" doc:"The class the consumer requests"`
+	Class string `json:"class,omitempty" doc:"The class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it"`
+	// Adapter is the repository of the adapter the offering binds for this
+	// change's environment and class, and AdapterDigest its digest; both
+	// empty for an offering that implements no interface, so the plan
+	// digests of those are unchanged.
+	// +optional
+	Adapter string `json:"adapter,omitempty" doc:"The repository of the adapter the offering binds for this environment and class; empty for an offering that implements no interface"`
+	// AdapterDigest is the digest of that adapter: an existing resource
+	// keeps it until a person approves a move to another adapter.
+	// +optional
+	AdapterDigest string `json:"adapterDigest,omitempty" doc:"The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
 	Stateful bool `json:"stateful,omitempty" doc:"True when the offering declares stateful state"`
 	// +optional
-	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering: a person decides"`
+	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering, or a move to another adapter: a person decides"`
 	// +kubebuilder:validation:Enum=Orphan;Delete
 	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete; Delete otherwise"`
 	// Wrap is manage on the update that moves a wrapped workload from
@@ -260,7 +273,37 @@ type request struct {
 	values                     map[string]any
 	doc                        any // the offering's configuration schema, nil when unreadable
 	stateful                   bool
-	binding                    *producer.Binding // the offering's producers file, nil when it ships none
+	binding                    *producer.Binding // the offering's producers file (its bound adapter's for an implementing offering), nil when it ships none
+	// adapter and adapterDigest name the adapter an implementing offering
+	// binds for the request, and composition the Composition it picks.
+	adapter, adapterDigest, composition string
+	ext                                 map[string]any // the bound adapter's extensions schema
+}
+
+// tierAt is the tier of the value at path in r's values: a field under
+// extensions.<key> takes the tier the bound adapter's extensions schema
+// gives it, any other the offering schema's.
+func (r *request) tierAt(path []string) string {
+	if len(path) > 2 && path[0] == schemax.ExtensionsProperty && r.ext != nil {
+		tier, _ := schemax.TierAt(r.ext, path[2:])
+		return tier
+	}
+	tier, _ := schemax.TierAt(r.doc, path)
+	return tier
+}
+
+// renderClass is the class a change of r carries: the Composition the
+// bound adapter picks, else the class the consumer requests.
+func (r *request) renderClass() string {
+	if r.adapter != "" {
+		return r.composition
+	}
+	return r.class
+}
+
+// moved reports whether cur renders through another adapter than old.
+func moved(old, cur *request) bool {
+	return old.adapter != cur.adapter || old.adapterDigest != cur.adapterDigest
 }
 
 // PlanProvision lists the resource changes the running revision To asks for
@@ -377,6 +420,11 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	if req.binding, why = offeringBinding(r.OfferingFS); why != "" {
 		return req, "offering " + req.provider + ": " + why
 	}
+	if r.Adapters != nil {
+		if why := bindAdapter(req, r, env); why != "" {
+			return nil, why
+		}
+	}
 	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)
 	if err == nil {
 		err = json.Unmarshal(data, &req.doc)
@@ -415,7 +463,8 @@ func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
 func classifyChange(old, cur *request) (ProvisionChange, bool) {
 	side := cmp.Or(cur, old)
 	c := ProvisionChange{Configuration: side.config, Offering: side.offering, OfferingRepository: side.repo,
-		OfferingDigest: side.digest, Class: side.class, Stateful: side.stateful, DeletionPolicy: DeletionDelete}
+		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
+		Stateful: side.stateful, DeletionPolicy: DeletionDelete}
 	if c.Stateful {
 		c.DeletionPolicy = DeletionOrphan
 	}
@@ -426,6 +475,9 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		c.Action, c.Destructive = ProvisionDelete, c.Stateful
 	default:
 		c.Fields = changedPaths(old.values, cur.values, "")
+		if moved(old, cur) {
+			c.Fields = append([]string{"adapter"}, c.Fields...)
+		}
 		if old.digest != cur.digest {
 			c.Fields = append([]string{"offering"}, c.Fields...)
 		}
@@ -433,10 +485,12 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 			return c, false
 		}
 		c.Action = ProvisionUpdate
-		if replaces(old, cur, c.Fields) {
+		if replaces(old, cur, c.Fields) || moved(old, cur) {
 			c.Action = ProvisionReplace
 		}
-		c.Destructive = c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
+		// A rebinding moves an existing resource only through a provision a
+		// person approves (D18): the move is destructive whatever the state.
+		c.Destructive = moved(old, cur) || c.Stateful && (c.Action == ProvisionReplace || shrinks(old.values, cur.values, c.Fields))
 		c.Fields = c.Fields[:min(len(c.Fields), MaxListedObjects)]
 	}
 	return c, true
@@ -451,7 +505,7 @@ func replaces(old, cur *request, fields []string) bool {
 		return true
 	}
 	for _, f := range fields {
-		if tier, _ := schemax.TierAt(cur.doc, strings.Split(f, ".")); f != "offering" && tier == schemax.TierContract {
+		if f != "offering" && f != "adapter" && cur.tierAt(strings.Split(f, ".")) == schemax.TierContract {
 			return true
 		}
 	}

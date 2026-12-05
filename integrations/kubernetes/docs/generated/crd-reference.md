@@ -253,7 +253,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
 | `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
-| `status.plan.provision.changes[].class` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].adapter` | `string` | no |  |  | Adapter is the repository of the adapter the offering binds for this change's environment and class, and AdapterDigest its digest; both empty for an offering that implements no interface, so the plan digests of those are unchanged. |
+| `status.plan.provision.changes[].adapterDigest` | `string` | no |  |  | AdapterDigest is the digest of that adapter: an existing resource keeps it until a person approves a move to another adapter. |
+| `status.plan.provision.changes[].class` | `string` | no |  |  | Class is the class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it (its classes entry, the default one for an absent class). |
 | `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` |  |

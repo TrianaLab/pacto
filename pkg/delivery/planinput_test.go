@@ -30,11 +30,15 @@ type fakeSources struct {
 	// Pactos lists; offerings what Offerings answers and offeringRefs the
 	// references it was asked; provisioned and provisionedWhy what
 	// Provisioned answers.
-	contracts      map[string]Revision
-	pactos         []PactoView
-	pactosErr      error
-	offerings      []OfferingRevision
-	offeringRefs   []string
+	contracts    map[string]Revision
+	pactos       []PactoView
+	pactosErr    error
+	offerings    []OfferingRevision
+	offeringRefs []string
+	// adapterProofs is what AdapterProofs answers and adapterRefs the
+	// adapter refs it was asked.
+	adapterProofs  []AdapterProofs
+	adapterRefs    []string
 	provisioned    []fleet.RawProvisioning
 	provisionedWhy string
 	// lastProvisioned and lastErr are what LastProvisioned answers; read
@@ -74,6 +78,11 @@ func (f *fakeSources) Contract(_ context.Context, _ StageObject, ref string) Rev
 func (f *fakeSources) Offerings(_ context.Context, _ StageObject, refs []string) []OfferingRevision {
 	f.offeringRefs = refs
 	return f.offerings
+}
+
+func (f *fakeSources) AdapterProofs(_ context.Context, _ StageObject, refs []string) []AdapterProofs {
+	f.adapterRefs = refs
+	return f.adapterProofs
 }
 
 func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, string) {

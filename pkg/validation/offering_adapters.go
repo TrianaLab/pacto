@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/producer"
@@ -17,11 +18,15 @@ import (
 
 // OfferingAdapter is one adapter an implementing offering binds, as the
 // value check reads it: its adapter key, its extensions schema (nil when
-// it declares none) and the classes it serves (its classes keys).
+// it declares none), the classes it serves (its classes keys), its own
+// producers file and its bundle, which the provision gate runs the static
+// leg of the kit over.
 type OfferingAdapter struct {
 	Key     string
 	Ext     map[string]any
 	Classes []string
+	Binding producer.Binding
+	Bundle  adapterkit.Bundle
 }
 
 // OfferingAdapters is an implementing offering's adapters: its producers
@@ -313,7 +318,8 @@ func ReadOfferingAdapter(c *contract.Contract, fsys fs.FS) (OfferingAdapter, pro
 	if err != nil {
 		return OfferingAdapter{}, b, err
 	}
-	ad := OfferingAdapter{Key: c.Service.Implements.Adapter, Classes: slices.Sorted(maps.Keys(b.Classes))}
+	ad := OfferingAdapter{Key: c.Service.Implements.Adapter, Classes: slices.Sorted(maps.Keys(b.Classes)), Binding: b,
+		Bundle: adapterkit.Bundle{Contract: c, Files: adapterkit.FilesOf(fsys)}}
 	for _, cfg := range c.Configurations {
 		if cfg.Name == contract.ExtensionsConfiguration && cfg.Schema != "" {
 			raw, _ := fs.ReadFile(fsys, cfg.Schema)

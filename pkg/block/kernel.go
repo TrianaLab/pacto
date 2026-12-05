@@ -544,7 +544,8 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	reqs := requirements(b)
 	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
 	if b.Implementing() {
-		out = append(out, k.adaptersOf(ctx, p.Files, b, available)...)
+		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
+		out, p.Notes = append(out, refused...), append(p.Notes, notes...)
 	}
 	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
 		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+

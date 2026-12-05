@@ -159,8 +159,8 @@ const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
 // ProvisionIntentOf is the intent op, a provision of svc that concluded
 // Succeeded, owes in cluster: the changes of its approved plan, which must
 // hash to Params.PlanDigest, each with the values to, the revision it
-// renders, asks for. A change to renders otherwise (another offering digest
-// or class) is an error: no intent carries values its approval did not
+// renders, asks for. A change to renders otherwise (another offering digest,
+// class or adapter: a rebinding never moves a resource silently) is an error: no intent carries values its approval did not
 // cover; so is a change whose render cluster Pacto could not tell, and a
 // workload change that names a cluster other than this one. A control-plane
 // change may name the hub: the recorder hands the intent to it too
@@ -190,8 +190,8 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		}
 		if c.Action != ProvisionDelete {
 			r := reqs[c.Configuration]
-			if r == nil || r.digest != c.OfferingDigest || r.class != c.Class {
-				return ProvisionIntent{}, fmt.Errorf("%s no longer renders configuration %s as planned: %s", short(p.Revision), c.Configuration, strings.Join(unknown, "; "))
+			if err := rendersAsPlanned(r, c); err != nil {
+				return ProvisionIntent{}, fmt.Errorf("%s %w: %s", short(p.Revision), err, strings.Join(unknown, "; "))
 			}
 			ic.Values = r.values
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
@@ -202,6 +202,23 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		p.Changes = append(p.Changes, ic)
 	}
 	return p, nil
+}
+
+// rendersAsPlanned is why r, what the revision asks for now, is not what
+// the approved change c renders: no request, another offering digest,
+// another adapter (a rebinding never moves a resource silently) or another
+// class; nil when it is.
+func rendersAsPlanned(r *request, c ProvisionChange) error {
+	switch {
+	case r == nil || r.digest != c.OfferingDigest:
+		return fmt.Errorf("no longer renders configuration %s as planned", c.Configuration)
+	case r.adapter != c.Adapter || r.adapterDigest != c.AdapterDigest:
+		return fmt.Errorf("renders configuration %s through adapter %s@%s, and the approval covered %s@%s: a resource moves to another adapter only through a provision a person approves",
+			c.Configuration, r.adapter, short(r.adapterDigest), c.Adapter, short(c.AdapterDigest))
+	case r.renderClass() != c.Class:
+		return fmt.Errorf("no longer renders configuration %s as planned", c.Configuration)
+	}
+	return nil
 }
 
 // intentOutputs is the allowlist, as group/kind, of an offering with the

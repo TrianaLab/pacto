@@ -232,3 +232,34 @@ func TestResolveImplementingOffering(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", codes, want)
 	}
 }
+
+// TestEnvironmentFileJudgedAgainstBoundAdapter: an environment file's
+// values are judged against the adapter bound in that environment (D11):
+// a class the adapter there does not serve is ClassNotOffered at the file,
+// an extension of an adapter bound only elsewhere is a warning, and what
+// the inline values alone already answer is not said twice.
+func TestEnvironmentFileJudgedAgainstBoundAdapter(t *testing.T) {
+	offering := &contract.Bundle{
+		Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.1.0", Offering: "postgresql", Implements: &contract.Implements{Ref: ifaceRef}},
+			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "provisioning.json"}}},
+		FS: fstest.MapFS{"provisioning.json": {Data: []byte(coreJSON)},
+			producer.OfferingFile: {Data: []byte("adapter: " + cnpgRef + "\nadapters:\n  production: {ref: " + rdsRef + ", values: {region: eu-west-1}}\n")}},
+	}
+	r := pgResolver(map[string]*contract.Bundle{
+		implOfferingRef:    offering,
+		ifaceRef:           {Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "postgresql", Version: "1.0.0"}, Interface: &contract.CanonicalInterface{Kind: "PostgreSQL"}}, FS: fstest.MapFS{}},
+		"oci://" + cnpgRef: adapterBundle("postgresql-cloudnativepg", "cloudnativepg", "{small: a, medium: b, large: c}", `{"type":"object","additionalProperties":false,"properties":{"instances":{"type":"integer","x-pacto-tier":"tunable"}}}`),
+		"oci://" + rdsRef:  adapterBundle("postgresql-aws-rds", "awsRds", "{small: a, large: c}", `{"type":"object","additionalProperties":false,"properties":{"instanceClass":{"type":"string","x-pacto-tier":"tunable"},"region":{"type":"string","x-pacto-tier":"contract","x-pacto-owner":"platform"}}}`),
+	})
+	c := refConsumer("2.6", implOfferingRef, map[string]any{"class": "small"})
+	c.Environments = []contract.Environment{{Name: "staging", File: "staging.yaml"}, {Name: "production", File: "production.yaml"}}
+	fsys := fstest.MapFS{"staging.yaml": {Data: []byte("db:\n  storageGi: 20\n  extensions: {awsRds: {instanceClass: db.r7g.2xlarge}}\n")}, "production.yaml": {Data: []byte("db:\n  class: medium\n")}}
+	refs, _ := ResolveConfigRefs(t.Context(), c, nil, ConfigRefOptions{Resolver: r, Strict: true})
+	st := EnvironmentStageWith(c, fsys, refs)
+	got := findingCodes(ValidationResult{Errors: st.Errors, Warnings: st.Warnings})
+	for _, want := range []string{"W:EXTENSION_NOT_APPLIED@environments[0].file", "E:ClassNotOffered@environments[1].file"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("%s lacks %s", got, want)
+		}
+	}
+}

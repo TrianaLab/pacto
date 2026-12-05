@@ -108,6 +108,10 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// AdapterProofs reads the conformance proofs of the adapters a
+	// provision plan binds, under the installation's trust; nil reads none,
+	// so every adapter's conformance is unknown and the plan asks a person.
+	AdapterProofs func(ctx context.Context, refs []string) []delivery.AdapterProofs
 	// Vulnerabilities reads the evidence attached to the images of a
 	// promote's incoming revision and the exceptions that cover it, as the
 	// promoter does; nil reads none, so a gated promote is Unknown.
@@ -609,6 +613,15 @@ func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, r
 
 // noProvisioningReports is why a client plan reads no provisioning reports.
 const noProvisioningReports = "this client reads no provisioning reports"
+
+// AdapterProofs reads the adapters' conformance proofs with the
+// configured reader; with none every adapter's conformance is unknown.
+func (p planSources) AdapterProofs(ctx context.Context, _ delivery.StageObject, refs []string) []delivery.AdapterProofs {
+	if p.d.AdapterProofs == nil {
+		return delivery.UnreadProofs(refs, "this client reads no conformance proofs")
+	}
+	return p.d.AdapterProofs(ctx, refs)
+}
 
 // Offerings checks the offerings' signatures with Delivery.Offerings; with
 // none it checks nothing, which reads acceptance unknown.

@@ -163,6 +163,10 @@ const (
 	// installation at scope namespace (formerly profile hardened), which runs
 	// no promoter, Crossplane adapter or composition installer.
 	EnvironmentNeedsPlatform Code = "EnvironmentNeedsPlatform"
+	// AdapterNotConformant: the adapter a change binds carries no current
+	// conformance proof signed by a trusted attester, or the static leg of
+	// the kit refuses it again at the gate (D14).
+	AdapterNotConformant Code = "AdapterNotConformant"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -517,6 +521,7 @@ var catalog = []Entry{
 	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile platform refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in platform.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 	{Code: EnvironmentNeedsPlatform, Family: FamilyProvision, Meaning: "Pacto checked the profile the installation advertises and it runs at scope namespace, where no promoter, Crossplane adapter or composition installer runs, so no environment can be provisioned", Next: "environment offerings need profile platform: plan the environment against an installation that runs profile platform at scope cluster (helm upgrade <release> --set profile=platform --set scope=cluster)", MCP: "pacto_capabilities"},
+	{Code: AdapterNotConformant, Family: FamilyProvision, Meaning: "Pacto checked the conformance proof of the adapter the offering binds for the change and none holds for it: no proof is attached, its signer is not trusted to attest adapters, it is self-attested with no person's binding, it names another adapter, interface or core, or the brownfield platform it was proven on has changed since", Next: "run pacto block test adapter/<name> and have an identity the trust policy lists with attests: [adapter] sign the proof", MCP: "pacto_block_test"},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it", MCP: "pacto_check"},

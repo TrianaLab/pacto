@@ -19,16 +19,19 @@ import (
 // CheckBinding's OfferingRefNotPinned): an offering whose parameter schema
 // is no byte-identical copy of the interface core at the digest it pins,
 // or a bundle that is no adapter of the interface the offering implements,
-// is AdapterInterfaceMismatch, one key
-// naming two repositories AdapterKeyConflict, and the offering's platform
-// values are judged against the adapters bound in each environment of
-// available (validation.BindingValueFindings).
-func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b producer.Binding, available []string) []refusal.Refusal {
+// is AdapterInterfaceMismatch, one key naming two repositories
+// AdapterKeyConflict, each adapter passes the conformance kit's static
+// leg again (its refusals at the binding path, a partial class coverage a
+// note), and the offering's platform values are judged against the
+// adapters bound in each environment of available
+// (validation.BindingValueFindings).
+func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b producer.Binding, available []string) ([]refusal.Refusal, []Note) {
 	oc, re := contractOf(Block{Files: files})
 	if re != nil {
-		return []refusal.Refusal{*re}
+		return []refusal.Refusal{*re}, nil
 	}
-	out := k.vendoredCore(ctx, oc, files)
+	iface, out := k.vendoredCore(ctx, oc, files)
+	var notes []Note
 	read := validation.OfferingAdapters{Binding: b, ByRef: map[string]validation.OfferingAdapter{}}
 	bound := map[string]producer.BoundAdapter{}
 	refs := b.AdapterRefs()
@@ -43,38 +46,63 @@ func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b prod
 			continue
 		}
 		read.ByRef[refs[at]], bound[refs[at]] = ad, producer.BoundAdapter{Key: ad.Key, Binding: ab}
+		if iface != nil {
+			kitOut, kitNotes := staticAt(*iface, ad.Bundle, at)
+			out, notes = append(out, kitOut...), append(notes, kitNotes...)
+		}
 	}
 	out = append(out, producer.CheckAdapters(b, bound)...)
-	return append(out, validation.BindingValueFindings(read, available)...)
+	return append(out, validation.BindingValueFindings(read, available)...), notes
+}
+
+// staticAt runs the conformance kit's static leg over the adapter bundle
+// ad, bound at the binding path at, against the interface iface: each
+// refusal at the binding path, naming the adapter's own path, and each
+// note of the leg (a partial class coverage) a plan note.
+func staticAt(iface, ad adapterkit.Bundle, at string) ([]refusal.Refusal, []Note) {
+	rep := adapterkit.Static(iface, ad)
+	var out []refusal.Refusal
+	for _, f := range rep.Refusals {
+		f.Message = ad.Ref + " " + f.Path + ": " + f.Message
+		f.Path = at
+		out = append(out, f)
+	}
+	var notes []Note
+	for _, n := range rep.Notes {
+		notes = append(notes, Note{Code: n.Code, Path: at, Message: ad.Ref + ": " + n.Message})
+	}
+	return out, notes
 }
 
 // vendoredCore refuses an implementing offering oc whose core (its
 // CoreConfiguration schema in files) is not the interface's at the digest
-// oc pins (validation.CheckVendoredCore). An interface that is not pinned
-// or does not read is judged by none: the pin is CheckBinding's, the read
-// the registry's.
-func (k *Kernel) vendoredCore(ctx context.Context, oc *contract.Contract, files map[string][]byte) []refusal.Refusal {
+// oc pins (validation.CheckVendoredCore), and returns that interface as the
+// kit reads it. An interface that is not pinned or does not read is judged
+// by none and returned nil: the pin is CheckBinding's, the read the
+// registry's.
+func (k *Kernel) vendoredCore(ctx context.Context, oc *contract.Contract, files map[string][]byte) (*adapterkit.Bundle, []refusal.Refusal) {
 	if oc.Service.Implements == nil {
-		return []refusal.Refusal{*refusal.New(refusal.AdapterInterfaceMismatch, "service.implements", "the offering binds adapters and implements no interface")}
+		return nil, []refusal.Refusal{*refusal.New(refusal.AdapterInterfaceMismatch, "service.implements", "the offering binds adapters and implements no interface")}
 	}
 	r := ParseRef(contract.TrimOCIScheme(oc.Service.Implements.Ref))
 	if r.Digest == "" {
-		return nil
+		return nil, nil
 	}
 	iface, re := k.resolve(ctx, r)
 	if re != nil {
 		re.Path = "service.implements.ref"
-		return []refusal.Refusal{*re}
+		return nil, []refusal.Refusal{*re}
 	}
 	ic, re := contractOf(iface)
 	if re != nil {
-		return []refusal.Refusal{*re}
+		return nil, []refusal.Refusal{*re}
 	}
+	bundle := &adapterkit.Bundle{Ref: iface.Ref.String(), Contract: ic, Files: iface.Files, Signer: iface.Provenance.Signer}
 	local, canonical := coreSchemaPath(oc), coreSchemaPath(ic)
 	if r := validation.CheckVendoredCore(files[local], iface.Files[canonical], local); r != nil && canonical != "" {
-		return []refusal.Refusal{*r}
+		return bundle, []refusal.Refusal{*r}
 	}
-	return nil
+	return bundle, nil
 }
 
 // coreSchemaPath is the schema file of c's CoreConfiguration, "" for none.
@@ -100,6 +128,7 @@ func (k *Kernel) boundAdapter(ctx context.Context, oc *contract.Contract, r Ref,
 		return validation.OfferingAdapter{}, producer.Binding{}, re
 	}
 	ad, ab, err := validation.ReadOfferingAdapter(c, filesFS(blk.Files))
+	ad.Bundle = adapterkit.Bundle{Ref: r.String(), Contract: c, Files: blk.Files, Signer: blk.Provenance.Signer}
 	if err != nil {
 		return ad, ab, refusal.New(refusal.AdapterInterfaceMismatch, at, r.String()+": "+err.Error())
 	}

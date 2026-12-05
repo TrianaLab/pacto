@@ -1,0 +1,27 @@
+# Interfaces and adapters
+
+A canonical interface publishes a closed core that every implementation
+honours. An adapter implements one interface on one platform, and an
+offering binds adapters per environment in its `producers.yaml`
+([Producers](producers.md#an-offering-that-implements-an-interface)).
+
+## How a provision picks the adapter
+
+A provision records the adapter bound for the Stage's environment and class
+in the change's `adapter` and `adapterDigest`, and its `class` becomes that
+adapter's Composition, or its `default` Composition when the interface has
+no class. The rendered values keep the consumer's extensions for that
+adapter and add the platform values the binding sets there.
+
+The offering gate runs the conformance kit's static leg again and requires
+a proof signed by an identity the trust policy lists with
+`attests: [adapter]`. A missing, untrusted, stale or self-attested proof is
+`AdapterNotConformant`. A proof Pacto could not read asks a person.
+
+## Rebinding and migration
+
+A rebinding applies to new resources. An existing resource keeps the
+adapter digest it was provisioned with: the change that moves it lists
+`adapter` in its fields, is destructive and waits for a person's approval.
+The provision intent refuses a revision that renders through another
+adapter than the approved one.

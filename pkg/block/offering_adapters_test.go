@@ -72,7 +72,8 @@ func TestAdaptersOf(t *testing.T) {
 			t.Fatal(err)
 		}
 		files := implementingFiles(t, producers)
-		return refusalsAt(append(producer.CheckBinding(b, []string{"staging", "production"}, offeringClasses(files)), k.adaptersOf(t.Context(), files, b, []string{"staging", "production"})...))
+		refused, _ := k.adaptersOf(t.Context(), files, b, []string{"staging", "production"})
+		return refusalsAt(append(producer.CheckBinding(b, []string{"staging", "production"}, offeringClasses(files)), refused...))
 	}
 	rdsRef := rdsRepo + "@" + rdsDigest
 	if got := run("adapter: " + rdsRef + "\n"); !slices.Equal(got, []string{"ParameterRequired@adapterValues.region"}) {
@@ -95,8 +96,8 @@ func TestAdaptersOf(t *testing.T) {
 	files := implementingFiles(t, "adapter: "+rdsRef+"\nadapterValues: {region: eu-west-1}\n")
 	files["configuration/provisioning.schema.json"] = append(files["configuration/provisioning.schema.json"], ' ')
 	b, _ := producer.ParseBinding(files[ProducersFile])
-	if got := refusalsAt(k.adaptersOf(t.Context(), files, b, nil)); !slices.Equal(got, []string{"AdapterInterfaceMismatch@configuration/provisioning.schema.json"}) {
-		t.Fatal(got)
+	if refused, _ := k.adaptersOf(t.Context(), files, b, nil); !slices.Equal(refusalsAt(refused), []string{"AdapterInterfaceMismatch@configuration/provisioning.schema.json"}) {
+		t.Fatal(refused)
 	}
 	if got := offeringClasses(implementingFiles(t, "")); !slices.Equal(got, []string{"small", "medium", "large"}) {
 		t.Fatal(got)
@@ -144,5 +145,29 @@ func TestInterfaceOf(t *testing.T) {
 	}
 	if _, ok := InterfaceOf("oci://reg.io/acme/postgresql:1.1.0"); ok {
 		t.Fatal("an offering ref is no interface ref")
+	}
+}
+
+// TestOfferingPlanRerunsStaticLeg: the offering plan runs the conformance
+// kit's static leg over every bound adapter again: a refusal of the leg
+// sits at the binding path and a partial class coverage is a plan note.
+func TestOfferingPlanRerunsStaticLeg(t *testing.T) {
+	rds := kitBlock(t, "aws-rds", Ref{Repo: rdsRepo, Digest: rdsDigest})
+	rds.Files = maps.Clone(rds.Files)
+	rds.Files[ProducersFile] = []byte("producer: oci://reg.io/x/crossplane/postgresql-aws-rds@" + rdsDigest + "\n" +
+		"target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}\nclasses: {small: postgresql-aws-rds-small, large: postgresql-aws-rds-large}\n" +
+		"creates: [{group: rds.aws.upbound.io, kind: Instance}, {group: \"\", kind: Secret}]\noutputs: {keys: [host, port, user]}\n")
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(rds).add(ifaceBlock(t, ""))})
+	producers := "adapter: " + rdsRepo + "@" + rdsDigest + "\nadapterValues: {region: eu-west-1}\n"
+	b, err := producer.ParseBinding([]byte(producers))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, notes := k.adaptersOf(t.Context(), implementingFiles(t, producers), b, []string{"staging"})
+	if got := refusalsAt(refused); !slices.Equal(got, []string{"AdapterOutputMissing@adapter"}) {
+		t.Fatal(got)
+	}
+	if len(notes) != 1 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" {
+		t.Fatalf("%+v", notes)
 	}
 }

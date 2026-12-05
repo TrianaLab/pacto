@@ -961,7 +961,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 offering plan re-runs the static leg"
+    plan: ExtensionShadowsCore
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1005,7 +1005,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 offering plan re-runs the static leg"
+    plan: AdapterCoreUnmapped
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1016,7 +1016,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 offering plan re-runs the static leg"
+    plan: AdapterFieldTargetInvalid
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1027,7 +1027,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 offering plan re-runs the static leg"
+    plan: AdapterOutputMissing
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1038,7 +1038,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 offering plan re-runs the static leg"
+    plan: AdapterOutputUndeclared
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1049,7 +1049,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 offering plan re-runs the static leg"
+    plan: ADAPTER_PARTIAL_COVERAGE
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1082,7 +1082,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 the provision plan reads the bound adapters"
+    plan: "pending: CI8 the offering binding plan notes dropped extensions"
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -1093,7 +1093,18 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: CI4 the provision plan resolves interface references"
+    plan: "pending: CI8 interface references resolve at plan"
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: adapter not conformant
+    kinds: [service, adapter]
+    fixture: ""
+    input: "a provision of a consumer whose offering binds aws-rds in production, which carries no conformance proof signed by an identity the trust policy lists with attests: [adapter] (the provision gate)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AdapterNotConformant
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: CI9 brownfield-crossplane map_interface"
