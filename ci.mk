@@ -128,8 +128,10 @@ ci-perf-envtest:
 # published v4 chart + its v4 CRDs, server-side apply the new CRDs, helm upgrade to
 # the v5 chart, prove existing resources survive). dashboard-modes + upgrade run
 # first (fast guards); reconcile.sh then covers the full enabled reconcile cycle.
-# CI shards these self-provisioning scenarios across a matrix (each spins up its
-# own kind cluster, so they run independently in parallel); `make
+# CI runs these self-provisioning scenarios in groups (.github/ci-selection.json),
+# one job per group: each spins up its own kind cluster locally, and in a CI
+# group one cluster serves the group, reset to fresh after each scenario
+# (scripts/ci/kind-scenario.sh, lib.sh shared_reset); `make
 # test-acceptance-kind` still runs them all locally. The evidence scenario proves
 # the operator-managed Evidence Server component (Deployment/Service/retained PVC,
 # readiness, dashboard auto-wiring) in the existing operator chart.
@@ -267,16 +269,16 @@ test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-off
 	test-acceptance-kind-environment-offerings-ci
 
 test-acceptance-kind-environment-offerings-create:
-	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=pacto-env-offerings-create bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-create} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-retire:
-	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=pacto-env-offerings-retire bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-retire} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-refusals:
-	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=pacto-env-offerings-refusals bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-refusals} bash tests/acceptance/kind/environment-offerings.sh
 
 test-acceptance-kind-environment-offerings-ci:
-	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=pacto-env-offerings-ci bash tests/acceptance/kind/environment-offerings.sh
+	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-ci} bash tests/acceptance/kind/environment-offerings.sh
 
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it
@@ -490,7 +492,7 @@ test-acceptance-kind-day-one:
 # a person types over the dashboard's /mcp, and the apiserver's audit log shows
 # it wrote no cluster object.
 test-acceptance-kind-day-one-agent:
-	DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent bash tests/acceptance/kind/day-one.sh
+	DAY_ONE_MODE=agent KIND_CLUSTER=$${KIND_CLUSTER:-pacto-day-one-agent} bash tests/acceptance/kind/day-one.sh
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:

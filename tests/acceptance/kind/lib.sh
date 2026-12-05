@@ -31,6 +31,7 @@
 #   use_existing_cluster HINT      require an already-running $CLUSTER
 #   load_images IMG...             import images into $CLUSTER
 #   delete_cluster / down_cluster  quiet teardown / the chatty `down` subcommand
+#   shared_reset                   bring a cluster a CI group shares back to fresh
 #   release_version GROUP          the version the release plan assigns
 #   load_built_images IMG...       load them from $PACTO_KIND_IMAGES, or say why not
 #   build_operator_images ...      the two production image builds, coupled
@@ -222,13 +223,14 @@ _kubeconfig_for_cluster() {
 
 # A half-created cluster is deleted, so the next attempt starts clean.
 _create_cluster() { # [KIND_CONFIG]
-  kind create cluster --name "$CLUSTER" --wait 90s ${1:+--config "$1"} || { delete_cluster; return 1; }
+  kind create cluster --name "$CLUSTER" --wait 90s ${1:+--config "$1"} || { _delete_cluster; return 1; }
 }
 
 # cluster_start_bg [KIND_CONFIG] — start creating $CLUSTER in the background, so
 # the image builds and pulls that follow overlap it. ensure_cluster waits for it.
 _CLUSTER_BG_PID=
 cluster_start_bg() {
+  _shared_drop_unfit "${1:-}"
   kind get clusters 2>/dev/null | grep -qx "$CLUSTER" && return 0
   _CLUSTER_BG_LOG="$(mktemp)"
   _create_cluster "${1:-}" >"$_CLUSTER_BG_LOG" 2>&1 &
@@ -240,8 +242,10 @@ ensure_cluster() { # [KIND_CONFIG] — the config only applies when the cluster 
     wait "$_CLUSTER_BG_PID" || { cat "$_CLUSTER_BG_LOG" >&2; echo "  infra: background cluster creation failed; trying again" >&2; }
     _CLUSTER_BG_PID=
   fi
+  _shared_drop_unfit "${1:-}"
   kind get clusters | grep -qx "$CLUSTER" || infra "create kind cluster $CLUSTER" _create_cluster "${1:-}"
   _kubeconfig_for_cluster
+  _shared_record "${1:-}"
 }
 
 use_existing_cluster() { # HINT — the command that would have created it
@@ -272,7 +276,11 @@ load_images() {
   ( cd "$_PACTO_ROOT" && go run ./tests/acceptance/kind/kindload -cluster "$CLUSTER" "$@" )
 }
 
-delete_cluster() { kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; }
+# delete_cluster is every scenario's teardown of its own cluster. On a cluster a
+# CI group shares, scripts/ci/kind-scenario.sh resets it after the scenario
+# instead (shared_reset), so the next scenario of the group reuses it.
+delete_cluster() { [ -n "${PACTO_KIND_SHARED:-}" ] || _delete_cluster; }
+_delete_cluster() { kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; }
 
 down_cluster() { # the `down` subcommand: delete it if it is there, say which happened
   if kind get clusters | grep -qx "$CLUSTER"; then
@@ -280,6 +288,176 @@ down_cluster() { # the `down` subcommand: delete it if it is there, say which ha
   else
     echo "no cluster '$CLUSTER'"
   fi
+}
+
+# --- clusters a CI group shares ---------------------------------------------
+#
+# scripts/ci/kind-scenario.sh runs the scenarios of a grouped ci-e2e-kind job
+# one after another on one cluster: it sets PACTO_KIND_SHARED and names the
+# group's cluster in KIND_CLUSTER. The first scenario creates the cluster, and
+# ensure_cluster records what it holds while still fresh (_shared_record):
+# every cluster-scoped object, every namespaced one no other object owns (the
+# garbage collector takes the rest with their owners), the kube-system
+# ConfigMaps and the containerd registry directories of the nodes. After a scenario passes,
+# shared_reset deletes whatever the record lacks, so the next scenario starts
+# on a cluster as fresh as a new one, with the images already loaded.
+#
+# The cluster is created again instead when the next scenario asks for
+# another kind config, when its control plane writes an audit log (a scenario
+# that reads the log must find only its own writes), and when the reset cannot
+# bring it back to the record: an object that will not go, a kube-system
+# ConfigMap a scenario changed (CoreDNS hosts) or no record at all.
+
+_SHARED_DIR="${RUNNER_TEMP:-/tmp}/kind-shared"
+# Kept out of the record: events come and go, and the endpoints controller
+# writes Endpoints for the Services it reads.
+_SHARED_VOLATILE='events|events.events.k8s.io|endpoints|nodes|componentstatuses|certificatesigningrequests.certificates.k8s.io'
+
+# _shared_state — the record's directory for the cluster now named $CLUSTER
+# (the control plane's container id tells a recreated cluster from the one
+# recorded); empty when that cluster does not run.
+_shared_state() {
+  local id
+  id="$(docker inspect -f '{{.Id}}' "$CLUSTER-control-plane" 2>/dev/null)" || return 0
+  echo "$_SHARED_DIR/$CLUSTER-${id:0:12}"
+}
+
+_shared_config() { if [ -n "${1:-}" ]; then cksum < "$1" | cut -d' ' -f1; else echo none; fi; }
+
+# _shared_drop_unfit [KIND_CONFIG] — deletes the group's cluster when this
+# scenario may not reuse it. A cluster with no record was created by this
+# scenario and is kept.
+_shared_drop_unfit() {
+  [ -n "${PACTO_KIND_SHARED:-}" ] || return 0
+  local st why=''
+  st="$(_shared_state)"
+  [ -n "$st" ] && [ -f "$st/config" ] || return 0
+  if [ -f "$st/audit" ]; then
+    why="its control plane writes an audit log"
+  elif [ "$(cat "$st/config")" != "$(_shared_config "${1:-}")" ]; then
+    why="this scenario asks for another kind config"
+  fi
+  if [ -z "$why" ]; then
+    [ -n "${_SHARED_SAID:-}" ] || echo "  shared cluster $CLUSTER: reused" >&2
+    _SHARED_SAID=1
+    return 0
+  fi
+  echo "  shared cluster $CLUSTER: created again, $why" >&2
+  _delete_cluster
+}
+
+# _shared_objects — one line per object the record counts:
+# NAMESPACE|type/name, with - for a cluster-scoped one.
+_shared_objects() {
+  local types names json
+  # NAME [SHORTNAMES] APIVERSION NAMESPACED KIND: the kind and group of each
+  # type to the name kubectl deletes it by.
+  types="$(kubectl api-resources --verbs=list,delete --no-headers 2>/dev/null \
+    | awk -v skip="^($_SHARED_VOLATILE)$" '{g = $(NF-2); n = $1; if (g ~ /\//) { sub(/\/.*/, "", g); n = n "." g } else g = ""; if (n !~ skip) print g "|" $NF "|" n}')"
+  [ -n "$types" ] || return 1
+  names="$(jq -Rn '[inputs | split("|") | {key: (.[0] + "|" + .[1]), value: .[2]}] | from_entries' <<<"$types")"
+  json="$(kubectl get "$(cut -d'|' -f3 <<<"$types" | paste -sd, -)" -A -o json 2>/dev/null)"
+  [ -n "$json" ] || return 1
+  # shellcheck disable=SC2016  # jq program
+  jq -r --argjson names "$names" '.items[]
+    | select(.metadata.namespace == null or (.metadata.ownerReferences // []) == [])
+    | select(.metadata.labels["kube-aggregator.kubernetes.io/automanaged"] == null)
+    | ((.apiVersion | if test("/") then split("/")[0] else "" end) + "|" + .kind) as $k
+    | select($names[$k])
+    | "\(.metadata.namespace // "-")|\($names[$k])/\(.metadata.name)"' <<<"$json" | LC_ALL=C sort -u
+}
+
+_shared_kube_system() { kubectl -n kube-system get configmap -o json | jq -S '[.items[] | {name: .metadata.name, data}]'; }
+
+_shared_node_dirs() {
+  local node
+  for node in $(kind get nodes --name "$CLUSTER" 2>/dev/null); do
+    docker exec "$node" ls /etc/containerd/certs.d 2>/dev/null | sed "s#^#$node #"
+  done | LC_ALL=C sort
+}
+
+# _shared_record [KIND_CONFIG] — what the fresh cluster holds, once per cluster.
+_shared_record() {
+  [ -n "${PACTO_KIND_SHARED:-}" ] || return 0
+  local st
+  st="$(_shared_state)"
+  [ -n "$st" ] && [ ! -f "$st/config" ] || return 0
+  mkdir -p "$st"
+  _shared_objects > "$st/objects" || { echo "  shared cluster $CLUSTER: could not list its objects; it will not be reused" >&2; : > "$st/audit"; }
+  _shared_kube_system > "$st/kube-system" || true
+  _shared_node_dirs > "$st/certs.d"
+  if [ -n "${1:-}" ] && grep -q audit-log-path "$1"; then : > "$st/audit"; fi
+  _shared_config "${1:-}" > "$st/config" # last: the record is whole once it is there
+}
+
+# _shared_new STATE — the objects the record lacks; fails when the cluster
+# cannot be listed.
+_shared_new() {
+  local now
+  now="$(_shared_objects)" && [ -n "$now" ] || return 1
+  LC_ALL=C comm -13 "$1/objects" - <<<"$now"
+}
+_shared_pick() { grep "$@" || true; }
+
+# _shared_delete — deletes each NAMESPACE|type/name line of stdin without
+# waiting; _shared_unblock drops the finalizers of each instead (the
+# controller that would have cleared them went with its namespace).
+_shared_delete() { _shared_each delete --ignore-not-found --wait=false; }
+_shared_unblock() { _shared_each patch --type=merge -p '{"metadata":{"finalizers":null}}'; }
+_shared_each() {
+  local l
+  while read -r l; do
+    if [ "${l%%|*}" = - ]; then
+      kubectl "$1" "${l#*|}" "${@:2}" >/dev/null 2>&1 || true
+    else
+      kubectl -n "${l%%|*}" "$1" "${l#*|}" "${@:2}" >/dev/null 2>&1 || true
+    fi
+  done
+}
+
+# shared_reset — brings the group's cluster ($CLUSTER) back to its record, or
+# deletes it when it cannot, so the next scenario creates a fresh one. The
+# order matters: webhooks and aggregated APIs first (a webhook whose service is
+# gone refuses every write it matches), then the namespaces and what was added
+# to the ones the record holds, then the cluster-scoped rest, CRDs included.
+shared_reset() {
+  local st why='' round all
+  st="$(_shared_state)"
+  [ -n "$st" ] || return 0
+  if [ ! -f "$st/config" ] || [ -f "$st/audit" ]; then
+    why="it has no record to reset to or writes an audit log"
+  elif _kubeconfig_for_cluster && all="$(_shared_new "$st")"; then
+    _shared_pick -E '^-\|(validatingwebhookconfigurations|mutatingwebhookconfigurations|apiservices)\.' <<<"$all" | _shared_delete
+    _shared_pick -E '^-\|namespaces/' <<<"$all" | _shared_delete
+    # What was added to a namespace the record holds; a new namespace takes
+    # its objects with it.
+    awk -F'|' -v gone="$(sed -n 's#^-|namespaces/##p' <<<"$all" | paste -sd' ' -)" \
+      'BEGIN { n = split(gone, a, " "); for (i = 1; i <= n; i++) g[a[i]] = 1 } $1 != "-" && !($1 in g)' <<<"$all" | _shared_delete
+    _shared_pick -E '^-\|' <<<"$all" | _shared_pick -vE '^-\|(namespaces/|validatingwebhookconfigurations\.|mutatingwebhookconfigurations\.|apiservices\.)' | _shared_delete
+    for round in $(seq 1 60); do
+      all="$(_shared_new "$st")" || { why="the cluster could not be listed"; break; }
+      [ -n "$all" ] || break
+      [ "$round" -ne 20 ] && [ "$round" -ne 40 ] || _shared_unblock <<<"$all"
+      sleep 3
+    done
+    if [ -z "$why" ] && [ -n "$all" ]; then
+      why="$(head -5 <<<"$all" | paste -sd' ' -) would not go"
+    elif [ -z "$why" ] && ! _shared_kube_system | cmp -s - "$st/kube-system"; then
+      why="a kube-system ConfigMap changed"
+    fi
+  else
+    why="the cluster could not be listed"
+  fi
+  if [ -n "$why" ]; then
+    echo "  shared cluster $CLUSTER: deleted, $why" >&2
+    _delete_cluster
+    return 0
+  fi
+  # The registry directories scenarios wrote for containerd (node_pulls_from_registry).
+  _shared_node_dirs | LC_ALL=C comm -13 "$st/certs.d" - | while read -r node dir; do
+    docker exec "$node" rm -rf "/etc/containerd/certs.d/$dir"
+  done
+  echo "  shared cluster $CLUSTER: reset to fresh" >&2
 }
 
 # --- images and charts ------------------------------------------------------

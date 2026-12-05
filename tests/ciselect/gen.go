@@ -29,10 +29,13 @@ var fullPaths = []string{
 	"pkg/signing/testutil/**",
 }
 
-// kindGroups put the scenarios that install the same profile on one runner.
-// Every scenario still creates and deletes its own cluster, so none reads
-// state another one left; the group saves the runner, the toolchain setup and
-// the image download. A group's steps run one after another, so a group stays
+// kindGroups put the scenarios that install the same profile on one runner
+// and one cluster: scripts/ci/kind-scenario.sh resets the cluster to the
+// record lib.sh took of it fresh after each scenario, so none reads state
+// another one left, and creates it again when the reset cannot or the next
+// scenario needs another kind config or its own audit log. The group saves
+// the runner, the toolchain setup, the image download, the cluster creation
+// and the image loads. A group's steps run one after another, so a group stays
 // under about 45 minutes of scenario time (PR #641's job times, minus setup)
 // or it becomes the run's long pole: environment-offerings (four scenarios of
 // 11-16 minutes) and idp (15-21 minutes each) are two groups each, and
