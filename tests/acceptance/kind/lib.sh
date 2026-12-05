@@ -346,8 +346,11 @@ _shared_drop_unfit() {
   _delete_cluster
 }
 
-# _shared_objects — one line per object the record counts:
-# NAMESPACE|type/name, with - for a cluster-scoped one.
+# _shared_objects [content] — one line per object the record counts:
+# NAMESPACE|type/name, with - for a cluster-scoped one. With content, each
+# line adds a tab and the object as JSON, less what its controllers and the
+# apiserver rewrite on their own (status, resourceVersion, managedFields,
+# generation and a Deployment's revision count).
 _shared_objects() {
   local types names json
   # NAME [SHORTNAMES] APIVERSION NAMESPACED KIND: the kind and group of each
@@ -359,12 +362,14 @@ _shared_objects() {
   json="$(kubectl get "$(cut -d'|' -f3 <<<"$types" | paste -sd, -)" -A -o json 2>/dev/null)"
   [ -n "$json" ] || return 1
   # shellcheck disable=SC2016  # jq program
-  jq -r --argjson names "$names" '.items[]
+  jq -r --argjson names "$names" --arg content "${1:-}" '.items[]
     | select(.metadata.namespace == null or (.metadata.ownerReferences // []) == [])
     | select(.metadata.labels["kube-aggregator.kubernetes.io/automanaged"] == null)
     | ((.apiVersion | if test("/") then split("/")[0] else "" end) + "|" + .kind) as $k
     | select($names[$k])
-    | "\(.metadata.namespace // "-")|\($names[$k])/\(.metadata.name)"' <<<"$json" | LC_ALL=C sort -u
+    | "\(.metadata.namespace // "-")|\($names[$k])/\(.metadata.name)" + (if $content == "" then "" else
+        "\t" + (del(.status, .metadata.resourceVersion, .metadata.managedFields, .metadata.generation)
+          | del(.metadata.annotations["deployment.kubernetes.io/revision"]?) | tojson) end)' <<<"$json" | LC_ALL=C sort -u
 }
 
 _shared_kube_system() { kubectl -n kube-system get configmap -o json | jq -S '[.items[] | {name: .metadata.name, data}]'; }
@@ -407,6 +412,7 @@ _shared_unblock() { _shared_each patch --type=merge -p '{"metadata":{"finalizers
 _shared_each() {
   local l
   while read -r l; do
+    [ -n "$l" ] || continue
     if [ "${l%%|*}" = - ]; then
       kubectl "$1" "${l#*|}" "${@:2}" >/dev/null 2>&1 || true
     else
@@ -415,38 +421,59 @@ _shared_each() {
   done
 }
 
-# shared_reset — brings the group's cluster ($CLUSTER) back to its record, or
-# deletes it when it cannot, so the next scenario creates a fresh one. The
-# order matters: webhooks and aggregated APIs first (a webhook whose service is
-# gone refuses every write it matches), then the namespaces and what was added
-# to the ones the record holds, then the cluster-scoped rest, CRDs included.
+# _shared_left RECORD [KEEP] — sets all to what _shared_clear has left to delete.
+_shared_left() { all="$(_shared_new "$1")" || return 1; [ -z "${2:-}" ] || all="$(_shared_pick -vE "$2" <<<"$all")"; }
+
+# _shared_clear RECORD [KEEP] — deletes what RECORD/objects lacks, keeping the
+# lines KEEP (an extended regular expression) matches; prints why and fails
+# when something will not go. The order matters: webhooks and aggregated APIs
+# first (a webhook whose service is gone refuses every write it matches), then
+# the namespaces and what was added to the ones the record holds, then the
+# cluster-scoped rest, CRDs included.
+_shared_clear() {
+  local all round
+  _shared_left "$@" || { echo "the cluster could not be listed"; return 1; }
+  _shared_pick -E '^-\|(validatingwebhookconfigurations|mutatingwebhookconfigurations|apiservices)\.' <<<"$all" | _shared_delete
+  _shared_pick -E '^-\|namespaces/' <<<"$all" | _shared_delete
+  # What was added to a namespace the record holds; a new namespace takes
+  # its objects with it.
+  awk -F'|' -v gone="$(sed -n 's#^-|namespaces/##p' <<<"$all" | paste -sd' ' -)" \
+    'BEGIN { n = split(gone, a, " "); for (i = 1; i <= n; i++) g[a[i]] = 1 } $1 != "-" && !($1 in g)' <<<"$all" | _shared_delete
+  _shared_pick -E '^-\|' <<<"$all" | _shared_pick -vE '^-\|(namespaces/|validatingwebhookconfigurations\.|mutatingwebhookconfigurations\.|apiservices\.)' | _shared_delete
+  for round in $(seq 1 60); do
+    _shared_left "$@" || { echo "the cluster could not be listed"; return 1; }
+    [ -n "$all" ] || return 0
+    [ "$round" -ne 20 ] && [ "$round" -ne 40 ] || _shared_unblock <<<"$all"
+    sleep 3
+  done
+  echo "$(head -5 <<<"$all" | paste -sd' ' -) would not go"
+  return 1
+}
+
+# shared_reset — brings the group's cluster ($CLUSTER) back to the install the
+# last scenario recorded (shared_install_record), or else to its fresh record,
+# or deletes it when it cannot, so the next scenario creates a fresh one.
 shared_reset() {
-  local st why='' round all
+  local st why=''
   st="$(_shared_state)"
   [ -n "$st" ] || return 0
+  if [ -d "$st/install" ]; then
+    if why="$(_shared_install_reset "$st/install")"; then
+      echo "  shared cluster $CLUSTER: reset to its install" >&2
+      return 0
+    fi
+    echo "  shared cluster $CLUSTER: install dropped, $why" >&2
+    rm -rf "$st/install"
+    why=''
+  fi
   if [ ! -f "$st/config" ] || [ -f "$st/audit" ]; then
     why="it has no record to reset to or writes an audit log"
-  elif _kubeconfig_for_cluster && all="$(_shared_new "$st")"; then
-    _shared_pick -E '^-\|(validatingwebhookconfigurations|mutatingwebhookconfigurations|apiservices)\.' <<<"$all" | _shared_delete
-    _shared_pick -E '^-\|namespaces/' <<<"$all" | _shared_delete
-    # What was added to a namespace the record holds; a new namespace takes
-    # its objects with it.
-    awk -F'|' -v gone="$(sed -n 's#^-|namespaces/##p' <<<"$all" | paste -sd' ' -)" \
-      'BEGIN { n = split(gone, a, " "); for (i = 1; i <= n; i++) g[a[i]] = 1 } $1 != "-" && !($1 in g)' <<<"$all" | _shared_delete
-    _shared_pick -E '^-\|' <<<"$all" | _shared_pick -vE '^-\|(namespaces/|validatingwebhookconfigurations\.|mutatingwebhookconfigurations\.|apiservices\.)' | _shared_delete
-    for round in $(seq 1 60); do
-      all="$(_shared_new "$st")" || { why="the cluster could not be listed"; break; }
-      [ -n "$all" ] || break
-      [ "$round" -ne 20 ] && [ "$round" -ne 40 ] || _shared_unblock <<<"$all"
-      sleep 3
-    done
-    if [ -z "$why" ] && [ -n "$all" ]; then
-      why="$(head -5 <<<"$all" | paste -sd' ' -) would not go"
-    elif [ -z "$why" ] && ! _shared_kube_system | cmp -s - "$st/kube-system"; then
-      why="a kube-system ConfigMap changed"
-    fi
-  else
+  elif ! _kubeconfig_for_cluster; then
     why="the cluster could not be listed"
+  elif ! why="$(_shared_clear "$st")"; then
+    :
+  elif ! _shared_kube_system | cmp -s - "$st/kube-system"; then
+    why="a kube-system ConfigMap changed"
   fi
   if [ -n "$why" ]; then
     echo "  shared cluster $CLUSTER: deleted, $why" >&2
@@ -458,6 +485,104 @@ shared_reset() {
     docker exec "$node" rm -rf "/etc/containerd/certs.d/$dir"
   done
   echo "  shared cluster $CLUSTER: reset to fresh" >&2
+}
+
+# --- an install a CI group shares --------------------------------------------
+#
+# On a shared cluster one install can serve the scenarios of a group that
+# install the same thing (idp_starter_install, keyed by idp_install_key). The
+# first scenario installs and records it (shared_install_record): the objects
+# then, their content, the helm release's revision, the namespaces whose pods
+# hold state and the scratch directory (keys, certificate authority, values).
+# After a scenario passes, shared_reset brings the install back: it rolls the
+# release back to that revision, deletes what the scenario added, restarts the
+# pods of those namespaces (the in-cluster registry starts empty, the
+# controllers drop their caches) and compares the content. When any of it
+# fails, or the next scenario keys another install, the install is dropped and
+# the cluster reset to fresh, so that scenario installs on its own.
+# PACTO_KIND_SHARE_INSTALL=0 turns the sharing off and keeps the cluster's.
+
+# _shared_fingerprint RELEASE — the content of the recorded objects that a
+# scenario must leave as it found them: Leases renew on their own, and the
+# release's own records change with every rollback.
+_shared_fingerprint() {
+  _shared_objects content | _shared_pick -vE "^[^|]*\|(leases\.coordination\.k8s\.io/|secrets/sh\.helm\.release\.v1\.$1\.v[0-9]+([[:blank:]]|$))"
+}
+
+# _shared_pods_ready NAMESPACE — it runs pods and every one is Ready or done.
+_shared_pods_ready() {
+  kubectl -n "$1" get pods -o json 2>/dev/null | jq -e '(.items | length) > 0
+    and all(.items[]; .status.phase == "Succeeded" or any(.status.conditions[]?; .type == "Ready" and .status == "True"))' >/dev/null
+}
+
+# _shared_install_reset DIR — brings the install DIR records back; prints why
+# and fails when it cannot.
+_shared_install_reset() {
+  local rel ns rev now n changed restart=()
+  read -r rel ns rev < "$1/release"
+  read -r -a restart < "$1/restart"
+  _kubeconfig_for_cluster || { echo "the cluster could not be listed"; return 1; }
+  now="$(helm history "$rel" -n "$ns" --max 1 -o json 2>/dev/null | jq -r '.[-1].revision // empty')"
+  [ -n "$now" ] || { echo "the release $rel is gone"; return 1; }
+  if [ "$now" != "$rev" ]; then
+    helm rollback "$rel" "$rev" -n "$ns" --wait --timeout 300s >/dev/null 2>&1 || { echo "helm rollback $rel $rev failed"; return 1; }
+  fi
+  _shared_clear "$1" "^$ns\|secrets/sh\.helm\.release\.v1\.$rel\.v[0-9]+$" || return 1
+  # Crossplane keeps running: the operator decides its adapter at start, and
+  # only while Crossplane serves.
+  for n in "${restart[@]}"; do
+    kubectl -n "$n" delete pod -l 'app notin (crossplane,crossplane-rbac-manager)' --wait=true --timeout=180s >/dev/null 2>&1 \
+      || { echo "the pods of $n would not restart"; return 1; }
+  done
+  for n in "${restart[@]}"; do
+    eventually 100 _shared_pods_ready "$n" || { echo "the pods of $n never read Ready"; return 1; }
+  done
+  changed="$(_shared_fingerprint "$rel" | diff "$1/fingerprint" - | sed -n 's/^[<>] //p' | cut -f1 | LC_ALL=C sort -u | head -5 | paste -sd' ' -)"
+  [ -z "$changed" ] || { echo "$changed changed"; return 1; }
+}
+
+# shared_install KEY — on a shared cluster, succeeds when the cluster holds
+# the install KEY names, brought back by shared_reset, and sets WORK to a copy
+# of the scratch directory it left. When the cluster holds another install,
+# resets it to fresh and fails, as it does with no install: the caller installs.
+shared_install() {
+  [ -n "${PACTO_KIND_SHARED:-}" ] && [ "${PACTO_KIND_SHARE_INSTALL:-1}" != 0 ] || return 1
+  local st
+  st="$(_shared_state)"
+  [ -n "$st" ] && [ -d "$st/install" ] || return 1
+  if [ "$(cat "$st/install/key")" = "$1" ]; then
+    WORK="$(mktemp -d)"
+    cp -R "$st/install/work/." "$WORK/"
+    _kubeconfig_for_cluster
+    echo "  shared cluster $CLUSTER: install reused" >&2
+    return 0
+  fi
+  echo "  shared cluster $CLUSTER: it holds another install" >&2
+  rm -rf "$st/install"
+  shared_reset
+  return 1
+}
+
+# shared_install_record KEY RELEASE NAMESPACE RESTART_NAMESPACE... — records
+# the install now on the shared cluster, under KEY, with WORK its scratch
+# directory, for the next scenario of the group (shared_install).
+shared_install_record() {
+  [ -n "${PACTO_KIND_SHARED:-}" ] && [ "${PACTO_KIND_SHARE_INSTALL:-1}" != 0 ] || return 0
+  local st d rev
+  st="$(_shared_state)"
+  [ -n "$st" ] && [ -f "$st/config" ] && [ ! -f "$st/audit" ] || return 0
+  d="$st/install.new"
+  rm -rf "$d" && mkdir -p "$d/work" && cp -R "$WORK/." "$d/work/"
+  rev="$(helm history "$2" -n "$3" --max 1 -o json 2>/dev/null | jq -r '.[-1].revision // empty')"
+  if [ -z "$rev" ] || ! _shared_objects > "$d/objects" || ! _shared_fingerprint "$2" > "$d/fingerprint"; then
+    echo "  shared cluster $CLUSTER: install not recorded" >&2
+    rm -rf "$d"
+    return 0
+  fi
+  echo "$2 $3 $rev" > "$d/release"
+  echo "${*:4}" > "$d/restart"
+  echo "$1" > "$d/key"
+  rm -rf "$st/install" && mv "$d" "$st/install" # last: the record is whole once it is there
 }
 
 # --- images and charts ------------------------------------------------------

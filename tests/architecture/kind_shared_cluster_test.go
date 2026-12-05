@@ -38,6 +38,9 @@ func runShared(t *testing.T, files map[string]string, call string) string {
 		t.Fatal(err)
 	}
 	for name, body := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -124,5 +127,102 @@ func TestSharedClusterReusedOnlyWhenItFits(t *testing.T) {
 				t.Errorf("deleted = %v, want %v:\n%s", !c.deleted, c.deleted, out)
 			}
 		})
+	}
+}
+
+// installStubs stand in for helm (the release now at revision 3) and for the
+// pods' readiness, so shared_reset can bring back an install recorded at
+// revision 2.
+const installStubs = `helm() { echo "helm $*" >> "$T/log"; [ "$1" != history ] || echo '[{"revision":3}]'; }
+_shared_pods_ready() { :; }
+`
+
+const installRecord = sharedRecord + "-|namespaces/pacto\npacto|secrets/sh.helm.release.v1.op.v1\npacto|secrets/sh.helm.release.v1.op.v2\n"
+
+// installFiles is a cluster recorded fresh, then with the install op at
+// revision 2 in pacto, and now holding what a scenario added to it.
+func installFiles(now string) map[string]string {
+	return map[string]string{
+		"st/objects": sharedRecord, "st/config": "none\n", "st/kube-system": "cm\n", "ks": "cm\n", "st/certs.d": "",
+		"st/install/objects": installRecord, "st/install/fingerprint": sharedRecord + "-|namespaces/pacto\n",
+		"st/install/release": "op pacto 2\n", "st/install/restart": "pacto\n", "st/install/key": "k1\n",
+		"st/install/work/keys/ca.crt": "ca\n", "now": now,
+	}
+}
+
+// TestSharedResetBringsTheInstallBack: after a scenario on an install the
+// group shares, shared_reset rolls the release back to the recorded revision,
+// deletes what the scenario added but the release's own records, restarts the
+// pods of the recorded namespaces and keeps the install.
+func TestSharedResetBringsTheInstallBack(t *testing.T) {
+	now := installRecord + "pacto|secrets/sh.helm.release.v1.op.v3\npacto|configmaps/added\n-|namespaces/shop\n"
+	out := runShared(t, installFiles(now), installStubs+`shared_reset; [ -d "$T/st/install" ] && echo "install kept"`)
+	for _, want := range []string{
+		"helm rollback op 2 -n pacto",
+		"kubectl -n pacto delete configmaps/added",
+		"kubectl delete namespaces/shop",
+		"kubectl -n pacto delete pod -l app notin (crossplane,crossplane-rbac-manager)",
+		"reset to its install", "install kept",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "delete secrets/sh.helm.release") || strings.Contains(out, "cluster deleted") {
+		t.Errorf("the release's records or the cluster went:\n%s", out)
+	}
+}
+
+// TestSharedResetDropsAnInstallItCannotBringBack: an object of the install a
+// scenario changed drops the install and resets the cluster to fresh, the
+// install's objects with it.
+func TestSharedResetDropsAnInstallItCannotBringBack(t *testing.T) {
+	files := installFiles(installRecord + "default|secrets/changed\n")
+	files["st/install/objects"] = installRecord + "default|secrets/changed\n"
+	out := runShared(t, files, installStubs+`shared_reset; [ -d "$T/st/install" ] || echo "install gone"`)
+	for _, want := range []string{"install dropped, default|secrets/changed changed", "kubectl delete namespaces/pacto", "reset to fresh", "install gone"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+}
+
+// TestSharedInstallReusedOnlyForItsKey: the next scenario reuses the install
+// it keys, with a copy of the scratch directory the install left; another key
+// resets the cluster to fresh and installs, as does sharing turned off.
+func TestSharedInstallReusedOnlyForItsKey(t *testing.T) {
+	for name, c := range map[string]struct {
+		call   string
+		reused bool
+	}{
+		"same key":       {`shared_install k1 && cat "$WORK/keys/ca.crt"`, true},
+		"another key":    {`shared_install k2 || echo "installs"`, false},
+		"sharing is off": {`PACTO_KIND_SHARE_INSTALL=0 shared_install k1 || echo "installs"`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := runShared(t, installFiles(installRecord), installStubs+c.call)
+			if c.reused != strings.Contains(out, "install reused") || c.reused != strings.Contains(out, "ca\n") || c.reused == strings.Contains(out, "installs") {
+				t.Errorf("reused = %v wanted:\n%s", c.reused, out)
+			}
+			if name == "another key" && !strings.Contains(out, "kubectl delete namespaces/pacto") {
+				t.Errorf("another install was not reset to fresh:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestSharedInstallRecorded: the first scenario records its install on the
+// shared cluster, with the release's revision, the namespaces to restart and
+// its scratch directory; with sharing off it records nothing.
+func TestSharedInstallRecorded(t *testing.T) {
+	files := map[string]string{"st/config": "none\n", "now": installRecord, "w/keys/ca.crt": "ca\n"}
+	rec := `WORK="$T/w"; shared_install_record k9 op pacto pacto pacto-delivery; cat "$T/st/install/key" "$T/st/install/release" "$T/st/install/restart" "$T/st/install/work/keys/ca.crt"`
+	out := runShared(t, files, installStubs+rec)
+	if !strings.Contains(out, "k9\nop pacto 3\npacto pacto-delivery\nca\n") {
+		t.Errorf("the install was not recorded:\n%s", out)
+	}
+	out = runShared(t, files, installStubs+`PACTO_KIND_SHARE_INSTALL=0; `+rec+` 2>/dev/null || echo "none"`)
+	if !strings.Contains(out, "none") {
+		t.Errorf("an install was recorded with sharing off:\n%s", out)
 	}
 }

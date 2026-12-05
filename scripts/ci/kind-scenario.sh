@@ -9,7 +9,9 @@
 # With KIND_GROUP set (ci.yml sets the job's group), the scenarios of the
 # group share one cluster, pacto-KIND_GROUP: lib.sh records it fresh when the
 # first scenario creates it, and after each scenario that passed this resets
-# it to that record (lib.sh shared_reset), keeping the images it loaded. A
+# it to that record (lib.sh shared_reset), keeping the images it loaded.
+# Scenarios that key the same install (idp-catalog-lib.sh idp_install_key)
+# share that install too: the reset brings it back instead of removing it. A
 # scenario that failed, or a cluster the reset cannot bring back, is deleted,
 # so the next scenario creates its own. Every other kind cluster and the
 # containers the scenario ran beside them are deleted after each scenario.

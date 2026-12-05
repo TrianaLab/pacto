@@ -268,6 +268,10 @@ dump_starter() {
 # one helm install of $IDP_CHART (default $PACTO_CHART) with profile platform, its
 # Flux, Crossplane, Envoy Gateway and cert-manager, Dex and the allowed lists.
 # Sets WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG and REG_PF_PID.
+#
+# In a CI group that shares its cluster, a scenario after the first that keys
+# the same install (idp_install_key) reuses the one the first made, brought
+# back by shared_reset, and idp_starter_platform only waits for it.
 idp_starter_install() {
   for t in oras jq helm curl openssl crossplane go docker; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
 
@@ -279,6 +283,21 @@ idp_starter_install() {
   DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
   FLUX_DIR="$PACTO_CHART/files/flux"
   image_of() { awk '$1 == "image:" { print $2 }' "$FLUX_DIR/deployment-$1.yaml"; }
+  FLUX_IMAGES=()
+  for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
+  _IDP_KEY= _IDP_REUSED=
+  [ -z "${PACTO_KIND_SHARED:-}" ] || _IDP_KEY="$(idp_install_key)"
+  if [ -n "$_IDP_KEY" ] && shared_install "$_IDP_KEY"; then
+    _IDP_REUSED=1
+    KEYS="$WORK/keys"
+    SIGN_BIN="$WORK/keylesssign"
+    PACTO="$(build_pacto)"
+    REG_HOST="$(kubectl -n "$NS" get svc pacto-registry -o jsonpath='{.spec.clusterIP}'):5000"
+    REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
+    LREG="127.0.0.1:${LOCAL_REG_PORT}"
+    pass "the install of $IDP_RELEASE the group's last scenario made, brought back, serves this one"
+    return 0
+  fi
   WORK="$(mktemp -d)"
   KEYS="$WORK/keys"
   mkdir -p "$KEYS"
@@ -286,8 +305,6 @@ idp_starter_install() {
   load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
   pull_pinned "$PAUSE_IMG"
   pull_pinned "$PACTO_CROSSPLANE_IMAGE"
-  FLUX_IMAGES=()
-  for c in "${CONTROLLERS[@]}"; do FLUX_IMAGES+=("$(image_of "$c")"); done
   for img in "${FLUX_IMAGES[@]}"; do infra "pull $img" docker pull -q "$img" >/dev/null; done
   PACTO="$(build_pacto)"
   SIGN_BIN="$WORK/keylesssign"
@@ -447,11 +464,34 @@ rules:
 YAML
 }
 
+# idp_install_key — what idp_starter_install installs, as one number: the
+# chart's packaged content (a directory and its package key the same), this
+# build's version, the names and options the install reads and the scripts
+# that make it.
+idp_install_key() {
+  local chart="${IDP_CHART:-$PACTO_CHART}" lib
+  lib="$(dirname "${BASH_SOURCE[0]}")"
+  [ ! -d "$chart" ] || chart="$(package_chart "$chart")"
+  { tar -xzOf "$chart"; cat "$lib/idp-catalog-lib.sh" "$lib/lib.sh"
+    echo "$VER $IDP_RELEASE $NS $DNS $APP_NS $OTHER_NS $DOMAIN $DEX_ISSUER ${IDP_GUARD_APP_NS:-}"; } | cksum | cut -d' ' -f1
+}
+
 # idp_starter_platform — waits for Crossplane, Flux, both HelmReleases and the
 # GatewayClasses; restarts the operator so it runs the Evidence Server and the
 # adapter; Envoy Gateway trusts the run's CA; ClusterIssuer e2e-ca; and the
 # kinds the starter Compositions compose granted to Crossplane.
 idp_starter_platform() {
+  if [ -n "${_IDP_REUSED:-}" ]; then
+    local d
+    for d in crossplane pacto-operator pacto-evidence "$ADAPTER" pacto-dex; do
+      eventually 220 deploy_exists "$d" || fail "the reused install runs no $d"
+      wait_ready "$d" 180s >/dev/null || fail "$d of the reused install is not Ready"
+    done
+    wait_evidence_trusts_adapter
+    eventually 60 issuer_ready || fail "the ClusterIssuer e2e-ca of the reused install is not Ready"
+    pass "the reused install runs Crossplane, pacto-evidence, $ADAPTER and Dex; the ClusterIssuer e2e-ca is Ready"
+    return 0
+  fi
   wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
   for c in "${CONTROLLERS[@]}"; do
     kubectl -n flux-system rollout status "deploy/$c" --timeout=180s >/dev/null || fail "Flux $c is not Ready"
@@ -490,6 +530,7 @@ YAML
   # Crossplane v2 composes any Kubernetes kind once its core may manage it: the
   # platform team grants the kinds the starter Compositions compose.
   starter_compose_rbac | kubectl apply -f - >/dev/null
+  shared_install_record "${_IDP_KEY:-}" "$IDP_RELEASE" "$NS" "$NS" "$DNS"
   pass "pacto-evidence, $ADAPTER and Dex run; Envoy Gateway trusts the run's CA; the ClusterIssuer e2e-ca is Ready"
 }
 
