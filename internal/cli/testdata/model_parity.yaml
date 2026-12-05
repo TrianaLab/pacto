@@ -291,7 +291,9 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no control plans adopting a found workload (Data sources, Touched lens)"
+      # Adopt on an observed Application, Kustomization or HelmRelease of the Touched lens plans the gate step to commit in Git
+      dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adopt}
+      pending: "M13c3: no journey plans adopting an observed object"
     read:
       api: block-list
       mcp: pacto_block_list
@@ -302,12 +304,16 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: an adoption is two annotation keys a person commits in Git and a new plan replaces it (pkg/block kinds.go); no Edit re-plans its step (gate, oci, revert)"
+      # an adoption is two annotation keys a person commits in Git: Change step plans the next declaration (gate, oci, revert)
+      dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adedit}
+      pending: "M13c3: no journey changes the step of an adopted object"
     delete:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
-      pending: "M13c2: a person removes the annotation in Git and the release operation hands the workload back (pkg/block kinds.go); no Release control hands off that removal and follows the release"
+      # Release hands off removing the annotations in Git; the operator raises the release Operation a person approves in Delivery
+      dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adfollow}
+      pending: "M13c3: no journey releases an adopted object and follows the release"
 
   source:
     block: source
