@@ -99,7 +99,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-219 | contracts | An infrastructure claim shows "phase unknown": no provider in the demo reports a provisioning phase for payments-reconciler's claims (the digest it is pinned to is shown) [contracts-30]. | invariants UC-CONTRACT happy |
 | D-232 | sources | The sidebar's Data sources count ("18 of 20", sources that answered) counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
 | D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
-| D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
 
 ## Audit findings whose check passes on this demo
 

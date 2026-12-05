@@ -544,7 +544,7 @@ test.describe('UC-MAP', () => {
     // a title wrapped onto two or three lines (after a space or a dash) is whole: its lines are drawn one after the other
     const join = (ls: string[]) => ls.reduce((a, t) => (a ? a + (a.endsWith('-') ? '' : ' ') + t : t), '');
     const whole = (l: string) => drawn.some((t, i) => t === l || t.startsWith(`${l} ·`) || [2, 3].some((n) => join(drawn.slice(i, i + n)) === l));
-    await known('D-244', async () => expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]));
+    expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]);
   });
 });
 
