@@ -21,6 +21,16 @@ if [ -n "${KIND_GROUP:-}" ]; then
   export PACTO_KIND_SHARED=1 KIND_CLUSTER="pacto-$KIND_GROUP"
 fi
 out="${RUNNER_TEMP:-/tmp}/diagnostics/$s"
+# A scenario the step timeout killed never reached the reset below and left
+# its marker: its cluster and records are in no known state, so the next
+# scenario starts on a new one.
+running="${RUNNER_TEMP:-/tmp}/kind-shared/running"
+if [ -f "$running" ]; then
+  echo "  $(cat "$running") was stopped before its reset: deleting every kind cluster" >&2
+  for c in $(kind get clusters 2>/dev/null); do kind delete cluster --name "$c" >/dev/null 2>&1 || true; done
+  rm -rf "${RUNNER_TEMP:-/tmp}/kind-shared"
+fi
+mkdir -p "${running%/*}" && echo "$s" > "$running"
 bash scripts/ci/kind-run.sh "$out/run.log" make "test-acceptance-kind-$s"
 rc=$?
 [ "$rc" -eq 0 ] || bash scripts/ci/kind-diagnostics.sh "$out"
@@ -49,4 +59,5 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
   nodes="$(docker ps -aq --filter "label=io.x-k8s.kind.cluster=${keep:-none}")"
   docker ps -aq | grep -vxF -e "${nodes:-none}" | xargs -r docker rm -f >/dev/null 2>&1 || true
 fi
+rm -f "$running"
 exit "$rc"
