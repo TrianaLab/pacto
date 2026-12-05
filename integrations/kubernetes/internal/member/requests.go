@@ -349,7 +349,7 @@ func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv
 	var allowed []dv1.Stage
 	var outside memberRefusal
 	for _, s := range list.Items {
-		if s.Spec.Service != r.Service || !core.SameEnvironment(s.Spec.Environment, r.Environment) {
+		if !sameService(s.Spec.Service, r.Service) || !core.SameEnvironment(s.Spec.Environment, r.Environment) {
 			continue
 		}
 		found++
@@ -373,6 +373,14 @@ func (i *Intake) resolveStage(ctx context.Context, r core.OperationRequest) (*dv
 			why: fmt.Sprintf("%d Stages of %s in %s: %s", len(allowed), r.Service.Name, r.Environment, strings.Join(names, ", "))}, nil
 	}
 	return &allowed[0], memberRefusal{}, nil
+}
+
+// sameService reports whether a Stage of service st is one a request for
+// want may raise on: the same name, and the same domain when the request
+// names one. A request names the service as the person typed it, while the
+// ladder places a Stage under the domain its index entry carries.
+func sameService(st, want core.ServiceRef) bool {
+	return st.Name == want.Name && (want.Domain == "" || st.Domain == want.Domain)
 }
 
 // moved says why the Stage changed since r was signed: it runs the digest,

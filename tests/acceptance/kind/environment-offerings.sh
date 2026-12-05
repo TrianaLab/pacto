@@ -120,7 +120,7 @@ dump_environments() {
   clusters 2>&1 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; dump_environments; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; dump_environments; }; [ -z "${VC_PF_LOOP:-}" ] || kill "$VC_PF_LOOP" 2>/dev/null; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 # --- reads -------------------------------------------------------------------
 
@@ -395,7 +395,14 @@ member_up() {
   [ -n "$M_UID" ] && [ -n "$M_KEY" ] || fail "the VCluster $XR names no member cluster id or key: $(composite "$VCXRD" "$1" | jq -c .status.cluster)"
   VC_KUBECONFIG="$WORK/$1.kubeconfig"
   kubectl -n "$ENVNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
-  NS="$ENVNS" pf "$LOCAL_VC_PORT" "svc/$XR" 443 >/dev/null || fail "the port-forward to the virtual cluster $XR never opened"
+  # The vcluster-small control plane (1 CPU) restarts under load, and a
+  # port-forward dies with the pod it reached: this one forwards again.
+  if [ -z "${VC_PF_LOOP:-}" ]; then
+    port_open "$LOCAL_VC_PORT" && fail "127.0.0.1:$LOCAL_VC_PORT already answers before the port-forward to $XR started"
+    ( trap - EXIT; while :; do kubectl -n "$ENVNS" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
+    VC_PF_LOOP=$!
+  fi
+  eventually 60 port_open "$LOCAL_VC_PORT" || fail "the port-forward to the virtual cluster $XR never opened"
   pass "VCluster $XR is Ready in $ENVNS: member $M_UID, key sha256:$M_KEY"
   kubeconfig_private "$XR-vcluster-kubeconfig" "$(composite "$VCXRD" "$1" | jq -r '.status.kubeconfigSecret // empty')"
 }
@@ -439,7 +446,7 @@ member_diag() {
 # request before it is refused NoStage, which is final for that request.
 member_placed() {
   placed() { vc get stages.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -e --arg e "$1" 'any(.items[]; .spec.service.name == "payments" and .spec.environment == $e)' >/dev/null; }
-  eventually 200 placed || { member_diag; fail "the member never placed a Stage of payments in $1"; }
+  eventually 200 placed "$1" || { member_diag || true; fail "the member never placed a Stage of payments in $1"; }
 }
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
 
