@@ -203,7 +203,9 @@ catalogs:
   - {name: parent, ref: "$REG_HOST/p/catalogs/parent:1.0.0", identity: "$P_CI", issuer: "$GH_ISSUER"}
 YAML
 { echo "blocks:"; sed 's/^/  /' "$WORK/trust-child.yaml"; } > "$WORK/child-blocks.yaml"
-helm --kubeconfig "$KC_CHILD" upgrade pacto-operator "$PACTO_CHART" -n "$CHILD_NS" --reuse-values -f "$WORK/child-blocks.yaml" \
+# The child takes its release over from the parent's helm-controller, which
+# applied it server-side: its fields are the child's now (--force-conflicts).
+helm --kubeconfig "$KC_CHILD" upgrade pacto-operator "$PACTO_CHART" -n "$CHILD_NS" --reuse-values -f "$WORK/child-blocks.yaml" --force-conflicts \
   --set dashboard.auth.tokenSignIn.fleetReadSecret=pacto-fleet-read --set "insecureRegistries[0]=$CHILD_REG_HOST" \
   --wait --timeout 300s >/dev/null || fail "the child's own helm upgrade did not roll out"
 minted_token() { ck -n "$CHILD_NS" get secret pacto-fleet-read -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null; }
