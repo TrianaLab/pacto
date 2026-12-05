@@ -17,8 +17,8 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/ucond"
 	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
 // producerKinds are the producer package kinds a cluster can hold.
