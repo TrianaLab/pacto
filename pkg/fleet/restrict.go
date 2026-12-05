@@ -1576,12 +1576,21 @@ func restrictOffering(out *FleetSnapshot, s *ServiceRecord) {
 }
 
 // recountSources recomputes each source's revision, target and inferred
-// service counts from what out still holds.
+// service counts from what out still holds, and drops the cluster of a source
+// whose cluster out hides.
 func recountSources(out *FleetSnapshot) {
 	out.Sources = slices.Clone(out.Sources)
 	countInferred(out)
+	shown := map[string]bool{}
+	for _, c := range out.Clusters {
+		shown[c.ID] = true
+	}
 	for i := range out.Sources {
 		id := out.Sources[i].ID
+		// a source of a cluster the view hides does not name it
+		if c := out.Sources[i].Cluster; c != nil && !shown[c.ID] {
+			out.Sources[i].Cluster = nil
+		}
 		out.Sources[i].RevisionCount, out.Sources[i].TargetCount = 0, 0
 		for _, r := range out.Revisions {
 			if slices.Contains(r.Sources, id) {

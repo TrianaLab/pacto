@@ -57,6 +57,8 @@ export function fromOverview(o: ProductOverview) {
   frame.attention = o.attention?.actionable ?? o.attention?.total ?? null;
   const sc = o.meta?.sourceCounts;
   frame.sources = sc && sc.total ? { current: sc.available, total: sc.total } : null;
+  // the count the Data sources page draws (kinds connected of every kind), once its read answers: one unit on both
+  void Promise.all([import('./api/ops.ts'), import('../views/ops/ops.ts')]).then(async ([a, o]) => { const K = o.srcModel(await a.readSources()); frame.sources = { current: o.srcConnected(K), total: K.length }; }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
 }

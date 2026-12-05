@@ -7,10 +7,15 @@
   import { untrack } from 'svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Cli from '../../kit/Cli.svelte';
+  import Term from '../../kit/Term.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import CodeBtn from '../entity/CodeBtn.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName } from './ops.ts';
+  import { srcModel, srcFound, SRC_DOC, connectCheck, sourceDoc, sourceName, connectCode } from './ops.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
+  import { frame } from '../../data/frame.svelte.ts';
   import type { readSources } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
 
@@ -30,24 +35,31 @@
   const nss = $derived(['*', ...new Set((src.providers.meta.sources ?? []).flatMap((s) => s.namespaces ?? []))]);
   const scl = $derived(p.get('scl') || members[0] || '');
   const sns = $derived(p.get('sns') || '*');
-  const name = $derived(k ? sourceName(k.id, p) : '');
+  const name = $derived(k ? sourceName(k.id, p, members[0] || '') : '');
   let epRef = $state<{ code: string; message: string } | null>(null);
   let epSeq = 0;
   const bad = $derived(!k ? null
     : !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) ? { code: 'NameInvalid', msg: 'Name it in lower-case letters, digits and dashes.' }
     : (doc?.ep ? connectCheck(ep, doc.ep) : null) ?? (epRef ? { code: epRef.code, msg: epRef.message } : null) ?? (doc?.scope && !scl ? { code: 'ParameterRequired', msg: 'Pick a member cluster.' } : null));
   const found = $derived(srcFound(src));
+  // the endpoint's own error shows once something is typed there; an empty endpoint is told by the step's Fix this line
+  const epBad = $derived(!!bad && !!ep.trim());
   // Choices: once the endpoint has the shape the schema states, Pacto checks it (POST /api/block/plan, kind source), so a
   // host outside the installation's sources.allowedHosts is refused at its field with its code, not first at Review
+  // The plan also gives the document's intent digest, which the Code view names.
+  let choiceDigest = $state('');
   $effect(() => {
     const my = ++epSeq;
-    if (step !== 2 || !k || !doc?.ep || connectCheck(ep, doc.ep)) { epRef = null; return; }
+    void values;
+    if (step !== 2 || !k || (doc?.ep && connectCheck(ep, doc.ep))) { epRef = null; choiceDigest = ''; return; }
     // the endpoint's refusal: one at its path, or HostNotAllowed, which the plan may answer as a refused request
-    const at = 'values.' + doc.ep;
-    const mine = (rs: { code: string; path?: string; message: string }[]) => { if (my === epSeq) epRef = rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null; };
-    api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? []), (e) => mine(why(e)));
+    const at = 'values.' + (doc?.ep === 'account' ? 'account' : doc?.ep);
+    const mine = (rs: { code: string; path?: string; message: string }[], dig = '') => { if (my !== epSeq) return; choiceDigest = dig; epRef = doc?.ep ? rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null : null; };
+    api.blockPlan(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine(why(e)));
   });
   const values = $derived(k ? sourceDoc(k.id, p, members[0] || '') : {});
+  // the mockup's ap() on the flow: plan the connection, show what it reads, a person publishes
+  const spec = $derived(promptOf({ kind: 'data source', name: k ? k.t : 'a data source', goal: `Connect ${k ? k.t : 'a data source'} to Pacto`, payoff: k ? k.g : 'Pacto sees more of what runs', ev: [k ? (ep ? `endpoint ${ep}` : `source/${name}`) : 'pick a kind'], codes: bad ? [bad.code] : [], cmd: `pacto block plan source/${k ? name : '<type>'} --values-json '${JSON.stringify(values)}'`, mcp: 'pacto_block_plan (kind source), then pacto_block_publish', steps: ['Plan the connection with pacto_block_plan, kind source.', 'Show what Pacto will read and what changes for services.', 'A person publishes; credentials stay in the cluster.'] }));
   const setF = (t: EventTarget | null) => { const el = t as HTMLInputElement | HTMLSelectElement | null; if (el?.dataset?.f) location.hash = withQ(pathOf(), { [el.dataset.f]: el.value, page: '' }); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); setF(e.target); } };
   $effect(() => { void step; requestAnimationFrame(() => document.querySelector<HTMLElement>('#app h1')?.focus({ preventScroll: true })); });
@@ -56,6 +68,7 @@
   let plan = $state<BlockPlan | null>(null);
   let refusals = $state<{ code: string; path?: string; message: string }[]>([]);
   let busy = $state(false);
+  const code = $derived(k && step < 4 ? { ...connectCode(k.id, name, values), digest: (step === 3 ? plan?.intentDigest : choiceDigest) || undefined } : null);
   const change = () => ({ kind: 'source', name, values });
   const why = (e: unknown) => (e instanceof ApiError ? [{ code: e.code || String(e.status), message: e.message }] : [{ code: 'Unknown', message: (e as Error)?.message || 'Pacto did not answer' }]);
   let planned = '';
@@ -73,22 +86,22 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<a class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} onclick={(e) => bad && e.preventDefault()} aria-disabled={bad ? 'true' : undefined} aria-describedby={bad ? 'nav-why' : undefined}>{lbl}</a>{/if}<p class="nav-why" id="nav-why" role="status" hidden={!bad}>{bad ? `Fix this before you continue: ${bad.code}` : ''}</p></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<a class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} onclick={(e) => bad && e.preventDefault()} aria-disabled={bad ? 'true' : undefined} aria-describedby={bad ? 'nav-why' : undefined}>{lbl}</a>{/if}<AgentPrompt {spec} /><p class="nav-why" id="nav-why" role="status" hidden={!bad}>{bad ? `Fix this before you continue: ${bad.code}` : ''}</p></div>{/snippet}
 
-<Crumb parts={[['Data sources', '#/sources'], ['Connect a data source']]} /><div class="ph"><h1 tabindex="-1">Connect {k ? k.t : 'a data source'}</h1></div><p class="purpose">Pacto reads it, never writes to it; the connection is a signed declaration.</p>
+<Crumb parts={[['Data sources', '#/sources'], ['Connect a data source']]} /><div class="ph"><h1 tabindex="-1">Connect {k ? k.t : 'a data source'}</h1>{#if code}<span class="ph-actions"><CodeBtn {code} /></span>{/if}</div><p class="purpose">Pacto reads it, never writes to it; the connection is a signed declaration.</p>
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a></li>{/each}</ol>
 {#if done && k}
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {p.get('draft') ? `${k.t} waits for a person to accept it` : `${k.t} is connected`}</h2><p>{p.get('draft') ? 'Saved as a draft' : 'Published'} as <span class="mono aud-dig">{p.get('ref') || 'a signed source block'}</span>. Pacto reads it on its next snapshot.</p><div class="actions"><a class="btn primary" href="#/sources">Back to Data sources</a></div></section>
 {:else if step === 1 || !k}
   <section class="sec">{#if found.length}<h2 class="h4">Found around the installation</h2><div class="cards">{#each found as f (f.id + f.where)}<a class="dcard pick" href="#/sources/connect?kind={f.id}&step=2"><h3>{f.t}</h3><p>found {f.where ? `in cluster ${f.where}` : 'around the installation'}</p></a>{/each}</div>{/if}<h2 class="h4">Every kind</h2><div class="cards">{#each KINDS as x (x.id)}<a class="dcard pick" href="#/sources/connect?kind={x.id}&step=2"><h3>{x.t}</h3><p class="more">{x.g}</p></a>{/each}</div></section>{@render nav(null)}
 {:else if step === 2 && doc}
+  <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href="https://pacto.run/latest/building-blocks/#data-sources-are-source-blocks" target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="form scr" onchange={(e) => setF(e.target)} onkeydown={key}>
-    {#if doc.ep}<label class="fld"><span>Endpoint <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={bad ? 'true' : undefined}><small>Where Pacto reads it from; sets <span class="mono">{doc.ep}</span></small><p class="ferr" id="src-ep-e" hidden={!bad}>{#if bad}<b>{bad.code}</b> {bad.msg}{/if}</p></label>{/if}
-    <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" value={name} spellcheck="false" autocomplete="off"><small>The source's name in Pacto: lower-case letters, digits and dashes</small></label>
+    {#if doc.ep}<label class="fld"><span>Endpoint <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={epBad ? 'true' : undefined}><small>Where Pacto reads it from</small><p class="ferr" id="src-ep-e" hidden={!epBad}>{#if epBad && bad}<b>{bad.code}</b> {bad.msg}{/if}</p></label>{/if}
     {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}
-    {#each doc.f as [f, l, ph, sets, opts] (f)}<label class="fld"><span>{l} <b class="req" aria-hidden="true">*</b></span>{#if opts}<select data-f={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}<small>sets <span class="mono">{sets}</span></small></label>{/each}
+    {#each doc.f as [f, l, ph, sets, opts, opt] (f)}<label class="fld"><span>{l}{#if !opt} <b class="req" aria-hidden="true">*</b>{/if}</span>{#if opts}<select data-f={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}<small>sets <span class="mono">values.{sets}</span></small></label>{/each}
     {#if doc.token === true}<label class="fld"><span>Read as</span><select data-f="as"><option value="" selected={p.get('as') !== 'static'}>its own identity (federated, no key)</option><option value="static" selected={p.get('as') === 'static'}>a read-only token from a Secret reference</option></select></label>{/if}
     {#if doc.token === 'required' || (doc.token && p.get('as') === 'static')}<label class="fld"><span>Secret reference <b class="req" aria-hidden="true">*</b></span><input data-f="secret" value={p.get('secret') ?? ''} placeholder="secret-name/key" spellcheck="false" autocomplete="off"><small>Pacto reads the Secret in the cluster; the token never passes through Pacto's UI or an agent</small></label>{/if}
   </div>
@@ -99,6 +112,6 @@
     {#if bad}<div class="callout err" role="alert"><b class="mono">{bad.code}</b> {bad.msg} <a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></div>
     {:else if busy && !plan}<p class="more" role="status">Pacto is checking the connection…</p>
     {:else if refusals.length}<div class="callout err" role="alert"><b>Pacto refused the connection.</b><ul class="rows">{#each refusals as r, i (i)}<li><span class="t1"><b class="mono">{r.code}</b> {r.message}</span></li>{/each}</ul><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></div>
-    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its digest. No Git commit.</p>{#if plan.needsPerson?.length}<p class="more">A person clears {plan.needsPerson.join(', ')} before it applies.</p>{/if}<div class="actions"><button type="button" class="btn primary" data-srcpub="1" disabled={busy} onclick={publish}>Publish</button></div>{/if}
+    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if plan.needsPerson?.length}<p class="more">A person clears {plan.needsPerson.join(', ')} before it applies.</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a></div>{/if}
   </section>{@render nav(null)}
 {/if}
