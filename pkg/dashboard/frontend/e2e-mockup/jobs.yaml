@@ -454,11 +454,12 @@ jobs:
     checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element'
     routes: [delivery]
     real: 'kept as is: __liveTick(changed) is a product test hook (live store); the pre-fix self-check runs only where PRE exists'
-  - job: gate-overlap
-    file: gate-overlap.mjs
+  - job: dlv-gate-layout
+    file: dlv-gate-layout.mjs
     class: data-bound
-    checks: 'no two gate chips intersect on any Delivery route and ladder variant, at five widths'
+    checks: 'nothing overlaps on the Delivery map (gates, folded gate chips, counters, environment cards, legend) and every marker sits on its own ladder line: 1, 4 and 40 ladders at 1440 and 390, on first load, after a change moves, is held and a ladder is added, after a reload and after Back and Forward; every org and ladder variant at five widths'
     routes: [delivery]
+    real: 'REAL=1: the ladders and the changes come through the engine serve seam (the environments read rewritten, __liveTick(true) re-reads it); one org, no variants'
   - job: offcard-layout
     file: offcard-layout.mjs
     class: generic

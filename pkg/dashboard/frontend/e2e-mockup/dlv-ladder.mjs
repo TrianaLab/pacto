@@ -19,7 +19,7 @@ for (const org of ['', 'large']) for (const [w, h] of [[1440, 900], [390, 844]])
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); const tag = `${org || 'default'} ${w}`;
   await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900);
   ok(await p.locator('#lm-host .lm-n[data-env]').count() === await p.evaluate(() => new Set([...document.querySelectorAll('#lm-host .lm-n[data-env]')].map((x) => x.dataset.env)).size), `${tag} shared environments drawn once`);
-  ok(await p.locator('#lm-host .lm-port').count() === await p.evaluate(() => new Set(orgLadder().ladders.flatMap((l) => l.path.slice(1).map((v, i) => `${l.path[i]}>${v}`))).size), `${tag} one gate marker per connection`);
+  ok(await p.evaluate(() => new Set([...document.querySelectorAll('#lm-host .lm-port')].map((e) => e.dataset.edge)).size) === await p.evaluate(() => new Set(orgLadder().ladders.flatMap((l) => l.path.slice(1).map((v, i) => `${l.path[i]}>${v}`))).size), `${tag} every connection draws its gates (one marker per ladder on it, one chip per step)`);
   ok(await noX(p), `${tag} no horizontal scroll`);
   await p.locator(`#lm-host .mt-lb[data-mhl="${C.lad}"]`).click(); await p.waitForTimeout(700);
   ok(new RegExp('focus=' + rx(encodeURIComponent('ladder:' + C.lad))).test(await p.evaluate(() => location.hash)), `${tag} the ${C.lad} legend entry zooms to that ladder`);

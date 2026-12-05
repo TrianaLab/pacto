@@ -16,14 +16,14 @@ for (const [w, h] of ENV.REAL ? [] : [[1440, 900], [390, 844]]) {
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900);
   const names = await p.$$eval(w > 700 ? '#lm-host .lm-nb' : '#lm-host .mt-list .mt-sb b, #lm-host .lm-nb[data-envd]', (x) => x.map((e) => e.textContent)); ok(names.slice().sort().join(',') === 'Temporary,batch-soak,build,integration,partner-uat,pre-prod,prod,prod-canary' && names.indexOf('build') < names.indexOf('integration') && names.indexOf('prod-canary') < names.indexOf('prod'), `${w} environments from data, stations in promotion order: ${names}`);
-  ok(await p.locator('#lm-host .lm-port').count() === 8 && await p.locator('#lm-host .mt-leg .mt-lb').count() === 3, `${w} 8 connections over 3 ladders (branch at integration, merge into prod)`);
+  ok(await p.evaluate(() => new Set([...document.querySelectorAll('#lm-host .lm-port')].map((e) => e.dataset.edge)).size) === 8 && await p.locator('#lm-host .mt-leg .mt-lb').count() === 3, `${w} 8 connections over 3 ladders (branch at integration, merge into prod)`);
   ok(await noX(p), `${w} no horizontal scroll anywhere`);
   const prod = p.locator('#lm-host [data-env="prod"]'); if (w > 700) { const lab = await prod.locator('.lm-dots').getAttribute('aria-label');
   ok(/60 targets: 52 current, 5 rolling, 2 held, 1 unknown/.test(lab), `${w} prod dots summarise: ${lab}`);
   ok(await prod.locator('.lmd').count() === 60 && await prod.locator('.lm-dg').count() === 4, `${w} 60 dots in 4 groups (3 + folded)`);
   ok(await prod.locator('.lmd-got').count() === 12, `${w} wave progress: 12 dots filled`);
   ok(await prod.locator('.lmd-held').count() === 2 && await prod.locator('.lmd-unknown').count() === 1, `${w} held and unknown targets marked`);
-  const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"] .lm-g').allTextContents(); ok(gates.join(',') === 'impact,readiness 70,person,waves', `${w} gates on the arrow into prod: ${gates}`); }
+  const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"]:not(.mt-sfold)').first().locator('.lm-g').allTextContents(); ok(gates.join(',') === 'impact,readiness 70,person,waves', `${w} gates on the arrow into prod: ${gates}`); }
   await p.locator('#lm-host [data-mst="prod"]:visible').first().click(); await p.waitForTimeout(600); ok(/focus=env%3Aprod/.test(await p.evaluate(() => location.hash)), `${w} prod zooms in on the map`); const dlg = p.locator('#lm-host .mt-card');
   ok(await dlg.locator('.envc').count() === 60, `${w} details: 60 targets`); ok((await dlg.locator('.envg h4').allTextContents()).some((t) => /region/.test(t)), `${w} grouped by region`);
   await dlg.locator('[data-envf]').fill('tenant-g'); await p.waitForTimeout(150); const shown = await dlg.locator('.envc:visible').allTextContents(); ok(shown.length >= 1 && shown.every((t) => /tenant-g/.test(t)), `${w} filter narrows to ${shown.length}`);
@@ -50,7 +50,7 @@ for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
     ok(new RegExp(`^${R.envs.length} targets?: `).test(lab) && ['current', 'held', 'unknown'].every((st) => !n(st) || lab.includes(`${n(st)} ${st}`)), `${w} prod dots summarise the read: ${lab}`);
     ok(await prod.locator('.lmd').count() === R.envs.length && await prod.locator('.lmd-held').count() === n('held') && await prod.locator('.lmd-unknown').count() === n('unknown'), `${w} one dot per target, held and unknown marked (${R.envs.length}, ${n('held')} held, ${n('unknown')} unknown)`);
     const lead = M.toks.find((t) => t.k === M.rungs.indexOf(R) && t.at === 'n' && t.prog && t.prog.total === R.envs.length); ok(await prod.locator('.lmd-got').count() === (lead ? lead.prog.done : 0), `${w} rollout progress: ${lead ? lead.prog.done : 0} dots filled`);
-    const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"] .lm-g').allTextContents(); const lg = M.ladders.find((l) => l.gates['prod-canary>prod']).gates['prod-canary>prod'].map((g) => g.label);
+    const gates = await p.locator('#lm-host .lm-port[data-edge="prod-canary>prod"]:not(.mt-sfold)').first().locator('.lm-g').allTextContents(); const lg = M.ladders.find((l) => l.gates['prod-canary>prod']).gates['prod-canary>prod'].map((g) => g.label);
     ok(gates.length > 0 && gates.join() === lg.join(), `${w} gates on the arrow into prod, as read: ${gates}`); }
   await p.locator('#lm-host [data-mst="prod"]:visible').first().click(); await p.waitForTimeout(600); ok(/focus=env%3Aprod/.test(await p.evaluate(() => location.hash)), `${w} prod zooms in on the map`); const dlg = p.locator('#lm-host .mt-card');
   ok(await dlg.locator('.envc').count() === R.envs.length, `${w} details: ${R.envs.length} targets`);
