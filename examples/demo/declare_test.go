@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/inferredcontract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // declareDemo is the demo's dashboard with its in-memory declarer, signed in
@@ -252,7 +253,7 @@ func TestDemoDeclarerPlansNoAcceptance(t *testing.T) {
 	if o := d.AcceptOffer(nil, ""); o.Signing.Mode != "none" || o.SignTicket != "" {
 		t.Fatalf("%+v", o)
 	}
-	if a, err := d.AcceptRanges(nil, dashboard.AcceptTarget{}, dashboard.AcceptExecuteInput{}); err != nil || a.Refusal == nil {
+	if a, err := d.AcceptRanges(nil, dashboard.AcceptTarget{Key: "orders"}, dashboard.AcceptExecuteInput{}); err != nil || a.Refusal == nil || a.Refusal.Code != refusal.AcceptNothingProposed {
 		t.Fatalf("%+v %v", a, err)
 	}
 }

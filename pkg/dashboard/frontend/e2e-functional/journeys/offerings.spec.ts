@@ -1,6 +1,6 @@
 // Offerings and golden paths: request an offering with edited values, accept an inferred one, author and retire,
 // create a service from a golden path, accept a template (#600 M12b; use-cases.yaml UC-OFFER-*, UC-GP-*).
-import { test, expect, open, view, title, api, known, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
+import { test, expect, open, view, title, api, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
 
 const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: the mockup's postgresql)
 const INFERRED = 'xbucket'; // the inferred offering waiting for review (names.mjs: kafka-topic)
@@ -33,12 +33,10 @@ test.describe('UC-OFFER-REQUEST', () => {
     await open(page, '#/offerings/no-such-offering-e2e/create?step=1');
     await expect(view(page)).toContainText('No offering named no-such-offering-e2e');
     await open(page, `#/offerings/${OFFER}/create?step=1`);
-    await known('D-02.3', async () => {
-      const n = view(page).locator('fieldset.ci-envv input[type=number]').first();
-      await expect(n).toBeEnabled({ timeout: 3000 });
-      await n.fill('999999'); await n.blur();
-      await expect(view(page).locator('[data-code], [role=alert], .refusal').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most/i);
-    });
+    const n = view(page).locator('fieldset.ci-envv input[type=number]').first();
+    await expect(n).toBeEnabled({ timeout: 3000 });
+    await n.fill('999999'); await n.blur();
+    await expect(view(page).locator('fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most/i);
   });
 });
 
@@ -69,8 +67,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, `#/offerings/${OFFER}`);
     await act(page, 'Delete offering');
     const d = page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
-    await known('D-04.1', async () => expect(d, 'Delete offering opens a confirm').toBeVisible({ timeout: 3000 }));
-    await known('D-04.2', async () => expect(d, 'the confirm names its impact').toContainText(/consumer|uses|affect|impact|cannot|refus/i, { timeout: 3000 }));
+    await expect(d, 'Delete offering opens a confirm').toBeVisible({ timeout: 3000 });
+    await expect(d, 'the confirm names its impact').toContainText(/consumer|uses|affect|impact|cannot|refus/i, { timeout: 3000 });
     await open(page, `#/offerings/${OFFER}`);
     await act(page, 'Retire offering');
     await expect(d, 'Retire offering opens a confirm').toBeVisible({ timeout: 3000 });

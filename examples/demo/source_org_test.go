@@ -157,7 +157,7 @@ func checkFeedAndWins(t *testing.T, h http.Handler) {
 // checkOrgAudit: Audit events on services, sources and clusters.
 func checkOrgAudit(t *testing.T, q *fleet.Query) {
 	t.Helper()
-	rd, _ := demoAudit(time.Now(), auditServices(q), orgAudit(q)...)
+	rd, _ := demoAudit(time.Now(), auditServices(q), auditVersions(q), orgAudit(q)...)
 	for _, o := range []string{"payments-reconciler", "k8s-production", "teams-registry", "eu-prod"} {
 		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
 		if err != nil || p.Total == 0 {

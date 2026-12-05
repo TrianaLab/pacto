@@ -237,7 +237,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Blocks = d.blockKernel(svc)
 			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
-			opts.Outside = members.outside()
+			opts.Outside = withAgentContext(members.outside())
 			opts.ClusterJoins = identity.clusterJoins(joins)
 			opts.ClusterInstall = dashboardInstall(d, clusterCfg, det.detected, fopts.ClusterJoins, joins)
 			mcpLine, err := mountDashboardMCP(v, svc, version, repos, identity, managerFleetProvider(mgr), fopts.Provenance, d, &opts)

@@ -7,6 +7,8 @@
   import { countOf, formatCount } from '../lib/format.ts';
   import { andList, timeLabel } from '../lib/delivery.ts';
   import RefusalNotice from './RefusalNotice.svelte';
+  import Button from '../lib/primitives/Button.svelte';
+  import SearchField from '../lib/primitives/SearchField.svelte';
 
   // The Delivery view's Adoption block (511-S9): one figure per application that
   // declares delivery from its signed OCI bundle, or whose switch back is under
@@ -59,12 +61,12 @@
       <p class="t-body-2 ab-partial" data-testid="adoption-unlisted">Partial: you may not list {andList(data.unlisted ?? [], 5)}, so their applications are left out.</p>
     {/if}
     <div class="ab-tools">
-      <button type="button" class="btn btn-sm" aria-expanded={table} onclick={() => (table = !table)} data-testid="adoption-table-toggle">Search / table view</button>
+      <Button size="sm" aria-expanded={table} onclick={() => (table = !table)} data-testid="adoption-table-toggle">Search / table view</Button>
       <span class="t-meta">as of {timeLabel(data?.asOf)}</span>
-      <span aria-live="polite">{#if pending}<button type="button" class="btn btn-sm btn-primary" onclick={apply} data-testid="adoption-updates">{countOf(pending, 'update')} · Apply</button>{/if}</span>
+      <span aria-live="polite">{#if pending}<Button size="sm" variant="primary" onclick={apply} data-testid="adoption-updates">{countOf(pending, 'update')} · Apply</Button>{/if}</span>
     </div>
     {#if table}
-      <label class="ab-search">Search <input type="search" bind:value={q} data-testid="adoption-search" /></label>
+      <label class="ab-search">Search <SearchField bind:value={q} placeholder="" testid="adoption-search" /></label>
       <div class="ab-scroll">
         <table class="ab-table" data-testid="adoption-table">
           <caption class="visually-hidden">Applications on OCIOps or reverting</caption>
@@ -102,7 +104,7 @@
       </ul>
     {/if}
     {#if next}
-      <button type="button" class="btn btn-sm" disabled={loadingMore} onclick={loadMore} data-testid="adoption-more">Show more of {formatCount(data?.total ?? 0)}</button>
+      <Button size="sm" disabled={loadingMore} onclick={loadMore} data-testid="adoption-more">Show more of {formatCount(data?.total ?? 0)}</Button>
     {/if}
   </details>
 {/if}

@@ -99,6 +99,9 @@ type DeliveryError struct {
 	Differs string `json:"differs,omitempty" doc:"On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both, or cause); empty when something else moved"`
 	// Refusals is, on a refused block plan, every refusal the plan holds.
 	Refusals []refusal.Refusal `json:"refusals,omitempty" doc:"On a refused block plan: every refusal the plan holds, this one first, as pacto block plan and pacto_block_plan answer them"`
+	// Impact is, on a removal refused because something uses the block,
+	// each place that uses it, as the refusal counts them.
+	Impact []string `json:"impact,omitempty" doc:"On a removal refused because the block is in use: each place that uses it, the ones the refusal counts"`
 }
 
 func (e *DeliveryError) Error() string { return string(e.Code) + ": " + e.Detail }

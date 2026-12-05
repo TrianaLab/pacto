@@ -13,7 +13,8 @@ export const actions: { plan: (id: string) => Promise<ActionPlan | null>; confir
 };
 
 export async function actionSpec(id: string): Promise<ActionPlan> {
-  return (await actions.plan(id)) ?? { title: id, plan: [], impact: '', why: '', signed: false, done: 'Done' };
+  // an action no data layer plans is titled in words, never by its raw id (approve:<namespace>/<name>)
+  return (await actions.plan(id)) ?? { title: 'Pacto has no plan for this action', plan: [], impact: '', why: 'Pacto read nothing that plans it, so nothing is asked. Open it from Delivery, where Pacto reads it.', signed: false, done: 'Done' };
 }
 
 export async function openAct(id: string) {

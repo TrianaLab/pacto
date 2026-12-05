@@ -617,3 +617,17 @@ func TestDashboardMCPServesSubscriptions(t *testing.T) {
 		expect(t, err == nil && len(res.Resources) >= 4, "%s resources: %v %+v", token, err, res)
 	}
 }
+
+func TestDashboardServesAgentContext(t *testing.T) {
+	out := withAgentContext(nil)
+	mux := http.NewServeMux()
+	for p, h := range out {
+		mux.Handle(p, h)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
+	served, _ := pactomcp.ServedOver("http")
+	if rec.Code != http.StatusOK || rec.Body.String() != pactomcp.AgentContext(served) {
+		t.Fatalf("GET /llms.txt: %d %.80q", rec.Code, rec.Body.String())
+	}
+}

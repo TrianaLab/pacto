@@ -167,7 +167,7 @@ func TestCloudInventoryRowOffWithoutIdentity(t *testing.T) {
 func TestCloudInventoryRowOffNamesOptIn(t *testing.T) {
 	e := CloudInventoryEntry("off", "aws identity arn:aws:iam::1:role/pacto", "", true, nil)
 	if e.Kind != "cloud-inventory" || e.Value != "off" || e.Completeness != Unknown ||
-		!strings.Contains(e.Reason, "controller.cloudInventory") || !strings.Contains(e.Reason, "arn:aws:iam::1:role/pacto") ||
+		!strings.Contains(e.Reason, "cloud inventory is off") || strings.Contains(e.Reason, "controller.") || !strings.Contains(e.Reason, "arn:aws:iam::1:role/pacto") ||
 		!strings.Contains(e.Hint, "--set controller.cloudInventory=") {
 		t.Errorf("off with an identity = %+v", e)
 	}
