@@ -179,11 +179,13 @@ test.describe('UC-ADD-CLUSTER', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
-    // the Choices a person fills (an endpoint under the demo's allowed hosts and Argo CD's default project): the port
-    // invents no endpoint where the mockup prefills one
-    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example&project=default');
+    // the Choices a person fills (an endpoint under the demo's allowed hosts): the port invents no endpoint where the
+    // mockup prefills one
+    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example');
     await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
-    await expect(view(page).getByRole('button', { name: /^Publish/ }).first(), 'Publish is there and enabled').toBeEnabled({ timeout: 3000 });
+    const pub = view(page).getByRole('link', { name: /^Publish/ }).first();
+    await expect(pub, 'Publish is there').toBeVisible({ timeout: 3000 });
+    await expect(pub, 'and enabled').not.toHaveAttribute('aria-disabled', 'true');
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
     await open(page, '#/sources/connect?kind=argocd&step=2');
@@ -378,7 +380,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
     expect(kinds && side, 'the page and the sidebar both count sources').toBeTruthy();
     expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
     expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
-    await known('D-232', async () => expect(side?.slice(1), 'the sidebar counts what the page counts').toEqual(kinds?.slice(1)));
+    await expect.poll(async () => (await page.locator('nav, aside').filter({ hasText: 'Data sources' }).first().innerText()).match(/(\d+) of (\d+)/)?.slice(1), { message: 'the sidebar counts what the page counts', timeout: 5000 }).toEqual(kinds?.slice(1));
   });
 });
 

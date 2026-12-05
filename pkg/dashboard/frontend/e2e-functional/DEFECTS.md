@@ -52,7 +52,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-94 | offerings | The request form has no "Environments: <env> ▾" picker. | asym offering-create |
 | D-95 | welcome | First run has no "Why?" explainer. | asym welcome |
 | D-96 | audit | The audit log has an extra "Copy digest" button per row. | asym audit (extra) |
-| D-99 | sources | Data sources: OpenCost is an "arrives with OpenCost" row; the mockup's "OpenCost · on N of N clusters" is missing. | asym sources, sources-connect |
 | D-100 | contracts | Contract, revision and compare differ from the mockup after the fix lines merged: the "Accepted ranges and breaks" summary counts breaks without the number, there is no "Copy https://" evidence button and no "Last breaking" link, the dependency list adds "objectstore" and "redis" satisfied rows, and "Signed by" redraws the page where the mockup filters in place. | asym contract, revision, compare (M10c) |
 | D-102 | owners | The owner page adds team relation links ("receipts", "payments") and a "Confirm placement" decision for receipts' held raise (the wave-8 demo data) that the mockup does not draw; its inline decisions name the demo's seven held changes ("Approve: <digest> on Stage ...") where the mockup names its own ("Approve: X promotes on its own; Y stays gated"). | asym owner (M10c) |
 | D-103 | detail pages | Some lists page or draw record rows where the mockup does not: the service page's Previous/Next page buttons and its record rows, the domain page's record rows and the Build code view's record rows. | asym service, domain, build-code (M10c) |
@@ -110,7 +109,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-205 | sources | The source and cluster inspectors and the touched lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [catalog-25, catalog-26, catalog-27, catalog-29] | crawl; asym |
 | D-206 | metrics | Metrics, its runs and the cost lens: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [metrics-06, metrics-09, metrics-08] | crawl; asym |
 | D-219 | contracts | An infrastructure claim shows "phase unknown": no provider in the demo reports a provisioning phase for payments-reconciler's claims (the digest it is pinned to is shown) [contracts-30]. | invariants UC-CONTRACT happy |
-| D-232 | sources | The sidebar's Data sources count ("18 of 20", sources that answered) counts other units than the page's "8 of 12 kinds connected" [catalog-28]. | audit UC-CONNECT-SOURCE edge |
 | D-242 | home | On the Names level some service dots are drawn with no name beside, above or under them [home-16]. | audit UC-MAP edge |
 | D-244 | home | Grouped by Team and fitted, some team bubbles draw only a count, with their title missing or cut [home-18]. | audit UC-MAP edge |
 
@@ -174,6 +172,7 @@ a finding a journey title names that is neither in a row nor here.
 - [metrics-07] Every percentage on Metrics agrees with its fraction: audit `[UC-METRICS] edge: every percentage agrees with the fraction beside it`.
 - [catalog-16] Publishing from a golden path declares the service and its Download zip downloads: audit `[UC-GP-CREATE] happy: publish from the golden path, then the zip downloads and the result survives a reload`.
 - [catalog-21] An endpoint outside the allowed hosts is refused at its field with HostNotAllowed: audit `[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code`.
+- [catalog-28] The sidebar's Data sources count and the page's count one unit, kinds connected of every kind: audit `[UC-CONNECT-SOURCE] edge: the source inspectors read as sentences and count one unit`.
 - [catalog-07] Every offering card can be requested or reviewed: audit `[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed`.
 - [metrics-12] The publish-to-promotion chart has an hours axis: audit `[UC-METRICS] edge: the publish-to-promotion chart has an axis`.
 - [metrics-15] The table view covers every change the chart counts: invariants `[UC-METRICS] edge: the table view covers every change the chart counts`.

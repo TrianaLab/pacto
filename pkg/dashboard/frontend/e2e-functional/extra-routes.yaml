@@ -32,11 +32,12 @@ routes:
   - { id: x-request-step4, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=4', dashboard: '#/offerings/postgresql/create?step=4' }
   - { id: x-request-step5, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=5', dashboard: '#/offerings/postgresql/create?step=5' }
   - { id: x-request-step6, uc: UC-OFFER-REQUEST, mock: '#/offerings/postgresql/create?step=6', dashboard: '#/offerings/postgresql/create?step=6' }
-  # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster
-  - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=argocd&step=2', dashboard: '#/sources/connect?kind=argocd&step=2' }
-  - { id: x-connect-argocd3, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=argocd&step=3', dashboard: '#/sources/connect?kind=argocd&step=3' }
+  # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The mockup prefills
+  # each Connect endpoint; the port invents none, so its flows open with the endpoint a person typed (the same state)
+  - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=argocd&step=2', dashboard: '#/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }
+  - { id: x-connect-argocd3, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=argocd&step=3', dashboard: '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example' }
   - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=k8s&step=2', dashboard: '#/sources/connect?kind=k8s&step=2' }
-  - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=cloud&step=2', dashboard: '#/sources/connect?kind=cloud&step=2' }
+  - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, mock: '#/sources/connect?kind=cloud&step=2', dashboard: '#/sources/connect?kind=cloud&step=2&ep=aws%3A123456789012' }
   - { id: x-sources-crossplane, uc: UC-CONNECT-SOURCE, mock: '#/sources?focus=src:crossplane', dashboard: '#/sources?focus=src:crossplane' }
   - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, mock: '#/sources?focus=src:cl:eu-prod', dashboard: '#/sources?focus=src:cl:production' }
   - { id: x-sources-touched, uc: UC-ADD-CLUSTER, mock: '#/sources?lens=touched', dashboard: '#/sources?lens=touched' }
