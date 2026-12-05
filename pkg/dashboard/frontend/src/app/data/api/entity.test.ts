@@ -1,6 +1,7 @@
 // The entity pages (#600, phase M5): one truth per kind (the strip, the page header and the body read the same statusOf
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode, evidenceOf, winsOf } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
@@ -408,7 +409,7 @@ describe('the mockup frame on every entity page', () => {
     expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
   });
 
-  it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Declare it', () => {
+  it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Declare it', async () => {
     history.replaceState(null, '', '#/services/legacy-billing?declare=1&drafts=1');
     const d = { meta, entity: { kind: 'service', key: 'k8s:x/shop/Deployment/legacy-billing', label: 'legacy-billing', declaration: 'inferred' }, service: { sources: { items: [] } } };
     const declare = { plan: { version: '0.1.0', intentDigest: 'i', ranges: [], contract: { text: 'service: {}' } }, signing: { mode: 'fresh-login' }, write: { available: true }, drafts: [{ tag: 'draft-3', digest: 'sha256:d', signed: true, state: 'open', asker: { subject: 'bob@acme.io' } }], draftsTotal: 1 };
@@ -417,6 +418,20 @@ describe('the mockup frame on every entity page', () => {
     const b = btns();
     for (const a of ['Declare legacy-billing 0.1.0', 'Save draft', 'Accept', 'Declare it', 'Withdraw draft']) expect(b).toContain(a);
     expect(heads()).toContain('Audit log about legacy-billing');
+    unmount(app);
+    // Edit a draft (M13c2): it loads into Declare this service, and Save draft saves a new draft that supersedes it
+    const declared = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ plan: declare.plan } as never);
+    const accepted = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (body) => ((body as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4' } : {}) as never);
+    app = mount(ViewInferred, { target: document.body, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
+    flushSync();
+    document.querySelector<HTMLButtonElement>('[data-draftedit="draft-3"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-draftedit="draft-3"]')!.getAttribute('aria-pressed')).toBe('true'));
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Save draft')!.click();
+    await vi.waitFor(() => expect(accepted).toHaveBeenCalledTimes(2));
+    expect(accepted.mock.calls.map((c) => (c[0] as { mode: string }).mode)).toEqual(['draft', 'withdraw']);
+    expect(accepted.mock.calls[1][0]).toMatchObject({ fromDraft: { tag: 'draft-3', digest: 'sha256:d' } });
+    expect(ui.toast).toContain('It supersedes draft-3, now withdrawn.');
+    declared.mockRestore(); accepted.mockRestore();
   });
 
   it('contract: Compare two revisions opens the compare of the two picked; the Audit log is about the revision', () => {

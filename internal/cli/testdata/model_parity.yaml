@@ -476,7 +476,10 @@ crud:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: a saved draft is immutable; no Edit opens it prefilled and saves the change as a new draft that supersedes it"
+      # a saved draft is immutable: Edit loads it into Declare this service and Save draft saves the change as a new
+      # draft, then withdraws the one it supersedes
+      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
+      pending: "M13c3: no journey edits a draft and saves the one that supersedes it"
     delete:
       api: fleet-declare
       mcp: pacto_block_plan
