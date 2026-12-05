@@ -15,7 +15,6 @@ import (
 	"testing"
 	"testing/fstest"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
@@ -168,7 +167,7 @@ func TestMismatchesThroughAdapter(t *testing.T) {
 
 // adapterYAML is an aws-rds adapter's producers file over the testdata XRD:
 // it renames storageGB with a format, composes RDS instances and Secrets,
-// and projects the platform's username as the canonical user.
+// and reads the platform's username as the canonical user.
 const adapterYAML = `producer: oci://ghcr.io/acme/crossplane/postgresql-aws-rds@sha256:3333333333333333333333333333333333333333333333333333333333333333
 target: {apiVersion: database.acme.io/v1beta1, kind: PostgreSQLInstance}
 classes: {small: postgresql-aws-rds-small}
@@ -227,14 +226,12 @@ func (e *adapterEnv) throughAdapter(adapter func() (*contract.Bundle, error)) de
 // TestRunnerRendersThroughThePulledAdapter: the runner pulls the adapter
 // bundle by the digest the intent pins and renders through it; once Ready
 // the report lists a drifted extension but never the writeOnly one, names
-// a composed kind outside the adapter's creates, and names the Pacto-owned
-// projection Secret, which holds the canonical keys and is owned by the XR.
+// a composed kind outside the adapter's creates and the XR's own
+// connection Secret. The adapter writes no Secret: the consumer reads the
+// platform's keys through the keyMap (delivery.ConnectionPatch).
 func TestRunnerRendersThroughThePulledAdapter(t *testing.T) {
 	name := change("").Name
-	platform := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
-		"metadata": map[string]any{"name": "pg-platform-conn", "namespace": "team-billing"},
-		"data":     map[string]any{"host": "aG9zdA==", "username": "dXNlcg==", "port": "NTQzMg=="}}}
-	e := newAdapterEnv(t, platform)
+	e := newAdapterEnv(t)
 	p := e.throughAdapter(func() (*contract.Bundle, error) { return adapterBundle(ifaceRef), nil })
 	// The platform's Composition composes an instance and a ConfigMap, names
 	// its Secret in status, keeps no password in spec and runs another class.
@@ -244,10 +241,8 @@ func TestRunnerRendersThroughThePulledAdapter(t *testing.T) {
 			return true, nil, err
 		}
 		o := u.(*unstructured.Unstructured).DeepCopy()
-		o.SetUID("xr-uid")
 		_ = unstructured.SetNestedSlice(o.Object, []any{map[string]any{"apiVersion": "rds.aws.upbound.io/v1beta1", "kind": "Instance", "name": "db"},
 			map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "c"}}, "spec", "crossplane", "resourceRefs")
-		_ = unstructured.SetNestedField(o.Object, "pg-platform-conn", "status", "secretName")
 		unstructured.RemoveNestedField(o.Object, "spec", "extensions", "awsRds", "password")
 		_ = unstructured.SetNestedField(o.Object, "db.t4g.micro", "spec", "extensions", "awsRds", "instanceClass")
 		return true, o, nil
@@ -262,50 +257,12 @@ func TestRunnerRendersThroughThePulledAdapter(t *testing.T) {
 	if !slices.Equal(got.Mismatches, []string{"extensions.awsRds.instanceClass", "resources.ConfigMap"}) || !e.logged("ProducerResourceNotAllowed") {
 		t.Fatalf("report %+v", got)
 	}
-	if got.ConnectionSecret != name+projectionSuffix {
+	if got.ConnectionSecret != name {
 		t.Fatalf("connection Secret %q", got.ConnectionSecret)
 	}
-	sec, err := e.dyn.Resource(secretsGVR).Namespace("team-billing").Get(t.Context(), name+projectionSuffix, metav1.GetOptions{})
-	must(t, err)
-	data, _, _ := unstructured.NestedStringMap(sec.Object, "data")
-	owners := sec.GetOwnerReferences()
-	if len(data) != 2 || data["user"] != "dXNlcg==" || data["host"] != "aG9zdA==" ||
-		len(owners) != 1 || owners[0].Kind != "PostgreSQLInstance" || owners[0].Name != name || owners[0].UID != "xr-uid" || !*owners[0].Controller {
-		t.Fatalf("projection %v owners %v", data, owners)
-	}
-}
-
-// TestProjectionRefusals: a missing platform Secret or key, or a Secret of
-// the projection's name the XR does not own, is why nothing is written; an
-// adapter with no keyMap projects nothing.
-func TestProjectionRefusals(t *testing.T) {
-	ad := &adapterSchema{binding: producer.Binding{Outputs: producer.Outputs{Keys: []string{"user"}, KeyMap: map[string]string{"user": "username"}}}}
-	xr := &unstructured.Unstructured{Object: map[string]any{}}
-	xr.SetName("db")
-	xr.SetNamespace("team-billing")
-	xr.SetUID("xr-uid")
-	secret := func(name string, data map[string]any) *unstructured.Unstructured {
-		return &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
-			"metadata": map[string]any{"name": name, "namespace": "team-billing"}, "data": data}}
-	}
-	for want, objs := range map[string][]runtime.Object{
-		"does not exist":  nil,
-		"holds no key":    {secret("db", map[string]any{"user": "eA=="})},
-		"is not owned by": {secret("db", map[string]any{"username": "eA=="}), secret("db-conn", nil)},
-	} {
-		e := newAdapterEnv(t, objs...)
-		if name, why, err := e.runner.project(t.Context(), xr, ad); name != "" || err != nil || !strings.Contains(why, want) {
-			t.Errorf("%s: %q %q %v", want, name, why, err)
-		}
-	}
-	e := newAdapterEnv(t, secret("db", map[string]any{"username": "eA=="}))
-	if name, why, err := e.runner.project(t.Context(), xr, &adapterSchema{}); name != "" || why != "" || err != nil {
-		t.Fatal("an adapter with no keyMap projected")
-	}
-	// A second Ready refreshes the projection it owns.
-	for range 2 {
-		if name, why, err := e.runner.project(t.Context(), xr, ad); name != "db-conn" || why != "" || err != nil {
-			t.Fatalf("%q %q %v", name, why, err)
+	for _, a := range e.dyn.Actions() {
+		if a.GetResource().Resource == "secrets" {
+			t.Fatalf("the adapter touched a Secret: %v", a)
 		}
 	}
 }
@@ -384,33 +341,9 @@ func TestRenderThroughAdapterRefusals(t *testing.T) {
 	}
 }
 
-// TestProjectionReadErrors: a Secret read the API fails is an error to
-// retry, never a why.
-func TestProjectionReadErrors(t *testing.T) {
-	ad := &adapterSchema{binding: producer.Binding{Outputs: producer.Outputs{KeyMap: map[string]string{"user": "username"}}}}
-	xr := &unstructured.Unstructured{Object: map[string]any{}}
-	xr.SetName("db")
-	xr.SetNamespace("team-billing")
-	platform := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
-		"metadata": map[string]any{"name": "db", "namespace": "team-billing"}, "data": map[string]any{"username": "eA=="}}}
-	for _, failing := range []string{"db", "db-conn"} {
-		e := newAdapterEnv(t, platform)
-		e.dyn.PrependReactor("get", "secrets", func(a k8stesting.Action) (bool, runtime.Object, error) {
-			if a.(k8stesting.GetAction).GetName() == failing {
-				return true, nil, errors.New("apiserver down")
-			}
-			return false, nil, nil
-		})
-		if _, why, err := e.runner.project(t.Context(), xr, ad); err == nil || why != "" {
-			t.Errorf("%s: %q %v", failing, why, err)
-		}
-	}
-}
-
 // TestRunnerAdapterChangesItCannotApply: an intent that pins no adapter
-// digest, and a Ready XR whose platform Secret is missing, are reported
-// Insufficient with why; an adapter's identity output binds the workload's
-// ServiceAccount at its own field.
+// digest is reported Insufficient with why; an adapter's identity output
+// binds the workload's ServiceAccount at its own field.
 func TestRunnerAdapterChangesItCannotApply(t *testing.T) {
 	e := newAdapterEnv(t)
 	p := e.throughAdapter(func() (*contract.Bundle, error) { return adapterBundle(ifaceRef), nil })
@@ -419,14 +352,6 @@ func TestRunnerAdapterChangesItCannotApply(t *testing.T) {
 	e.push(e.key, p)
 	e.tick()
 	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("pins no digest of the adapter") {
-		t.Fatalf("reports %+v", r)
-	}
-
-	e = newAdapterEnv(t)
-	e.composing(map[string]any{"apiVersion": "rds.aws.upbound.io/v1beta1", "kind": "Instance", "name": "db"})
-	e.push(e.key, e.throughAdapter(func() (*contract.Bundle, error) { return adapterBundle(ifaceRef), nil }))
-	e.tick()
-	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("does not exist") || e.object() == nil {
 		t.Fatalf("reports %+v", r)
 	}
 

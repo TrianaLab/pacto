@@ -140,9 +140,6 @@ type outcome struct {
 	// cluster is, for an environment, the identity of the cluster it
 	// produced once Ready (nil while a status field is missing).
 	cluster *evidence.ProducedCluster
-	// secret is the Pacto-owned Secret holding the canonical connection
-	// keys, when the adapter renames them (outputs.keyMap).
-	secret string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -339,9 +336,6 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if o.phase == evidence.PhaseReady {
 		if o = r.ready(o, c, obj, sch, ad); o.why != "" {
 			return o, nil
-		}
-		if o.secret, o.why, err = r.project(ctx, obj, ad); o.why != "" || err != nil {
-			return o, err
 		}
 	}
 	observeCluster(&o, c, obj, p.Environment)
@@ -681,7 +675,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: cmp.Or(o.secret, c.ConnectionSecret), Cluster: o.cluster}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error
