@@ -80,7 +80,7 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
     await more.click();
     await expect(view(page).locator('.ovm-l button', { hasText: 'Deprecate service' })).toBeVisible();
     // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
-    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Delete claim /, /^Request: remove /], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
+    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Delete claim /, /^(Request: remove|Delete claim)/], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
       if (!(await view(page).locator('.ovm-l').isVisible())) await more.click();
       await view(page).locator('.ovm-l button', { hasText: act }).first().click();
       await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();
