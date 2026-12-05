@@ -1,6 +1,6 @@
 <script module lang="ts">
   // One thing a person can remove or retire from this page, and what uses it (the impact the dialog shows).
-  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean };
+  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean; version?: string };
 </script>
 
 <script lang="ts">
@@ -22,7 +22,8 @@
   let cur = $state<DelItem | null>(null);
   const cmd = (x: DelItem) => `pacto block plan --${/retire/i.test(x.verb) ? 'retire' : 'delete'} '${x.kind.replace(/ /g, '-')}/${x.name}'`;
   const kindOf = (x: DelItem) => x.kind.replace(/ /g, '-');
-  const change = (x: DelItem) => ({ kind: kindOf(x), name: x.name, action: (/retire/i.test(x.verb) ? 'retire' : 'delete') as 'retire' | 'delete' });
+  // a retire names the version it retires (the kernel refuses one with none, VersionRequired)
+  const change = (x: DelItem) => ({ kind: kindOf(x), name: x.name, ...(x.version && /retire/i.test(x.verb) ? { version: x.version } : {}), action: (/retire/i.test(x.verb) ? 'retire' : 'delete') as 'retire' | 'delete' });
   let plan = $state<BlockPlan | null>(null);
   let refusal = $state<{ code: string; message: string } | null>(null);
   let busy = $state(false);
@@ -54,7 +55,7 @@
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
   {:else if plan}<p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{plan?.declarations || cmd(x)}</pre></details>
-  <div class="actions">{#if !done}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
+  <div class="actions">{#if !done && !refusal}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
 
 {#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{#if copyRef}<button type="button" class="ovm-i" data-copyref={copyRef} onclick={copy}>Copy reference</button>{/if}{#if auditHref}<a class="ovm-i" href={auditHref}>Show in Audit log</a>{/if}{#each items as x (x.key)}<button type="button" class="ovm-i" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}</div></details>{/if}

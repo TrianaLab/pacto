@@ -254,7 +254,7 @@ async function keyOf(kind: 'offering' | 'service', name: string, extra: Record<s
 
 // A declared golden path for Create service: its detail (template, requirements, signature) and its own pacto.yaml when
 // the revision serves it, or null when no golden path has the name.
-// files are the bundle's other documents (its interface files) and digest the one its revision key pins, for Code.
+// files are the bundle's other documents (its docs) and digest the one its revision key pins, for Code.
 export type GoldenPath = { d: ServiceEntityDetail; contract: string; files?: CodeFile[]; digest?: string };
 export function goldenPath(name: string): Promise<GoldenPath | null> {
   return cached(`offerings:gp:${name}`, async () => {
@@ -264,10 +264,9 @@ export function goldenPath(name: string): Promise<GoldenPath | null> {
     if (d.entity.kind !== 'service' || !d.entity.template) return null;
     const rev = (d as ServiceEntityDetail).service.currentRevision?.key;
     const [doc, rd] = rev ? await Promise.all([api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null), api.fleetEntityDetail('revision', rev).catch(() => null)]) : [null, null];
-    // the interface files the revision names, or those its contract's interfaces point to when the detail lists none
-    const named = rd?.entity.kind === 'revision' ? ((rd as RevisionEntityDetail).revision.interfaces?.items ?? []).map((i) => (i as { ref?: string }).ref ?? '') : [];
-    const refs = [...new Set([...named, ...[...(doc?.document.content ?? '').matchAll(/^\s*ref:\s*(interfaces\/\S+)\s*$/gm)].map((m) => m[1])])].filter((x) => x && !/^[a-z]+:\/\//.test(x));
-    const files = (await Promise.all(refs.map((path) => api.fleetRevisionDocument(rev!, path).catch(() => null)))).flatMap((x) => (x ? [{ name: x.document.path, kind: 'interface', text: x.document.content }] : []));
+    // the bundle's documents the revision lists (the only files beside pacto.yaml the fleet serves), for Code
+    const refs = rd?.entity.kind === 'revision' ? (((rd as RevisionEntityDetail).revision as { docs?: { items?: { path: string }[] } }).docs?.items ?? []).map((x) => x.path) : [];
+    const files = (await Promise.all(refs.map((path) => api.fleetRevisionDocument(rev!, path).catch(() => null)))).flatMap((x) => (x ? [{ name: x.document.path, kind: 'document', text: x.document.content }] : []));
     return { d: d as ServiceEntityDetail, contract: doc?.document.content ?? '', files, digest: rev?.includes('@') ? rev.slice(rev.indexOf('@') + 1) : undefined };
   });
 }

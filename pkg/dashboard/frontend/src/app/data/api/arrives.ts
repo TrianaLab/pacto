@@ -483,10 +483,14 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
   if (a === 'build' && !b) {
-    const [map, cat] = await Promise.all([readMap(), readCatalog()]);
+    const [map, cat, prov] = await Promise.all([readMap(), readCatalog(), soft(Promise.resolve().then(() => api.fleetProviders()))]);
     // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
     if (!map && !cat) await readEnv();
-    return { map, cat };
+    // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane
+    // renders, Backstage and Grafana are linked); Argo CD is a source Pacto reads, listed under Data sources
+    // ponytail: a fixed family of product names; read a kind field once the providers API marks integrations
+    const ints = prov ? [...new Map((prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => [x.name, { name: x.name, usedFor: x.usedFor ?? [] }])).values()] : null;
+    return { map, cat, ints };
   }
   if (a === 'build' && b === 'new') {
     if (!CF_KINDS.includes(r.query.get('goal') || '')) { const [map, clusters] = await Promise.all([readMap(), readClusters()]); return { map, clusters }; }

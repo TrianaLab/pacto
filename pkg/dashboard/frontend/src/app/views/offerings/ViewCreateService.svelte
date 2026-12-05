@@ -28,7 +28,7 @@
   const t = $derived(gp?.d.service.template);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   const sig = $derived(sigOf(t?.signature?.status));
-  const del = $derived(gpDel(name, (t?.createdServices?.items ?? []).map((v) => v.label), t?.createdServices?.total));
+  const del = $derived(gpDel(name, (t?.createdServices?.items ?? []).map((v) => v.label), t?.createdServices?.total, gp?.d.service.currentRevision?.version ?? ""));
   const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
 
   let svc = $state('');

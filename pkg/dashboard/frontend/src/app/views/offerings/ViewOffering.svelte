@@ -49,7 +49,7 @@
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     : `${plural(d.consumers.total, 'service')} request it${d.hiddenConsumers ? ` and ${plural(d.hiddenConsumers, 'more')} you cannot see` : ''}; resources run in ${plural(envs.length, 'environment')}${d.availability.state === 'available' ? '' : `, availability ${d.availability.state}`}.`);
   const del = $derived<DelItem[]>(o ? [
-    { key: `retire-off:${o.n}`, label: 'Retire offering', verb: 'Retire', kind: 'offering', name: o.n, uses: ['teams can no longer start new requests', 'existing requests keep running and stay supported'], usesLabel: 'Impact' },
+    { key: `retire-off:${o.n}`, label: 'Retire offering', verb: 'Retire', kind: 'offering', name: o.n, version: o.v, uses: ['teams can no longer start new requests', 'existing requests keep running and stay supported'], usesLabel: 'Impact' },
     { key: `offering:${o.n}`, label: 'Delete offering', verb: 'Delete', kind: 'offering', name: o.n, uses: cs.map((c) => c.consumer.label), usesLabel: 'Services that request it' },
   ] : []);
   const pageN = $derived(+(route.query.get('page') ?? '') || 1);
