@@ -78,7 +78,11 @@ type ProvisionChange struct {
 	// +optional
 	Destructive bool `json:"destructive,omitempty" doc:"True for a delete, replace or shrink of a stateful offering: a person decides"`
 	// +kubebuilder:validation:Enum=Orphan;Delete
-	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete; Delete otherwise"`
+	// DeletionPolicy is Orphan for a stateful offering, whose data outlives
+	// a delete, and for an offering that adopts a workload that already
+	// runs (a wrapped workload or an observed producer), whatever its state
+	// type: a removal never deletes what Pacto adopted. Delete otherwise.
+	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise"`
 	// Wrap is manage on the update that moves a wrapped workload from
 	// observe-only to managed, planned only once the provider's newest
 	// verified report says its render matches what runs.
@@ -409,16 +413,24 @@ func offeringBinding(fsys fs.FS) (*producer.Binding, string) {
 	return &b, ""
 }
 
+// deletionPolicy is Orphan for a request whose data outlives a delete (a
+// stateful offering) or whose offering adopts a workload that already runs:
+// a removal never deletes what Pacto adopted, whatever the state type.
+// Delete otherwise.
+func deletionPolicy(r *request) string {
+	if r.stateful || r.binding.Adopted() {
+		return DeletionOrphan
+	}
+	return DeletionDelete
+}
+
 // classifyChange is the change from what one configuration asked for before
 // (old, nil for nothing) to what it asks for now (cur, nil for nothing), and
 // false when nothing changed.
 func classifyChange(old, cur *request) (ProvisionChange, bool) {
 	side := cmp.Or(cur, old)
 	c := ProvisionChange{Configuration: side.config, Offering: side.offering, OfferingRepository: side.repo,
-		OfferingDigest: side.digest, Class: side.class, Stateful: side.stateful, DeletionPolicy: DeletionDelete}
-	if c.Stateful {
-		c.DeletionPolicy = DeletionOrphan
-	}
+		OfferingDigest: side.digest, Class: side.class, Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
 	switch {
 	case old == nil:
 		c.Action = ProvisionCreate

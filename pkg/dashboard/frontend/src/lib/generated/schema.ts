@@ -3824,7 +3824,7 @@ export interface components {
             /** @description The consumer configuration that names the offering */
             configuration: string;
             /**
-             * @description Orphan for a stateful offering, whose data outlives a delete; Delete otherwise
+             * @description Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise
              * @enum {string}
              */
             deletionPolicy: "Orphan" | "Delete";
