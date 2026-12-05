@@ -954,6 +954,7 @@ api:
     "sbom.licenses": {today: "RevisionEntity", home: {page: revision, section: provenance}}
     "sbom.otherLicensed": {today: "RevisionEntity", home: {page: revision, section: provenance}}
     "sbom.packages": {today: "RevisionEntity / Software inventory", home: {page: revision, section: provenance}}
+    "sbom.version": {today: "RevisionEntity", home: {page: revision, section: provenance}}
     "service": {container: its fields have their own entries}
     "service.availability": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.availabilityProvenance": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
