@@ -71,7 +71,6 @@ asymmetry:
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs effect select:Add an environment to' }
   - { defect: D-184, finding: build-13 build-19, match: '^build-envs missing text:Value' }
   - { defect: D-91, match: '^build-goal-offer missing button:(\* (PostgreSQL with backups|bucket and service account|queue and its policy|replication group)|\* · (Helm release|Kubernetes objects)|Publish with defaults: |redisrunning · Helm release|s#-bucketS# bucket)' }
-  - { defect: D-17.1, match: '^build-registry missing button:Remove imported catalog' }
   - { defect: D-94, match: '^offering-create missing button:Environments: ' }
   # the server serves no CI caller text and the mockup's pacto-actions v2 snippet names a retired action, so the CI
   # connection fold names the caller in the product's words and gives pacto ci init, which writes the caller; UC-REPO-BADGE asserts it
