@@ -14,12 +14,14 @@
   const word = $derived(m.state === 'pending' ? 'Pending approval' : m.status === 'available' ? 'Available' : m.status === 'partial' ? 'Partial' : 'Unreachable');
   const srcTone = (st: string) => (st === 'available' ? 'ok' : st === 'unavailable' ? 'unknown' : 'warn');
   const err = $derived(m.services.filter((s) => s.state === 'err').length), warn = $derived(m.services.filter((s) => s.state === 'warn').length);
+  const worst = $derived((m.services.find((s) => s.state === 'err') ?? m.services.find((s) => s.state === 'warn'))?.name);
   const spec = $derived({
     center: { label: m.name, sub: m.role === 'hub' ? 'hub' : `member · ${m.status}`, tone: state, ent: 'cl:' + m.name },
     lt: 'Reported by', rt: 'Hosts',
     left: [{ label: m.role === 'hub' ? 'kubernetes reader' : 'member channel', sub: m.asOf ? `as of ${asOfText(m.asOf)}` : 'no snapshot yet', tone: state, edge: { label: m.status === 'available' ? 'live' : 'no live channel', style: (m.status === 'available' ? 'solid' : 'dot') as 'solid' | 'dot' } },
       ...(m.srcs ?? []).map((x) => ({ label: x.label, sub: x.kind, tone: srcTone(x.status), ent: 'src:' + x.id, href: '#/sources/' + encodeURIComponent(x.id), edge: { label: 'reads', style: 'dash' as const } }))],
-    right: [{ label: plural(m.servicesTotal, 'service'), sub: `✕ ${err} ▲ ${warn}`, tone: err ? 'err' : 'ok', href: `#/services?ctx=cl:${encodeURIComponent(m.name)}`, edge: { label: 'runs' } }],
+    // the hosted services' mark opens the worst of them (the mockup's problemFor on a cluster)
+    right: [{ label: plural(m.servicesTotal, 'service'), sub: `✕ ${err} ▲ ${warn}`, tone: err ? 'err' : warn ? 'warn' : 'ok', pk: worst ? 'checks:' + worst : undefined, href: `#/services?ctx=cl:${encodeURIComponent(m.name)}`, edge: { label: 'runs' } }],
   });
 </script>
 

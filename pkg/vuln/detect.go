@@ -131,7 +131,7 @@ func InventoryOf(doc *sbom.Document) (*Inventory, error) {
 	if len(doc.Packages) > MaxPackages {
 		return nil, ErrTooLarge
 	}
-	inv := &Inventory{Format: Format(doc.Format), Packages: make([]Package, 0, len(doc.Packages))}
+	inv := &Inventory{Format: Format(doc.Format), Version: doc.Version, Packages: make([]Package, 0, len(doc.Packages))}
 	for _, p := range doc.Packages {
 		inv.Packages = append(inv.Packages, Package{Name: p.Name, Version: p.Version, PURL: p.PURL, Ecosystem: purlType(p.PURL)})
 	}

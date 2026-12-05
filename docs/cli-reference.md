@@ -2366,6 +2366,7 @@ pacto fleet cost [flags]
       --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]   help for cost
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
+      --window string       the window the spend was read over: 7d, 30d, 90d (default "7d")
 ```
 
 ### `pacto fleet entities`

@@ -16,8 +16,8 @@
   import type { Catalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string };
-  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '' }: Props = $props();
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
+  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
 
@@ -34,7 +34,7 @@
   const at = $derived(gated ? 1 : step);
   $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
 
-  const found = $derived(cfFound(k, cat));
+  const found = $derived(cfFound(k, cat, where));
   const starters = $derived(cfStarters(k));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
   $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
@@ -95,8 +95,11 @@
     files: [{ name: `${d.name || 'draft'}.yaml`, kind: plan?.declarations ? 'declarations the plan publishes' : 'the change the plan sends', text: cfYaml(d, plan?.declarations) }] } : null);
   const ownSpec = $derived(promptOf({ kind: 'offering (draft)', name: d.name || 'a new offering', goal: 'Help me offer something to teams in Pacto: find out whether it is already packaged and draft the offering', ev: ['I am not a platform engineer; explain each choice in plain words.'], cmd: 'pacto block plan -f draft.yaml', mcp: 'pacto_block_list, then pacto_block_plan',
     steps: ['Ask what teams need and where it should run.', 'Look for a chart or package that already exists (pacto_block_list).', 'Draft the offering and show what one request creates; stop before publishing.'] }));
-  const spec = $derived(promptOf({ kind, name: d.name || label, goal: `Plan a new ${kind}: ${what}`, cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
-    steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Fix every refusal code the plan answers.', 'Stop before publishing: a person publishes it.'] }));
+  // the mockup's cfSpec: the whole draft, for an agent
+  const kw = $derived(k === 'golden-path' ? 'golden path' : k === 'offer' ? 'offering' : kind);
+  const spec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
+    ev: [`Context: step ${at} of 4 (${CF_STEPS[at - 1] ?? 'Done'})`, `Draft:\n${cfYaml(d, plan?.declarations).split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan, then pacto_block_publish',
+    steps: ['Run pacto_block_plan with the draft and fix every refusal at its field.', 'Run pacto_block_test and report what one request creates.', 'Stop before pacto_block_publish: a person reviews.'] }));
   let sheet = $state(false);
   const fresh = () => { d = cfNew(k); touched = {}; tried = {}; plan = null; refused = null; published = null; planned = ''; location.hash = cfHref(k, 1); };
 </script>

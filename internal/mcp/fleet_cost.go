@@ -19,13 +19,15 @@ func fleetCostTool() *mcpsdk.Tool {
 			"every cost source with its status; 'completeness' is empty with no cost source and partial when one was not read, so a " +
 			"missing figure is unknown. Page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"by": {Type: "string", Description: "Group by (default service): " + strings.Join(fleet.CostDimensions, ", "), Enum: fleet.CostDimensions},
+			"by":     {Type: "string", Description: "Group by (default service): " + strings.Join(fleet.CostDimensions, ", "), Enum: fleet.CostDimensions},
+			"window": {Type: "string", Description: "The window the spend was read over (default 7d): " + strings.Join(fleet.CostWindows, ", "), Enum: fleet.CostWindows},
 		}), nil),
 	}
 }
 
 type fleetCostArgs struct {
-	By string `json:"by"`
+	By     string `json:"by"`
+	Window string `json:"window"`
 	pageArgs
 }
 
@@ -35,7 +37,7 @@ func fleetCostHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetCostArgs, any] 
 		if err != nil {
 			return nil, nil, err
 		}
-		res, err := q.Cost(fleet.CostQuery{By: a.By, Offset: pg.offset, Limit: pg.limit})
+		res, err := q.Cost(fleet.CostQuery{By: a.By, Window: a.Window, Offset: pg.offset, Limit: pg.limit})
 		if err != nil {
 			return nil, nil, err
 		}

@@ -32,8 +32,12 @@
   const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
 
   let svc = $state('');
+  // the owner is your team, as the mockup takes it from who you are; only when Pacto cannot tell your one team does the
+  // form ask for it. The namespace is the service's name (the mockup derives it, it never asks)
+  const oneTeam = untrack(() => (scope.teams.length === 1 ? scope.teams[0] : ''));
   let owner = $state(untrack(() => scope.teams[0] ?? ''));
-  let namespace = $state('');
+  let nsKept = $state('');
+  const namespace = $derived(nsKept || svc.trim());
   let repository = $state('');
   // the skeletons the golden path offers (pacto init --from --language); none means its only one
   const skels = $derived(t?.skeletons ?? []);
@@ -98,7 +102,8 @@
       let kept: { svc: string; owner: string; namespace: string; repository: string; language?: string } | null = null;
       try { kept = JSON.parse(sessionStorage.getItem(keep(signed)) || 'null'); } catch { kept = null; }
       if (!kept) return;
-      ({ svc, owner, namespace, repository } = kept);
+      ({ svc, owner, repository } = kept);
+      nsKept = kept.namespace;
       language = kept.language ?? language;
       const p = await ask(signed);
       if (!p.signedIn) { error = 'Your signing login expired or was used: publish and sign again'; return; }
@@ -141,7 +146,7 @@
   <Fig question="What will exist after you publish?" answer="The first contract of a new service, under your identity: declared at 0.1.0 with nothing delivered.">
     <div class="flow"><Station name="{gp.d.entity.label} {ver}" sub="golden path · {sig}" state={sig === 'signed' ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name="{svc.trim() || 'your service'} 0.1.0" sub="contract in {plan?.plan?.bundleRepo || repository.trim() || 'the registry'}" state="inferred" /><span class="arrow dash"></span><Station name="Stages" sub="nothing delivered yet" state="unknown" /></div>
   </Fig>
-  <div class="card"><div class="form"><label class="fld"><span>Golden path</span><select><option>{gp.d.entity.label} {ver} ({sig})</option></select></label><label class="fld"><span>Name</span><input bind:value={svc} autocomplete="off" spellcheck="false" placeholder="my-service"></label><label class="fld"><span>Language</span><select data-gplang="1" bind:value={language} disabled={skels.length < 2} title={skels.length ? undefined : 'This golden path declares no skeletons: the service starts from its own files'}>{#each skels as k (k.id)}<option value={k.id}>{k.name || k.id}</option>{:else}<option value="">the golden path's own files</option>{/each}</select><small>From the skeletons this path offers</small></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="your team"><small>You must belong to it</small></label><label class="fld"><span>Namespace</span><input bind:value={namespace} autocomplete="off" spellcheck="false" placeholder="where you are reviewed"><small>Pacto reviews your right to create services there</small></label><label class="fld"><span>Repository</span><input bind:value={repository} autocomplete="off" spellcheck="false" placeholder="the registry and the service name"></label></div><dl class="kv gp-where"><dt>Generates</dt><dd>{(t.plugins ?? []).map((p) => p.name).join(', ') || 'the contract only'}</dd><dt>Requests</dt><dd>{(t.requirements.items ?? []).map((r) => r.offering).join(', ') || 'no offering'}</dd></dl>
+  <div class="card"><div class="form"><label class="fld"><span>Golden path</span><select><option>{gp.d.entity.label} {ver} ({sig})</option></select></label><label class="fld"><span>Name</span><input bind:value={svc} autocomplete="off" spellcheck="false" placeholder="my-service"></label><label class="fld"><span>Language</span><select data-gplang="1" bind:value={language} title={skels.length ? undefined : 'This golden path declares no skeletons: the service starts from its own files'}>{#each skels as k (k.id)}<option value={k.id}>{k.name || k.id}</option>{:else}<option value="">the golden path's own files</option>{/each}</select><small>From the skeletons this path offers</small></label>{#if !oneTeam}<label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="your team"><small>Pacto cannot tell your one team, so name it; you must belong to it</small></label>{/if}<label class="fld"><span>Repository</span><input bind:value={repository} autocomplete="off" spellcheck="false" placeholder="the registry and the service name"></label></div><dl class="kv gp-where"><dt>Namespace</dt><dd>{namespace || 'the service name'}, where Pacto reviews your right to create it</dd>{#if oneTeam}<dt>Owner</dt><dd>{oneTeam}</dd>{/if}<dt>Generates</dt><dd>{(t.plugins ?? []).map((p) => p.name).join(', ') || 'the contract only'}</dd><dt>Requests</dt><dd>{(t.requirements.items ?? []).map((r) => r.offering).join(', ') || 'no offering'}</dd></dl>
     {#if error}<p class="callout warn" role="alert">{error}</p>{/if}
     {#if refusals.length}<ul class="callout warn" role="alert">{#each refusals as r, i (i)}<li><b class="mono">{r.code}</b> {r.message}{#if r.closest}{' '}(closest: {r.closest}){/if}</li>{/each}</ul>{/if}
     <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>

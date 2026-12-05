@@ -102,9 +102,15 @@ const (
 // CostDimensions is every dimension Cost groups by.
 var CostDimensions = []string{CostByService, CostByOwner, CostByOffering, CostByEnvironment}
 
-// CostQuery selects the dimension and the page.
+// CostWindows is every window a cost source reads, shortest first: an
+// answer sums the figures of one window only, never two.
+var CostWindows = []string{"7d", "30d", "90d"}
+
+// CostQuery selects the dimension, the window (the first of CostWindows
+// when empty) and the page.
 type CostQuery struct {
 	By     string
+	Window string
 	Offset int
 	Limit  int
 }
@@ -150,6 +156,7 @@ const ManagedCostUnknown = "unknown"
 type CostResult struct {
 	Meta      Meta      `json:"meta"`
 	By        string    `json:"by"`
+	Window    string    `json:"window"`
 	Total     int       `json:"total"`
 	Truncated bool      `json:"truncated,omitempty"`
 	Items     []CostRow `json:"items"`
@@ -166,12 +173,16 @@ type CostResult struct {
 	Completeness Completeness `json:"completeness"`
 }
 
-// Cost answers actual spend by q.By (service when empty), most expensive
-// first in the first currency, paged.
+// Cost answers actual spend by q.By (service when empty) over q.Window,
+// most expensive first in the first currency, paged.
 func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	by := cmp.Or(cq.By, CostByService)
 	if !slices.Contains(CostDimensions, by) {
 		return nil, fmt.Errorf("no cost dimension %q: use one of %v", by, CostDimensions)
+	}
+	window := cmp.Or(cq.Window, CostWindows[0])
+	if !slices.Contains(CostWindows, window) {
+		return nil, fmt.Errorf("no cost window %q: use one of %v", window, CostWindows)
 	}
 	rows := map[string]map[string]float64{}
 	unknown := map[string]bool{}
@@ -185,6 +196,9 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	srcs, completeness := q.costSources()
 	for _, r := range q.snap.Spend {
+		if r.Window != window {
+			continue
+		}
 		if s := srcs[r.Source]; s != nil {
 			s.Window = r.Window
 			if !slices.Contains(s.Currencies, r.Currency) {
@@ -215,7 +229,7 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	start := min(max(cq.Offset, 0), len(items))
 	end := min(start+limit, len(items))
-	out := &CostResult{Meta: q.meta(), By: by, Total: len(items), Truncated: end < len(items), Items: items[start:end],
+	out := &CostResult{Meta: q.meta(), By: by, Window: window, Total: len(items), Truncated: end < len(items), Items: items[start:end],
 		Unattributed: costAmounts(unattributed), Idle: costAmounts(idle), Managed: ManagedCostUnknown, Sources: []CostSource{}, Completeness: completeness}
 	for _, id := range slices.Sorted(maps.Keys(srcs)) {
 		slices.Sort(srcs[id].Currencies)

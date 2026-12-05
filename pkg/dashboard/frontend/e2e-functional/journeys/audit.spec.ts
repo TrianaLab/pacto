@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, settled, title } from './lib';
+import { test, expect, open, view, api, known, settled, title, act as actIn } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -115,6 +115,8 @@ test.describe('UC-DECLARE', () => {
     const d = view(page).getByRole('button', { name: /^Declare legacy-billing/ });
     await expect(d, 'Declare is enabled for a person').toBeEnabled({ timeout: 3000 });
     await d.click();
+    // the mockup's confirm (data-act declare): Declare <service> or Cancel
+    await page.getByRole('dialog').getByRole('button', { name: 'Declare legacy-billing', exact: true }).click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'Declare publishes signed').toContainText(/Declared legacy-billing .*@sha256:/, { timeout: 5000 });
   });
 });
@@ -270,7 +272,7 @@ test.describe('UC-PUBLISH', () => {
   test('[UC-PUBLISH] edge: published versions are real versions, never synthetic refs (delivery-26, delivery-28)', async ({ page }) => {
     let t = '';
     for (const h of ['#/delivery/published', '#/audit']) { await open(page, h); t += await view(page).innerText(); }
-    await known('D-131', async () => expect(t.match(/@ref-[\w.-]+|\bref-\d+\.\d+\.\d+-\d+\b/g) ?? [], 'synthetic refs').toEqual([]));
+    expect(t.match(/@ref-[\w.-]+|\bref-\d+\.\d+\.\d+-\d+\b/g) ?? [], 'synthetic refs').toEqual([]);
   });
 });
 
@@ -283,9 +285,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
-      const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
-      if (await more.count()) await more.click();
-      await view(page).locator('button, a, [role=menuitem]').filter({ hasText: act }).filter({ visible: true }).first().click({ timeout: 3000 });
+      await actIn(page, act);
       const d = dialog(page);
       await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
     });
@@ -295,9 +295,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/offerings/postgresql');
-    const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first();
-    if (await more.count()) await more.click();
-    await view(page).locator('button, [role=menuitem]').filter({ hasText: /^Retire offering/ }).first().click({ timeout: 3000 });
+    await actIn(page, /^Retire offering/);
     await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
@@ -338,7 +336,8 @@ test.describe('UC-FEED', () => {
     await open(page, '#/delivery');
     await view(page).getByRole('button', { name: /Code/ }).first().click();
     const d = dialog(page);
-    await expect(d).toContainText(/environments\.yaml/);
+    // the mockup's codeFor: the environments and ladders as one ladder.yaml
+    await expect(d).toContainText(/ladder\.yaml/);
     await expect(d, 'an oci:// reference or registry path to pull it from').toContainText(/oci:\/\/|ghcr\.io\/|\bregistry\.[\w.-]+\//, { timeout: 2000 });
   });
 });
@@ -543,8 +542,10 @@ test.describe('UC-MAP', () => {
     const drawn = (await frame(page)).t.map((t) => t.s);
     const groups: string[] = ((await api(page, 'GET', '/api/fleet/map?groupBy=team')).body?.groups ?? []).filter((g: { services: number }) => g.services > 0).map((g: { label: string }) => g.label);
     expect(groups.length, 'the fleet has teams').toBeGreaterThan(1);
-    const whole = (l: string) => drawn.some((t) => t === l || t.startsWith(`${l} ·`));
-    await known('D-244', async () => expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]));
+    // a title wrapped onto two or three lines (after a space or a dash) is whole: its lines are drawn one after the other
+    const join = (ls: string[]) => ls.reduce((a, t) => (a ? a + (a.endsWith('-') ? '' : ' ') + t : t), '');
+    const whole = (l: string) => drawn.some((t, i) => t === l || t.startsWith(`${l} ·`) || [2, 3].some((n) => join(drawn.slice(i, i + n)) === l));
+    expect(groups.filter((l) => !whole(l)), 'team bubbles whose title is cut or missing').toEqual([]);
   });
 });
 

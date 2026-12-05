@@ -329,7 +329,7 @@ check("payments-service 2.1.0 is an owner change and no OWNER_CONFLICT names it"
 // the story payments service reached its Stages by signed records. test/payments
 // records a gap (seq 6), so its earliest move read may not be its first: the
 // answer is partial and names that Stage, never "read".
-const storyPayments = "/api/fleet/entities/service?key=registry.example%252Fstory%2Fpayments";
+const storyPayments = "/api/fleet/entities/service?key=registry.pacto.demo%252Fstory%2Fpayments";
 const reached = json(call("GET", storyPayments + "&reached=true")).service?.changes || {};
 const unread = json(call("GET", storyPayments)).service?.changes || {};
 check("story payments changes carry reached times from records, partial over the test/payments gap",
@@ -346,7 +346,7 @@ check("without reached no delivery is read and the changes are the same",
 // What each Stage ran at a past time comes only from signed records (at): the
 // Stage that moved after T still ran its older revision at T, and a Stage with
 // no record before T is unknown.
-const storyQ = "service=payments&domain=registry.example%2Fstory";
+const storyQ = "service=payments&domain=registry.pacto.demo%2Fstory";
 const storyMoves = (json(call("GET", `/api/delivery/history?${storyQ}`)).histories || []).map((s) => {
   const one = json(call("GET", `/api/delivery/history?namespace=${s.namespace}&stage=${s.stage.name}`)).histories[0];
   const moves = one.entries.filter((e) => e.pointer?.after && e.outcome === "Succeeded" && e.record && (e.applied || e.finished))

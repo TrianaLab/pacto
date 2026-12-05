@@ -16,6 +16,8 @@ type Param = components['schemas']['Fleet.OfferingParameter'];
 export type Tune = { k: string; kind: 'enum' | 'range' | 'any'; vals?: string[]; range?: [number, number]; def?: string; type?: string; p?: Param };
 export type Off = {
   n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; src: string; xrd: boolean;
+  // an inferred offering's producer and summary, as the fleet read them
+  producer?: string; summary?: string;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // what a service adds to its contract to consume it, as the server writes it
   snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
@@ -174,7 +176,7 @@ export function inferredOf(r: ProductEntityRef): Off {
     n: f?.offering || r.label, key: r.key, v: '', prov: 'inferred', pub: srcKind(f?.producer ?? ''),
     src: /^CompositeResourceDefinition /.test(from) ? from.replace(/^CompositeResourceDefinition /, '') : from,
     xrd: /^CompositeResourceDefinition /.test(from), fixed: [], tune: (f?.classes ?? []).length ? [{ k: 'class', kind: 'enum', vals: f!.classes! }] : [],
-    life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: f?.ref, _muted: true,
+    life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
   };
 }
 
