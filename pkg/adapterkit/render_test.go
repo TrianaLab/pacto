@@ -96,6 +96,14 @@ func TestRenderLeg(t *testing.T) {
 			t.Errorf("%s: %+v, want %s", name, r, c.want)
 		}
 	}
+}
+
+// TestRenderLegRunner: the required resources an adapter ships reach the
+// renderer, and a missing renderer leaves the leg not run.
+func TestRenderLegRunner(t *testing.T) {
+	iface := load(t, "interface")
+	keys := []string{"host", "port", "user", "password"}
+	rds := withFile(load(t, "aws-rds"), PlatformFile, "region: eu-west-1\n")
 
 	var got []byte
 	keep := func(ctx context.Context, xr, comp, required []byte) ([]byte, error) {

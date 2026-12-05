@@ -346,7 +346,8 @@ func producerRefs(data []byte) []string {
 	if err != nil || data == nil {
 		return nil
 	}
-	out := slices.Sorted(maps.Values(b.AdapterRefs()))
+	// two classes may bind one adapter: pin each reference once
+	out := slices.Compact(slices.Sorted(maps.Values(b.AdapterRefs())))
 	if b.Producer != "" {
 		out = append(out, b.Producer)
 	}

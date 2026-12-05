@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 164 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 166 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -70,6 +70,8 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `interface.apiVersion` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
 | `interface.kind` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
 | `interface.xrd` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
+| `interface.category` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| `interface.family` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
 | `interface.outputs` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.outputs.keys` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.outputs.keys[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -765,6 +767,44 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
 | Limitations | the provider adapter and the conformance kit read it from later phases of release C |
 | Tests | unit: `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`, `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/invalid` |
+
+### `interface.category`
+
+| Key | Value |
+| --- | --- |
+| Meaning | What the interface is, from the closed category table. |
+| Runtime | `static-only` |
+| Evidence | none: a classification Pacto reads for catalog filters, policy selectors and fleet search |
+| Rule | schema: one of the closed categories (InterfaceTaxonomyUnknown) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| Limitations | the catalog filters, policy selectors and fleet facets read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/invalid` |
+
+| Value | Runtime | Meaning | Rule | Outcomes | Limitations | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `database` | `static-only` | a database: relational, document, keyValue, wideColumn, graph or timeSeries | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=database` |
+| `cache` | `static-only` | a cache: keyValue | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=cache` |
+| `messaging` | `static-only` | messaging: queue or stream | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=messaging` |
+| `storage` | `static-only` | storage: object, block, file or backup | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage` |
+| `network` | `static-only` | network: route or dns | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network` |
+| `identity` | `static-only` | identity: authentication | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity` |
+| `security` | `static-only` | security: certificate or secrets | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security` |
+| `observability` | `static-only` | observability: telemetry | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=observability` |
+| `compute` | `static-only` | compute: cluster or sandbox | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute` |
+| `ai` | `static-only` | ai: model | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai` |
+| `platform` | `static-only` | a platform: controlPlane | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=platform` |
+
+### `interface.family`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The family within the category, from the closed list of the category. |
+| Runtime | `static-only` |
+| Evidence | none: a classification Pacto reads for catalog filters, policy selectors and fleet search |
+| Rule | schema: one of the families of its category (InterfaceTaxonomyUnknown) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceTaxonomyUnknown |
+| Limitations | the catalog filters, policy selectors and fleet facets read it from later phases of release C |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/invalid` |
 
 ### `interface.outputs`
 
