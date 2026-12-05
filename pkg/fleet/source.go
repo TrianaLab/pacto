@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
@@ -171,6 +172,9 @@ type Collection struct {
 	// Installation is what a child installation answered a federated read
 	// (a pacto-installation source), nil when it was not read.
 	Installation *FederationAnswer
+	// PlatformMap is the platform map the installation publishes, nil when
+	// the source read none: fleet resolves interface references through it.
+	PlatformMap *block.PlatformMap
 	// ExternalUses are the external systems a source infers a service uses
 	// from its configuration (the operator reads them from the workload's pod
 	// spec). [Build] turns them into inferred relationships to the external
@@ -399,7 +403,8 @@ type RawManagedResource struct {
 }
 
 // RawSecretRef is one Secret name the pod template of a workload (Kind,
-// Name) in Namespace references, read on Cluster: a name only, never a value.
+// Name) in Namespace references, read on Cluster, and the key it reads
+// when it reads one by name: names only, never a value.
 type RawSecretRef struct {
 	Cluster     string `json:"cluster,omitempty"`
 	ClusterName string `json:"clusterName,omitempty"`
@@ -407,6 +412,10 @@ type RawSecretRef struct {
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Secret      string `json:"secret"`
+	// Key is one key of Secret the workload reads by name (an env
+	// secretKeyRef or a volume item), a name only; empty for a ref to the
+	// whole Secret.
+	Key string `json:"key,omitempty"`
 }
 
 // RawProvisioning is one provider report about the resource a consumer

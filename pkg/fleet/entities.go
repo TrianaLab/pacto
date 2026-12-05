@@ -145,6 +145,11 @@ type EntityFilter struct {
 	// view as the installation answer reads them; none leaves every list
 	// unknown.
 	Installations []InstallationInput
+	// Category and Family keep the INTERFACE, ADAPTER and implementing
+	// OFFERING rows of this interface category and family (see
+	// [EntityRef.Category]), from the contract schema's closed table.
+	Category string
+	Family   string
 	// Class keeps the EXTERNAL systems of this class (see [ExternalClasses]).
 	Class string
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
@@ -667,6 +672,8 @@ func validateEntityFilter(f EntityFilter) error {
 		{"caller", f.Caller, "not a caller (old, workflow, none, unknown)", validCaller},
 		{"plan", f.Plan, "not a plan state (clear, blocked, unverified, none, unknown)", validPlan},
 		{"repository", f.Repository, "longer than 1024 characters or holds a control character", validGroupFilter},
+		{"category", f.Category, "not an interface category: " + TaxonomyText(), validTaxonomyFilter(false)},
+		{"family", f.Family, "not an interface family: " + TaxonomyText(), validTaxonomyFilter(true)},
 	}); err != nil {
 		return err
 	}
@@ -774,6 +781,8 @@ func validateFilterCombos(f EntityFilter) error {
 		{"caller", f.Caller, []EntityKind{KindRepository}},
 		{"plan", f.Plan, []EntityKind{KindRepository}},
 		{"noCI", boolValue(f.NoCI), []EntityKind{KindRepository}},
+		{"category", f.Category, []EntityKind{KindOffering, KindInterface, KindAdapter}},
+		{"family", f.Family, []EntityKind{KindOffering, KindInterface, KindAdapter}},
 	} {
 		if err := appliesTo(c.field, c.value, c.kinds...); err != nil {
 			return err
@@ -850,6 +859,11 @@ func (q *Query) askedOnlyRefs(want map[EntityKind]bool) []EntityRef {
 	}
 	if want[KindEnvironment] {
 		refs = append(refs, q.environmentListRefs()...)
+	}
+	for _, k := range []EntityKind{KindInterface, KindAdapter} {
+		if want[k] {
+			refs = append(refs, q.canonicalListRefs(k)...)
+		}
 	}
 	return refs
 }
@@ -1058,7 +1072,7 @@ func (q *Query) owners() []string {
 // (fields read directly off the reference) live in matchScalarFields; the checks that
 // need a snapshot lookup (text, owner, source) stay here.
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
-	return matchScalarFields(r, f) &&
+	return matchScalarFields(r, f) && taxonomyMatches(r, f) &&
 		q.matchEntityTextOrClass(r, f) &&
 		(f.Owner == "" || q.entityOwnedBy(r, f.Owner)) &&
 		(f.OwnerKey == "" || q.entityOwnedByKey(r, f.OwnerKey, x)) &&

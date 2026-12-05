@@ -164,6 +164,9 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			ext.add(src.ID(), r.col)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
 			ingestOfferingObservations(snap, r.col.Offerings)
+			if snap.PlatformMap == nil {
+				snap.PlatformMap = r.col.PlatformMap
+			}
 			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
 			for _, t := range r.col.StageTies {
 				snap.stageTies = append(snap.stageTies, sourcedStageTie{src.ID(), t})

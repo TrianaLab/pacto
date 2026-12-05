@@ -1417,7 +1417,8 @@ type EntityDetail struct {
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
 // the caller can mutate it freely. Supported kinds: service, revision, target,
-// owner, source, domain, offering, external, repository and environment.
+// owner, source, domain, offering, external, repository, environment,
+// interface and adapter.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	d, err := q.entityDetail(kind, key)
 	if err != nil {
@@ -1451,6 +1452,8 @@ func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error)
 		return q.repositoryDetail(key)
 	case KindEnvironment:
 		return q.environmentDetail(key)
+	case KindInterface, KindAdapter:
+		return q.canonicalDetail(kind, key)
 	default:
 		return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "not a known entity kind"}
 	}
@@ -1843,8 +1846,10 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	if unresolved.Count > 0 || targets != nil && targets.Completeness == CompletenessPartial {
 		meta.Completeness = CompletenessPartial
 	}
+	entity := offeringEntityRef(key, offeringProvenance(q.snap, key))
+	q.setImplementation(&entity, records)
 	return &EntityDetail{
-		Meta: meta, Entity: offeringEntityRef(key, offeringProvenance(q.snap, key)),
+		Meta: meta, Entity: entity,
 		Offering: &OfferingDetailData{
 			Providers: OfferingProvidersPreview{Total: total, Count: len(items), Truncated: trunc, Items: items},
 			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),

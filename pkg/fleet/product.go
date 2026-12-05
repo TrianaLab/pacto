@@ -91,6 +91,8 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		return []EntityKind{KindSource}
 	case f.askedOnlyKind() != "":
 		return []EntityKind{f.askedOnlyKind()}
+	case f.Category != "" || f.Family != "":
+		return []EntityKind{KindOffering, KindInterface, KindAdapter}
 	case f.Service != "" || f.Domain != "" || f.Source != "" || f.Cluster != "":
 		return nil
 	}
@@ -124,13 +126,14 @@ func EntityKinds() []string {
 	return []string{
 		string(KindService), string(KindRevision), string(KindTarget), string(KindOwner),
 		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindRepository), string(KindEnvironment),
+		string(KindInterface), string(KindAdapter),
 	}
 }
 
 // validEntityKind reports whether k is a known entity kind.
 func validEntityKind(k EntityKind) bool {
 	switch k {
-	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository, KindEnvironment:
+	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository, KindEnvironment, KindInterface, KindAdapter:
 		return true
 	default:
 		return false
@@ -144,7 +147,7 @@ func validEntityKind(k EntityKind) bool {
 // product transport adds a canonical href from the canonical key (ADR-2). Human
 // labels are primary; the raw Key is secondary copyable metadata.
 type EntityRef struct {
-	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment"`
+	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment,interface,adapter"`
 	Key       string     `json:"key"`
 	Label     string     `json:"label"`
 	Secondary string     `json:"secondary,omitempty"`
@@ -296,6 +299,16 @@ type EntityRef struct {
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
+	// Category and Family classify an INTERFACE, an ADAPTER (its
+	// interface's) and an OFFERING that implements an interface (its
+	// interface's): the facets the category and family filters read (MQ7).
+	Category string `json:"category,omitempty" doc:"On an interface, adapter or implementing offering: the interface's category"`
+	Family   string `json:"family,omitempty" doc:"On an interface, adapter or implementing offering: the interface's family"`
+	// Canonical is set on INTERFACE and ADAPTER references.
+	Canonical *CanonicalFacts `json:"canonical,omitempty" doc:"On an interface or adapter: its version, the interface an adapter implements, its adapter key and target, an interface's adapters and the offerings that use either"`
+	// Implementation is set on an OFFERING that implements a canonical
+	// interface, on its list row and its detail alike.
+	Implementation *OfferingImplementation `json:"implementation,omitempty" doc:"On an offering that implements a canonical interface: the interface, the adapters bound per environment and class with their conformance, the platform's joined resources and consumer portability"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY

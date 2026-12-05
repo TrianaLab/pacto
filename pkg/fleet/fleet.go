@@ -37,6 +37,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
@@ -1868,7 +1869,11 @@ type FleetSnapshot struct {
 	Replacements []Replacement `json:"replacements,omitempty"`
 	Sources      []SourceState `json:"sources"`
 	Completeness Completeness  `json:"completeness"`
-	Limitations  []Limitation  `json:"limitations,omitempty"`
+	// PlatformMap is the platform map a source read (the first one), nil
+	// when none was: every interface reference resolves through it, per
+	// environment, by the one resolver (block.ResolveInterface).
+	PlatformMap *block.PlatformMap `json:"platformMap,omitempty"`
+	Limitations []Limitation       `json:"limitations,omitempty"`
 	// Clusters are the clusters any source reported, sorted by id. Target keys
 	// carry a cluster component only when there are two or more.
 	Clusters []ClusterRecord `json:"clusters,omitempty"`

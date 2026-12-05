@@ -102,10 +102,12 @@ func managedResourceUses(snap *FleetSnapshot, resources []sourcedResource, refs 
 	bySecret := map[secretKey][]sourcedSecretRef{}
 	seen := map[RawSecretRef]bool{}
 	for _, sr := range refs {
-		if seen[sr.ref] {
+		whole := sr.ref
+		whole.Key = "" // a join reads the Secret, whichever keys a workload reads
+		if seen[whole] {
 			continue
 		}
-		seen[sr.ref] = true
+		seen[whole] = true
 		k := secretKey{sr.ref.Cluster, sr.ref.Namespace, sr.ref.Secret}
 		bySecret[k] = append(bySecret[k], sr)
 	}
@@ -213,6 +215,7 @@ const (
 // at least one of its workloads, so an absent name means none references it.
 type secretReading struct {
 	secrets map[string]bool
+	keys    map[string]bool
 	read    bool
 }
 
@@ -226,7 +229,7 @@ func indexSecretReaders(snap *FleetSnapshot, refs []sourcedSecretRef) {
 	readers := map[ServiceKey]*secretReading{}
 	reading := func(svc ServiceKey) *secretReading {
 		if readers[svc] == nil {
-			readers[svc] = &secretReading{secrets: map[string]bool{}}
+			readers[svc] = &secretReading{secrets: map[string]bool{}, keys: map[string]bool{}}
 		}
 		return readers[svc]
 	}
@@ -236,6 +239,9 @@ func indexSecretReaders(snap *FleetSnapshot, refs []sourcedSecretRef) {
 		refClusters[ref.Cluster] = true
 		if svc := services[workloadKey{ref.Cluster, ref.Namespace, ref.Kind, ref.Name}]; svc != "" {
 			reading(svc).secrets[ref.Secret] = true
+			if ref.Key != "" {
+				reading(svc).keys[ref.Key] = true
+			}
 		}
 	}
 	for wk, svc := range services {
@@ -259,4 +265,22 @@ func (snap *FleetSnapshot) wired(svc ServiceKey, secret string) string {
 		return wiredNo
 	}
 	return wiredUnknown
+}
+
+// prefixedKeys are the Secret keys a workload of svc reads by name that
+// carry the adapter prefix key (<key>.<name>): output keys only that
+// adapter writes. Sorted; none when its workloads were not read.
+func (snap *FleetSnapshot) prefixedKeys(svc ServiceKey, key string) []string {
+	r := snap.secretReaders[svc]
+	if r == nil {
+		return nil
+	}
+	var out []string
+	for k := range r.keys {
+		if strings.HasPrefix(k, key+".") {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

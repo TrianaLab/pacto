@@ -110,6 +110,12 @@ func (s *registrySource) collect(ctx context.Context) *fleet.Collection {
 	}
 	unreadable := l.unreadable + redactRefFailures(coll) + keepDiscovered(coll)
 	coll.Limitations = l.limitations(s.id, s.prefix, unreadable)
+	m, _, err := s.svc.InstalledMap(ctx, s.prefix)
+	coll.PlatformMap = m
+	if err != nil {
+		coll.Notes = append(coll.Notes, fleet.Limitation{Code: fleet.LimitationPlatformMapUnread, Source: s.id,
+			Message: "the platform map under " + s.prefix + " could not be read, so an interface reference resolves to no offering here: " + redactDigests(err.Error())})
+	}
 	coll.State = &fleet.SourceState{Status: fleet.SourceAvailable, ObservedAt: &at, LastSuccessfulSync: &at}
 	switch {
 	case l.index.outcome == listUnavailable && l.catalog.outcome == listUnavailable:

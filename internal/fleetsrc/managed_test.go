@@ -78,7 +78,7 @@ func TestDetectionSourceStampsResourceCluster(t *testing.T) {
 
 func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 	deploy := `{"metadata":{"name":"orders","namespace":"shop"},"spec":{"template":{"spec":{
-		"containers":[{"name":"orders","image":"orders:1","env":[{"name":"DB_PASSWORD","valueFrom":{"secretKeyRef":{"name":"orders-db-conn","key":"password"}}},{"name":"PLAIN","value":"hunter2"}]}],
+		"containers":[{"name":"orders","image":"orders:1","env":[{"name":"DB_PASSWORD","valueFrom":{"secretKeyRef":{"name":"orders-db-conn","key":"password"}}},{"name":"PLAIN","value":"hunter2"},{"name":"READER","valueFrom":{"secretKeyRef":{"name":"orders-db-conn","key":"awsRds.readerHost"}}}]}],
 		"volumes":[{"name":"tls","secret":{"secretName":"orders-tls"}}]}}}}`
 	cronjob := `{"metadata":{"name":"nightly","namespace":"shop"},"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"nightly","image":"batch:1","envFrom":[{"secretRef":{"name":"orders-db-conn"}}]}]}}}}}}`
 	f := &workloadFake{pages: map[string][2]string{"deployments||": {deploy}, "cronjobs||": {cronjob}}}
@@ -88,6 +88,7 @@ func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 	}
 	want := []fleet.RawSecretRef{
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn"},
+		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-db-conn", Key: "awsRds.readerHost"},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "Deployment", Name: "orders", Secret: "orders-tls"},
 		{Cluster: "uid-prod", ClusterName: "prod", Namespace: "shop", Kind: "CronJob", Name: "nightly", Secret: "orders-db-conn"},
 	}
@@ -106,7 +107,7 @@ func TestWorkloadSourceReportsSecretNamesOnly(t *testing.T) {
 		}
 	}
 	noCluster, err := NewWorkloadSource("w", nil, &workloadFake{pages: map[string][2]string{"deployments||": {deploy}}}, nil).Collect(context.Background())
-	if err != nil || len(noCluster.SecretRefs) != 2 || noCluster.SecretRefs[0].Cluster != "" {
+	if err != nil || len(noCluster.SecretRefs) != 3 || noCluster.SecretRefs[0].Cluster != "" {
 		t.Errorf("refs with no cluster = %+v, %v", noCluster.SecretRefs, err)
 	}
 }

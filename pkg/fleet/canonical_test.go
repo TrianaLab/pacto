@@ -1,0 +1,288 @@
+package fleet_test
+
+import (
+	"errors"
+	"io/fs"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// list answers f on q, failing the test on an error.
+func list(t *testing.T, q *fleet.Query, f fleet.EntityFilter) []fleet.EntityRef {
+	t.Helper()
+	res, err := q.Entities(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Entities
+}
+
+// row is the row of kind and label in refs.
+func row(t *testing.T, refs []fleet.EntityRef, kind fleet.EntityKind, label string) fleet.EntityRef {
+	t.Helper()
+	for _, r := range refs {
+		if r.Kind == kind && r.Label == label {
+			return r
+		}
+	}
+	t.Fatalf("no %s %s in %+v", kind, label, refs)
+	return fleet.EntityRef{}
+}
+
+// implementation is the canonical fleet's postgresql offering row's
+// implementation, built from col.
+func implementation(t *testing.T, q *fleet.Query) *fleet.OfferingImplementation {
+	t.Helper()
+	r := row(t, list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}}), fleet.KindOffering, "postgresql")
+	if r.Implementation == nil {
+		t.Fatalf("postgresql carries no implementation: %+v", r)
+	}
+	return r.Implementation
+}
+
+// TestFleetOfferingsListsOnlyOrganizationOfferings: an offering list holds
+// the organization's offerings, never an interface or an adapter, and only
+// an offering that implements an interface carries an implementation.
+func TestFleetOfferingsListsOnlyOrganizationOfferings(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	rows := list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}})
+	var names []string
+	for _, r := range rows {
+		names = append(names, r.Label)
+	}
+	if !slices.Equal(names, []string{"cache", "postgresql"}) {
+		t.Fatalf("offerings = %v, want cache and postgresql alone", names)
+	}
+	if c := row(t, rows, fleet.KindOffering, "cache"); c.Implementation != nil || c.Category != "" {
+		t.Errorf("cache implements no interface: %+v", c)
+	}
+	if p := row(t, rows, fleet.KindOffering, "postgresql"); p.Category != "database" || p.Family != "relational" {
+		t.Errorf("postgresql's taxonomy is its interface's: %+v", p)
+	}
+}
+
+// TestCanonicalEntityKinds: interfaces and adapters are their own entity
+// kinds of one shape, listed only when asked for, each with the offerings
+// that use it, and a detail of either kind answers its row.
+func TestCanonicalEntityKinds(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	for _, r := range list(t, q, fleet.EntityFilter{}) {
+		if r.Kind == fleet.KindInterface || r.Kind == fleet.KindAdapter {
+			t.Fatalf("a kind-less list holds %s %s", r.Kind, r.Label)
+		}
+	}
+	rows := list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
+	iface := row(t, rows, fleet.KindInterface, "postgresql")
+	if iface.Category != "database" || iface.Family != "relational" || len(iface.Canonical.Adapters) != 2 || !slices.Equal(iface.Canonical.Offerings, []string{"postgresql"}) {
+		t.Errorf("interface = %+v %+v", iface, iface.Canonical)
+	}
+	aws := row(t, rows, fleet.KindAdapter, "postgresql-aws-rds")
+	if c := aws.Canonical; c.Adapter != "awsRds" || c.Interface != "postgresql" || c.Implements != testutil.CanonicalInterfaceRef ||
+		c.Target != "catalog.pacto.trianalab.io/v1 PostgreSQL" || !slices.Equal(c.Offerings, []string{"postgresql"}) || aws.Category != "database" {
+		t.Errorf("adapter = %+v %+v", aws, c)
+	}
+	if reflect.TypeOf(iface.Canonical) != reflect.TypeOf(aws.Canonical) {
+		t.Error("the two kinds answer different shapes")
+	}
+	for _, r := range []fleet.EntityRef{iface, aws} {
+		d, err := q.EntityDetail(r.Kind, r.Key)
+		if err != nil || !reflect.DeepEqual(d.Entity, r) {
+			t.Errorf("%s detail = %+v, %v; want its row %+v", r.Kind, d, err, r)
+		}
+	}
+	nf := new(fleet.NotFoundError)
+	if _, err := q.EntityDetail(fleet.KindAdapter, iface.Key); !errors.As(err, &nf) {
+		t.Errorf("an interface asked for as an adapter: %v", err)
+	}
+	if _, err := q.EntityDetail(fleet.KindInterface, "nobody"); !errors.As(err, &nf) {
+		t.Errorf("an unknown interface: %v", err)
+	}
+}
+
+// TestOfferingImplementation: the offering names its interface, every
+// adapter its producers file binds per environment and class with its
+// conformance, the platform's existing composites and every consumer
+// configuration's portability, an interface reference resolved per
+// environment through the platform map.
+func TestOfferingImplementation(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	im := implementation(t, q)
+	if i := im.Interface; !i.Read || i.Name != "postgresql" || i.Version != "1.0.0" || i.Category != "database" {
+		t.Errorf("interface = %+v", i)
+	}
+	type bound struct{ env, class, at, adapter, state string }
+	var got []bound
+	for _, a := range im.Adapters {
+		got = append(got, bound{a.Environment, a.Class, a.At, a.Adapter, a.Conformance.State})
+	}
+	want := []bound{
+		{"", "", "adapter", "awsRds", fleet.ConformanceConformant},
+		{"", "large", "adapterByClass.large", "awsRds", fleet.ConformanceConformant},
+		{"dev", "", "adapters.dev.ref", "", fleet.ConformanceUnknown},
+		{"production", "small", "adapters.production.classes.small", "awsRds", fleet.ConformanceConformant},
+		{"staging", "", "adapters.staging.ref", "acmeXpostgres", fleet.ConformanceUnknown},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("adapters = %+v\nwant %+v", got, want)
+	}
+	aws, acme := im.Adapters[0].Conformance, im.Adapters[4].Conformance
+	if aws.Guarantees[0].Status != "verified" || aws.SelfAttested || aws.Brownfield || !slices.Contains(aws.Serves, "medium") {
+		t.Errorf("awsRds conformance = %+v", aws)
+	}
+	if acme.Reason != "no source read its conformance proofs" || slices.Contains(acme.Serves, "medium") || acme.Guarantees[0].Status != adapterkit.GuaranteeAttested {
+		t.Errorf("acmeXpostgres conformance = %+v", acme)
+	}
+	if !strings.Contains(im.Adapters[2].Conformance.Reason, "holds no revision of the adapter") {
+		t.Errorf("an adapter not in view = %+v", im.Adapters[2].Conformance)
+	}
+	if im.Resources.Total != 1 || im.Resources.Items[0].Name != "ledger-db" {
+		t.Errorf("resources = %+v", im.Resources)
+	}
+	p := im.Portability
+	if p.Portable != 2 || p.NonPortable != 1 || len(p.Items) != 3 {
+		t.Fatalf("portability = %+v", p)
+	}
+	billing, orders, payments := p.Items[0], p.Items[1], p.Items[2]
+	if billing.Via != fleet.ViaInterface || !billing.Portable || !slices.Equal(billing.Environments, []string{"staging"}) {
+		t.Errorf("billing = %+v", billing)
+	}
+	if payments.Via != fleet.ViaInterface || !slices.Equal(payments.Environments, []string{"staging", "production"}) {
+		t.Errorf("payments resolves where the map serves the interface by the offering, never dev or qa: %+v", payments)
+	}
+	var codes []string
+	for _, r := range orders.Reasons {
+		codes = append(codes, r.Code)
+	}
+	if orders.Via != fleet.ViaOffering || orders.Portable || !slices.Equal(orders.Adapters, []string{"awsRds"}) ||
+		!slices.Equal(codes, []string{"OFFERING_NOT_PORTABLE", "EXTENSION_NOT_PORTABLE", "EXTENSION_NOT_PORTABLE", "ADAPTER_PARTIAL_COVERAGE"}) ||
+		!strings.Contains(orders.Reasons[2].Message, "awsRds.readerHost") {
+		t.Errorf("orders = %+v", orders)
+	}
+	d, err := q.EntityDetail(fleet.KindOffering, "postgresql")
+	if err != nil || !reflect.DeepEqual(d.Entity.Implementation, im) {
+		t.Errorf("the detail answers another implementation than the row: %v", err)
+	}
+	if !reflect.DeepEqual(q.OfferingImplementation("postgresql"), im) || q.OfferingImplementation("cache") != nil {
+		t.Error("OfferingImplementation differs from the row")
+	}
+}
+
+// TestAdapterConformanceStates: the static leg refuses an adapter whose
+// target is another interface's; proofs that do not hold, that cannot be
+// read or that only the adapter's publisher attests say so; a brownfield
+// proof is marked; no interface in view leaves every adapter unknown.
+func TestAdapterConformanceStates(t *testing.T) {
+	awsState := func(edit func(p *adapterkit.Proofs)) fleet.AdapterConformance {
+		col := testutil.CanonicalCollection(t)
+		edit(col.Revisions[testutil.CanonicalAwsRdsRev].Provenance.Conformance)
+		return implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Adapters[0].Conformance
+	}
+	if c := awsState(func(p *adapterkit.Proofs) { p.Proofs[0].Attests = false }); c.State != fleet.ConformanceNotConformant || !strings.Contains(c.Reason, "not trusted to attest") {
+		t.Errorf("an untrusted attester = %+v", c)
+	}
+	if c := awsState(func(p *adapterkit.Proofs) { p.Err = "the registry is down" }); c.State != fleet.ConformanceUnknown || !strings.Contains(c.Reason, "the registry is down") {
+		t.Errorf("unread proofs = %+v", c)
+	}
+	if c := awsState(func(p *adapterkit.Proofs) { p.Publisher = p.Proofs[0].Signer }); c.State != fleet.ConformanceConformant || !c.SelfAttested {
+		t.Errorf("a self-attested proof = %+v", c)
+	}
+	if c := awsState(func(p *adapterkit.Proofs) {
+		p.Proofs[0].Proof.Brownfield = &adapterkit.Brownfield{XRD: "x", Cluster: "c"}
+	}); c.State != fleet.ConformanceUnknown || !c.Brownfield {
+		t.Errorf("a brownfield proof with no cluster read = %+v", c)
+	}
+
+	col := testutil.CanonicalCollection(t)
+	acme := col.Revisions[testutil.CanonicalAcmeRev].Bundle
+	acme.FS = overlay{acme.FS, map[string]string{"producers.yaml": "target: {apiVersion: other.acme.io/v1, kind: Other}\nclasses: {small: x}\n"}}
+	if c := implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col))).Adapters[4].Conformance; c.State != fleet.ConformanceNotConformant {
+		t.Errorf("an adapter of another target = %+v", c)
+	}
+
+	col = testutil.CanonicalCollection(t)
+	col.Revisions = slices.Delete(col.Revisions, testutil.CanonicalInterfaceRev, testutil.CanonicalInterfaceRev+1)
+	im := implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col)))
+	if im.Interface.Read || !strings.Contains(im.Adapters[0].Conformance.Reason, "holds no revision of the interface") {
+		t.Errorf("no interface in view = %+v", im)
+	}
+}
+
+// TestImplementationWithoutPlatformMapOrProducers: with no platform map no
+// interface reference resolves to the offering, and a producers file that
+// does not read leaves the adapters unknown, said so.
+func TestImplementationWithoutPlatformMapOrProducers(t *testing.T) {
+	col := testutil.CanonicalCollection(t)
+	col.PlatformMap = nil
+	o := col.Revisions[testutil.CanonicalOfferingRev].Bundle
+	o.FS = overlay{o.FS, map[string]string{"producers.yaml": "adapter: " + testutil.CanonicalAwsRdsRef + "\n"}}
+	q := fleet.NewQuery(testutil.BuildCanonical(t, col))
+	if p := implementation(t, q).Portability; len(p.Items) != 1 || p.Items[0].Via != fleet.ViaOffering {
+		t.Errorf("with no platform map only the offering reference counts: %+v", p)
+	}
+	if acme := row(t, list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindAdapter}}), fleet.KindAdapter, "acme-xpostgres"); len(acme.Canonical.Offerings) != 0 {
+		t.Errorf("an adapter no offering binds: %+v", acme.Canonical)
+	}
+	col = testutil.CanonicalCollection(t)
+	o = col.Revisions[testutil.CanonicalOfferingRev].Bundle
+	o.FS = overlay{o.FS, map[string]string{"producers.yaml": "adapter: [not, a, ref]\n"}}
+	q = fleet.NewQuery(testutil.BuildCanonical(t, col))
+	im := implementation(t, q)
+	if im.Unread == "" || len(im.Adapters) != 0 {
+		t.Errorf("an unread producers file = %+v", im)
+	}
+	if aws := row(t, list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindAdapter}}), fleet.KindAdapter, "postgresql-aws-rds"); len(aws.Canonical.Offerings) != 0 {
+		t.Errorf("an offering whose producers file does not read binds no adapter: %+v", aws.Canonical)
+	}
+}
+
+// TestTaxonomyFilter: category and family keep the interfaces, adapters and
+// implementing offerings so classified, list those three kinds when no
+// kind is asked, apply to no other kind and take only the schema's values.
+func TestTaxonomyFilter(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	f := fleet.EntityFilter{Category: "database"}
+	f.Kinds = fleet.ListKinds("", f)
+	if got := list(t, q, f); len(got) != 4 {
+		t.Errorf("category database = %+v, want the offering, the interface and two adapters", got)
+	}
+	f = fleet.EntityFilter{Family: "queue", Kinds: fleet.ListKinds("", fleet.EntityFilter{Family: "queue"})}
+	if got := list(t, q, f); len(got) != 0 {
+		t.Errorf("family queue = %+v", got)
+	}
+	if got := list(t, q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Family: "relational"}); len(got) != 1 || got[0].Label != "postgresql" {
+		t.Errorf("family relational offerings = %+v", got)
+	}
+	inv := new(fleet.InvalidQueryError)
+	for _, bad := range []fleet.EntityFilter{
+		{Kinds: []fleet.EntityKind{fleet.KindOffering}, Category: "databases"},
+		{Kinds: []fleet.EntityKind{fleet.KindOffering}, Family: "relationals"},
+		{Kinds: []fleet.EntityKind{fleet.KindService}, Category: "database"},
+	} {
+		if _, err := q.Entities(bad); !errors.As(err, &inv) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	if !strings.Contains(fleet.TaxonomyText(), "database (relational, document, keyValue, wideColumn, graph, timeSeries)") {
+		t.Errorf("TaxonomyText = %s", fleet.TaxonomyText())
+	}
+}
+
+// overlay is base with files in place of its own.
+type overlay struct {
+	base  fs.FS
+	files map[string]string
+}
+
+func (o overlay) Open(name string) (fs.File, error) {
+	if data, ok := o.files[name]; ok {
+		return fstest.MapFS{name: {Data: []byte(data)}}.Open(name)
+	}
+	return o.base.Open(name)
+}

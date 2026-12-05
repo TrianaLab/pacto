@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -296,16 +297,29 @@ func (s *WorkloadSource) listKind(ctx context.Context, col *fleet.Collection, ns
 	}
 }
 
+// adapterKeyRE matches an adapter-prefixed output key, <adapterKey>.<name>:
+// a key only one adapter writes.
+var adapterKeyRE = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,62}\.[-._a-zA-Z0-9]+$`)
+
 // secretRefs is one ref per Secret name the pod template of item, the
-// workload in, references, on the source's cluster: names only.
+// workload in, references, and one more per adapter-prefixed key it reads
+// from it by name, on the source's cluster: names only.
 func (s *WorkloadSource) secretRefs(kind string, in fleet.RawInferredService, item map[string]any) []fleet.RawSecretRef {
 	var cluster, name string
 	if s.cluster != nil {
 		cluster, name = s.cluster.ID, s.cluster.Name
 	}
 	var refs []fleet.RawSecretRef
+	keys := workloadshape.SecretKeys(kind, item)
 	for _, secret := range workloadshape.SecretNames(kind, item) {
-		refs = append(refs, fleet.RawSecretRef{Cluster: cluster, ClusterName: name, Namespace: in.Namespace, Kind: kind, Name: in.Name, Secret: secret})
+		ref := fleet.RawSecretRef{Cluster: cluster, ClusterName: name, Namespace: in.Namespace, Kind: kind, Name: in.Name, Secret: secret}
+		refs = append(refs, ref)
+		for _, k := range keys[secret] {
+			if adapterKeyRE.MatchString(k) { // only an adapter-prefixed key says something; any other name stays unread
+				ref.Key = k
+				refs = append(refs, ref)
+			}
+		}
 	}
 	return refs
 }

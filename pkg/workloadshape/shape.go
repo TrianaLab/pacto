@@ -121,6 +121,49 @@ func SecretNames(kind string, obj map[string]any) []string {
 	return slices.Compact(names)
 }
 
+// SecretKeys is, per Secret name, the keys the pod template of obj reads
+// from it by name: an env secretKeyRef's key and a secret or projected
+// volume's items keys. Names only, never a value; a Secret read whole
+// (envFrom, a volume with no items) lists no key.
+func SecretKeys(kind string, obj map[string]any) map[string][]string {
+	_, pod := podTemplate(kind, obj)
+	out := map[string][]string{}
+	add := func(secret, key any) {
+		s, _ := secret.(string)
+		k, _ := key.(string)
+		if s != "" && k != "" && !slices.Contains(out[s], k) {
+			out[s] = append(out[s], k)
+		}
+	}
+	items := func(secret any, src any) {
+		list, _ := dig(src, "items").([]any)
+		for _, it := range list {
+			add(secret, dig(it, "key"))
+		}
+	}
+	for _, list := range []string{"containers", "initContainers"} {
+		containers, _ := dig(pod, list).([]any)
+		for _, c := range containers {
+			env, _ := dig(c, "env").([]any)
+			for _, e := range env {
+				add(dig(e, "valueFrom", "secretKeyRef", "name"), dig(e, "valueFrom", "secretKeyRef", "key"))
+			}
+		}
+	}
+	volumes, _ := dig(pod, "volumes").([]any)
+	for _, v := range volumes {
+		items(dig(v, "secret", "secretName"), dig(v, "secret"))
+		sources, _ := dig(v, "projected", "sources").([]any)
+		for _, src := range sources {
+			items(dig(src, "secret", "name"), dig(src, "secret"))
+		}
+	}
+	for s := range out {
+		slices.Sort(out[s])
+	}
+	return out
+}
+
 // readProbes is every readiness, liveness and startup probe of c, in that
 // order: only its httpGet path (cut at the first ? or #) and port.
 func readProbes(c any, at string) []Probe {

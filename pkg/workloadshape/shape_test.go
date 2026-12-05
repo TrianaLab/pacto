@@ -157,3 +157,26 @@ func TestSecretNames(t *testing.T) {
 		t.Errorf("no pod template = %v", got)
 	}
 }
+
+// TestSecretKeys: the keys a pod template reads by name from each Secret,
+// through env secretKeyRef and secret or projected volume items, sorted
+// and once each; a Secret read whole lists none.
+func TestSecretKeys(t *testing.T) {
+	pod := map[string]any{
+		"containers": []any{map[string]any{
+			"env": []any{map[string]any{"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "db", "key": "awsRds.readerHost"}}},
+				map[string]any{"valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "db", "key": "awsRds.readerHost"}}}},
+			"envFrom": []any{map[string]any{"secretRef": map[string]any{"name": "api"}}},
+		}},
+		"volumes": []any{
+			map[string]any{"secret": map[string]any{"secretName": "db", "items": []any{map[string]any{"key": "host", "path": "host"}}}},
+			map[string]any{"projected": map[string]any{"sources": []any{map[string]any{"secret": map[string]any{"name": "proj", "items": []any{map[string]any{"key": "uri"}}}}}}},
+			map[string]any{"secret": map[string]any{"secretName": "tls"}},
+		},
+	}
+	got := SecretKeys("Deployment", map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}})
+	want := map[string][]string{"db": {"awsRds.readerHost", "host"}, "proj": {"uri"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("keys = %v, want %v", got, want)
+	}
+}

@@ -437,8 +437,8 @@ func TestTallyScopes_WorstScopeFirst(t *testing.T) {
 // accepts, and the default listing kinds are among them.
 func TestEntityKindsAreValidAndProductKindsASubset(t *testing.T) {
 	all := EntityKinds()
-	if len(all) != 10 {
-		t.Fatalf("EntityKinds = %v, want all ten kinds", all)
+	if len(all) != 12 {
+		t.Fatalf("EntityKinds = %v, want all twelve kinds", all)
 	}
 	for _, k := range all {
 		if !validEntityKind(EntityKind(k)) {
