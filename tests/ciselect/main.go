@@ -1,0 +1,132 @@
+// Command ciselect picks the CI jobs a pull request needs: the Go packages it
+// affects (the reverse closure of `go list` over both modules), the kind
+// scenarios whose inputs it touches, the frontend unit tests related to it and
+// the browser shards it needs. ci.yml's changes job pipes the changed files in
+// and passes the result to every job through GITHUB_OUTPUT.
+//
+//	git diff --name-only HEAD^1 HEAD | go run ./tests/ciselect
+//	go run ./tests/ciselect -gen   # regenerate .github/ci-selection.json
+//
+// Run it from the repository root.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"slices"
+	"strings"
+)
+
+func main() {
+	log.SetFlags(0)
+	gen := flag.Bool("gen", false, "regenerate "+mapFile+" and exit")
+	flag.Parse()
+	if *gen {
+		m, err := generate(".")
+		if err == nil {
+			err = writeMap(".", m)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	m, err := readMap(".")
+	if err != nil {
+		log.Fatal(err)
+	}
+	changed := readLines(os.Stdin)
+	ev := event{Name: os.Getenv("GITHUB_EVENT_NAME"), HeadRef: os.Getenv("GITHUB_HEAD_REF")}
+	idx := &index{}
+	if fullReason(changed, ev, m) == "" {
+		if idx, err = loadIndex("."); err != nil {
+			log.Fatal(err)
+		}
+	}
+	r := selectJobs(changed, ev, idx, m)
+	var b strings.Builder
+	writeOutputs(&b, r)
+	if p := os.Getenv("GITHUB_OUTPUT"); p != "" {
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+		if err == nil {
+			_, err = f.WriteString(b.String())
+			err = errors.Join(err, f.Close())
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		fmt.Print(b.String())
+	}
+	summary(changed, r)
+}
+
+func readLines(r io.Reader) []string {
+	var out []string
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		if l := strings.TrimSpace(sc.Text()); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// outputs are the step outputs, in the order they are written.
+func outputs(r result) [][2]string {
+	js := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+	if r.KindOwn == nil {
+		r.KindOwn = []string{}
+	}
+	if r.KindGroups == nil {
+		r.KindGroups = []group{}
+	}
+	return [][2]string{
+		{"all", fmt.Sprint(r.All)},
+		{"go_root", pkgs(r.All, r.GoRoot)},
+		{"go_k8s", pkgs(r.All, r.GoK8s)},
+		{"engine_shards", js(r.EngineShards)},
+		{"kind_groups", js(r.KindGroups)},
+		{"kind_delivery", fmt.Sprint(slices.Contains(r.KindOwn, "delivery"))},
+		{"vitest_related", strings.Join(r.VitestRelated, " ")},
+		{"dashboard_e2e", js(r.DashboardE2E)},
+	}
+}
+
+// pkgs is a GO_AFFECTED value: empty runs every package, so a selection that
+// affects none says "none", which matches no package.
+func pkgs(all bool, p []string) string {
+	switch {
+	case all:
+		return ""
+	case len(p) == 0:
+		return "none"
+	}
+	return strings.Join(p, " ")
+}
+
+func writeOutputs(b *strings.Builder, r result) {
+	for _, kv := range outputs(r) {
+		fmt.Fprintf(b, "%s=%s\n", kv[0], kv[1])
+	}
+}
+
+// summary says what was picked and why, in the job log.
+func summary(changed []string, r result) {
+	log.Printf("%d changed files", len(changed))
+	if r.All {
+		log.Printf("running everything: %s", r.Reason)
+		return
+	}
+	log.Printf("affected Go packages: %d core, %d kubernetes; engine shards %v", len(r.GoRoot), len(r.GoK8s), r.EngineShards)
+	for _, g := range r.KindGroups {
+		log.Printf("kind %s: %v", g.Name, g.Scenarios)
+	}
+	log.Printf("kind own jobs: %v; vitest related: %v; dashboard-e2e shards: %d", r.KindOwn, r.VitestRelated, len(r.DashboardE2E))
+}
