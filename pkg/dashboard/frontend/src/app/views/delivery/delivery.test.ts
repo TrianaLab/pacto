@@ -322,6 +322,12 @@ describe('a decision and a Stage', () => {
     expect(S.hist).toEqual([{ ver: '1.5.0', outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
     expect(stageOf('payments-service', 'prod', ENV, H, { progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
+    // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null).targets[0];
+    expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
+    expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
+    expect(lv('observe').down).toBe('');
+    expect(lv()).toMatchObject({ level: '', up: '', down: '' });
   });
 
   it('reads the running artifact lifecycle on a Stage in words, and nothing when it is not read', () => {

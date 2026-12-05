@@ -563,7 +563,9 @@ crud:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
-      pending: "M13c2: the Stages and autonomy tab and the Stage page offer no Raise or Lower autonomy (--type autonomy); only Pause and Resume delivery exist, in the service's day-2 group"
+      # the Stage page's Autonomy block asks one level up or down per Stage: the autonomy operation planned and proposed
+      dashboard: {route: "#/delivery/stages/<service>/<env>", file: views/delivery/ViewStage.svelte, marker: "Lower to {levelWords"}
+      pending: "M13c3: no journey raises or lowers a Stage's autonomy"
     delete:
       api: block-plan
       mcp: pacto_block_plan
