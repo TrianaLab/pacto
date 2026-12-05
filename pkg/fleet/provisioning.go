@@ -739,14 +739,15 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 	return st
 }
 
-// slotRevision is the revision a slot's reports are judged against: the one
-// running in env speaks for its slot, since a newer one published but running
-// nowhere there has nothing to report yet; else current.
+// slotRevision is the consumer revision the slot env of recs speaks for:
+// the one running in env, else current. A newer revision published but
+// running nowhere there has nothing to report yet.
 func (q *Query) slotRevision(env string, recs []*ProvisioningRecord, current *ContractRevision) *ContractRevision {
-	if current != nil && len(recs) > 0 {
-		if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
-			return r
-		}
+	if current == nil || len(recs) == 0 {
+		return current
+	}
+	if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
+		return r
 	}
 	return current
 }
