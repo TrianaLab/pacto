@@ -99,7 +99,7 @@ func coreFindings(core map[string]any) []string {
 // field its v<major> spec does not declare with the same type (class and
 // extensions aside: the class picks the Composition and extensions are
 // each adapter's), a status path it cannot report and an echo that names
-// no core field.
+// no core field (restore, on a core that declares x-pacto-restore, is one).
 func xrdFindings(ci *contract.CanonicalInterface, core map[string]any, fsys fs.FS) []string {
 	root, version, problem := embeddedXRD(ci, fsys)
 	if problem != "" {
@@ -121,12 +121,16 @@ func xrdFindings(ci *contract.CanonicalInterface, core map[string]any, fsys fs.F
 		if schemaNode(root, append([]string{"status"}, strings.Split(st.Path, ".")...)) == nil {
 			out = append(out, fmt.Sprintf("the output status path %s is not in the %s status of the embedded XRD %s, so no adapter can report it", st.Path, version, ci.XRD))
 		}
-		if _, ok := props[st.Echoes]; st.Echoes != "" && !ok {
+		if _, ok := props[st.Echoes]; st.Echoes != "" && !ok && (st.Echoes != restoreField || len(schemax.Restores(core)) == 0) {
 			out = append(out, fmt.Sprintf("the output status path %s echoes %s, which is no core field", st.Path, st.Echoes))
 		}
 	}
 	return out
 }
+
+// restoreField is the spec field a governed restore writes on a composite
+// whose core declares x-pacto-restore: an output may echo it.
+const restoreField = "restore"
 
 // embeddedXRD is the openAPIV3Schema of the version of the embedded XRD of
 // ci that ci.APIVersion names, and that version, or why it cannot be read:

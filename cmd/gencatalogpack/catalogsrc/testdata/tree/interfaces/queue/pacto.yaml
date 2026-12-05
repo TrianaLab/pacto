@@ -7,6 +7,8 @@ interface:
   apiVersion: catalog.pacto.trianalab.io/v1
   kind: Queue
   xrd: crossplane/xrd.yaml
+  category: messaging
+  family: queue
   outputs:
     keys: [url]
   conditions: [Ready]

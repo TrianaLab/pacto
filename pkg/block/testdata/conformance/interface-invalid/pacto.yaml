@@ -7,6 +7,8 @@ interface:
   apiVersion: catalog.pacto.trianalab.io/v1
   kind: PostgreSQL
   xrd: crossplane/xrd.yaml
+  category: database
+  family: relational
   outputs:
     keys: [uri]
     status:

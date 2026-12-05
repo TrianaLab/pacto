@@ -91,6 +91,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `AdapterOutputUndeclared` | Pacto checked the adapter's own outputs and one is not the interface's: an extra connection key without the &lt;adapterKey&gt;. prefix, or a keyMap entry for a key the interface does not declare | prefix the extra key with the adapter key and a dot, or drop the keyMap entry | `pacto_block_test` |
 | `AdapterKeyConflict` | Pacto checked the adapters the offering binds and one adapter key names two adapter repositories, so the key would mean two extensions schemas | bind one adapter repository under the key in every environment, or bind the other adapter under its own key | `pacto_block_plan` |
 | `InterfaceNotServed` | Pacto checked which offering serves the interface the configuration references in the environment and the platform map names none | name the offering that serves the interface in that environment under the platform map's interfaces, or reference an offering directly | `pacto_block_plan` |
+| `InterfaceTaxonomyUnknown` | Pacto checked the interface's category and family against the closed table of the contract schema and one is not there, or the family belongs to another category | pick the category and one of its families from the table pacto schema prints (interface.category, interface.family), then check it again: pacto validate | `pacto_check` |
 
 ## Publish
 

@@ -81,6 +81,7 @@ AdapterOutputMissing
 AdapterOutputUndeclared
 AdapterKeyConflict
 InterfaceNotServed
+InterfaceTaxonomyUnknown
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

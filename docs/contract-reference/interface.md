@@ -19,6 +19,8 @@ interface:
   apiVersion: catalog.pacto.trianalab.io/v1
   kind: PostgreSQL
   xrd: crossplane/xrd.yaml
+  category: database
+  family: relational
   outputs:
     keys: [host, port, dbname, user, password, uri]
     status:
@@ -35,10 +37,18 @@ configurations:
 | `apiVersion` | string | Yes | The group and version of the embedded XRD. A new major publishes a new XRD under group `v<N>.catalog.pacto.trianalab.io` |
 | `kind` | string | Yes | The composite kind the XRD defines |
 | `xrd` | string | Yes | The path of the embedded XRD in the bundle |
+| `category` | string | Yes | What the interface is: `database`, `cache`, `messaging`, `storage`, `network`, `identity`, `security`, `observability`, `compute`, `ai` or `platform` |
+| `family` | string | Yes | The family within the category, from its closed list (database: `relational`, `document`, `keyValue`, `wideColumn`, `graph` or `timeSeries`; messaging: `queue` or `stream`) |
 | `outputs.keys` | string list | No | The keys of the connection Secret every adapter writes |
 | `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
 | `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
 | `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
+
+`category` and `family` classify the interface for catalog filters, policy
+selectors and fleet search. Two interfaces of one family stay two
+interfaces, so the classification makes no consumer portable. A category the
+table lacks, or a family outside its category's list, fails validation with
+`InterfaceTaxonomyUnknown`.
 
 ### The core
 
@@ -55,7 +65,7 @@ when it breaks one of these rules:
 - Every property but `class` and `extensions` is declared with the same type
   in the `v<major>` spec of the embedded XRD.
 - Every `outputs.status` path is in the XRD's status, and each `echoes` names
-  a core property.
+  a core property, or `restore` on a core that declares `x-pacto-restore`.
 
 The interface also carries the guarantees every adapter owes: `state`,
 `readiness` claims, `x-pacto-restore` in the core and `interfaces[].guarantees`.

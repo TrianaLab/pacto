@@ -115,6 +115,10 @@ func TestInterfaceCoreRules(t *testing.T) {
 		"echo of no core field": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Interface.Outputs.Status[0].Echoes = "restore"
 		}, "echoes restore, which is no core field"},
+		"echo of the restore a core offers": {func(core map[string]any, c *contract.Contract, _ fstest.MapFS) {
+			core["x-pacto-restore"] = []any{"snapshot"}
+			c.Interface.Outputs.Status[0].Echoes = "restore"
+		}, ""},
 		"another kind than the XRD": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Interface.Kind = "Postgres"
 		}, "defines PostgreSQL in group catalog.pacto.trianalab.io, not Postgres"},
@@ -150,7 +154,7 @@ func TestInterfaceCoreRules(t *testing.T) {
 }
 
 func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
-	const iface = "interface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, xrd: crossplane/xrd.yaml, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: postgresql.cnpg.io}]}\n"
+	const iface = "interface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, xrd: crossplane/xrd.yaml, category: database, family: relational, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: postgresql.cnpg.io}]}\n"
 	for name, tc := range map[string]struct {
 		doc, code string
 	}{
@@ -164,6 +168,9 @@ func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
 		"adapter key not camel case":   {"pactoVersion: \"2.6\"\nservice: {name: pg-rds, implements: {ref: oci://r/i, adapter: aws-rds}}\n", "SCHEMA_VIOLATION"},
 		"implements in a 2.5 contract": {"pactoVersion: \"2.5\"\nservice: {name: pg-rds, implements: {ref: oci://r/i, adapter: awsRds}}\n", string(finding.CodeNeedsPacto26)},
 		"interface in a 2.5 contract":  {"pactoVersion: \"2.5\"\nservice: {name: postgresql}\n" + iface, string(finding.CodeNeedsPacto26)},
+		"unknown category":             {"pactoVersion: \"2.6\"\nservice: {name: postgresql}\n" + strings.Replace(iface, "category: database", "category: datastore", 1), string(refusal.InterfaceTaxonomyUnknown)},
+		"family of another category":   {"pactoVersion: \"2.6\"\nservice: {name: postgresql}\n" + strings.Replace(iface, "family: relational", "family: queue", 1), string(refusal.InterfaceTaxonomyUnknown)},
+		"interface without a family":   {"pactoVersion: \"2.6\"\nservice: {name: postgresql}\n" + strings.Replace(iface, " family: relational,", "", 1), "SCHEMA_VIOLATION"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := ValidateStructuralRaw([]byte(tc.doc))

@@ -943,6 +943,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: interface taxonomy unknown
+    kinds: [interface]
+    fixture: interface-taxonomy-unknown
+    input: "a canonical interface of category database whose family is queue, a family of messaging"
+    form: n/a
+    mcp: n/a
+    check: InterfaceTaxonomyUnknown
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: extension required
     kinds: [offering]
     fixture: extension-required

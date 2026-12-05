@@ -787,6 +787,123 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.xrd/invalid
       e2e: []
+  interface.category:
+    meaning: What the interface is, from the closed category table.
+    runtime: static-only
+    evidence: 'none: a classification Pacto reads for catalog filters, policy selectors and fleet search'
+    rule: 'schema: one of the closed categories (InterfaceTaxonomyUnknown)'
+    outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
+    limitations: the catalog filters, policy selectors and fleet facets read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category/invalid
+      e2e: []
+    values:
+      database:
+        meaning: 'a database: relational, document, keyValue, wideColumn, graph or timeSeries'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=database
+          e2e: []
+      cache:
+        meaning: 'a cache: keyValue'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=cache
+          e2e: []
+      messaging:
+        meaning: 'messaging: queue or stream'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=messaging
+          e2e: []
+      storage:
+        meaning: 'storage: object, block, file or backup'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=storage
+          e2e: []
+      network:
+        meaning: 'network: route or dns'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=network
+          e2e: []
+      identity:
+        meaning: 'identity: authentication'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=identity
+          e2e: []
+      security:
+        meaning: 'security: certificate or secrets'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=security
+          e2e: []
+      observability:
+        meaning: 'observability: telemetry'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=observability
+          e2e: []
+      compute:
+        meaning: 'compute: cluster or sandbox'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=compute
+          e2e: []
+      ai:
+        meaning: 'ai: model'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=ai
+          e2e: []
+      platform:
+        meaning: 'a platform: controlPlane'
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.category=platform
+          e2e: []
+  interface.family:
+    meaning: The family within the category, from the closed list of the category.
+    runtime: static-only
+    evidence: 'none: a classification Pacto reads for catalog filters, policy selectors and fleet search'
+    rule: 'schema: one of the families of its category (InterfaceTaxonomyUnknown)'
+    outcomes: SCHEMA_VIOLATION, InterfaceTaxonomyUnknown
+    limitations: the catalog filters, policy selectors and fleet facets read it from later phases of release C
+    tests:
+      unit:
+      - pkg/validation/offering_interface_test.go:TestCanonicalBlocksInTheContractSchema
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.family/invalid
+      e2e: []
   interface.outputs:
     meaning: What a consumer reads from every adapter.
     runtime: static-only

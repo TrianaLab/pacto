@@ -11,6 +11,8 @@ interface:
   apiVersion: e2e.pacto.run/v1
   kind: XPostgreSQL
   xrd: xrd.yaml
+  category: database
+  family: relational
   outputs: {status: [{path: storageGi, required: false, echoes: storageGi}]}
   conditions: [Ready]
   creates: [{group: "", kind: ConfigMap}]

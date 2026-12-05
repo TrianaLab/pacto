@@ -286,6 +286,8 @@
         "apiVersion",
         "kind",
         "xrd",
+        "category",
+        "family",
         "outputs",
         "conditions",
         "creates"
@@ -309,6 +311,28 @@
           "maxLength": 512,
           "pattern": "^[^\u0000-\u001f\u007f-\u009f]+$",
           "description": "The path, in the bundle, of the embedded XRD (crossplane/xrd.yaml): its v<major> spec declares every core input and its status every output path."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "database",
+            "cache",
+            "messaging",
+            "storage",
+            "network",
+            "identity",
+            "security",
+            "observability",
+            "compute",
+            "ai",
+            "platform"
+          ],
+          "description": "What the interface is, for catalog navigation, policy selectors and fleet search: a classification that promises no portability. Two interfaces of one category stay two interfaces."
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z]{0,62}$",
+          "description": "The family within the category, from the closed list of the category: database is relational, document, keyValue, wideColumn, graph or timeSeries; messaging is queue or stream."
         },
         "outputs": {
           "type": "object",
@@ -393,7 +417,252 @@
             }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "database"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "relational",
+                  "document",
+                  "keyValue",
+                  "wideColumn",
+                  "graph",
+                  "timeSeries"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "cache"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "keyValue"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "messaging"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "queue",
+                  "stream"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "storage"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "object",
+                  "block",
+                  "file",
+                  "backup"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "network"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "route",
+                  "dns"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "identity"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "authentication"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "security"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "certificate",
+                  "secrets"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "observability"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "telemetry"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "compute"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "cluster",
+                  "sandbox"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "ai"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "model"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "const": "platform"
+              }
+            },
+            "required": [
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "enum": [
+                  "controlPlane"
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     "interfaces": {
       "type": "array",
