@@ -1,6 +1,7 @@
 <script module lang="ts">
   // One thing a person can remove or retire from this page, and what uses it (the impact the dialog shows).
-  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean };
+  // what: the deletion in words when the label does not name the item ("remove eu-prod from the fleet")
+  export type DelItem = { key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string; stateful?: boolean; what?: string };
 </script>
 
 <script lang="ts">
@@ -40,7 +41,7 @@
   const stepAt = $derived(done ? 3 : plan ? 2 : refusal ? 1 : 0);
   const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.label} ${x.name}`, body: dlg }); if (!story) void planIt(x); };
   // the dialog's agent path (the mockup's delSpecAP): an agent prepares the same plan and stops before publishing
-  const spec = (x: DelItem) => promptOf({ kind: 'deletion', name: `${x.kind} ${x.name}`, goal: `Prepare this deletion: ${x.label.toLowerCase()} (${x.kind} ${x.name})`, person: true, personAct: `${x.label.toLowerCase()} ${x.name}`, ev: x.uses.length ? x.uses : ['nothing uses it'], codes: refusal ? [refusal.code] : [], cmd: cmd(x), mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refusal ? `Resolve ${refusal.code} first: ${refusal.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
+  const spec = (x: DelItem) => promptOf({ kind: 'deletion', name: `${x.kind} ${x.name}`, goal: `Prepare this deletion: ${x.what ?? x.label.toLowerCase()} (${x.kind} ${x.name})`, person: true, personAct: `${x.label.toLowerCase()} ${x.name}`, ev: x.uses.length ? x.uses : ['nothing uses it'], codes: refusal ? [refusal.code] : [], cmd: cmd(x), mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refusal ? `Resolve ${refusal.code} first: ${refusal.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
   const copy = (e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); copyText(copyRef, 'Reference copied'); };
 </script>
 

@@ -111,9 +111,12 @@ export const GLOSS: Record<string, [string, string]> = {
 // One contact point a contract declares (owner.contacts: type, value, purpose) as a ContactLinks link. Only https, slack
 // and mailto addresses become links; an e-mail address becomes a mailto link; anything else stays text.
 const CONTACT: Record<string, string> = { slack: 'Slack', pagerduty: 'On-call', oncall: 'On-call', 'on-call': 'On-call', docs: 'Docs', url: 'Docs', wiki: 'Docs' };
-export function contactLink(c: { type?: string; value?: string; purpose?: string }) {
+const PAGE = new Set(['docs', 'url', 'wiki']);
+export function contactLink(c: { type?: string; value?: string; purpose?: string }): { href?: string; label: string; title?: string } {
   const v = c.value ?? '', t = (c.type ?? '').toLowerCase();
   const href = /^(https:|slack:|mailto:)/i.test(v) ? v : t === 'email' || /^[^@\s/]+@[^@\s/]+$/.test(v) ? 'mailto:' + v : undefined;
   if (href?.startsWith('mailto:')) return { href, label: v.replace(/^mailto:/i, '') };
+  // a page (docs, wiki, a URL) is named by its kind, as the mockup's Docs chip; what it is for stays in its title
+  if (href && PAGE.has(t)) return { href, label: CONTACT[t], title: c.purpose || undefined };
   return { href, label: [CONTACT[t] ?? c.type ?? 'Contact', c.purpose || (href ? '' : v)].filter(Boolean).join(' ') };
 }
