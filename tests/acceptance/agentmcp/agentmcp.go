@@ -71,13 +71,19 @@ func Dial(ctx context.Context, url, token, client string, b Budgets) (*Session, 
 		},
 	})
 	hc := &http.Client{Transport: bearer{token: token, next: http.DefaultTransport}}
-	cs, err := c.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc}, nil)
+	// A live Pacto server follows an agent only within a session, which the
+	// 2025-11-25 protocol opens; a 2026-07-28 client discovers the server
+	// statelessly and is never notified.
+	cs, err := c.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc}, &mcpsdk.ClientSessionOptions{ProtocolVersion: sessionProtocol})
 	if err != nil {
 		return nil, fmt.Errorf("dialing %s: %w", url, err)
 	}
 	s.cs = cs
 	return s, nil
 }
+
+// sessionProtocol is the protocol version Dial speaks.
+const sessionProtocol = "2025-11-25"
 
 // Close ends the session.
 func (s *Session) Close() error { return s.cs.Close() }
