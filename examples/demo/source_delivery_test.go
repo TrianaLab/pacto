@@ -635,7 +635,7 @@ func TestDemoNotReadyStage(t *testing.T) {
 	}
 }
 
-// TestDemoPausedStage: the demo has one paused Stage, checkout in prod-us,
+// TestDemoPausedStage: the demo has one paused Stage, pay-agent in prod-us,
 // whose promoter reported its applier watch failing; the others run.
 func TestDemoPausedStage(t *testing.T) {
 	_, h := demoServer(t)
@@ -645,9 +645,9 @@ func TestDemoPausedStage(t *testing.T) {
 			paused++
 		}
 	}
-	r := rowOf(t, environments(t, h, "checkout"), "prod-us", "checkout")
+	r := rowOf(t, environments(t, h, "pay-agent"), "prod-us", "pay-agent")
 	if paused != 1 || r.State != "paused" || r.Paused == nil || r.Paused.Reason != delivery.PausedWatchFailed || r.Paused.AsOf == "" {
-		t.Fatalf("%d paused, prod-us/checkout %+v", paused, r.Paused)
+		t.Fatalf("%d paused, prod-us/pay-agent %+v", paused, r.Paused)
 	}
 }
 

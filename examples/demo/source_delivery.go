@@ -266,21 +266,21 @@ func (d *demoDelivery) ownPaths() {
 	// prod Stage is fed from another cluster's signed records. None of them takes
 	// part in the story. audit-log's registry watch read a version signed by
 	// a CI identity no rule covers, so a person is asked to confirm it.
-	// The promoter's watch of checkout's prod-us applier keeps failing, so it
-	// reports the Stage paused: the demo's one paused Stage.
 	for _, region := range []string{"prod-eu", "prod-us"} {
 		s := newStage("checkout", region)
+		s.Status.Conditions = []delivery.Condition{ready}
+		d.stages = append(d.stages, s)
+	}
+	// pay-agent forks from test into the same two regions, where it advises
+	// (agentRegions). The promoter's watch of its prod-us applier keeps
+	// failing, so it reports the Stage paused: the demo's one paused Stage,
+	// on team payments, so the Delivery map a payments person opens draws it.
+	for _, region := range []string{"prod-eu", "prod-us"} {
+		s := newStage("pay-agent", region)
 		s.Status.Conditions = []delivery.Condition{ready}
 		if region == "prod-us" {
 			s.Status.Conditions = append(s.Status.Conditions, pausedWatch)
 		}
-		d.stages = append(d.stages, s)
-	}
-	// pay-agent forks from test into the same two regions, where it advises
-	// (agentRegions).
-	for _, region := range []string{"prod-eu", "prod-us"} {
-		s := newStage("pay-agent", region)
-		s.Status.Conditions = []delivery.Condition{ready}
 		d.stages = append(d.stages, s)
 	}
 	audit := newStage("audit-log", story.Prod)
@@ -858,6 +858,12 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
 		Running: map[string]string{}, Verified: map[string][]string{}, Uncontracted: uncontracted[stageKey(req.Namespace, req.Stage)]}
+	// A rollback or a restore of a service outside the story names no story version: the promoter's own plan judges it
+	// over the Stage as it is now, as a day-2 operation's.
+	if t, _ := delivery.TypeByID(spec.Type); (spec.Type == delivery.TypeRollback || t.Facet == delivery.FacetRestore) && b.To == "" {
+		return delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Running: st.Status.Pointer,
+			Class: actor.Class(), Now: d.clock()}), spec, nil
+	}
 	switch b.Type {
 	case delivery.TypePromote:
 		b.Type = ""

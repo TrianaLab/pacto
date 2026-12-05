@@ -58,7 +58,9 @@ configurations:
 `
 
 // demoPreviewPacto is checkout-web 0.9.0, which declares pr-482 on the
-// offering revision %[2]s, expiring at %[1]s.
+// offering revision %[2]s, expiring at %[1]s, and pr-479, whose preview
+// expires at %[3]s, within the day: one temporary environment that expires
+// soon and one later.
 const demoPreviewPacto = `pactoVersion: "2.6"
 service:
   name: checkout-web
@@ -75,6 +77,11 @@ environments:
   offering:
     ref: %[2]s
     compatibility: ^1.0.0
+- name: pr-479
+  lifetime: temporary
+  expires: "%[3]s"
+  owner:
+    team: payments
 `
 
 // demoEnvOffering is the environment offering name as a revision whose
@@ -92,7 +99,7 @@ func demoEnvironmentRevisions() []fleet.RawRevision {
 	vcluster := demoEnvOffering("environment-vcluster", "A temporary cluster inside the hub, with no cloud account", demoEnvironmentSchema)
 	cloud := demoEnvOffering("environment-cloud", "A cluster in the organization's cloud account", demoCloudSchema)
 	b, doc, h := offeringBundle(fstest.MapFS{"pacto.yaml": {Data: fmt.Appendf(nil, demoPreviewPacto,
-		demoNow().Add(26*time.Hour).UTC().Format(time.RFC3339), vcluster.ResolvedRef)}})
+		demoNow().Add(26*time.Hour).UTC().Format(time.RFC3339), vcluster.ResolvedRef, demoNow().Add(6*time.Hour).UTC().Format(time.RFC3339))}})
 	preview := fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, "checkout-web", "0.9.0"),
 		ResolvedRef: demoRegistry + "checkout-web@" + h, Digest: h}
 	return []fleet.RawRevision{vcluster, cloud, preview}
