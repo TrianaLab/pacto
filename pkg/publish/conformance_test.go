@@ -1,14 +1,20 @@
 package publish
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+
 	"github.com/trianalab/pacto/v4/pkg/adapterkit"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // proofBundle is a Sigstore bundle over a conformance statement on digest
@@ -58,5 +64,31 @@ func TestConformanceProofs(t *testing.T) {
 	reg.refs = append(reg.refs, memRef{adapterkit.PredicateConformance, nil})
 	if _, err := ConformanceProofs(t.Context(), reg, "r", d, nil); err == nil {
 		t.Fatal("an unreadable referrer read as a complete answer")
+	}
+}
+
+// TestAttachConformanceRoundTrip: a proof AttachConformance signs and
+// attaches reads back through ConformanceProofs with the attester whose
+// key signed it; a SignDigest signature beside it is no proof.
+func TestAttachConformanceRoundTrip(t *testing.T) {
+	host, reg := testRegistry(t, true)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	repo := host + "/catalog/adapters/postgresql/aws-rds"
+	b := bundleOf(host, "1.0.0", workloadService)
+	d, _ := oci.BundleDigest(b)
+	img, _ := oci.BundleImage(b)
+	h, _ := v1.NewHash(d)
+	if _, err := reg.Write(t.Context(), repo, streamed{img, h}); err != nil {
+		t.Fatal(err)
+	}
+	s := signing.Keyed(kp, "")
+	want := adapterkit.Proof{Interface: adapterkit.Identity{Slug: "postgresql", Major: 1}, Core: "sha256:c", Adapter: "sha256:ad", Kit: adapterkit.KitVersion, Render: adapterkit.ResultPassed}
+	if err := errors.Join(SignDigest(t.Context(), reg, s, repo, d), AttachConformance(t.Context(), reg, s, repo, d, want)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ConformanceProofs(t.Context(), reg, repo, d, []Attester{{Name: "release", Verify: PolicyVerifier(signing.Policy{Key: pub})}})
+	if err != nil || len(got) != 1 || got[0].Signer != "release" || !got[0].Attests || got[0].Proof.Adapter != want.Adapter || got[0].Proof.Render != want.Render {
+		t.Fatalf("%v %+v", err, got)
 	}
 }

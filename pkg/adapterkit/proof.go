@@ -12,6 +12,9 @@ import (
 // its interface.
 const PredicateConformance = "pacto.trianalab.io/adapter-conformance/v1"
 
+// KitVersion is the version of the conformance kit a proof names.
+const KitVersion = "v1"
+
 // The results of a render or live leg a proof records; "" for a leg that
 // did not run.
 const (

@@ -1,0 +1,148 @@
+package adapterkit
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// fakeRender is a RenderRunner that refuses an XR missing any of needs
+// (dotted spec paths) and otherwise prints the XR with its status, a
+// composed connection Secret holding keys and an RDS Instance.
+func fakeRender(keys []string, needs ...string) RenderRunner {
+	return func(_ context.Context, xr, comp []byte) ([]byte, error) {
+		var x map[string]any
+		if err := yaml.Unmarshal(xr, &x); err != nil || len(comp) == 0 {
+			return nil, errors.New("no composite or no Composition")
+		}
+		spec, _ := x["spec"].(map[string]any)
+		for _, n := range needs {
+			if valueAt(spec, strings.Split(n, ".")) == nil {
+				return nil, errors.New("template: " + n + " is unset")
+			}
+		}
+		x["status"] = map[string]any{"secretName": "fixture-conn"}
+		data := map[string]any{}
+		for _, k := range keys {
+			data[k] = "eA=="
+		}
+		out, _ := yaml.Marshal(x)
+		sec, _ := yaml.Marshal(map[string]any{"apiVersion": "v1", "kind": "Secret", "data": data})
+		inst, _ := yaml.Marshal(map[string]any{"apiVersion": "rds.aws.upbound.io/v1beta1", "kind": "Instance"})
+		return slices.Concat(out, []byte("---\n"), sec, []byte("---\n"), inst), nil
+	}
+}
+
+// withFile is a copy of b holding data at p.
+func withFile(b Bundle, p, data string) Bundle {
+	files := maps.Clone(b.Files)
+	files[p] = []byte(data)
+	return Bundle{Ref: b.Ref, Contract: b.Contract, Files: files, Signer: b.Signer}
+}
+
+func renderCodes(r RenderReport) []refusal.Code {
+	var out []refusal.Code
+	for _, re := range r.Refusals {
+		out = append(out, re.Code)
+	}
+	return out
+}
+
+// TestRenderLeg: an adapter whose Compositions need only the platform
+// values it ships renders every fixture and passes; one that needs a
+// consumer extension fails the core-only fixture with ExtensionRequired; a
+// missing connection key, a composed kind outside creates and a platform
+// file setting a consumer-owned field fail.
+func TestRenderLeg(t *testing.T) {
+	iface := load(t, "interface")
+	keys := []string{"host", "port", "user", "password"}
+	rds := withFile(load(t, "aws-rds"), PlatformFile, "region: eu-west-1\n")
+
+	ok, _ := Render(t.Context(), iface, rds, 7, fakeRender(keys, "extensions.awsRds.region"))
+	if ok.Result != ResultPassed || len(ok.Refusals) != 0 || ok.Platform == "" || ok.Seed != 7 {
+		t.Fatalf("platform values only: %+v", ok)
+	}
+	if want := []string{"conformance/small.yaml", FixtureExtensions, FixtureRandom}; !slices.Equal(ok.Rendered, want) {
+		t.Errorf("rendered %v, want %v", ok.Rendered, want)
+	}
+
+	needs, _ := Render(t.Context(), iface, rds, 7, fakeRender(keys, "extensions.awsRds.instanceClass"))
+	if needs.Result != ResultFailed || !slices.Contains(renderCodes(needs), refusal.ExtensionRequired) {
+		t.Fatalf("a consumer extension needed: %+v", needs)
+	}
+	if !strings.Contains(needs.Refusals[0].Message, "conformance/small.yaml") {
+		t.Errorf("the refusal names no fixture: %s", needs.Refusals[0].Message)
+	}
+
+	for name, c := range map[string]struct {
+		adapter Bundle
+		run     RenderRunner
+		want    refusal.Code
+	}{
+		"missing key":       {rds, fakeRender(keys[:3]), refusal.AdapterOutputMissing},
+		"kind outside":      {with(rds, AdapterFile, "{group: rds.aws.upbound.io, kind: Instance}, ", ""), fakeRender(keys), refusal.ProducerResourceNotAllowed},
+		"consumer platform": {withFile(rds, PlatformFile, "instanceClass: db.t3\n"), fakeRender(keys), refusal.ExtensionOwnerMismatch},
+	} {
+		if r, _ := Render(t.Context(), iface, c.adapter, 7, c.run); r.Result != ResultFailed || !slices.Contains(renderCodes(r), c.want) {
+			t.Errorf("%s: %+v, want %s", name, r, c.want)
+		}
+	}
+
+	gone := func(context.Context, []byte, []byte) ([]byte, error) {
+		return nil, fmt.Errorf("%w: no crossplane", ErrRendererUnavailable)
+	}
+	if r, err := Render(t.Context(), iface, rds, 7, gone); !errors.Is(err, ErrRendererUnavailable) || r.Result != "" || len(r.Refusals) != 0 {
+		t.Errorf("no renderer: %+v %v, want the leg not run", r, err)
+	}
+}
+
+// TestFixturesDrawnFromSeed: one seed draws the same fixtures, the random
+// one within the core's bounds and among the served classes, and the
+// all-extensions one sets only consumer-owned fields.
+func TestFixturesDrawnFromSeed(t *testing.T) {
+	iface, rds := load(t, "interface"), load(t, "aws-rds")
+	a, b := Fixtures(iface, rds, 42), Fixtures(iface, rds, 42)
+	ya, _ := yaml.Marshal(a)
+	yb, _ := yaml.Marshal(b)
+	if string(ya) != string(yb) {
+		t.Fatal("one seed drew two fixture sets")
+	}
+	random := a[len(a)-1].Values
+	gi, _ := random["storageGi"].(int64)
+	if gi < 1 || gi > 1000 || !slices.Contains([]any{"small", "medium", "large"}, random["class"]) || !slices.Contains([]any{"16", "17"}, random["version"]) {
+		t.Errorf("random fixture out of bounds: %v", random)
+	}
+	ext := a[len(a)-2].Values["extensions"].(map[string]any)["awsRds"].(map[string]any)
+	if _, set := ext["instanceClass"]; !set {
+		t.Errorf("all-extensions sets no consumer field: %v", ext)
+	}
+	if _, set := ext["region"]; set {
+		t.Errorf("all-extensions sets a platform-owned field: %v", ext)
+	}
+}
+
+// TestSpecPlacesThroughFields: a renamed and formatted core field lands at
+// its target, an unmapped one at spec.<field>, an extension at
+// spec.extensions.<key>, the class nowhere.
+func TestSpecPlacesThroughFields(t *testing.T) {
+	doc := producer.Binding{Fields: map[string]producer.AdapterField{"storageGi": {To: "spec.parameters.size", Format: "{}Gi"}}}
+	got := Spec(map[string]any{"class": "small", "storageGi": 20, "version": "17", "extensions": map[string]any{"awsRds": map[string]any{"region": "eu"}}}, doc)
+	want := map[string]any{"parameters": map[string]any{"size": "20Gi"}, "version": "17", "extensions": map[string]any{"awsRds": map[string]any{"region": "eu"}}}
+	gy, _ := yaml.Marshal(got)
+	wy, _ := yaml.Marshal(want)
+	if string(gy) != string(wy) {
+		t.Fatalf("got\n%s\nwant\n%s", gy, wy)
+	}
+	if SeedOf("sha256:0102030405060708ff") != 0x0102030405060708 {
+		t.Error("the seed is not the digest's first eight bytes")
+	}
+}
