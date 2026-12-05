@@ -53,7 +53,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-100 | contracts | Contract, revision and compare differ from the mockup after the fix lines merged: the "Accepted ranges and breaks" summary counts breaks without the number, there is no "Copy https://" evidence button and no "Last breaking" link, the dependency list adds "objectstore" and "redis" satisfied rows, and "Signed by" redraws the page where the mockup filters in place. | asym contract, revision, compare (M10c) |
 | D-102 | owners | The owner page adds team relation links ("receipts", "payments") and a "Confirm placement" decision for receipts' held raise (the wave-8 demo data) that the mockup does not draw; its inline decisions name the demo's seven held changes ("Approve: <digest> on Stage ...") where the mockup names its own ("Approve: X promotes on its own; Y stays gated"). | asym owner (M10c) |
 | D-103 | detail pages | Some lists page or draw record rows where the mockup does not: the service page's Previous/Next page buttons and its record rows, the domain page's record rows and the Build code view's record rows. | asym service, domain, build-code (M10c) |
-| D-104 | golden paths | The golden-path create page's Language select is disabled on the demo (one language offered) where the mockup lets a person pick one. | asym golden-path-create (M10c) |
 
 ## Blind audit 2026-12-03 (M12c)
 
@@ -77,7 +76,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
 | D-162 | layout | Text is drawn under another region (the map over the inspector, cards over cards). [build-11, home-17] | crawl layout:covered |
 | D-163 | layout | Text whose colour is fully transparent. [build-16] | crawl layout:invisible-text |
-| D-165 | catalog | A link opens a page that says the entity is not found (a domain named after a registry path, "Domain unknown", pacto-dashboard, k8s-production-mesh, a cluster named prod). [catalog-36, build-18] | crawl link targets |
 | D-168 | navigation | A link points at the page it is on where the mockup navigates. [delivery-03, metrics-06] | crawl |
 | D-180 | home | Home, its groupings and the map: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-10, home-12] | crawl; asym |
 | D-181 | home | The security lens on Home: controls that do nothing where the mockup acts (a class change or the crawler's own scroll no longer counts), fields the mockup edits that are missing, and the mockup's controls, dialog buttons and dialog headings that are missing or differ (.out/asymmetry.txt lists each). [home-13] | crawl; asym |

@@ -16,6 +16,7 @@
   import { fmt, plural, q, withQ, detailHref, navTo } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
+  import { toast } from '../../ui.svelte.ts';
   import type { AuditPage } from '../../../lib/api.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { catalogObjects, type Catalog, type Gp } from '../../data/api/offerings.ts';
@@ -30,9 +31,9 @@
   // a catalog template Pacto may accept, for a person who may accept it: the drawer plans the declaration (fleet-declare,
   // serviceKey template:<namespace>/<name>) and publishes it signed by the person, or saves a draft where the host cannot sign
   const acceptHref = (g: Gp) => (g.acceptable && frame.caps?.declareTemplate ? withQ('#/offerings', { tab: 'golden-paths', accept: g.key }) : '');
-  // Accept as golden path opens its confirm in place, as the mockup's button acts there; a shared ?accept= opens it too
-  let accKey = $state('');
-  const accepting = $derived(gp ? G.find((g) => g.key === (accKey || route.query.get('accept')) && g.prov === 'inferred') : undefined);
+  // Accept as golden path signs in place, as the mockup's button does, and toasts what it wrote; a shared ?accept= opens
+  // the drawer that says the same
+  const accepting = $derived(gp ? G.find((g) => g.key === route.query.get('accept') && g.prov === 'inferred') : undefined);
   let busy = $state(false);
   let result = $state<{ ok: boolean; text: string; code?: string } | null>(null);
   async function acceptGp(g: Gp) {
@@ -45,8 +46,8 @@
       const r = await api.fleetDeclareAccept({ serviceKey: g.key, intentDigest: p.plan.intentDigest, mode: sign ? 'sign' : 'draft' });
       if (r.refusal) { result = { ok: false, code: r.refusal.code, text: r.refusal.message || 'Pacto refused it' }; return; }
       forget();
-      result = { ok: true, text: r.draft ? `Saved as ${r.tag || 'a draft'}: a person signs it before ${g.n} is a golden path` : `${g.n} is a declared golden path${r.published ? `: ${r.published}` : ''}` };
-    } catch (e) { result = { ok: false, text: (e as Error).message || 'Pacto did not answer' }; } finally { busy = false; }
+      result = { ok: true, text: r.draft ? `Saved as ${r.tag || 'a draft'}: a person signs it before ${g.n} is a golden path` : `${g.n} is a declared golden path, signed by you${r.published ? `: ${r.published}` : ''}` };
+    } catch (e) { result = { ok: false, text: (e as Error).message || 'Pacto did not answer' }; } finally { busy = false; if (result) toast(`${result.code ? result.code + ': ' : ''}${result.text}`, 6000); }
   }
   const portalOf = (g: Gp) => g.pub.split(' (')[0] || 'its catalog';
 </script>
@@ -63,7 +64,7 @@
     {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard {g.prov === 'inferred' ? 'muted' : ''}"><h3>{g.n} <span class="more">{g.v}</span></h3><p>{#if g.prov === 'inferred'}inferred from {g.pub}{:else}declared{g.pub ? `, owner ${g.pub}` : ''} · {#if g.sig === 'signed'}<span class="g g-ok">✓</span> signed{:else}<span class="g g-unknown">?</span> {g.sig}{/if}{/if}</p>
       <div class="tree"><span class="troot">{g.n}</span><span class="tkids">{#if !g.created}<span class="more">no services yet</span>{/if}</span></div>
       <p class="more">{plural(g.created, 'service')} created</p>
-      <div class="actions">{#if g.prov === 'inferred'}{#if g.url}<a class="btn" href={g.url} target="_blank" rel="noopener">Open in {portalOf(g)}</a>{/if}{#if acceptHref(g)}<button class="btn" type="button" onclick={() => { result = null; accKey = g.key; }}>Accept as golden path</button>{/if}{:else}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create">Create service</a>{/if}</div></article>{/each}</div>
+      <div class="actions">{#if g.prov === 'inferred'}{#if g.url}<a class="btn" href={g.url} target="_blank" rel="noopener">Open in {portalOf(g)}</a>{/if}{#if acceptHref(g)}<button class="btn" type="button" disabled={busy} onclick={() => acceptGp(g)}>Accept as golden path</button>{/if}{:else}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create">Create service</a>{/if}</div></article>{/each}</div>
     {:else}<div class="empty"><b>No golden paths yet</b><span>A golden path is a template: teams create services from it.</span> <a class="btn primary" href="#/build/new?goal=golden-path&step=1">New golden path</a></div>{/if}
   </Fig>
   <Tv n={G.length}><Table label="Golden paths" {page} rows={G} cols={[{ l: 'Golden path', w: '40%', v: (g) => g.n }, { l: 'Owner or source', w: '30%', v: (g) => g.pub }, { l: 'Signature', w: '30%', v: (g) => (g.prov === 'inferred' ? 'inferred' : g.sig) }]} /></Tv>
@@ -82,8 +83,8 @@
 <AudSection page={audit} objs={catalogObjects(catalog)} label="the catalog" ref="catalog/platform" />
 {#if accepting}{@const close = withQ('#/offerings', { tab: 'golden-paths', accept: '' })}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="drawer-bg" data-close={close} onclick={() => { accKey = ''; location.hash = close; }}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Accept {accepting.n} as a golden path"><header><h2>Accept {accepting.n} as a golden path</h2><a class="icon-btn" href={close} aria-label="Close" onclick={() => (accKey = '')}>✕</a></header>
+  <div class="drawer-bg" data-close={close} onclick={() => (location.hash = close)}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Accept {accepting.n} as a golden path"><header><h2>Accept {accepting.n} as a golden path</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header>
     <div class="body"><p class="lede">Accepting declares the template {portalOf(accepting)} holds as a golden path: one signed contract, published to the registry. Create service then offers it.</p>
       {#if result}<p class="callout {result.ok ? 'ok' : 'warn'}" role={result.ok ? 'status' : 'alert'}>{#if result.code}<b class="mono">{result.code}</b> {/if}{result.text}.</p>{/if}</div>
-    <footer><div class="actions"><button class="btn primary" type="button" disabled={busy || !!result?.ok} onclick={() => acceptGp(accepting)}>Accept and sign</button><a class="btn" href={close} onclick={() => (accKey = '')}>Cancel</a></div></footer></div>
+    <footer><div class="actions"><button class="btn primary" type="button" disabled={busy || !!result?.ok} onclick={() => acceptGp(accepting)}>Accept and sign</button><a class="btn" href={close}>Cancel</a></div></footer></div>
 {/if}
