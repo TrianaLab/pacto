@@ -618,6 +618,9 @@ func TestInferredOfferingCandidates(t *testing.T) {
 	if got := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering; got.Candidates != nil {
 		t.Fatalf("a record naming none: %v", got.Candidates)
 	}
+	if offeringCandidates(nil) != nil || offeringCandidates(&ContractRevision{}) != nil {
+		t.Fatal("a revision with no record names candidates")
+	}
 }
 
 // TestInferredOfferingAcceptedAsAdapter: an inferred offering a person

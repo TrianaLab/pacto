@@ -358,3 +358,89 @@ func TestAdapterImplementsOf(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderThroughAdapterRefusals: a target that is no API version, one
+// whose XRD serves no namespaced kind, and a nested value mapped under a
+// value that is no object are refused.
+func TestRenderThroughAdapterRefusals(t *testing.T) {
+	values := map[string]any{"class": "small"}
+	for name, ad := range map[string]*producer.Binding{
+		"no API version": {Target: &producer.AdapterTarget{APIVersion: "a/b/c", Kind: "PostgreSQLInstance"}, Classes: map[string]string{"small": "x"}},
+		"cluster scope":  {Target: &producer.AdapterTarget{APIVersion: "database.acme.io/v1beta1", Kind: "PostgreSQLInstance"}, Classes: map[string]string{"small": "x"}},
+	} {
+		x := xrd(t, "xrd-v2.yaml")
+		if name == "cluster scope" {
+			_ = unstructured.SetNestedField(x.Object, "Cluster", "spec", "scope")
+		}
+		if _, err := Render(adapterChange("small"), values, nil, ad, svc, "staging", 1, "r", []unstructured.Unstructured{x}); err == nil {
+			t.Errorf("%s: rendered", name)
+		}
+	}
+	nested := &producer.Binding{Target: pgTarget, Classes: map[string]string{"small": "x"}, Fields: map[string]producer.AdapterField{
+		"restore.pointInTime": {To: "spec.anchor.at"}}}
+	v := map[string]any{"anchor": "17", "restore": map[string]any{"pointInTime": "t"}}
+	if _, err := Render(adapterChange("small"), v, nil, nested, svc, "staging", 1, "r", xrds(t)); err == nil {
+		t.Fatal("a nested value mapped under a value that is no object rendered")
+	}
+}
+
+// TestProjectionReadErrors: a Secret read the API fails is an error to
+// retry, never a why.
+func TestProjectionReadErrors(t *testing.T) {
+	ad := &adapterSchema{binding: producer.Binding{Outputs: producer.Outputs{KeyMap: map[string]string{"user": "username"}}}}
+	xr := &unstructured.Unstructured{Object: map[string]any{}}
+	xr.SetName("db")
+	xr.SetNamespace("team-billing")
+	platform := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": "db", "namespace": "team-billing"}, "data": map[string]any{"username": "eA=="}}}
+	for _, failing := range []string{"db", "db-conn"} {
+		e := newAdapterEnv(t, platform)
+		e.dyn.PrependReactor("get", "secrets", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			if a.(k8stesting.GetAction).GetName() == failing {
+				return true, nil, errors.New("apiserver down")
+			}
+			return false, nil, nil
+		})
+		if _, why, err := e.runner.project(t.Context(), xr, ad); err == nil || why != "" {
+			t.Errorf("%s: %q %v", failing, why, err)
+		}
+	}
+}
+
+// TestRunnerAdapterChangesItCannotApply: an intent that pins no adapter
+// digest, and a Ready XR whose platform Secret is missing, are reported
+// Insufficient with why; an adapter's identity output binds the workload's
+// ServiceAccount at its own field.
+func TestRunnerAdapterChangesItCannotApply(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := e.throughAdapter(func() (*contract.Bundle, error) { return adapterBundle(ifaceRef), nil })
+	p.Changes[0].AdapterDigest = ""
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange})
+	e.push(e.key, p)
+	e.tick()
+	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("pins no digest of the adapter") {
+		t.Fatalf("reports %+v", r)
+	}
+
+	e = newAdapterEnv(t)
+	e.composing(map[string]any{"apiVersion": "rds.aws.upbound.io/v1beta1", "kind": "Instance", "name": "db"})
+	e.push(e.key, e.throughAdapter(func() (*contract.Bundle, error) { return adapterBundle(ifaceRef), nil }))
+	e.tick()
+	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("does not exist") || e.object() == nil {
+		t.Fatalf("reports %+v", r)
+	}
+
+	e = newAdapterEnv(t)
+	p = e.throughAdapter(func() (*contract.Bundle, error) {
+		b := adapterBundle(ifaceRef)
+		b.FS.(fstest.MapFS)[producer.OfferingFile] = &fstest.MapFile{Data: []byte(strings.Replace(adapterYAML,
+			"outputs:\n", "outputs:\n  identity: {serviceAccountField: workload.serviceAccount}\n", 1))}
+		return b, nil
+	})
+	p.Changes[0].ServiceAccount = "invoices"
+	e.push(e.key, p)
+	e.tick()
+	if got := str(t, e.object(), "spec", "workload", "serviceAccount"); got != "invoices" {
+		t.Fatalf("bound %q", got)
+	}
+}

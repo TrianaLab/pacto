@@ -77,6 +77,11 @@ func TestCandidatesRankByOverlap(t *testing.T) {
 	if got := Candidates(&iface, interfaces()); got != nil {
 		t.Fatalf("an interface XRD implements %v", got)
 	}
+	unserved := specXRD("catalog.pacto.trianalab.io", "Bucket", []string{"version"}, nil, nil)
+	unserved.Object["spec"].(map[string]any)["versions"] = []any{}
+	if got := Candidates(&flat, append(interfaces(), unserved)); !slices.Equal(got, []string{"mysql", "postgresql"}) {
+		t.Fatalf("an interface XRD serving no version ranks: %v", got)
+	}
 	none := specXRD("platform.acme.io", "XThing", []string{"name"}, nil, nil)
 	if got := Candidates(&none, interfaces()); got != nil {
 		t.Fatalf("an unrelated XRD: %v", got)
