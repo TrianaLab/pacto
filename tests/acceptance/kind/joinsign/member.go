@@ -162,12 +162,19 @@ func requestOn(ctx context.Context, s delivery.Signer, m memberCmd, opts app.Mem
 		Digest: m.digest, Reason: m.reason, Requester: m.requester,
 		Placement: delivery.RequestPlacement{Members: []string{m.cluster}, Source: delivery.RequestPlacedAdvertised, ConfirmedBy: m.requester},
 		At:        now.Format(time.RFC3339), Expires: now.Add(delivery.DefaultRequestLifetime).Format(time.RFC3339)}
-	refs, mode, err := app.NewService(nil, nil).WriteOperationRequests(ctx, []delivery.OperationRequest{r}, s, opts)
+	refs, mode, err := registryService().WriteOperationRequests(ctx, []delivery.OperationRequest{r}, s, opts)
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "requested %s of %s in %s on %s as %s; recorded %s (%s)\n", m.digest, m.service, m.environment, m.cluster, m.requester, refs[0], mode)
 	return err
+}
+
+// registryService is the service pacto runs with: the ambient registry
+// credentials, so a request to the member of an environment reads the
+// offering its provision names, as `pacto delivery propose` does.
+func registryService() *app.Service {
+	return app.NewService(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...)), nil)
 }
 
 // approveIntent approves the Operation the intent record m names, which
