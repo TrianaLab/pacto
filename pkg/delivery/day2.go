@@ -47,8 +47,9 @@ func AdmitDay2(spec OperationSpec, namespace string, now time.Time, breakGlassMi
 	case TypeScaleOverride:
 		return admitScale(p, spec.Reason, now)
 	case TypeRotateSecret:
-		if p.Claim == "" || p.Key == "" {
-			return string(refusal.ParameterRequired) + ": a rotate-secret names the offering claim and the key to rotate"
+		// no key rotates every key of the claim, no claim every secrets-store claim of the service
+		if p.Key != "" && p.Claim == "" {
+			return string(refusal.ParameterRequired) + ": a rotate-secret that names a key names the offering claim it belongs to"
 		}
 	case TypeBreakGlass:
 		return admitBreakGlass(p, spec.Reason, namespace, breakGlassMinutes)
@@ -63,8 +64,8 @@ func admitScale(p Params, reason string, now time.Time) string {
 		return string(refusal.ParameterRequired) + ": a scale-override needs replicas, expiresAt and a reason"
 	case err != nil:
 		return string(refusal.ParameterOutOfRange) + ": expiresAt must be an RFC 3339 time, not " + p.ExpiresAt
-	case *p.Replicas < 0 || *p.Replicas > 1000:
-		return fmt.Sprintf("%s: replicas must be between 0 and 1000, not %d", refusal.ParameterOutOfRange, *p.Replicas)
+	case *p.Replicas < 0 || *p.Replicas > MaxReplicas:
+		return fmt.Sprintf("%s: replicas must be between 0 and %d, not %d", refusal.ParameterOutOfRange, MaxReplicas, *p.Replicas)
 	case !now.IsZero() && !exp.After(now):
 		return string(refusal.ParameterOutOfRange) + ": expiresAt " + p.ExpiresAt + " has passed"
 	case !now.IsZero() && exp.Sub(now) > MaxScaleOverride:
@@ -134,7 +135,7 @@ func day2Plan(in PlanInput, p *Plan) {
 	what := map[string]string{
 		TypeRestart:       "Restart " + in.Stage.Service.Name + " on " + in.Spec.Stage,
 		TypeScaleOverride: "Scale " + in.Stage.Service.Name + " on " + in.Spec.Stage,
-		TypeRotateSecret:  "Rotate " + in.Spec.Params.Key + " of " + in.Spec.Params.Claim,
+		TypeRotateSecret:  "Rotate " + RotationOf(in.Spec.Params, in.Stage.Service.Name),
 		TypePause:         "Pause delivery on " + in.Spec.Stage,
 		TypeResume:        "Resume delivery on " + in.Spec.Stage,
 		TypeBreakGlass:    "Elevate to " + in.Spec.Params.Role + " in " + in.Spec.Params.Namespace,
@@ -182,4 +183,43 @@ func UnplannedWrite(writes []FieldWrite, since time.Time, planned []time.Time) (
 		w, ok = f, true
 	}
 	return w, ok
+}
+
+// RotationOf names what a rotate-secret with p rotates for service: one key
+// of a claim, every key of a claim, or every secrets-store claim of service.
+func RotationOf(p Params, service string) string {
+	switch {
+	case p.Key != "":
+		return p.Key + " of " + p.Claim
+	case p.Claim != "":
+		return "every key of " + p.Claim
+	}
+	return "every secrets-store secret of " + service
+}
+
+// MaxReplicas is the most replicas a scale-override sets.
+const MaxReplicas = 1000
+
+// Day2Facts is what a day-2 operation on a Stage reads first: how far a
+// scale-override can go (the replicas its workload runs and the room the
+// tightest ResourceQuota of its namespace leaves for pods) and the
+// snapshots a restore can bring back. A nil field is unread, and Why says
+// why.
+type Day2Facts struct {
+	Namespace string           `json:"namespace"`
+	Workload  string           `json:"workload" doc:"The Stage's workload, as Kind name"`
+	Replicas  *int32           `json:"replicas,omitempty" doc:"The replicas it runs now; absent when unread"`
+	Quota     string           `json:"quota,omitempty" doc:"The ResourceQuota that leaves the least room for pods; empty when none limits pods"`
+	Pods      *int64           `json:"pods,omitempty" doc:"Its hard pod limit"`
+	PodsUsed  *int64           `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
+	Snapshots []BackupSnapshot `json:"snapshots" doc:"The snapshots of the namespace a restore can name, newest first"`
+	Why       string           `json:"why,omitempty" doc:"What could not be read"`
+}
+
+// BackupSnapshot is one backup a restore can name: a VolumeSnapshot of the
+// Stage's namespace and when it was taken.
+type BackupSnapshot struct {
+	Name   string `json:"name"`
+	Source string `json:"source" doc:"The kind that keeps it, such as VolumeSnapshot"`
+	At     string `json:"at" doc:"When it was taken (RFC 3339)"`
 }

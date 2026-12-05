@@ -110,7 +110,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.record` | `string` | no |  |  | Record is the id of the upstream stand-in an acknowledge accepts. |
 | `spec.params.replicas` | `integer` | no |  |  | Replicas is the replica count a scale-override sets until ExpiresAt. |
 | `spec.params.restore` | `object` | no |  |  | Restore is what a restore operation brings back and where. |
-| `spec.params.restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |
+| `spec.params.restore.configuration` | `string` | no |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql); empty is the one configuration of the running revision whose offering keeps a backup. |
 | `spec.params.restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
 | `spec.params.restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
 | `spec.params.restore.targetNamespace` | `string` | no |  |  | TargetNamespace is where the data is restored: empty is the namespace the backup came from. |
@@ -271,7 +271,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering that ships no producers file, so the plan digests of those are unchanged. |
 | `status.plan.provision.changes[].replaces` | `[]string` | no |  |  | Replaces lists, on a restore, the objects in the target namespace the restore would replace. |
 | `status.plan.provision.changes[].restore` | `object` | no |  |  | Restore is what a restore change brings back; nil on every other change, so their plan digests are unchanged. |
-| `status.plan.provision.changes[].restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |
+| `status.plan.provision.changes[].restore.configuration` | `string` | no |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql); empty is the one configuration of the running revision whose offering keeps a backup. |
 | `status.plan.provision.changes[].restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
 | `status.plan.provision.changes[].restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
 | `status.plan.provision.changes[].restore.targetNamespace` | `string` | no |  |  | TargetNamespace is where the data is restored: empty is the namespace the backup came from. |

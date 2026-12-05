@@ -83,7 +83,8 @@ const (
 	whyStatusRoute      = "GET /api/fleet/status answers the whole summary with no filters; the dashboard narrows it in the page"
 	whySearchRoute      = "GET /api/fleet/services takes text, owner, scope, source, status and template only; the dashboard's Services page narrows with /api/fleet/entities"
 	whyNoApprove        = "person only: MCP has no approve tool: people answer an operation, an agent never does"
-	whyNoLadder         = "a person signs the installation ladder keyless from a terminal; MCP has no ladder tool and the dashboard hands off this command"
+	whyDay2Facts        = "covered by pacto_delivery_operation_plan: the replicas, pod quota and snapshots the day-2 dialog shows before a person plans; an agent plans the operation and reads its verdicts"
+	whyNoLadder         = "person only: a person signs the installation ladder, keyless from a terminal or as themselves on a dashboard that signs for a person; MCP has no ladder tool"
 	whyCreateOnly       = "the dashboard writes and checks no contract files, and an MCP server over HTTP serves only pacto_schema of the contract tools"
 	whyImpactRefs       = "over HTTP and on a shared dashboard, both resolve only refs of revisions in the caller's view, pinned to their digest"
 	whyKeyedImpact      = "covered by pacto_impact: the dashboard's impact page compares two revisions of its published snapshot by key; the CLI and MCP name refs (GET /api/fleet/impact)"
@@ -433,8 +434,10 @@ func deliveryWriteRows() []surfaceRow {
 		alike("delivery propose", "", "", whyMemberSigning, "registry", "confirm", "issuer", "fulcio-url", "timestamp-url"),
 		alike("delivery approve", "", "", "only the CLI approves from an intent record; with --registry it verifies a member's intent under the recorder key the member advertises",
 			"registry"),
-		[]surfaceRow{{"delivery ladder confirm", "", "", whyNoLadder}},
-		alike("delivery ladder confirm", "", "", whyNoLadder, "proposal", "drop", "issuer", "create-namespaces"),
+		[]surfaceRow{{"delivery ladder confirm", "", "POST /api/delivery/ladder/confirmation", whyNoLadder},
+			{"delivery ladder confirm --proposal", "", "POST /api/delivery/ladder/confirmation body.proposalDigest", whyNoLadder}},
+		alike("delivery ladder confirm", "", "", whyNoLadder, "drop", "issuer", "create-namespaces"),
+		[]surfaceRow{{"", "", "GET /api/delivery/day2-facts", whyDay2Facts}, {"", "", "GET /api/delivery/day2-facts?namespace", whyDay2Facts}, {"", "", "GET /api/delivery/day2-facts?stage", whyDay2Facts}},
 	)
 }
 
