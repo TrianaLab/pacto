@@ -66,7 +66,7 @@ func SignRefusal(ctx context.Context, s Signer, st RefusalStatement) (bundle []b
 // and id. A bundle that is not one signed delivery.pacto.trianalab.io/publish-refusal/v1
 // statement is an error.
 func OpenRefusal(bundle []byte, verify func(bundle []byte) error) (RefusalStatement, string, error) {
-	return openSigned(bundle, PredicatePublishRefusal, bundleVerifier[PublishRefusal](bundle, verify))
+	return openVerified(bundle, PredicatePublishRefusal, bundleVerifier[PublishRefusal](bundle, verify))
 }
 
 // PredicateApplyRefusal is a signed apply refusal: the manifest inspector
@@ -167,5 +167,5 @@ func SignApplyRefusal(ctx context.Context, s Signer, st ApplyRefusalStatement) (
 // its statement and id. A bundle that is not one signed apply-refusal/v1
 // statement is an error.
 func OpenApplyRefusal(bundle []byte, verify func(bundle []byte) error) (ApplyRefusalStatement, string, error) {
-	return openSigned(bundle, PredicateApplyRefusal, bundleVerifier[ApplyRefusal](bundle, verify))
+	return openVerified(bundle, PredicateApplyRefusal, bundleVerifier[ApplyRefusal](bundle, verify))
 }

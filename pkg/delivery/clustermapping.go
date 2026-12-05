@@ -111,7 +111,7 @@ func SignClusterGroupMapping(ctx context.Context, s Signer, st ClusterGroupMappi
 // returns its statement, once Validate accepts the mapping and its subject
 // is the snapshot tag of the cluster and the issuer it names.
 func OpenClusterGroupMapping(bundle []byte, verify func(bundle []byte) error) (ClusterGroupMappingStatement, error) {
-	st, _, err := openSigned(bundle, PredicateClusterGroupMapping, bundleVerifier[ClusterGroupMapping](bundle, verify))
+	st, _, err := openVerified(bundle, PredicateClusterGroupMapping, bundleVerifier[ClusterGroupMapping](bundle, verify))
 	if err != nil {
 		return ClusterGroupMappingStatement{}, err
 	}

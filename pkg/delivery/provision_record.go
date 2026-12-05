@@ -248,7 +248,7 @@ func SignProvisionIntent(ctx context.Context, s Signer, st ProvisionIntentStatem
 // changes hash to its plan digest, and returns its statement and id. A
 // bundle that is not one signed provision-intent/v1 statement is an error.
 func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStatement, string, error) {
-	st, id, err := openSigned(bundle, PredicateProvisionIntent, func(st ProvisionIntentStatement) error {
+	st, id, err := openVerified(bundle, PredicateProvisionIntent, func(st ProvisionIntentStatement) error {
 		return verify(st.Predicate.Stream(), st.Predicate.Seq, bundle)
 	})
 	if err != nil {
@@ -401,5 +401,5 @@ func SignProvisionRefusal(ctx context.Context, s Signer, st ProvisionRefusalStat
 // returns its statement and id. A bundle that is not one signed
 // provision-refusal/v1 statement is an error.
 func OpenProvisionRefusal(bundle []byte, verify func(bundle []byte) error) (ProvisionRefusalStatement, string, error) {
-	return openSigned(bundle, PredicateProvisionRefusal, bundleVerifier[ProvisionRefusal](bundle, verify))
+	return openVerified(bundle, PredicateProvisionRefusal, bundleVerifier[ProvisionRefusal](bundle, verify))
 }

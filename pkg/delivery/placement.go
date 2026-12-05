@@ -86,7 +86,7 @@ type PlacementStatement = PredicateStatement[PlacementPolicy]
 // {service} and {environment} are filled in or that names a cluster by
 // anything but its uid, is refused.
 func OpenPlacementPolicy(bundle []byte, verify func(bundle []byte) error) (PlacementPolicy, error) {
-	st, _, err := openSigned(bundle, PredicatePlacement, func(PlacementStatement) error { return verify(bundle) })
+	st, _, err := openVerified(bundle, PredicatePlacement, func(PlacementStatement) error { return verify(bundle) })
 	if err != nil {
 		return PlacementPolicy{}, err
 	}

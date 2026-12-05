@@ -434,7 +434,7 @@ func SignPin(ctx context.Context, s Signer, st PinStatement) (bundle []byte, id 
 // OpenPin verifies a pin bundle with verify and returns its statement and
 // id. A bundle that is not one signed identity-pin/v1 statement is an error.
 func OpenPin(bundle []byte, verify func(bundle []byte) error) (PinStatement, string, error) {
-	return openSigned(bundle, PredicateIdentityPin, bundleVerifier[IdentityPin](bundle, verify))
+	return openVerified(bundle, PredicateIdentityPin, bundleVerifier[IdentityPin](bundle, verify))
 }
 
 // TrustOperationName is the name of the one trust operation a Stage raises
@@ -464,7 +464,7 @@ type PolicyStatement = PredicateStatement[PublisherPolicy]
 // failed read; a rule with no issuer or an open subject or repository
 // pattern, or a policy with no signed time, is refused.
 func OpenPolicy(bundle []byte, verify func(bundle []byte) error) (PublisherPolicy, error) {
-	st, _, err := openSigned(bundle, PredicatePublisherPolicy, func(PolicyStatement) error { return verify(bundle) })
+	st, _, err := openVerified(bundle, PredicatePublisherPolicy, func(PolicyStatement) error { return verify(bundle) })
 	if err != nil {
 		return PublisherPolicy{}, err
 	}

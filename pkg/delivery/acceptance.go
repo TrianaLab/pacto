@@ -193,7 +193,7 @@ func DecodeAcceptanceDraft(mediaType string, payload []byte) (AcceptanceDraft, e
 // statement and id. A bundle that is not one signed
 // delivery.pacto.trianalab.io/acceptance/v1 statement is an error.
 func OpenAcceptance(bundle []byte, verify func(bundle []byte) error) (AcceptanceStatement, string, error) {
-	return openSigned(bundle, PredicateAcceptance, bundleVerifier[AcceptanceRecord](bundle, verify))
+	return openVerified(bundle, PredicateAcceptance, bundleVerifier[AcceptanceRecord](bundle, verify))
 }
 
 // AcceptanceIntent is the intent digest of accepting r on subject

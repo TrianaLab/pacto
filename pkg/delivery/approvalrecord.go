@@ -147,14 +147,14 @@ func SignIntent(ctx context.Context, s Signer, st IntentStatement) (bundle []byt
 // check its signature, and returns the statement and its id. Every approval
 // record a person signed becomes a decision only through it.
 func OpenApproval(bundle []byte, verify func([]byte) error) (ApprovalStatement, string, error) {
-	return openSigned(bundle, PredicateApproval, bundleVerifier[ApprovalPredicate](bundle, verify))
+	return openVerified(bundle, PredicateApproval, bundleVerifier[ApprovalPredicate](bundle, verify))
 }
 
 // OpenIntent checks bundle carries one signed intent record, has verify
 // check its signature as a record of the intent's Stage stream (seq 0: an
 // intent holds no seq), and returns the statement and its id.
 func OpenIntent(bundle []byte, verify Verifier) (IntentStatement, string, error) {
-	return openSigned(bundle, PredicateIntent, func(st IntentStatement) error {
+	return openVerified(bundle, PredicateIntent, func(st IntentStatement) error {
 		return verify(st.Predicate.Intent.Stage.Stream(), 0, bundle)
 	})
 }

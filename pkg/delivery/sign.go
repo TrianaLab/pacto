@@ -75,12 +75,12 @@ func OpenRecord(bundle []byte, verify Verifier) (Statement, string, error) {
 	return st, sha256Hex(payload), nil
 }
 
-// openSigned opens bundle as one signed statement of predicateType, checks
+// openVerified opens bundle as one signed statement of predicateType, checks
 // its signature with verify, which is given the decoded statement so a
 // stream-scoped verifier can read the stream it names, and returns the
 // statement and its id: the sha256 of its signed payload. Nothing the
 // statement says is trusted until verify accepts it.
-func openSigned[P any](bundle []byte, predicateType string, verify func(PredicateStatement[P]) error) (PredicateStatement[P], string, error) {
+func openVerified[P any](bundle []byte, predicateType string, verify func(PredicateStatement[P]) error) (PredicateStatement[P], string, error) {
 	var st PredicateStatement[P]
 	payload, err := openStatement(bundle, predicateType, &st)
 	if err != nil {
@@ -92,7 +92,7 @@ func openSigned[P any](bundle []byte, predicateType string, verify func(Predicat
 	return st, sha256Hex(payload), nil
 }
 
-// bundleVerifier adapts a verifier of the whole bundle to openSigned.
+// bundleVerifier adapts a verifier of the whole bundle to openVerified.
 func bundleVerifier[P any](bundle []byte, verify func([]byte) error) func(PredicateStatement[P]) error {
 	return func(PredicateStatement[P]) error { return verify(bundle) }
 }

@@ -351,7 +351,7 @@ func SignClusterJoin(ctx context.Context, s Signer, st ClusterJoinStatement) ([]
 // statement, once Check accepts the record and its subject is the snapshot
 // tag of the cluster and the key it names.
 func OpenClusterJoin(bundle []byte, verify func(bundle []byte) error) (ClusterJoinStatement, error) {
-	st, _, err := openSigned(bundle, PredicateClusterJoin, bundleVerifier[ClusterJoin](bundle, verify))
+	st, _, err := openVerified(bundle, PredicateClusterJoin, bundleVerifier[ClusterJoin](bundle, verify))
 	if err != nil {
 		return ClusterJoinStatement{}, err
 	}

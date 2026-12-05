@@ -178,7 +178,7 @@ func sameSubject(a, b []Subject) bool {
 // statement, once Check accepts the request and its subject is the request
 // stream of its cluster keyed by its digest.
 func OpenOperationRequest(bundle []byte, verify func(bundle []byte) error) (OperationRequestStatement, error) {
-	st, _, err := openSigned(bundle, PredicateOperationRequest, bundleVerifier[OperationRequest](bundle, verify))
+	st, _, err := openVerified(bundle, PredicateOperationRequest, bundleVerifier[OperationRequest](bundle, verify))
 	if err != nil {
 		return OperationRequestStatement{}, err
 	}
