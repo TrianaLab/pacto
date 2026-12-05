@@ -9,6 +9,7 @@ package xrdoffering
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -20,6 +21,7 @@ import (
 	sigsyaml "sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // starterTree is the starter catalog source, which ships beside this module.
@@ -80,9 +82,13 @@ func normalized(t *testing.T, schema []byte) any {
 }
 
 // TestStarterOfferingsMatchMapper holds the starter catalog to "never
-// special-cased": each declared offering's parameters are what this mapper
-// infers from the XRD and Compositions of the package behind it, so the
-// catalog says nothing about a resource its own XRD does not.
+// special-cased": each offering's parameters, the interface core it vendors
+// byte for byte (or, before its interface ships, its own schema), are a
+// subset of what this mapper infers from the XRD of the package behind it,
+// which also keeps the legacy fields a core left: every core property is
+// one the XRD declares with the same schema. The class, which the mapper
+// spells as the Composition enum, and extensions, which no XRD spells as a
+// parameter, are not compared.
 func TestStarterOfferingsMatchMapper(t *testing.T) {
 	xrds, _ := filepath.Glob(filepath.Join(starterTree, "crossplane", "*", "xrd.yaml"))
 	if len(xrds) == 0 {
@@ -97,7 +103,7 @@ func TestStarterOfferingsMatchMapper(t *testing.T) {
 		for _, f := range files {
 			comps = append(comps, unstructuredFile(t, f))
 		}
-		o, err := Map(&xrd, comps, "test")
+		o, err := Map(&xrd, nil, comps, "test")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -108,11 +114,17 @@ func TestStarterOfferingsMatchMapper(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, want := normalized(t, o.Files[SchemaFile]), normalized(t, declared)
-		if !reflect.DeepEqual(got, want) {
-			g, _ := json.MarshalIndent(got, "", "  ")
-			w, _ := json.MarshalIndent(want, "", "  ")
-			t.Errorf("%s: the mapper infers\n%s\nthe catalog declares\n%s", name, g, w)
+		inferred, _ := normalized(t, o.Files[SchemaFile]).(map[string]any)["properties"].(map[string]any)
+		core, _ := normalized(t, declared).(map[string]any)["properties"].(map[string]any)
+		for _, p := range slices.Sorted(maps.Keys(core)) {
+			if p == "class" || p == schemax.ExtensionsProperty {
+				continue
+			}
+			if !reflect.DeepEqual(core[p], inferred[p]) {
+				g, _ := json.MarshalIndent(inferred[p], "", "  ")
+				w, _ := json.MarshalIndent(core[p], "", "  ")
+				t.Errorf("%s: the core declares %s as\n%s\nthe XRD as\n%s", name, p, w, g)
+			}
 		}
 		// An offering that produces a cluster declares the interface files
 		// the mapper copies from its XRD.

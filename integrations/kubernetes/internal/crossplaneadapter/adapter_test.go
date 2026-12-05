@@ -435,7 +435,7 @@ func TestRenderResolvesAnnotatedOffering(t *testing.T) {
 	all := []unstructured.Unstructured{named("Route", "routes", "http-route"),
 		named("OIDCAuth", "oidcauths", "oidc-auth"), named("PostgreSQL", "postgresqls", "")}
 	for i, offering := range []string{"http-route", "oidc-auth", "postgresql"} {
-		o, err := xrdoffering.Map(&all[i], nil, "6.5.0")
+		o, err := xrdoffering.Map(&all[i], nil, nil, "6.5.0")
 		if err != nil || o.Slug != offering {
 			t.Fatalf("mapper slug %q, err %v, want %q", o.Slug, err, offering)
 		}
