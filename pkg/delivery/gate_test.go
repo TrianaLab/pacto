@@ -53,7 +53,7 @@ func TestNewGates(t *testing.T) {
 		"no name":   {{Type: ProviderMira, URL: "http://m"}},
 		"reserved":  {{Name: "pacto.runtime", Type: ProviderMira, URL: "http://m"}},
 		"duplicate": {{Name: "m", Type: ProviderMira, URL: "https://m"}, {Name: "m", Type: ProviderHTTP, URL: "https://m"}},
-		"type":      {{Name: "m", Type: "prometheus", URL: "https://m"}},
+		"type":      {{Name: "m", Type: "datadog", URL: "https://m"}},
 		"scheme":    {{Name: "m", Type: ProviderMira, URL: "file:///etc/passwd"}},
 		"no host":   {{Name: "m", Type: ProviderMira, URL: "http://"}},
 		"unparsed":  {{Name: "m", Type: ProviderMira, URL: "http://[::1"}},

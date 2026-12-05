@@ -47,7 +47,8 @@ func TestGateReferencesUnjudgedWithoutSettings(t *testing.T) {
 }
 
 // TestGateNamesOnlyWhatSettingsHold: an external gate naming a provider
-// delivery.gates.providers lacks, or an approval naming a team declare.teams
+// delivery.gates.providers lacks, a progressive gate naming a budgetSource
+// it lacks, or an approval naming a team declare.teams
 // lacks, is NotFound; a person or role approver is never judged.
 func TestGateNamesOnlyWhatSettingsHold(t *testing.T) {
 	e := newSettingsEnv(t)
@@ -63,6 +64,12 @@ func TestGateNamesOnlyWhatSettingsHold(t *testing.T) {
 	}
 	if p := gatePlan(t, e, map[string]any{"type": "external", "provider": "eval"}); len(p.Refusals)+len(p.Notes) != 0 {
 		t.Fatalf("a known provider: %+v %+v", p.Refusals, p.Notes)
+	}
+	if p := gatePlan(t, e, map[string]any{"type": "progressive", "waves": 1, "budget": 20, "budgetSource": "prom"}); len(p.Refusals) != 1 || p.Refusals[0].Path != "budgetSource" {
+		t.Fatalf("a budget source Settings lacks: %+v", p.Refusals)
+	}
+	if p := gatePlan(t, e, map[string]any{"type": "progressive", "waves": 1, "budget": 20, "budgetSource": "eval"}); len(p.Refusals) != 0 {
+		t.Fatalf("a known budget source: %+v", p.Refusals)
 	}
 	approval := map[string]any{"type": "approval", "approvers": []any{"team:release", "ana@acme.com", "role:sre"}}
 	if p := gatePlan(t, e, approval); len(p.Refusals) != 1 || p.Refusals[0].Path != "approvers" || !strings.Contains(p.Refusals[0].Message, "team release") {

@@ -87,6 +87,10 @@ type Cluster struct {
 	// promoter trusts no upstream key: such a Stage is not Ready and offers
 	// nothing.
 	Upstream func(ctx context.Context, r delivery.RemoteStage, seen delivery.RecordMark, acked []string) (*delivery.StageStatus, string)
+	// PeerStages reads the Stages of a service in an environment that
+	// other member clusters record, for pacto.waves (PeerStages); nil reads
+	// none.
+	PeerStages func(ctx context.Context, svc delivery.ServiceRef, env string) ([]delivery.StageObject, error)
 	// Members reads what a promote in an environment projects onto beyond
 	// this cluster's own Pactos: the clusters that joined it (PeerMembers).
 	// Nil reads none.
@@ -117,6 +121,10 @@ type Cluster struct {
 	// exceptions on its bundle. Nil reads none, so a Stage's
 	// pacto.vulnerabilities gate is Unknown and a person decides.
 	Vulnerabilities func(ctx context.Context, stage delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
+	// Budgets reads error budgets from the SLO sources and mira providers
+	// of delivery.gates.providers. Nil reads none, so every budget is
+	// unknown and pacto.errorbudget holds for a person.
+	Budgets *delivery.Budgets
 	// Provisioned reads the provisioning reports the providers' adapters
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.

@@ -321,6 +321,8 @@ func (s *Server) fleetSearch(ctx context.Context, in *fleetSearchInput) (*fleetS
 
 type fleetServiceDetailInput struct {
 	Key string `query:"key" required:"true" doc:"Domain-qualified ServiceKey (or a unique service name)"`
+	// ErrorBudget reads delivery as the caller; the answer is never cached.
+	ErrorBudget bool `query:"errorBudget" doc:"Also read, as you, the error budget the delivery promoter last read on each Stage of the service (errorBudgets)"`
 }
 
 type fleetServiceDetailOutput struct {
@@ -335,6 +337,10 @@ func (s *Server) fleetServiceDetail(ctx context.Context, in *fleetServiceDetailI
 	view, err := q.GetService(in.Key)
 	if err != nil {
 		return nil, fleetLookupError(err)
+	}
+	if in.ErrorBudget {
+		b := s.stageErrorBudgets(ctx, view.Service.Key)
+		view.ErrorBudgets = &b
 	}
 	return &fleetServiceDetailOutput{Body: view}, nil
 }

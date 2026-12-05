@@ -224,6 +224,11 @@ VulnerabilityBlocksPromotion
 VulnerabilityUnknown
 ScanTooOld
 EvidenceUnsigned
+WavePending
+WaveFailed
+WavesUnknown
+ErrorBudgetLow
+ErrorBudgetUnknown
 NotForThisCluster
 RequestExpired
 AmbiguousStage
@@ -259,3 +264,4 @@ DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED
 AVAILABILITY_UNCHECKED
 LIMITS_UNCHECKED
+WAVES_MISMATCH

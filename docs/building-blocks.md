@@ -33,7 +33,9 @@ or `holdAndNotify`, and both hold. The
 [vulnerability gate](vulnerabilities.md#the-stage-gate) is set on a Stage.
 A gate (`policy`) that names a provider or a `team:<name>` approver Settings
 does not list is refused with `NotFound`, and its plan says how many changes
-it would hold now and over the last 30 days. An `agent-access` grant names
+it would hold now and over the last 30 days. A `progressive` gate judges the
+[waves](integrations/kubernetes/delivery-waves.md) and the
+[error budget](integrations/kubernetes/delivery-error-budget.md) as a Stage's gates do. An `agent-access` grant names
 only tools `tools/list` holds at the running version, renders a read-only
 Role for each namespace, and needs a person for any change that widens it.
 An agent may publish a change that narrows it.

@@ -104,6 +104,10 @@ type Delivery struct {
 	// onto beyond the hub's own Pactos (Service.PlanMembers); nil reads
 	// none.
 	Members func(ctx context.Context, environment string, known map[string]bool) delivery.Members
+	// PeerStages are the Stages of a service in an environment the hub's
+	// members record, read as the promoter reads them for pacto.waves
+	// (Service.PlanPeerStages); nil reads none.
+	PeerStages func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error)
 	// Offerings checks the signatures of the offerings a provision plan
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
@@ -580,6 +584,22 @@ func (p planSources) Vulnerabilities(ctx context.Context, _ delivery.StageObject
 	return p.d.Vulnerabilities(ctx, to)
 }
 
+// ErrorBudget is the budget the promoter last read for the Stage
+// (status.errorBudget) when it is from source, or source is "": a client
+// holds no SLO source credentials, so it reads none of its own, and any
+// other budget is unknown.
+func (p planSources) ErrorBudget(_ context.Context, stage delivery.StageObject, source string) delivery.ErrorBudget {
+	if b := stage.Status.ErrorBudget; b != nil && (source == "" || source == b.Source) {
+		return *b
+	}
+	what := "the error budget"
+	if source != "" {
+		what += " from " + source
+	}
+	return delivery.ErrorBudget{Completeness: delivery.BudgetUnknown, Provenance: "observed", AsOf: p.d.Now().UTC().Format(time.RFC3339),
+		Why: "the promoter has not read " + what + " for this Stage, and this client reads no SLO source"}
+}
+
 // Namespace reads a restore's target namespace with the caller's own
 // credentials: what the caller may not read is unknown, never empty.
 func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
@@ -714,6 +734,17 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 		return delivery.Members{}
 	}
 	return p.d.Members(ctx, environment, known)
+}
+
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Delivery.PeerStages, through the promoter's
+// own reader, so a client never predicts a wave proceeds where the promoter
+// waits; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.d.PeerStages == nil {
+		return nil, nil
+	}
+	return p.d.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {

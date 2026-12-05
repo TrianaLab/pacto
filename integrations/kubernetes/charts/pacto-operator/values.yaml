@@ -1060,7 +1060,11 @@ delivery:
     # the dashboard predict an eval check's hold as the promoter does. A provider that needs a credential
     # names it as `credential: {secretKeyRef: {name, key}}`, a Secret in `delivery.namespace` sent as a
     # bearer token; a literal is refused. A `mira` or `http` verdict is advisory: it never clears a
-    # production Stage, which holds for a person.
+    # production Stage, which holds for a person. The error budget sources `pacto.errorbudget` reads are
+    # providers too: `prometheus` (`query`, PromQL answering the share of the budget left),
+    # `grafana` (`query` and `datasource`, a Prometheus data source uid) and `openslo` (`slos`, OpenSLO
+    # YAML whose Prometheus queries run on `url`); a `mira` provider with an `objective` (and `window`)
+    # answers one too, only when none of the others is configured.
     providers: []
     caBundle:
       # -- A ConfigMap in `delivery.namespace` holding the PEM certificates of the CAs that sign

@@ -10,6 +10,7 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -192,6 +193,20 @@ func (p planSources) Vulnerabilities(ctx context.Context, stage delivery.StageOb
 		return vuln.Evidence{Err: noEvidenceReader}, nil
 	}
 	return p.c.Vulnerabilities(ctx, stage, to)
+}
+
+// ErrorBudget reads the Stage's error budget live from Cluster.Budgets.
+func (p planSources) ErrorBudget(ctx context.Context, stage delivery.StageObject, source string) delivery.ErrorBudget {
+	return p.c.Budgets.Read(ctx, stage.Spec.Service.Name, stage.Spec.Environment, source, time.Now())
+}
+
+// PeerStages reads the Stages other member clusters record for the Stage's
+// service and environment with Cluster.PeerStages; none without it.
+func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject) ([]delivery.StageObject, error) {
+	if p.c.PeerStages == nil {
+		return nil, nil
+	}
+	return p.c.PeerStages(ctx, stage.Spec.Service, stage.Spec.Environment)
 }
 
 // Provisioned reads the provisioning reports with Cluster.Provisioned;

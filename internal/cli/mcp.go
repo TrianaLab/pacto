@@ -366,6 +366,15 @@ func stdioReached(cmd *cobra.Command, d deps, transport string) pactomcp.Reached
 	return attachReached(cmd, d)
 }
 
+// stdioErrorBudgets reads the Stages' error budgets as this process's own
+// user, over stdio only, as stdioReached reads delivery.
+func stdioErrorBudgets(d deps, transport string) pactomcp.ErrorBudgetReader {
+	if transport != "stdio" {
+		return nil
+	}
+	return stageErrorBudgets(d)
+}
+
 // buildFleetMode serves the fleet tools over a snapshot that rebuilds after
 // the dashboard's refresh interval. The first build fails startup; later ones
 // run on the command's lifetime context, never a request's, so a cancelled call
@@ -394,6 +403,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		// the unrestricted sources.
 		Impact: mcpImpactProvider(cmd, svc, d, view == nil, transport == "stdio"), View: view, DashboardURL: url,
 		Reached:            stdioReached(cmd, d, transport),
+		ErrorBudgets:       stdioErrorBudgets(d, transport),
 		Stats:              mcpStatsProvider(cmd, svc, transport == "stdio", home),
 		Runs:               mcpRepositoryRuns(cmd, svc, transport == "stdio"),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),

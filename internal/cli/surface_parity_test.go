@@ -205,6 +205,7 @@ func fleetDetailRows() []surfaceRow {
 			{"fleet get [service]", "pacto_fleet_get.service", "GET /api/fleet/service?key",
 				"the CLI and MCP also take external:<identity>; the dashboard opens an external on its entity page (GET /api/fleet/entities/{kind}?key)"},
 			{"fleet get --target", "pacto_fleet_get.target", "GET /api/fleet/target?key", ""},
+			{"fleet get --error-budget", "pacto_fleet_get.errorBudget", "GET /api/fleet/service?errorBudget", ""},
 			{"fleet graph <service>", "pacto_fleet_graph.service", "GET /api/fleet/services/{name}/graph?name",
 				"the CLI and MCP also root at external:<identity>; the dashboard focuses an external in its neighborhood graph"},
 			{"fleet graph --max-depth", "pacto_fleet_graph.max_depth", "GET /api/fleet/services/{name}/graph?maxDepth", ""},

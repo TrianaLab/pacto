@@ -118,24 +118,29 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		Members: promoteMembers(cmd, dyn, policyNS), TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings()
+		TrustedRoot: flagString(cmd)("trusted-root")}).CheckOfferings()
+	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
+		svc := app.NewService(nil, nil)
+		c.Members, c.PeerStages = svc.PlanMembers(joins), svc.PlanPeerStages(joins)
+	}
 	if d.revisionEvidence != nil {
 		c.Vulnerabilities = d.revisionEvidence
 	}
 	return c, ns, nil
 }
 
-// promoteMembers reads, for each promote, the approved members of the hub dyn
-// reaches, from the registry what its operator detected (--detected)
-// advertises; nil without --detected.
-func promoteMembers(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) func(context.Context, string, map[string]bool) delivery.Members {
+// promoteJoins resolves, for each promote, the hub dyn reaches from the
+// registry what its operator detected (--detected) advertises: its approved
+// members and the Stages they record are read from it; nil without
+// --detected.
+func promoteJoins(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) *app.JoinOptions {
 	detected, _ := cmd.Flags().GetString("detected")
 	if detected == "" {
 		return nil
 	}
-	return app.NewService(nil, nil).PlanMembers(&app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
 		return joinsOn(ctx, dyn, "", detected, policyNS)
-	}})
+	}}
 }
 
 func newDeliveryTypesCommand(v *viper.Viper) *cobra.Command {
@@ -381,6 +386,10 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	for _, v := range p.Verdicts {
 		printVerdict(w, "  ", v)
 	}
+	printPlanWaves(w, p.Waves)
+	if p.ErrorBudget != nil {
+		_, _ = fmt.Fprintln(w, "budget:    "+budgetText(*p.ErrorBudget))
+	}
 	printPlanManifests(w, p)
 	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
@@ -394,6 +403,25 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 	printPrecedent(w, p.Precedent)
 	for _, n := range p.Next {
 		_, _ = fmt.Fprintf(w, "next:      %s\n", n)
+	}
+}
+
+// printPlanWaves prints the waves pacto.waves moves the version through,
+// one line each with at most five of its Stages, marking the Stage's own.
+func printPlanWaves(w io.Writer, p *delivery.WavePlan) {
+	if p == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "waves:     this Stage is in wave %d of %d\n", p.Current, len(p.Waves))
+	for _, wave := range p.Waves {
+		names := make([]string, 0, 5)
+		for _, t := range wave.Stages[:min(len(wave.Stages), 5)] {
+			names = append(names, t.Stage+" "+t.State)
+		}
+		if more := len(wave.Stages) - len(names); more > 0 {
+			names = append(names, fmt.Sprintf("+%d more", more))
+		}
+		_, _ = fmt.Fprintf(w, "  wave %d %s: %s\n", wave.Number, wave.State, strings.Join(names, ", "))
 	}
 }
 

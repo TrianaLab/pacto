@@ -744,6 +744,9 @@ type ServiceView struct {
 	// ContractCompleteness is the service's contract checklist; nil for a golden
 	// path or an inferred service.
 	ContractCompleteness *ServiceCompleteness `json:"contractCompleteness,omitempty"`
+	// ErrorBudgets is set only when the caller asks for them: the delivery
+	// promoter's last read of each Stage's error budget, read as the caller.
+	ErrorBudgets *ServiceErrorBudgets `json:"errorBudgets,omitempty" doc:"Each Stage's error budget as the delivery promoter last read it, read as you; present only when asked for (errorBudget)"`
 }
 
 // GetService returns the logical service, its revisions and targets, its declared

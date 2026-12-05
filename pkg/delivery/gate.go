@@ -98,6 +98,21 @@ type ProviderConfig struct {
 	// which only the promoter sets and no JSON carries.
 	Credential *Credential `json:"credential,omitempty"`
 	Token      string      `json:"-"`
+	// Query is, on a prometheus or grafana source, the PromQL instant
+	// query that answers the share of the error budget left (1 untouched,
+	// 0 spent), with {{service}} and {{environment}} filled in.
+	Query string `json:"query,omitempty"`
+	// Datasource is, on a grafana source, the uid of the Prometheus data
+	// source the query runs on through Grafana's data source proxy.
+	Datasource string `json:"datasource,omitempty"`
+	// SLOs is, on an openslo source, the OpenSLO YAML whose SLOs define the
+	// error budgets; their Prometheus queries run on URL.
+	SLOs string `json:"slos,omitempty"`
+	// Objective is, on a mira provider, the share of server spans that
+	// must succeed (such as 0.999): with it Mira also answers the error
+	// budget, over Window (a Go duration, default 1h).
+	Objective float64 `json:"objective,omitempty"`
+	Window    string  `json:"window,omitempty"`
 }
 
 // Credential is a provider's credential: a key of a Secret in the
@@ -180,14 +195,15 @@ func ParseProviders(s string) ([]ProviderConfig, error) {
 // check of a signed answer (pkg/signing.OpenKey).
 func NewGates(configs []ProviderConfig, client *http.Client, open func(TrustedKey) (func(bundle []byte) error, error)) (map[string]Gate, error) {
 	client = noRedirects(client)
-	gates := map[string]Gate{}
+	gates, seen := map[string]Gate{}, map[string]bool{}
 	for _, c := range configs {
 		switch {
 		case c.Name == "" || strings.HasPrefix(c.Name, "pacto."):
 			return nil, fmt.Errorf("gate provider name %q: empty or reserved", c.Name)
-		case gates[c.Name] != nil:
+		case seen[c.Name]:
 			return nil, fmt.Errorf("gate provider %q is configured twice", c.Name)
 		}
+		seen[c.Name] = true
 		if err := checkProviderURL(c); err != nil {
 			return nil, err
 		}
@@ -196,6 +212,8 @@ func NewGates(configs []ProviderConfig, client *http.Client, open func(TrustedKe
 		}
 		client := withCredential(client, c.Token)
 		switch c.Type {
+		case ProviderPrometheus, ProviderGrafana, ProviderOpenSLO:
+			continue // an error budget source: NewBudgets builds it
 		case ProviderMira:
 			gates[c.Name] = Mira{URL: c.URL, Client: client}
 		case ProviderHTTP:
@@ -210,7 +228,7 @@ func NewGates(configs []ProviderConfig, client *http.Client, open func(TrustedKe
 			}
 			gates[c.Name] = Eval{URL: c.URL, Client: client, Verify: verify}
 		default:
-			return nil, fmt.Errorf("gate provider %q: type %q is not mira, http or eval", c.Name, c.Type)
+			return nil, fmt.Errorf("gate provider %q: type %q is not mira, http, eval, prometheus, grafana or openslo", c.Name, c.Type)
 		}
 	}
 	return gates, nil
@@ -403,6 +421,12 @@ func postJSON(ctx context.Context, client Doer, u string, body, out any) error {
 		return fmt.Errorf("%s: the gate provider url does not parse", where(u))
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return doJSON(client, req, u, out)
+}
+
+// doJSON sends req to the provider at u and decodes a 2xx answer into out,
+// with postJSON's errors.
+func doJSON(client Doer, req *http.Request, u string, out any) error {
 	resp, err := client.Do(req)
 	var ue *url.Error
 	if errors.As(err, &ue) {

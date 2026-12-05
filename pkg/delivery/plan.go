@@ -106,8 +106,11 @@ type PlanInput struct {
 	// Namespace is the Stage's namespace, where the resources it provisions
 	// live.
 	Namespace string
-	From      Revision
-	To        Revision
+	// Name is the Stage's name and Cluster the cluster a reader that merges
+	// several read it from: pacto.waves places the Stage among its targets.
+	Name, Cluster string
+	From          Revision
+	To            Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
 	// StatusValues are the configuration values the listed Pactos' status
@@ -139,6 +142,13 @@ type PlanInput struct {
 	// its upstream Stage verified.
 	Stages    []StageObject
 	StagesErr error
+	// PeerStages are the Stages of the same service and environment that
+	// other member clusters record, read from their signed streams (the
+	// remote view UpstreamFromRecords builds), and PeerStagesErr why some
+	// could not be read. Only pacto.waves reads them: they deliver nothing
+	// this cluster moves, so they stay out of Stages.
+	PeerStages    []StageObject
+	PeerStagesErr error
 	// Misplaced are the Pactos whose environment label no Stage declares
 	// (EnvironmentPactos): they count everywhere, and while one of them is a
 	// consumer of the service the impact gate cannot clear the change until
@@ -184,6 +194,11 @@ type PlanInput struct {
 	// operator's adoption pass read: the live objects the applier applies
 	// against the signed bundle. Nil reads unknown.
 	AdoptionObjects *ObjectsDiff
+	// ErrorBudget reads the service's error budget in the Stage's
+	// environment from the named source ("" for the default order
+	// Budgets.Read follows). pacto.errorbudget and a progressive gate block
+	// with a budget call it; nil reads nothing, so the budget is unknown.
+	ErrorBudget func(ctx context.Context, source string) ErrorBudget
 	// Vulnerabilities reads the evidence attached to the images of To and
 	// the person-signed exceptions that cover it. pacto.vulnerabilities calls
 	// it only on a Stage that opts into the gate; nil reads nothing, so the
@@ -290,7 +305,9 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
 		}
 		levelPromote(in, p)
-		declaredGates(in, p)
+		wavesGate(in, p)
+		errorBudgetGate(ctx, in, p)
+		declaredGates(ctx, in, p)
 		routeToServiceTeam(in, p)
 		p.Provision = previewProvision(in)
 	case TypeAutonomy:
@@ -644,8 +661,10 @@ func predict(in PlanInput, p *Plan) Prediction {
 	switch {
 	case unknownRunning:
 		return PredictWaits
-	case slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, conflictWindowClosed) }):
-		return PredictWaits // a person is asked once the window opens
+	case slices.ContainsFunc(p.Conflicts, func(c string) bool {
+		return strings.HasPrefix(c, conflictWindowClosed) || strings.HasPrefix(c, conflictWavePending)
+	}):
+		return PredictWaits // a person is asked once the window opens or the earlier waves verified
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:

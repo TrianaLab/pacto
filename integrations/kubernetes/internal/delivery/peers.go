@@ -75,6 +75,9 @@ type Peers struct {
 type peerView struct {
 	why     string
 	members []delivery.ClusterJoinState
+	// hub is the hub's own snapshot, read for the Stages it records
+	// (PeerStages).
+	hub delivery.JoinCandidate
 }
 
 type peerVerdict struct {
@@ -213,7 +216,7 @@ func (p *Peers) read(ctx context.Context) peerView {
 		}
 	}
 	states, _ := delivery.JoinStates(hub, cands, recs)
-	v := peerView{}
+	v := peerView{hub: p.candidate(ctx, repo, hub)}
 	for _, st := range states {
 		if st.State == delivery.JoinApproved {
 			v.members = append(v.members, st)

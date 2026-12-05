@@ -46,11 +46,11 @@ func externalFleet(t *testing.T) *fleet.Query {
 
 func TestMCPFleetGetExternal(t *testing.T) {
 	var v fleet.ExternalView
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(externalFleet(t)), map[string]any{"service": "external:stripe"}), &v)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(externalFleet(t), nil), map[string]any{"service": "external:stripe"}), &v)
 	if v.External.Key != "stripe" || v.External.ConsumersTotal != 2 || v.External.Class != "vendor-api" || v.Catalog == nil {
 		t.Errorf("view = %+v", v)
 	}
-	if res := callHandler(t, fleetGetTool(), fleetGetHandler(externalFleet(t)), map[string]any{"service": "external:nobody"}); !res.IsError {
+	if res := callHandler(t, fleetGetTool(), fleetGetHandler(externalFleet(t), nil), map[string]any{"service": "external:nobody"}); !res.IsError {
 		t.Errorf("an unknown external = %s, want an error result", resultText(t, res))
 	}
 }
@@ -251,12 +251,12 @@ func TestMCPFleetGetExternalProvider(t *testing.T) {
 	}
 	q := fleet.NewQuery(snap)
 	var v fleet.ExternalView
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"service": "external:stripe"}), &v)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "external:stripe"}), &v)
 	if p := v.External.Provider; p == nil || p.Repository != repo || p.RangeStatus != fleet.RangeUnknown || p.RangeReason != fleet.RangeReasonInferredProvider {
 		t.Fatalf("provider = %+v", v.External.Provider)
 	}
 	var sv fleet.ServiceView
-	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q), map[string]any{"service": "checkout"}), &sv)
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "checkout"}), &sv)
 	if len(sv.Dependencies) != 1 || sv.Dependencies[0].RangeStatus != fleet.RangeUnknown || sv.Dependencies[0].RangeReason != fleet.RangeReasonInferredProvider {
 		t.Errorf("edge = %+v", sv.Dependencies)
 	}

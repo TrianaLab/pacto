@@ -13,11 +13,13 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
@@ -289,6 +291,31 @@ func attachReached(cmd *cobra.Command, d deps) pactomcp.ReachedReader {
 		}
 		a := c.Reached(ctx, service)
 		q.AttachReached(h, a.ByContract, a.Times, a.Reason, a.Unreadable)
+	}
+}
+
+// stageErrorBudgets reads, with the ambient cluster credentials, the error
+// budget the promoter last read on each Stage of a service; with no cluster
+// to read from it says so, and a list the cluster refuses is hidden.
+func stageErrorBudgets(d deps) pactomcp.ErrorBudgetReader {
+	return func(ctx context.Context, service fleet.ServiceKey) fleet.ServiceErrorBudgets {
+		out := fleet.ServiceErrorBudgets{Items: []fleet.StageErrorBudget{}}
+		dyn, err := d.newDynamic()
+		if err != nil {
+			out.Read, out.Reason = fleet.BudgetsNotRead, "no cluster to read delivery from: "+err.Error()
+			return out
+		}
+		stages, err := (&app.Delivery{Dynamic: dyn, ServedVersions: servedVersions(d)}).Stages(ctx, "")
+		switch {
+		case apierrors.IsForbidden(err):
+			out.Read, out.Reason = fleet.BudgetsHidden, err.Error()
+		case err != nil:
+			out.Read, out.Reason = fleet.BudgetsNotRead, "delivery could not be read: "+err.Error()
+		default:
+			domain, name := fleet.ParseServiceKey(service)
+			out.Read, out.Items = fleet.BudgetsRead, delivery.StageBudgets(stages, name, domain)
+		}
+		return out
 	}
 }
 

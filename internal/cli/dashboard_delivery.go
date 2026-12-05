@@ -55,9 +55,12 @@ type dashboardIdentity struct {
 	// planMembers are the hub's approved members a promote's plan reads
 	// (Service.PlanMembers); nil reads none.
 	planMembers func(context.Context, string, map[string]bool) delivery.Members
-	served      func(*rest.Config, string) (bool, error)
-	now         func() time.Time
-	state       func(context.Context) authn.State
+	// planPeers are the Stages the hub's members record, which a promote's
+	// pacto.waves reads (Service.PlanPeerStages); nil reads none.
+	planPeers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error)
+	served    func(*rest.Config, string) (bool, error)
+	now       func() time.Time
+	state     func(context.Context) authn.State
 	// viewer narrows the fleet views to what the signed-in person's Kubernetes
 	// RBAC lets them read; nil outside shared mode with sign-in.
 	viewer *authn.Viewer
@@ -247,6 +250,27 @@ func viewedMembers(v *authn.Viewer, members func(context.Context, string, map[st
 	}
 }
 
+// viewedPeerStages is peers as the viewer sees them: a Stage of a member
+// cluster the person may not list hides every peer, so pacto.waves reads
+// unknown and holds for a person rather than name a cluster they may not
+// see or let it pass on what they cannot check.
+func viewedPeerStages(v *authn.Viewer, peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error),
+	personOf func(context.Context) (authn.Person, bool)) func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error) {
+	if v == nil || peers == nil {
+		return peers
+	}
+	return func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+		out, err := peers(ctx, svc, environment)
+		p, named := personOf(ctx)
+		for _, s := range out {
+			if all, lerr := v.MayList(ctx, p, s.Metadata.Cluster, "", authn.PactoResource, "list"); !named || lerr != nil || !all {
+				return nil, errors.New("a Stage of " + svc.Name + " in " + environment + " sits in a member cluster you may not see")
+			}
+		}
+		return out, err
+	}
+}
+
 // delivery is the caller's delivery API: the kubeconfig user in local mode,
 // the signed-in person's own token in shared mode, nothing in open mode. In
 // shared mode, Stages and Operations are read from the shared cache, filtered
@@ -286,7 +310,8 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	}
 	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
-		Versions: id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
+		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
+		Versions:   id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}

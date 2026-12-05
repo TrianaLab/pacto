@@ -51,6 +51,25 @@ func nameInferredMark(inf *contract.Inferred) string {
 	return " (name inferred from " + inf.Source + ")"
 }
 
+// printServiceBudgets says each Stage's error budget, or why they were not
+// read; nothing when they were not asked for.
+func printServiceBudgets(w io.Writer, b *fleet.ServiceErrorBudgets) {
+	if b == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "Error budget (%s):\n", b.Read)
+	if b.Reason != "" {
+		_, _ = fmt.Fprintf(w, "  %s\n", b.Reason)
+	}
+	for _, r := range b.Items {
+		text := "unknown as of " + orDash(r.AsOf) + ": " + r.Why
+		if r.Remaining != nil {
+			text = fmt.Sprintf("%d%% left, from %s (%s) as of %s", *r.Remaining, r.Source, r.SourceType, r.AsOf)
+		}
+		_, _ = fmt.Fprintf(w, "  %s %s: %s\n", orDash(r.Environment), r.Stage, text)
+	}
+}
+
 func printFleetService(cmd *cobra.Command, sv *fleet.ServiceView, format string) error {
 	return formatResult(cmd, format, sv, func() error {
 		w := cmd.OutOrStdout()
@@ -78,6 +97,7 @@ func printFleetService(cmd *cobra.Command, sv *fleet.ServiceView, format string)
 		printServiceTargets(w, sv.Targets, sv.Meta.AsOf)
 		printExtensionChecks(w, sv.Revisions)
 		printServiceEdges(w, sv)
+		printServiceBudgets(w, sv.ErrorBudgets)
 		warnPartial(cmd, sv.Meta)
 		return nil
 	}, nil)

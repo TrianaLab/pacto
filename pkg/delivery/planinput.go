@@ -62,6 +62,14 @@ type PlanSources interface {
 	// bundle and the exceptions that cover it (PlanInput.Vulnerabilities),
 	// with the reader's own registry client and publisher trust.
 	Vulnerabilities(ctx context.Context, stage StageObject, to Revision) (vuln.Evidence, []vuln.Exception)
+	// ErrorBudget reads the error budget of the Stage's service in its
+	// environment from the named source ("" for the default order), with
+	// the reader's own sources: one that reads none answers it unknown.
+	ErrorBudget(ctx context.Context, stage StageObject, source string) ErrorBudget
+	// PeerStages are the Stages of the Stage's service in its environment
+	// that other member clusters record, read from their signed streams
+	// (PlanInput.PeerStages); none, nil error, where no member is read.
+	PeerStages(ctx context.Context, stage StageObject) ([]StageObject, error)
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -73,6 +81,7 @@ type PlanSources interface {
 // PlanFor asks, for that gate or the objects diff: never here.
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
+		Name: stage.Metadata.Name, Cluster: stage.Metadata.Cluster,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
 	if spec.Type == TypeProvision {
 		return assembleProvision(ctx, src, in, stage, now)
@@ -113,6 +122,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	if spec.Type == TypePromote {
 		promoteReads(ctx, src, stage, &in)
 		in.Place = src.Place(ctx)
+		in.PeerStages, in.PeerStagesErr = src.PeerStages(ctx, stage)
 	}
 	pactos, listErr := src.Pactos(ctx)
 	in.Stages, in.StagesErr = src.Stages(ctx)
@@ -140,9 +150,11 @@ func inspectSides(src PlanSources, stage StageObject, in *PlanInput) {
 // promoteReads sets what only a promote reads once both sides are read: the
 // revision its provision plans from and, on a Stage that opts into
 // pacto.vulnerabilities, a read of the incoming revision's evidence the gate
-// makes when it asks.
+// makes when it asks, and the read of the error budget a budget gate makes
+// when it asks.
 func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
 	in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+	in.ErrorBudget = func(ctx context.Context, source string) ErrorBudget { return src.ErrorBudget(ctx, stage, source) }
 	if stage.Spec.Gates.Vulnerabilities != nil {
 		to := in.To
 		in.Vulnerabilities = func(ctx context.Context) (vuln.Evidence, []vuln.Exception) {

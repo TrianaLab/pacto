@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -421,6 +422,47 @@ func (s *Service) PlanMembers(joins *JoinOptions) func(ctx context.Context, envi
 			home = &fleet.Cluster{ID: list.Hub.UID, Name: list.Hub.Name}
 		}
 		return delivery.MembersOf(list, read, environment, known, r.now, home)
+	}
+}
+
+// errMemberPeers is why a client plan on a member cluster reads its peers'
+// Stages unknown.
+var errMemberPeers = errors.New("this cluster is a member of a hub: its promoter reads the Stages of the hub's other members, so plan the waves on the hub")
+
+// PlanPeerStages reads, for pacto.waves, the Stages of a service in an
+// environment that the approved members of the hub joins resolves to
+// record, through the promoter's own reader (deliveryrecord.PeerStages), so
+// a client plans the same wave the hub's promoter does. A join list read
+// only partly is an error, so a member it did not see never reads absent.
+// nil joins gives nil: no peers.
+// ponytail: on a member cluster the promoter verifies the hub's member list
+// under its own approvers (Peers in the operator); a client cannot review
+// those, so it reads the peers unknown and the waves hold for a person.
+func (s *Service) PlanPeerStages(joins *JoinOptions) func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+	if joins == nil {
+		return nil
+	}
+	return func(ctx context.Context, svc delivery.ServiceRef, environment string) ([]delivery.StageObject, error) {
+		if joins.Resolve != nil {
+			if r, err := joins.Resolve(ctx); err == nil && r.Member {
+				return nil, errMemberPeers
+			}
+		}
+		list := s.ClusterJoins(ctx, membersOnly(*joins))
+		if list.Completeness != fleet.CompletenessComplete {
+			why := make([]string, 0, len(list.Limitations))
+			for _, l := range list.Limitations {
+				why = append(why, l.Message)
+			}
+			return nil, errors.New("the members were read only partly: " + strings.Join(why, "; "))
+		}
+		var approved []delivery.ClusterJoinState
+		for _, m := range list.Clusters {
+			if m.State == delivery.JoinApproved {
+				approved = append(approved, m)
+			}
+		}
+		return deliveryrecord.PeerStages(ctx, approved, list.Hub.UID, svc, environment, openTargets, signing.OpenKey)
 	}
 }
 

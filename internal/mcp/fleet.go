@@ -111,6 +111,9 @@ type FleetOptions struct {
 	// service svc reached its Stages and attaches it to h (q.AttachReached).
 	// nil: the server reads no delivery for its callers.
 	Reached ReachedReader
+	// ErrorBudgets, when set, reads as this process's own user each Stage's
+	// error budget for pacto_fleet_get's errorBudget; nil reads none.
+	ErrorBudgets ErrorBudgetReader
 	// Stats registers pacto_stats; nil omits it.
 	Stats StatsProvider
 	// Clusters registers pacto_fleet_clusters and counts the pending member
@@ -134,6 +137,10 @@ type RunsReader func(ctx context.Context, full, view *fleet.Query) (*fleet.CIRun
 // ReachedReader attaches to h when each change of service svc reached its
 // Stages, read as the caller.
 type ReachedReader func(ctx context.Context, q *fleet.Query, svc fleet.ServiceKey, h *fleet.ChangeHistoryPreview)
+
+// ErrorBudgetReader reads, as the caller, the error budget the delivery
+// promoter last read on each Stage of service svc.
+type ErrorBudgetReader func(ctx context.Context, svc fleet.ServiceKey) fleet.ServiceErrorBudgets
 
 // httpNotRead is why a server with no ReachedReader leaves times unread.
 const httpNotRead = "this server answers over HTTP and reads no delivery for its callers; run pacto mcp over stdio beside the agent"
@@ -236,7 +243,9 @@ func hrefPrefix(opts FleetOptions) string {
 func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetOptions, served func(string) bool) {
 	link := opts.DashboardURL != ""
 	addFleetTool(server, fleetSearchTool(), src, opts, fleetSearchHandler, pagedSpec[fleetSearchArgs]())
-	addFleetTool(server, fleetGetTool(), src, opts, fleetGetHandler)
+	addFleetTool(server, fleetGetTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
+		return fleetGetHandler(q, opts.ErrorBudgets)
+	})
 	addFleetTool(server, fleetGraphTool(), src, opts, fleetGraphHandler)
 	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler, pagedSpec[fleetStatusArgs]())
 	addFleetTool(server, fleetExplainTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
@@ -428,6 +437,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"service":      {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
 			"target":       {Type: "string", Description: "Operational target key or name (use instead of service)"},
 			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name"},
+			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source, asOf, or unknown with why; 'read' says how completely)"},
 		}, nil),
 	}
 }
@@ -436,10 +446,11 @@ type fleetGetArgs struct {
 	Service      string `json:"service"`
 	Target       string `json:"target"`
 	Installation string `json:"installation"`
+	ErrorBudget  bool   `json:"errorBudget,omitempty"`
 }
 
-func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetGetArgs) (*mcpsdk.CallToolResult, any, error) {
+func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetGetArgs) (*mcpsdk.CallToolResult, any, error) {
 		var (
 			res any
 			err error
@@ -454,7 +465,7 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
 			res, err = q.GetExternal(a.Service)
 		case a.Service != "":
-			res, err = q.GetService(a.Service)
+			res, err = serviceWithBudgets(ctx, q, a, budgets)
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
@@ -466,6 +477,21 @@ func fleetGetHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// serviceWithBudgets is the service a names, with its Stages' error budgets
+// when a asks for them: read with budgets, or not read over HTTP.
+func serviceWithBudgets(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets ErrorBudgetReader) (*fleet.ServiceView, error) {
+	v, err := q.GetService(a.Service)
+	switch {
+	case err != nil || !a.ErrorBudget:
+	case budgets == nil:
+		v.ErrorBudgets = &fleet.ServiceErrorBudgets{Read: fleet.BudgetsNotRead, Reason: httpNotRead, Items: []fleet.StageErrorBudget{}}
+	default:
+		b := budgets(ctx, v.Service.Key)
+		v.ErrorBudgets = &b
+	}
+	return v, err
 }
 
 // installationArgNote says what the installation argument of the fleet
