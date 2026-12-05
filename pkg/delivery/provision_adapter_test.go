@@ -336,3 +336,15 @@ func TestRebindingNeedsAPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestProvisionInterfaceRefIsUnknown: a configuration that references a
+// canonical interface plans nothing it cannot resolve and says so, so the
+// gate is unknown rather than an empty plan that passes.
+func TestProvisionInterfaceRefIsUnknown(t *testing.T) {
+	iface := kitFixture(t, "interface")
+	r := validation.ResolvedConfigRef{Name: "database", Ref: ifaceAt, Provider: iface.Contract}
+	p := planProvision(Revision{}, consumer(c2, "", r), nil)
+	if len(p.Changes) != 0 || len(p.Unknown) != 1 || !strings.Contains(p.Unknown[0], "references the interface") {
+		t.Fatalf("%+v", p)
+	}
+}

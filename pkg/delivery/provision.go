@@ -412,6 +412,12 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	switch {
 	case r.Err != nil:
 		return nil, r.Err.Error()
+	case r.Offering == nil && r.Provider != nil && r.Provider.Interface != nil:
+		// ponytail: MQ1's interface ref resolves through the platform map
+		// (block.ResolveInterface), which no PlanSources reads yet; unknown
+		// until one does, never a plan with nothing to provision.
+		return nil, "configuration " + claim.Configuration + " references the interface " + r.Ref + ": the offering that serves it in " + env +
+			" resolves through the platform map, which a provision plan does not read yet"
 	case r.Offering == nil:
 		return nil, ""
 	}
