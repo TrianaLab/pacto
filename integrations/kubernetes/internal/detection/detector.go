@@ -393,37 +393,51 @@ func (d *Detector) crossplane(ctx context.Context) detect.Entry {
 		}
 	}
 	if c.APIErr == nil {
-		c.Version, c.Controller = d.crossplaneController(ctx)
+		c.Version, c.Controller, c.Origin = d.crossplaneController(ctx)
 	}
 	// Scope namespace refuses the bootstrap the hint proposes.
 	platform := d.Installation != nil && detect.PlatformProfile(d.Installation.Profile)
 	return detect.Crossplane(c, platform)
 }
 
-// crossplaneController is the image tag of the Crossplane core Deployment and
-// whether it was found with an available replica. A namespace-list install may not list Deployments
+// crossplaneController is the image tag of the Crossplane core Deployment,
+// whether it was found with an available replica and who installed it. A namespace-list install may not list Deployments
 // cluster-wide, and a failed list is unread, never none. The rbac-manager
 // carries the core's app.kubernetes.io/name, so it never counts as the core.
-func (d *Detector) crossplaneController(ctx context.Context) (version, controller string) {
+func (d *Detector) crossplaneController(ctx context.Context) (version, controller, origin string) {
 	if len(d.Namespaces) > 0 {
-		return "", detect.CrossplaneControllerUnread
+		return "", detect.CrossplaneControllerUnread, ""
 	}
 	for _, sel := range crossplaneLabels {
 		l := &appsv1.DeploymentList{}
 		if err := d.Reader.List(ctx, l, sel); err != nil {
-			return "", detect.CrossplaneControllerUnread
+			return "", detect.CrossplaneControllerUnread, ""
 		}
 		for _, dep := range l.Items {
 			if strings.HasSuffix(dep.Labels["app"], "-rbac-manager") {
 				continue
 			}
 			if dep.Status.AvailableReplicas == 0 {
-				return imageTag(dep.Spec.Template.Spec.Containers), detect.CrossplaneControllerNotReady
+				return imageTag(dep.Spec.Template.Spec.Containers), detect.CrossplaneControllerNotReady, ""
 			}
-			return imageTag(dep.Spec.Template.Spec.Containers), detect.CrossplaneControllerFound
+			return imageTag(dep.Spec.Template.Spec.Containers), detect.CrossplaneControllerFound, d.crossplaneOrigin(&dep)
 		}
 	}
-	return "", detect.CrossplaneControllerNone
+	return "", detect.CrossplaneControllerNone, ""
+}
+
+// crossplaneOrigin says whether this release rendered dep: the chart puts
+// Crossplane only in the release namespace, the operator's, and Helm
+// annotates what it installs with that namespace. Anything else is the
+// platform team's own Crossplane, found.
+// ponytail: a second Helm release in the operator's namespace installing
+// Crossplane reads as ours; compare meta.helm.sh/release-name with the
+// operator Deployment's if that ever happens.
+func (d *Detector) crossplaneOrigin(dep *appsv1.Deployment) string {
+	if dep.Namespace == d.Namespace && dep.Annotations["meta.helm.sh/release-namespace"] == d.Namespace {
+		return detect.CrossplaneInstalled
+	}
+	return detect.CrossplaneFound
 }
 
 // imageTag is the tag of the first container's image, empty without one.
