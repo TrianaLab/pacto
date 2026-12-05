@@ -328,8 +328,8 @@ func newEvidenceKeygenCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Use:   "keygen",
 		Short: "Generate an Ed25519 or ML-DSA signing keypair",
 		Long: "Writes the private key to <keyId>.key (0600) and the public key " +
-			"into --out. --algorithm ed25519 (the default) writes a base64 seed; ml-dsa-44, " +
-			"ml-dsa-65 or ml-dsa-87 writes a post-quantum ML-DSA key (FIPS 204) as a PKCS#8 PEM, " +
+			"into --out. --algorithm ed25519 (the default) writes a base64 seed; mlDsa44, " +
+			"mlDsa65 or mlDsa87 writes a post-quantum ML-DSA key (FIPS 204) as a PKCS#8 PEM, " +
 			"with larger keys and signatures. With --producer, the public key is written as " +
 			"<producer>__<keyId>.pub, which binds the key to that producer in the trust " +
 			"store. Hand that file to the platform. Sign with the SAME --producer and " +

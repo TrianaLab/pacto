@@ -4971,9 +4971,9 @@
       "description": "Algorithm of the installation key the operator creates: ed25519 or a post-quantum ML-DSA key (FIPS 204).",
       "enum": [
         "ed25519",
-        "ml-dsa-44",
-        "ml-dsa-65",
-        "ml-dsa-87"
+        "mlDsa44",
+        "mlDsa65",
+        "mlDsa87"
       ],
       "type": "string"
     },

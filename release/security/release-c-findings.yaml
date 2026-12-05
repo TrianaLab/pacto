@@ -2112,7 +2112,7 @@
   fix: b3d65fcd0
   tests:
     - internal/cli.TestKeyGenerate
-  mutation: the ml-dsa-65 entry removed from keyAlgorithms; TestKeyGenerate went red (--algorithm ml-dsa-65 refused), restored green.
+  mutation: the mlDsa65 entry removed from keyAlgorithms; TestKeyGenerate went red (--algorithm mlDsa65 refused), restored green.
 - id: SEC-C-093
   source: threat-model:A8
   severity: medium
@@ -2166,7 +2166,7 @@
     - pkg/memberlink.TestMemberLinksWithMLDSAKey
     - pkg/memberlink.TestVerifyHello
     - pkg/delivery.TestSnapshotJoinCheck
-    - chart:tests/registry_test.yaml#installationKeyAlgorithm ml-dsa-65 renders the post-quantum installation key flag
+    - chart:tests/registry_test.yaml#installationKeyAlgorithm mlDsa65 renders the post-quantum installation key flag
     - kind:security-attacks#post_quantum_trust_rule
   mutation: the check that an envelope's signature algorithm is its trusted key's (Verify) replaced by false; TestSignVerifyMLDSA went red (an ML-DSA signature labelled Ed25519 verified under its own key), restored green.
 - id: SEC-C-096

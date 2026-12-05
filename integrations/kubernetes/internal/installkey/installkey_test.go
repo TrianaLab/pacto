@@ -211,11 +211,11 @@ func same(a, b crypto.Signer) bool {
 	return a != nil && b != nil && PublicKeyBase64(a) == PublicKeyBase64(b)
 }
 
-// TestEnsureCreatesMLDSAKeyWhenOptedIn: installationKeyAlgorithm ml-dsa-*
+// TestEnsureCreatesMLDSAKeyWhenOptedIn: installationKeyAlgorithm mlDsa*
 // creates a post-quantum key, Read returns it, and a Secret that holds a key
 // of another algorithm is refused, never replaced (sec-c SEC-C-095).
 func TestEnsureCreatesMLDSAKeyWhenOptedIn(t *testing.T) {
-	for _, alg := range []string{"ml-dsa-44", "ml-dsa-65", "ml-dsa-87"} {
+	for _, alg := range []string{"mlDsa44", "mlDsa65", "mlDsa87"} {
 		c := fake.NewClientBuilder().Build()
 		k, err := Ensure(context.Background(), c, c, ns, name, alg)
 		if _, ok := k.(*mldsa.PrivateKey); err != nil || !ok || algorithmOf(k) != alg {
@@ -230,13 +230,13 @@ func TestEnsureCreatesMLDSAKeyWhenOptedIn(t *testing.T) {
 	}
 	c := fake.NewClientBuilder().Build()
 	_, _ = Ensure(context.Background(), c, c, ns, name, "")
-	if _, err := Ensure(context.Background(), c, c, ns, name, "ml-dsa-65"); err == nil || !strings.Contains(err.Error(), "delete it and restart the operator") {
+	if _, err := Ensure(context.Background(), c, c, ns, name, "mlDsa65"); err == nil || !strings.Contains(err.Error(), "delete it and restart the operator") {
 		t.Errorf("opting in to ML-DSA kept the classical key signing: %v", err)
 	}
-	if _, err := Ensure(context.Background(), c, c, ns, name, "rsa-2048"); err == nil || !strings.Contains(err.Error(), "ml-dsa-65") {
+	if _, err := Ensure(context.Background(), c, c, ns, name, "rsa-2048"); err == nil || !strings.Contains(err.Error(), "mlDsa65") {
 		t.Errorf("an unknown algorithm: %v", err)
 	}
-	if !slices.Equal(Algorithms(), []string{"ed25519", "ml-dsa-44", "ml-dsa-65", "ml-dsa-87"}) {
+	if !slices.Equal(Algorithms(), []string{"ed25519", "mlDsa44", "mlDsa65", "mlDsa87"}) {
 		t.Errorf("Algorithms() = %v", Algorithms())
 	}
 }
@@ -258,7 +258,7 @@ func TestEnsureRaceRefusesOtherAlgorithm(t *testing.T) {
 		Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error {
 			return apierrors.NewAlreadyExists(gr, name)
 		}})
-	if _, err := Ensure(context.Background(), c, c, ns, name, "ml-dsa-65"); err == nil || !strings.Contains(err.Error(), "holds an ed25519 key") {
+	if _, err := Ensure(context.Background(), c, c, ns, name, "mlDsa65"); err == nil || !strings.Contains(err.Error(), "holds an ed25519 key") {
 		t.Fatalf("Ensure: %v", err)
 	}
 }

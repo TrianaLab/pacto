@@ -144,7 +144,7 @@ func TestVerifyHello(t *testing.T) {
 }
 
 // TestMemberLinksWithMLDSAKey: a member whose installation key is ML-DSA
-// (installationKeyAlgorithm ml-dsa-65) signs its hello with it and the hub
+// (installationKeyAlgorithm mlDsa65) signs its hello with it and the hub
 // verifies it against the approved ML-DSA key (sec-c SEC-C-095).
 func TestMemberLinksWithMLDSAKey(t *testing.T) {
 	f := newFixture(t)

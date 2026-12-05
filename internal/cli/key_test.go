@@ -15,7 +15,7 @@ import (
 // existing file, an unknown algorithm and a path as the name are refused.
 func TestKeyGenerate(t *testing.T) {
 	dir := t.TempDir()
-	for alg, want := range map[string]string{"ml-dsa-44": "ML-DSA-44", "ml-dsa-65": "ML-DSA-65", "ml-dsa-87": "ML-DSA-87", "ecdsa-p256": "ECDSA", "ed25519": "ED25519"} {
+	for alg, want := range map[string]string{"mlDsa44": "ML-DSA-44", "mlDsa65": "ML-DSA-65", "mlDsa87": "ML-DSA-87", "ecdsa-p256": "ECDSA", "ed25519": "ED25519"} {
 		out, err := runEvidence(t, "key", "generate", alg, "--algorithm", alg, "--out", dir)
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("%s: %q %v", alg, out, err)
@@ -29,7 +29,7 @@ func TestKeyGenerate(t *testing.T) {
 		}
 		pub, _ := os.ReadFile(filepath.Join(dir, alg+".pub"))
 		k := delivery.TrustedKey{PublicKey: string(pub)}
-		if _, err := delivery.ParseTrust(pub); err != nil || delivery.PostQuantumKey(k) != strings.HasPrefix(alg, "ml-dsa") {
+		if _, err := delivery.ParseTrust(pub); err != nil || delivery.PostQuantumKey(k) != strings.HasPrefix(alg, "mlDsa") {
 			t.Errorf("%s: the public key in a trust config: %v", alg, err)
 		}
 	}

@@ -26,9 +26,9 @@ import (
 // keyAlgorithms are the keys pacto key generate creates, each a key every
 // Pacto verifier accepts. The ML-DSA keys are post-quantum (FIPS 204).
 var keyAlgorithms = map[string]func() (crypto.Signer, error){
-	"ml-dsa-44": func() (crypto.Signer, error) { return mldsa.GenerateKey(mldsa.MLDSA44()) },
-	"ml-dsa-65": func() (crypto.Signer, error) { return mldsa.GenerateKey(mldsa.MLDSA65()) },
-	"ml-dsa-87": func() (crypto.Signer, error) { return mldsa.GenerateKey(mldsa.MLDSA87()) },
+	"mlDsa44": func() (crypto.Signer, error) { return mldsa.GenerateKey(mldsa.MLDSA44()) },
+	"mlDsa65": func() (crypto.Signer, error) { return mldsa.GenerateKey(mldsa.MLDSA65()) },
+	"mlDsa87": func() (crypto.Signer, error) { return mldsa.GenerateKey(mldsa.MLDSA87()) },
 	"ecdsa-p256": func() (crypto.Signer, error) {
 		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	},
@@ -54,11 +54,11 @@ func newKeyGenerateCommand() *cobra.Command {
 		Short: "Create a signing key pair: <name>.key (PKCS#8, 0600) and <name>.pub",
 		Long: "Creates a signing key pair in --out: <name>.key, the PKCS#8 PEM private key (mode 0600), and <name>.pub, " +
 			"the PEM public key a trust config lists as publicKey. Pass the private key to --sign-key or --key. " +
-			"--algorithm ml-dsa-44, ml-dsa-65 or ml-dsa-87 creates a post-quantum ML-DSA key (FIPS 204), which a trust " +
+			"--algorithm mlDsa44, mlDsa65 or mlDsa87 creates a post-quantum ML-DSA key (FIPS 204), which a trust " +
 			"config with requirePostQuantum requires; Flux and cosign verify ML-DSA only experimentally, so sign what " +
 			"Flux verifies with ecdsa-p256 (the default). An existing file is never overwritten.",
 		Example: `  # A post-quantum key for records under requirePostQuantum
-  pacto key generate recorder --algorithm ml-dsa-65`,
+  pacto key generate recorder --algorithm mlDsa65`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			alg, _ := cmd.Flags().GetString("algorithm")

@@ -38,15 +38,15 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --registry=ghcr.io/acme
 
-  - it: installationKeyAlgorithm ml-dsa-65 renders the post-quantum installation key flag
+  - it: installationKeyAlgorithm mlDsa65 renders the post-quantum installation key flag
     template: templates/deployment.yaml
     set:
       registry: ghcr.io/acme
-      installationKeyAlgorithm: ml-dsa-65
+      installationKeyAlgorithm: mlDsa65
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --installation-key-algorithm=ml-dsa-65
+          content: --installation-key-algorithm=mlDsa65
 
   - it: the default Ed25519 installation key renders no algorithm flag
     template: templates/deployment.yaml

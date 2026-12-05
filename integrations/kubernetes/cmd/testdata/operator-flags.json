@@ -461,7 +461,7 @@
   ],
   "installation-key-algorithm": [
     "ed25519",
-    "Algorithm of the installation key the operator creates: ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87. ml-dsa-* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start."
+    "Algorithm of the installation key the operator creates: ed25519, mlDsa44, mlDsa65, mlDsa87. mlDsa* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start."
   ],
   "interface-name-match-discovery": [
     "false",

@@ -201,17 +201,17 @@ func TestDeliveryTargetsPublishRecordsKeyAsPublisher(t *testing.T) {
 
 // TestDeliveryTargetsPublishAcceptsEvidenceKeygenKey: a `pacto evidence
 // keygen` seed signs, and the .pub.pem written next to it is a trust config.
-// With --algorithm ml-dsa-65 the keygen key is a post-quantum PKCS#8 PEM that
+// With --algorithm mlDsa65 the keygen key is a post-quantum PKCS#8 PEM that
 // signs the same way (sec-c SEC-C-095).
 func TestDeliveryTargetsPublishAcceptsEvidenceKeygenKey(t *testing.T) {
 	host, _, _ := targetsEnv(t)
-	for _, alg := range []string{"ed25519", "ml-dsa-65"} {
+	for alg, shown := range map[string]string{"ed25519": "Ed25519", "mlDsa65": "ML-DSA-65"} {
 		dir := t.TempDir()
 		keygen := newEvidenceKeygenCommand(app.NewService(nil, nil), viper.New())
 		var out strings.Builder
 		keygen.SetOut(&out)
 		keygen.SetArgs([]string{"--out", dir, "--key-id", "k1", "--algorithm", alg})
-		if err := keygen.Execute(); err != nil || !strings.Contains(strings.ToLower(out.String()), "algorithm:   "+alg) {
+		if err := keygen.Execute(); err != nil || !strings.Contains(out.String(), "algorithm:   "+shown) {
 			t.Fatalf("%s: %v %s", alg, err, out.String())
 		}
 		key := filepath.Join(dir, "k1.key")

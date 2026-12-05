@@ -66,13 +66,13 @@ func isOfferings(r manager.Runnable) bool { _, ok := r.(*offeringpublish.Publish
 
 var testIdent = kubecluster.Identity{ID: "uid-1", Name: "eu-prod"}
 
-// TestAddTargetSnapshotMLDSAKey: --installation-key-algorithm ml-dsa-65
+// TestAddTargetSnapshotMLDSAKey: --installation-key-algorithm mlDsa65
 // makes the installation key post-quantum, and the snapshot key the
 // installation advertises is that key (sec-c SEC-C-095).
 func TestAddTargetSnapshotMLDSAKey(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	inst := &detect.Installation{}
-	o := &options{registry: "registry.example/acme", installKeyAlgorithm: "ml-dsa-65"}
+	o := &options{registry: "registry.example/acme", installKeyAlgorithm: "mlDsa65"}
 	key, _, err := addTargetSnapshot(newFakeManager(), o, "pacto", testIdent, nil, nil, inst, nil, nil)
 	ml, ok := key.(*mldsa.PrivateKey)
 	if err != nil || !ok || ml.PublicKey().Parameters() != mldsa.MLDSA65() {

@@ -183,7 +183,7 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `delivery.recorder.signing.allowOperatorReadableKey` | `false` | Say yes to an Ed25519 key in a Secret the operator may read. The operator reads Secrets in the release namespace, in each of `controller.watchNamespaces` and the ones `controller.secretGrants` names, so the chart refuses `ed25519.secretName` unless this is true when `delivery.namespace` is the release namespace, is watched, or the key is granted by name: the recorder would not be the key's only holder. Prefer KMS or keyless signing |
 | `delivery.recorder.signing.ed25519.generate` | `false` | Generate that Secret at install, with a new Ed25519 key kept across upgrades (for evaluation) |
 | `delivery.recorder.signing.ed25519.key` | `key.pem` | The key in that Secret |
-| `delivery.recorder.signing.ed25519.secretName` | `""` | A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one (`pacto key generate --algorithm ml-dsa-65`) under a `requirePostQuantum` trust |
+| `delivery.recorder.signing.ed25519.secretName` | `""` | A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one (`pacto key generate --algorithm mlDsa65`) under a `requirePostQuantum` trust |
 | `delivery.recorder.signing.keyless.enabled` | `false` | Sign keyless with a Fulcio certificate for the recorder's workload identity, presented as a projected service account token for the `sigstore` audience. Rekor upload is off; a timestamp authority dates each signature. |
 | `delivery.recorder.signing.keyless.fulcioURL` | `""` | The Fulcio that issues the certificate |
 | `delivery.recorder.signing.keyless.identity` | `""` | The certificate identity keyless signing produces |
@@ -259,7 +259,7 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `image.tag` | `""` | Overrides the image tag (default is the chart appVersion) |
 | `imagePullSecrets` | `[]` | Image pull secrets of the controller pod, after `global.imagePullSecrets`. The managed node agent gets them too |
 | `insecureRegistries` | `[]` | Registry hosts (`host:port`) to reach over plain HTTP, for a controlled in-cluster registry. Scoped per host, so every other registry stays HTTPS-only. The controller, the managed dashboard and the managed Evidence Server all inherit it, because each one resolves contract refs itself. |
-| `installationKeyAlgorithm` | `ed25519` | Algorithm of the installation key the operator creates, which signs the target snapshot, the provider adapter's reports and the member link hello: `ed25519` or a post-quantum ML-DSA key (FIPS 204), `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`. ML-DSA keys and signatures are larger. A key Secret that already holds another algorithm stops the operator: delete the Secret to rotate, then give readers the new trust entry. |
+| `installationKeyAlgorithm` | `ed25519` | Algorithm of the installation key the operator creates, which signs the target snapshot, the provider adapter's reports and the member link hello: `ed25519` or a post-quantum ML-DSA key (FIPS 204), `mlDsa44`, `mlDsa65` or `mlDsa87`. ML-DSA keys and signatures are larger. A key Secret that already holds another algorithm stops the operator: delete the Secret to rotate, then give readers the new trust entry. |
 | `leaderElection.enabled` | `true` | Enable leader election for HA deployments |
 | `metrics.enabled` | `true` | Enable the metrics endpoint |
 | `metrics.secure` | `true` | Serve metrics over HTTPS |

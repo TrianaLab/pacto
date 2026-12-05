@@ -315,7 +315,7 @@ case_post_quantum_trust_rule() {
   reg="127.0.0.1:${LOCAL_REG_PORT}"
   mkdir -p "$work/path" "$work/keys"
   # One summary per key, so each tag is its own digest with one signature.
-  for alg in ml-dsa-65 ed25519; do
+  for alg in mlDsa65 ed25519; do
     cat >"$work/path/pacto.yaml" <<YAML
 pactoVersion: "2.4"
 service:
@@ -331,7 +331,7 @@ YAML
   done
   {
     printf 'requirePostQuantum: [template]\nkeys:\n'
-    for alg in ml-dsa-65 ed25519; do
+    for alg in mlDsa65 ed25519; do
       printf '  - name: %s\n    role: template\n    publicKey: |\n%s\n' "$alg" "$(sed 's/^/      /' "$work/keys/$alg.pub")"
     done
   } >"$work/trust.yaml"
@@ -339,7 +339,7 @@ YAML
     --owner sec --registry "$REG_HOST/acme" --trust "$work/trust.yaml" 2>&1)" && fail "a golden path signed with Ed25519 was created under requirePostQuantum: $out"
   refused "$out" PostQuantumSignatureRequired || fail "the Ed25519 golden path was refused for another reason: $out"
   [ ! -e "$work/classical/pacto.yaml" ] || fail "the refused golden path wrote a contract"
-  out="$(cd "$work" && PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" init pq --from "oci://$reg/sec/paths/http-service:ml-dsa-65" \
+  out="$(cd "$work" && PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" init pq --from "oci://$reg/sec/paths/http-service:mlDsa65" \
     --owner sec --registry "$REG_HOST/acme" --trust "$work/trust.yaml" 2>&1)" || fail "the ML-DSA-65 golden path was refused: $out"
   [ -s "$work/pq/pacto.yaml" ] || fail "the ML-DSA-65 golden path wrote no contract: $out"
   ok post_quantum_trust_rule PostQuantumSignatureRequired
@@ -350,7 +350,7 @@ case_operator_post_quantum_records() {
   local work rec=pacto-operator-delivery-recorder
   work="$(mktemp -d)"
   "$PACTO" key generate rec-ed --algorithm ed25519 --out "$work" >/dev/null || fail "pacto key generate --algorithm ed25519 failed"
-  "$PACTO" key generate rec-ml --algorithm ml-dsa-65 --out "$work" >/dev/null || fail "pacto key generate --algorithm ml-dsa-65 failed"
+  "$PACTO" key generate rec-ml --algorithm mlDsa65 --out "$work" >/dev/null || fail "pacto key generate --algorithm mlDsa65 failed"
   printf 'requirePostQuantum: [record]\nkeys:\n  - name: rotated\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$work/rec-ml.pub")" >"$work/trust.yaml"
   kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$work/rec-ed.key" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values \

@@ -31,7 +31,7 @@ namespace that `dashboard.delivery.trust` names, as in
 unchecked and every answer says it is partial.
 
 A key can be an ML-DSA public key from `pacto key generate --algorithm
-ml-dsa-65`. `requirePostQuantum: [record]` at the top of the file makes every
+mlDsa65`. `requirePostQuantum: [record]` at the top of the file makes every
 record need an ML-DSA signature; see
 [Post-quantum readiness](../../post-quantum.md).
 

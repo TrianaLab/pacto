@@ -54,17 +54,31 @@ var algorithms = map[string]func() crypto.Signer{
 		_, k, _ := ed25519.GenerateKey(rand.Reader) // crypto/rand never fails
 		return k
 	},
-	"ml-dsa-44": func() crypto.Signer { k, _ := mldsa.GenerateKey(mldsa.MLDSA44()); return k },
-	"ml-dsa-65": func() crypto.Signer { k, _ := mldsa.GenerateKey(mldsa.MLDSA65()); return k },
-	"ml-dsa-87": func() crypto.Signer { k, _ := mldsa.GenerateKey(mldsa.MLDSA87()); return k },
+	"mlDsa44": func() crypto.Signer { k, _ := mldsa.GenerateKey(mldsa.MLDSA44()); return k },
+	"mlDsa65": func() crypto.Signer { k, _ := mldsa.GenerateKey(mldsa.MLDSA65()); return k },
+	"mlDsa87": func() crypto.Signer { k, _ := mldsa.GenerateKey(mldsa.MLDSA87()); return k },
 }
 
 // Algorithms are the algorithm names Ensure takes, sorted.
 func Algorithms() []string { return slices.Sorted(maps.Keys(algorithms)) }
 
-// algorithmOf is the name in algorithms of k's algorithm.
+// algorithmNames are the names in algorithms by the envelope algorithm of
+// their key.
+var algorithmNames = map[string]string{
+	evidenceenvelope.AlgorithmEd25519: "ed25519",
+	evidenceenvelope.AlgorithmMLDSA44: "mlDsa44",
+	evidenceenvelope.AlgorithmMLDSA65: "mlDsa65",
+	evidenceenvelope.AlgorithmMLDSA87: "mlDsa87",
+}
+
+// algorithmOf is the name in algorithms of k's algorithm, or its envelope
+// algorithm when algorithms holds none.
 func algorithmOf(k crypto.Signer) string {
-	return strings.ToLower(evidenceenvelope.Algorithm(k.Public()))
+	alg := evidenceenvelope.Algorithm(k.Public())
+	if name, ok := algorithmNames[alg]; ok {
+		return name
+	}
+	return alg
 }
 
 // SecretName is the installation key Secret of the operator Deployment

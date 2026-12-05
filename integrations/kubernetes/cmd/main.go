@@ -628,7 +628,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"How long the delivery recorder keeps a concluded Operation: no member request outlives it. 0 adds no bound.")
 	fs.StringVar(&o.installKeyAlgorithm, "installation-key-algorithm", "ed25519",
 		"Algorithm of the installation key the operator creates: "+strings.Join(installkey.Algorithms(), ", ")+
-			". ml-dsa-* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start.")
+			". mlDsa* is post-quantum (FIPS 204). An existing key of another algorithm stops the operator at start.")
 	fs.StringVar(&o.recorderTrustFile, "recorder-trust-file", "",
 		"File holding a one-key trust config: the key the delivery recorder signs Stage records with, named in the "+
 			"join block so other members can follow them. A file that does not parse stops the operator.")

@@ -61,10 +61,10 @@ type KeyPair struct {
 // parameter set of a key built from a 32-byte seed. ML-DSA (FIPS 204) is
 // post-quantum and opt-in: Ed25519 stays the default.
 var evidenceKeyAlgorithms = map[string]func(seed []byte) crypto.Signer{
-	"ed25519":   func(seed []byte) crypto.Signer { return ed25519.NewKeyFromSeed(seed) },
-	"ml-dsa-44": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA44(), seed); return k },
-	"ml-dsa-65": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed); return k },
-	"ml-dsa-87": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed); return k },
+	"ed25519": func(seed []byte) crypto.Signer { return ed25519.NewKeyFromSeed(seed) },
+	"mlDsa44": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA44(), seed); return k },
+	"mlDsa65": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed); return k },
+	"mlDsa87": func(seed []byte) crypto.Signer { k, _ := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed); return k },
 }
 
 // EvidenceKeyAlgorithms are the names GenerateKey's algorithm takes, sorted.

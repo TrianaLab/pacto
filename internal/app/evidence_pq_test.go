@@ -16,14 +16,14 @@ import (
 )
 
 // TestEvidenceKeygenMLDSASignsAndVerifies: pacto evidence keygen --algorithm
-// ml-dsa-65 writes a PKCS#8 PEM private key and a base64 PKIX public key; the
+// mlDsa65 writes a PKCS#8 PEM private key and a base64 PKIX public key; the
 // envelope it signs carries ML-DSA-65 and verifies against the trust store
 // the public key file makes (sec-c SEC-C-095).
 func TestEvidenceKeygenMLDSASignsAndVerifies(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	svc := &Service{}
-	kp, err := svc.GenerateKey(dir, "edge", "k1", "ml-dsa-65", false)
+	kp, err := svc.GenerateKey(dir, "edge", "k1", "mlDsa65", false)
 	if err != nil || kp.Algorithm != "ML-DSA-65" {
 		t.Fatalf("GenerateKey = %+v, %v", kp, err)
 	}
@@ -47,12 +47,12 @@ func TestEvidenceKeygenMLDSASignsAndVerifies(t *testing.T) {
 	if res, _ := svc.VerifyEnvelope(VerifyOptions{EnvelopePath: envPath, TrustPath: ed.PublicKeyPath}); res.OK {
 		t.Fatal("an Ed25519 trust entry verified an ML-DSA envelope")
 	}
-	for alg, want := range map[string]string{"ml-dsa-44": "ML-DSA-44", "ml-dsa-87": "ML-DSA-87", "ed25519": "Ed25519"} {
+	for alg, want := range map[string]string{"mlDsa44": "ML-DSA-44", "mlDsa87": "ML-DSA-87", "ed25519": "Ed25519"} {
 		if kp, err := svc.GenerateKey(t.TempDir(), "", "k", alg, false); err != nil || kp.Algorithm != want {
 			t.Errorf("%s: GenerateKey = %+v, %v", alg, kp, err)
 		}
 	}
-	if _, err := svc.GenerateKey(dir, "", "k2", "rsa", false); err == nil || !strings.Contains(err.Error(), "ml-dsa-65") {
+	if _, err := svc.GenerateKey(dir, "", "k2", "rsa", false); err == nil || !strings.Contains(err.Error(), "mlDsa65") {
 		t.Errorf("an unknown algorithm: %v", err)
 	}
 }

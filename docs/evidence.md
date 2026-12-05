@@ -206,7 +206,7 @@ need a key granted them by name. See [Provider reports](provider-reports.md).
 
 | Command | Side | Purpose |
 |---------|------|---------|
-| `pacto evidence keygen` | producer | Mint a signing keypair: Ed25519 by default, or ML-DSA with `--algorithm ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87` (see [Post-quantum readiness](post-quantum.md)). Writes `<keyId>.key` (secret, `0600`) and the public key. `--producer` is optional: with it the public key is `<producer>__<keyId>.pub`, binding the key to that producer; without it, a bare `<keyId>.pub` binds it to a producer named after the key id. |
+| `pacto evidence keygen` | producer | Mint a signing keypair: Ed25519 by default, or ML-DSA with `--algorithm mlDsa44`, `mlDsa65` or `mlDsa87` (see [Post-quantum readiness](post-quantum.md)). Writes `<keyId>.key` (secret, `0600`) and the public key. `--producer` is optional: with it the public key is `<producer>__<keyId>.pub`, binding the key to that producer; without it, a bare `<keyId>.pub` binds it to a producer named after the key id. |
 | `pacto evidence sign` | producer | Wrap an `EvidenceSet` in a signed envelope. Reads the EvidenceSet JSON, validates it, wraps it and signs with `--key`, `--key-id`, `--producer`, `--sequence`. Default `--ttl 24h`; `--ttl 0` disables expiry. |
 | `pacto evidence send` | producer | Report a signed envelope outbound to an ingestion endpoint. POSTs to `POST /api/evidence/v1/envelopes`. |
 | `pacto evidence verify` | either | Verify a signed envelope against a trust store. Checks signature, freshness, producer authorization and trust. Exits non-zero on failure. |

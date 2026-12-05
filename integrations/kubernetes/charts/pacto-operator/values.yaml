@@ -43,8 +43,8 @@ registry: ""
 
 # -- Algorithm of the installation key the operator creates, which signs the
 # target snapshot, the provider adapter's reports and the member link hello:
-# `ed25519` or a post-quantum ML-DSA key (FIPS 204), `ml-dsa-44`, `ml-dsa-65`
-# or `ml-dsa-87`. ML-DSA keys and signatures are larger. A key Secret that
+# `ed25519` or a post-quantum ML-DSA key (FIPS 204), `mlDsa44`, `mlDsa65`
+# or `mlDsa87`. ML-DSA keys and signatures are larger. A key Secret that
 # already holds another algorithm stops the operator: delete the Secret to
 # rotate, then give readers the new trust entry.
 installationKeyAlgorithm: ed25519
@@ -1175,7 +1175,7 @@ delivery:
     signing:
       ed25519:
         # -- A Secret holding a PKCS#8 PEM Ed25519 private key (for kind and tests), or an ML-DSA one
-        # (`pacto key generate --algorithm ml-dsa-65`) under a `requirePostQuantum` trust
+        # (`pacto key generate --algorithm mlDsa65`) under a `requirePostQuantum` trust
         secretName: ""
         # -- The key in that Secret
         key: key.pem

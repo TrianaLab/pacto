@@ -1968,7 +1968,7 @@ pacto evidence [flags]
 
 ### `pacto evidence keygen`
 
-Writes the private key to &lt;keyId&gt;.key (0600) and the public key into --out. --algorithm ed25519 (the default) writes a base64 seed; ml-dsa-44, ml-dsa-65 or ml-dsa-87 writes a post-quantum ML-DSA key (FIPS 204) as a PKCS#8 PEM, with larger keys and signatures. With --producer, the public key is written as &lt;producer&gt;__&lt;keyId&gt;.pub, which binds the key to that producer in the trust store. Hand that file to the platform. Sign with the SAME --producer and --key-id. With no --producer, a bare &lt;keyId&gt;.pub binds the key to a producer named after the key id (the single-producer default).
+Writes the private key to &lt;keyId&gt;.key (0600) and the public key into --out. --algorithm ed25519 (the default) writes a base64 seed; mlDsa44, mlDsa65 or mlDsa87 writes a post-quantum ML-DSA key (FIPS 204) as a PKCS#8 PEM, with larger keys and signatures. With --producer, the public key is written as &lt;producer&gt;__&lt;keyId&gt;.pub, which binds the key to that producer in the trust store. Hand that file to the platform. Sign with the SAME --producer and --key-id. With no --producer, a bare &lt;keyId&gt;.pub binds the key to a producer named after the key id (the single-producer default).
 
 ```
 pacto evidence keygen [flags]
@@ -1977,7 +1977,7 @@ pacto evidence keygen [flags]
 **Flags:**
 
 ```
-      --algorithm string     key algorithm: ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87 (default "ed25519")
+      --algorithm string     key algorithm: ed25519, mlDsa44, mlDsa65, mlDsa87 (default "ed25519")
       --force[=true|false]   overwrite existing key files instead of failing
   -h, --help[=true|false]    help for keygen
       --key-id string        key id (defaults to a fingerprint of the public key)
@@ -3085,7 +3085,7 @@ pacto key [flags]
 
 ### `pacto key generate`
 
-Creates a signing key pair in --out: &lt;name&gt;.key, the PKCS#8 PEM private key (mode 0600), and &lt;name&gt;.pub, the PEM public key a trust config lists as publicKey. Pass the private key to --sign-key or --key. --algorithm ml-dsa-44, ml-dsa-65 or ml-dsa-87 creates a post-quantum ML-DSA key (FIPS 204), which a trust config with requirePostQuantum requires; Flux and cosign verify ML-DSA only experimentally, so sign what Flux verifies with ecdsa-p256 (the default). An existing file is never overwritten.
+Creates a signing key pair in --out: &lt;name&gt;.key, the PKCS#8 PEM private key (mode 0600), and &lt;name&gt;.pub, the PEM public key a trust config lists as publicKey. Pass the private key to --sign-key or --key. --algorithm mlDsa44, mlDsa65 or mlDsa87 creates a post-quantum ML-DSA key (FIPS 204), which a trust config with requirePostQuantum requires; Flux and cosign verify ML-DSA only experimentally, so sign what Flux verifies with ecdsa-p256 (the default). An existing file is never overwritten.
 
 ```
 pacto key generate <name> [flags]
@@ -3095,13 +3095,13 @@ pacto key generate <name> [flags]
 
 ```
   # A post-quantum key for records under requirePostQuantum
-  pacto key generate recorder --algorithm ml-dsa-65
+  pacto key generate recorder --algorithm mlDsa65
 ```
 
 **Flags:**
 
 ```
-      --algorithm string    key algorithm: ecdsa-p256, ed25519, ml-dsa-44, ml-dsa-65, ml-dsa-87 (default "ecdsa-p256")
+      --algorithm string    key algorithm: ecdsa-p256, ed25519, mlDsa44, mlDsa65, mlDsa87 (default "ecdsa-p256")
   -h, --help[=true|false]   help for generate
       --out string          directory the key files are written to (default ".")
 ```

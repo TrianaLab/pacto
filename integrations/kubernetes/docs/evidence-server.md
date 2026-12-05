@@ -27,7 +27,7 @@ the mode it found.
 ## Create the trust store
 
 `pacto evidence keygen` mints an Ed25519 pair (or an ML-DSA one with
-`--algorithm ml-dsa-65`) and
+`--algorithm mlDsa65`) and
 names the public key after the trust binding the server reads:
 `<producerId>__<keyId>.pub`, or a bare `<keyId>.pub` when there is a single
 producer:

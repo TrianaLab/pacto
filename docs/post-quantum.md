@@ -53,7 +53,7 @@ policy, pins, provision intents and the keys passed with `--trust-key` and
 `--sign-key`. Create a key with `pacto key generate`:
 
 ```bash
-pacto key generate recorder --algorithm ml-dsa-65
+pacto key generate recorder --algorithm mlDsa65
 ```
 
 It writes `recorder.key`, the PKCS#8 private key (mode 0600), and
@@ -102,15 +102,15 @@ policy key verifies the policy.
 ### Evidence envelopes and the installation key
 
 Evidence envelopes take an ML-DSA key too. Create one with
-`pacto evidence keygen --algorithm ml-dsa-65`: the private key is a PKCS#8
+`pacto evidence keygen --algorithm mlDsa65`: the private key is a PKCS#8
 PEM and the public key the base64 of its PKIX encoding, and both drop into
 the same trust store as an Ed25519 key. The trusted key fixes the algorithm:
 an envelope signed with another algorithm than its key's is refused.
 
 The operator's installation key signs the target snapshot, the provider
 adapter's reports and the member link hello. It stays Ed25519 by default. Set
-the chart value `installationKeyAlgorithm` to `ml-dsa-44`, `ml-dsa-65` or
-`ml-dsa-87` for a post-quantum key on a new installation. The operator never
+the chart value `installationKeyAlgorithm` to `mlDsa44`, `mlDsa65` or
+`mlDsa87` for a post-quantum key on a new installation. The operator never
 replaces a key: when the Secret already holds a key of another algorithm, it
 stops at start and says so. Delete the Secret and restart the operator to
 rotate, then give readers and the hub the new key.

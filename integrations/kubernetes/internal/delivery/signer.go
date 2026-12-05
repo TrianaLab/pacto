@@ -160,7 +160,7 @@ func RecorderTrust(own delivery.TrustedKey, file string) (delivery.TrustConfig, 
 	}
 	if slices.Contains(t.RequirePostQuantum, delivery.KindRecord) && !delivery.PostQuantumKey(own) {
 		return t, errors.New("the trust config's requirePostQuantum lists record and the recorder signs with a classical key: " +
-			"give the recorder an ML-DSA key (pacto key generate recorder --algorithm ml-dsa-65)")
+			"give the recorder an ML-DSA key (pacto key generate recorder --algorithm mlDsa65)")
 	}
 	_, err := signing.TrustVerifier(t)
 	return t, err
