@@ -279,7 +279,7 @@ func TestMemberBaselineCarriesRecorderPublicKey(t *testing.T) {
 	// A Secret whose key.pem is no key says so on the row too.
 	notKey := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: pdelivery.EnvironmentNamespace, Name: "not-a-key"},
 		Data: map[string][]byte{"key.pem": []byte("no key")}}
-	if err := r.Client.Create(context.Background(), notKey); err != nil {
+	if err := r.Create(context.Background(), notKey); err != nil {
 		t.Fatal(err)
 	}
 	r.Adapter.Baseline.RecorderKeySecret = "not-a-key"
