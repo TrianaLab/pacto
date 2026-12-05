@@ -7,9 +7,10 @@
   // The mockup's delMenu() and delDialog() on the catalog's pages: Retire and Delete sit beside the header actions, never
   // as the primary one; with an offering's Copy reference and Show in Audit log they fold into one "⋯" menu. The dialog
   // shows the steps and what uses the item, read from the fleet. Its button plans the retire or delete through the
-  // kernel (POST /api/block/plan with the action): a refusal shows its code; a clean plan offers Publish, which publishes
-  // the plan you reviewed by its intent digest, signed as you or saved as a draft a person accepts.
-  import { openDialog, copyText } from '../../ui.svelte.ts';
+  // kernel (POST /api/block/plan with the action) as it opens, as the entity DelMenu does: a refusal shows its code; on a
+  // clean plan the dialog's Retire or Delete publishes the plan you reviewed by its intent digest, signed as you or saved
+  // as a draft a person accepts.
+  import { openDialog, copyText, toast } from '../../ui.svelte.ts';
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import { forget } from '../../data/core.ts';
   // story, by and hint: a write this page cannot plan yet names what brings it and what to do until then
@@ -32,10 +33,10 @@
   async function publish(x: DelItem) {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { done = await api.blockPublish({ ...change(x), intentDigest: plan.intentDigest }); forget(); } catch (e) { refusal = why(e); plan = null; } finally { busy = false; }
+    try { done = await api.blockPublish({ ...change(x), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); } catch (e) { refusal = why(e); plan = null; } finally { busy = false; }
   }
   const stepAt = $derived(done ? 3 : plan ? 2 : refusal ? 1 : 0);
-  const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.label} ${x.name}`, body: dlg }); };
+  const open = (x: DelItem, e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); cur = x; plan = null; refusal = null; done = null; openDialog({ kind: 'custom', label: `${x.label} ${x.name}`, body: dlg }); if (!story) void planIt(x); };
   const copy = (e: Event) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); copyText(copyRef, 'Reference copied'); };
 </script>
 
@@ -49,7 +50,7 @@
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
   {:else if plan}<p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{plan?.declarations || cmd(x)}</pre></details>
-  <div class="actions">{#if !done && !refusal}{#if plan}<button type="button" class="btn primary" data-delpub="1" disabled={busy} onclick={() => publish(x)}>Publish</button>{:else}<button type="button" class="btn" data-act-del={x.key} disabled={busy} onclick={() => planIt(x)}>{x.label}</button>{/if}{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
+  <div class="actions">{#if !done && !refusal}<button type="button" class="btn" data-act-del={x.key} disabled={busy || !plan?.intentDigest} onclick={() => publish(x)}>{x.label}</button>{/if}<button type="button" class="btn" data-dclose="1">Close</button></div>{/if}{/if}{/snippet}
 
 {#if n < 3}{#each items as x (x.key)}<button type="button" class="btn ph-del" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}
 {:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{#if copyRef}<button type="button" class="ovm-i" data-copyref={copyRef} onclick={copy}>Copy reference</button>{/if}{#if auditHref}<a class="ovm-i" href={auditHref}>Show in Audit log</a>{/if}{#each items as x (x.key)}<button type="button" class="ovm-i" data-del={x.key} onclick={(e) => open(x, e)}>{x.label}</button>{/each}</div></details>{/if}

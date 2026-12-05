@@ -91,14 +91,14 @@ export async function problemsOf(q: { service?: string; ownerKey?: string; busin
 
 // ── the Code view: the server's own pacto.yaml ───────────────────────────────
 // codeFor reads the pacto.yaml of one revision; the Code view shows it byte for byte. An entity with no declaration of its
-// own (an owner, a domain, a cluster) says so: its block YAML arrives with 510-S10.
+// own (an owner, a domain, a cluster) says so: nothing is published for it yet.
 export async function codeFor(title: string, revKey: string | undefined, cmd: string): Promise<CodeSpec> {
   if (!revKey) return arrivesCode(title, cmd);
   const doc = await cached(`doc:${revKey}`, () => api.fleetRevisionDocument(revKey, 'pacto.yaml'));
   const digest = revKey.includes('@') ? revKey.slice(revKey.indexOf('@') + 1) : undefined;
   return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }] };
 }
-export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto has no declaration of ${title} to show yet.\n# Its block YAML arrives with 510-S10.` }] });
+export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto read ${title} from what runs; no declaration of it is published yet.` }] });
 
 // ── what every entity page shares: its Audit log, its claims, what Pacto did ─────────────
 // The mockup's audSection: the newest five events of the Audit log about the object (a service by name, a team, domain or
@@ -167,7 +167,7 @@ export type ServiceModel = {
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
   // revision you can see is linked to it, match '' when none is)
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
-  completeness: [string, string][]; sources: { key: string; status: string }[]; capabilities: string[];
+  completeness: [string, string][]; sources: { key: string; label: string; status: string }[]; capabilities: string[];
   limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string };
   offering?: string; problems: Problem[]; problemsTotal: number; code: CodeSpec;
   // the current revision's environments; null when Pacto could not read that revision
@@ -225,7 +225,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     consumers: (s.dependents?.items ?? []).map((c) => ({ name: refName(c), state: stateOf(c.status) })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: stateOf(t.status), comp: t.status ?? 'Unknown', env: t.environment ?? '', version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
-    sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
+    sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
     // goldenPath and revision are entity refs: the path's name and the revision's version, never the object itself
     origin: o?.goldenPath ? { path: refName(o.goldenPath), revision: o.revision?.version ?? '', digest: o.digest || '' } : undefined,
@@ -239,7 +239,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
 
 export type InferredModel = {
   kind: 'inferred'; name: string; key: string; label: string; scope: string; workload: string; image: string; meta: Meta;
-  sources: { key: string; status: string }[]; fields: { path: string; accept: string; value: string; source: string; accepted: boolean }[];
+  sources: { key: string; label: string; status: string }[]; fields: { path: string; accept: string; value: string; source: string; accepted: boolean }[];
   // what Pacto saw, by kind of evidence (the mockup's Workload, Backstage ...): the workload a cluster source observed and
   // each catalog record a source outside every contract reports, with the source that read it
   seen: { label: string; sub: string; src: string; how: 'observed' | 'inferred' }[];
@@ -265,7 +265,7 @@ export function inferredModel(d: ServiceEntityDetail, name: string, ref: Product
   const w = s.workload as { kind?: string; image?: string } | undefined;
   return {
     kind: 'inferred', name, key: d.entity.key, label: d.entity.label, scope: ref?.scope ?? '', workload: w?.kind ?? ref?.secondary ?? '', image: w?.image ?? ref?.image ?? '', meta: metaOf(d.meta),
-    sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })),
+    sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })),
     seen: seenOf(s, name, ref, w?.kind ?? ref?.secondary ?? ''),
     // what a contract would say: the owner a label or catalog proposes, each range the cluster read proposes and the
     // domain a catalog proposes, in the mockup's order; a range nobody proposes stays unknown and comes first, so the
@@ -547,7 +547,7 @@ export async function loadDomain(name: string) {
 const EVIDENCE: [string, string[]][] = [['workloads', ['kubernetes-workloads', 'kubernetes-linked']], ['edges', ['mesh']], ['traces', ['traces', 'otlp-receiver', 'mira']], ['egress', ['observation']], ['evidence', ['evidence-http', 'target-snapshot', 'target-state']], ['catalog', ['backstage-catalog']], ['targets', ['kubernetes']], ['detected tools', ['detection']]];
 export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([, k]) => k.some((x) => kinds.includes(x))).map(([w]) => w), ...new Set(kinds.filter((x) => !EVIDENCE.some(([, k]) => k.includes(x))))];
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
-export type ClusterSrc = { id: string; kind: string; status: string; lastSuccessfulSync: string };
+export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
 export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec; aud: Aud; srcs: ClusterSrc[] | null };
 export async function loadCluster(name: string) {
   const joins = await cached('clusters', () => api.fleetClusters()).catch(() => null);
@@ -559,7 +559,7 @@ export async function loadCluster(name: string) {
     cached(`ents:cluster:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, limit: 50 } as never)).catch(() => null),
     cached('providers', () => api.fleetProviders()).catch(() => null),
   ]);
-  const srcs = prov ? (prov.meta.sources ?? []).filter((x) => x.cluster?.id === uid).map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastSuccessfulSync: x.lastSuccessfulSync ?? '' })) : null;
+  const srcs = prov ? (prov.meta.sources ?? []).filter((x) => x.cluster?.id === uid).map((x) => ({ id: x.id, label: x.cluster?.name ? x.id.replace(x.cluster.id, x.cluster.name) : x.id, kind: x.kind, status: x.status, lastSuccessfulSync: x.lastSuccessfulSync ?? '' })) : null;
   const model: ClusterModel = {
     kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),

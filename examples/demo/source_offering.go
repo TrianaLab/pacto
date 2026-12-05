@@ -386,6 +386,11 @@ type demoBlockWriter struct {
 
 func (w demoBlockWriter) person(r *http.Request) bool { return w.who != nil && person(w.who(r)) }
 
+// WritesSettings implements dashboard.SettingsWriter: every identified
+// caller plans the installation's settings in the tab; an agent's publish is
+// a draft and a person's is signed, as for every other kind.
+func (w demoBlockWriter) WritesSettings(r *http.Request) bool { return w.who != nil && w.who(r) != "" }
+
 func (w demoBlockWriter) Plan(r *http.Request, _ *dashboard.DeclareWorkload, c block.Change) (block.Plan, string, error) {
 	c.Registry = cmp.Or(c.Registry, demoDeclareRegistry)
 	p, err := w.k.PlanChange(reqContext(r), c)

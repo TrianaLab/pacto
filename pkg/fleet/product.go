@@ -709,9 +709,19 @@ func offeringProvenance(snap *FleetSnapshot, name string) string {
 // sourceEntityRef builds a route-neutral reference to a source.
 func sourceEntityRef(st SourceState) EntityRef {
 	return EntityRef{
-		Kind: KindSource, Key: st.ID, Label: st.ID, Secondary: st.Kind,
+		Kind: KindSource, Key: st.ID, Label: sourceLabel(st), Secondary: st.Kind,
 		Status: string(st.Status),
 	}
+}
+
+// sourceLabel is the source id a person reads: a per-cluster source id
+// (targets-<kube-system UID>) names its cluster by its display name when one is
+// known. The key stays the id.
+func sourceLabel(st SourceState) string {
+	if c := st.Cluster; c != nil && c.ID != "" && c.Name != "" && c.Name != c.ID {
+		return strings.Replace(st.ID, c.ID, c.Name, 1)
+	}
+	return st.ID
 }
 
 // OverviewSummary is the product landing-page count model. Every count has a

@@ -1,5 +1,6 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
 import type { components } from '../../../lib/generated/schema';
+import { withQ } from '../../kit/kit.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -27,7 +28,7 @@ export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocke
 // ── Audit log ──
 type Ev = import('../../data/api/ops.ts').AuditEvent;
 // What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
-const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record']];
+const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
 // The mockup's AUD_ACTS colour groups for the volume strip.
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', held: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
@@ -48,6 +49,8 @@ export function audObjHref(e: Ev): string {
   if (/vnd\.pacto\.bundle/.test(e.kind)) return `#/services/${o}/contract`;
   if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
   if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
+  // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
+  if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }

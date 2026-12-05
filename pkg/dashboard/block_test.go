@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -559,6 +560,12 @@ func TestBlockSettingsReads(t *testing.T) {
 	if len(l.Blocks) != 1 || l.Blocks[0].Values["logLevel"] != "debug" {
 		t.Fatalf("history = %+v", l)
 	}
+	access := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/pacto-agent-access", Version: "ro-1", Digest: "sha256:a"}, Kind: block.KindAgentAccess,
+		Files: map[string][]byte{"agent-access.yaml": []byte("identities: [agent:claude]\n")}}}}
+	getJSON(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: access})})+"/api/block/list?kind=agent-access", http.StatusOK, &l)
+	if len(l.Blocks) != 1 || !reflect.DeepEqual(l.Blocks[0].Values["identities"], []any{"agent:claude"}) {
+		t.Fatalf("agent access = %+v", l)
+	}
 	w := &fakeBlockWriter{}
 	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
 	var p BlockPlan
@@ -574,7 +581,16 @@ func TestBlockSettingsReads(t *testing.T) {
 	if c := capabilitiesOf(t, o).Body; !c.Blocks || c.SettingsWrite {
 		t.Fatalf("a shared dashboard edits settings: %+v", c)
 	}
+	o.BlockWrites = settingsFake{w}
+	if c := capabilitiesOf(t, o).Body; !c.SettingsWrite {
+		t.Fatalf("a writer that writes settings for this caller: %+v", c)
+	}
 }
+
+// settingsFake writes settings for every caller (SettingsWriter).
+type settingsFake struct{ *fakeBlockWriter }
+
+func (settingsFake) WritesSettings(*http.Request) bool { return true }
 
 // refusingWriter plans every change as two refusals.
 type refusingWriter struct{ fakeBlockWriter }

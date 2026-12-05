@@ -81,6 +81,28 @@ func ComposeOrgRevisions() int {
 	return n
 }
 
+// ComposeIndexTags is how many entries the Compose demo's organization index
+// holds once the seed has run: every `pacto push` of a version writes one, so
+// it is one per distinct service and version the plan pushes plus the
+// organization's revisions (ComposeOrgFile). compose-demo.sh asks for it through
+// `project index-tags` rather than pinning a number.
+func (s Scenario) ComposeIndexTags() (int, error) {
+	plan, err := s.Plan(ComposeArtifactMount)
+	if err != nil {
+		return 0, err
+	}
+	pairs := map[string]bool{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(plan)), "\n") {
+		if f := strings.Split(line, "\t"); f[0] == RecordPush {
+			pairs[f[1]] = true // DigestKey: service@version
+		}
+	}
+	if len(pairs) == 0 {
+		return 0, fmt.Errorf("the plan pushes nothing")
+	}
+	return len(pairs) + ComposeOrgRevisions(), nil
+}
+
 // composeOrg is ComposeOrgFile's content: every generated service at each of
 // its versions, as of story.Now, so the bytes never move between builds.
 func composeOrg() (string, error) {

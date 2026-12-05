@@ -316,6 +316,7 @@ where it lives.
 | Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_fleet_clusters` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |
+| Which tools can an agent call? | - | `tools/list`, `pacto_capabilities` | `GET /api/agent-tools` | Every MCP tool this version registers: the names an agent-access grant binds to |
 | Who am I to delivery? | `pacto delivery caller` | `pacto_delivery_caller` | `GET /api/delivery/caller` | |
 | What waits on me? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/inbox` | |
 | Which environments run which version? | `pacto delivery environments` | `pacto_delivery_environments` | `GET /api/delivery/environments` | |

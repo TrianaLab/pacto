@@ -5,10 +5,13 @@
   import { untrack } from 'svelte';
   import { copyText, toast, type CodeSpec } from './ui.svelte.ts';
   import { yamlLine } from './yaml.ts';
+  import Cli from './kit/Cli.svelte';
   let { code, file = 0 }: { code: CodeSpec; file?: number } = $props();
   let fi = $state(untrack(() => file));
   const f = $derived(code.files[fi] ?? code.files[0]);
   const note = $derived(`the same YAML; terminal: ${code.cmd}`);
+  // the mockup's openCode: a page with an Audit log section names it and its agent line under the code
+  const aud = document.querySelector<HTMLElement>('.aud-mini[data-aud-cmd]');
   function download(which: number | 'all') {
     const [name, text] = which === 'all'
       ? [`${code.title.replace(/\W+/g, '-')}-bundle.yaml`, `# kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n${code.files.map((x) => `  - ${x.name}`).join('\n')}\n` + code.files.map((x) => `---\n# ${x.name}\n${x.text}`).join('\n')]
@@ -30,4 +33,5 @@
     {#if f.diff}<h3 class="h4">Diff against what runs <span class="more">desired from the declaration, live from the cluster</span></h3><pre class="code diff">{#each f.diff as [m, l], i}{#if i}{'\n'}{/if}<span class={m === '-' ? 'd' : m === '+' ? 'a' : ''}>{m} {l}</span>{/each}</pre>{:else if f.nodiff}<p class="more"><span class="stw"><span class="g g-ok">✓</span>matches what runs: no diff</span></p>{/if}
     <p class="callout info">The operator reconciles these declarations wherever they come from. Pacto publishes them to OCI; you can also commit them to your GitOps repository. Pacto never needs Git write access.</p>
     <p class="agentline" title={note}><span class="k">Agent</span> <span class="mono">{code.mcp}</span><span class="visually-hidden">{' · ' + note}</span></p>
+    {#if aud}<h3 class="h4">Audit log of {aud.dataset.audRef}</h3><Cli s={aud.dataset.audCmd ?? ''} />{/if}
     <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>

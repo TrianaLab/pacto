@@ -330,10 +330,14 @@ func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAc
 // answers that nothing is proposed, with the command a person runs against
 // a real registry. It never signs and never writes.
 func demoAcceptPlan(_ context.Context, _ fleet.ServiceKey, rev *fleet.ContractRevision, _ string) (dashboard.AcceptPlanAnswer, error) {
-	name := rev.Contract.Service.Name
-	r := refusal.New(refusal.AcceptNothingProposed, "service", name+" proposes no range to accept: the demo publishes no inferred record").
+	return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(nothingProposed(rev.Contract.Service.Name))}, nil
+}
+
+// nothingProposed is the demo's one answer to accepting proposed ranges for
+// the service name, the plan's and the execution's alike.
+func nothingProposed(name string) *refusal.Refusal {
+	return refusal.New(refusal.AcceptNothingProposed, "service", name+" proposes no range to accept: the demo publishes no inferred record").
 		WithCLI("pacto block plan service/" + contract.OCIScheme + demoDeclareRegistry + "/" + name + " --proposed")
-	return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(r)}, nil
 }
 
 // AcceptOffer implements dashboard.Declarer: the demo plans no
@@ -342,10 +346,14 @@ func (*demoDeclarer) AcceptOffer(*http.Request, string) dashboard.AcceptExecuteO
 	return dashboard.AcceptExecuteOffer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}}
 }
 
-// AcceptRanges implements dashboard.Declarer: the demo plans no
-// acceptances, so there is nothing to carry out.
-func (*demoDeclarer) AcceptRanges(*http.Request, dashboard.AcceptTarget, dashboard.AcceptExecuteInput) (*dashboard.AcceptExecuteAnswer, error) {
-	return &dashboard.AcceptExecuteAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, "you cannot sign here: "+demoNoSignIn))}, nil
+// AcceptRanges implements dashboard.Declarer: the demo proposes no ranges,
+// so carrying an acceptance out answers what its plan answers.
+func (*demoDeclarer) AcceptRanges(_ *http.Request, t dashboard.AcceptTarget, _ dashboard.AcceptExecuteInput) (*dashboard.AcceptExecuteAnswer, error) {
+	name := t.Key
+	if t.Rev != nil && t.Rev.Contract != nil {
+		name = t.Rev.Contract.Service.Name
+	}
+	return &dashboard.AcceptExecuteAnswer{Refusal: dashboard.Refused(nothingProposed(name))}, nil
 }
 
 // draft is the draft of key named by ref, nil when its tag or digest moved.

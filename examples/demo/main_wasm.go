@@ -102,7 +102,7 @@ func main() {
 			panic(err)
 		}
 		// The Audit log: a seeded history of the services it shows.
-		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q), orgAudit(q)...)
+		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q), auditVersions(q), orgAudit(q)...)
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
 	}

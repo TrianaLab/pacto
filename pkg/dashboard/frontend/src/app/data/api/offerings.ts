@@ -7,6 +7,7 @@ import { AUD_CHAIN } from './ops.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { srcKind } from '../../kit/kit.ts';
 import { stateOf } from './entity.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 
@@ -170,7 +171,7 @@ export function inferredOf(r: ProductEntityRef): Off {
   const f = r.inferredOffering;
   const from = f?.from ?? '';
   return {
-    n: f?.offering || r.label, key: r.key, v: '', prov: 'inferred', pub: f?.producer ?? '',
+    n: f?.offering || r.label, key: r.key, v: '', prov: 'inferred', pub: srcKind(f?.producer ?? ''),
     src: /^CompositeResourceDefinition /.test(from) ? from.replace(/^CompositeResourceDefinition /, '') : from,
     xrd: /^CompositeResourceDefinition /.test(from), fixed: [], tune: (f?.classes ?? []).length ? [{ k: 'class', kind: 'enum', vals: f!.classes! }] : [],
     life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: f?.ref, _muted: true,

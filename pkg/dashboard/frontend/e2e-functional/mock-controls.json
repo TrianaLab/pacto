@@ -54607,23 +54607,1283 @@
   }
  },
  "x-settings-breakglass@1440": {
-  "link:Go to Home": {
+  "button:*#cfded#d#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:*@#imported · #-#-# #*#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:*@#published · #-#-# #repo:*": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Add to default approvers": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Add to oidc issuers": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Adopt live": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:AdvancedResources, replicas and logging · # sett": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Agent prompt: Export the installation as a Helm ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Export the installation as a Helm  > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Export the installation as a Helm  > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Export the installation as a Helm  > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Export the installation as a Helm  > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Fix: * # Adopt live: Pacto governs": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Agent prompt: Fix: * json, Adopt live: Pacto gov": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Agent prompt: Promote settings version # again": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Promote settings version # again > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Promote settings version # again > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Promote settings version # again > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Promote settings version # again > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Reset overrides to default: overri": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Reset overrides to default: overri > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Reset overrides to default: overri > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Reset overrides to default: overri > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Reset overrides to default: overri > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Revoke: *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Revoke: * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Revoke: * > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Revoke: * > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Revoke: * > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agents and MCPWhat agents may do · # settings": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:DeliveryHow changes reach production · # setting": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Download the chart": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Expose the dashboard": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix: * #": {
+   "kind": "button",
+   "eff": "text+ctl+toast"
+  },
+  "button:Fix: * json": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Form": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:History": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Historyversion # is current · # versions": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Identity and trustWho signs in and who may appro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:IntegrationsWhat Pacto builds on · # settings": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:LevelHow much Pacto writes · # settings": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Owner policy and badgesOwnership rules and what ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Promote version #": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Promote settings version #",
+    "buttons": [
+     "Cancel",
+     "Promote settings version #"
+    ],
+    "headings": [
+     "Promote settings version #",
+     "What will happen"
+    ]
+   }
+  },
+  "button:Promote version # > button:Cancel": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Promote version # > button:Promote settings version #": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Registries and OCIWhere state lives and how it i": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Remove *": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Remove https://*": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
+  },
+  "button:Request *": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Reset overrides to default": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Reset overrides to default overrides",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: reset overr",
+     "Close",
+     "Request: reset overrides to default"
+    ],
+    "headings": [
+     "Reset overrides to default overrides",
+     "What goes back to the default #"
+    ]
+   }
+  },
+  "button:Reset overrides to default > button:Agent prompt: Prepare this deletion: reset overr": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Reset overrides to default > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Reset overrides to default > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Reset overrides to default > button:Request: reset overrides to default": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Revoke * scope": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Revoke * access * scope",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: revoke * ac",
+     "Close",
+     "Request: revoke * access"
+    ],
+    "headings": [
+     "Impact #",
+     "Revoke * access * scope"
+    ]
+   }
+  },
+  "button:Revoke * scope > button:Agent prompt: Prepare this deletion: revoke * ac": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke * scope > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke * scope > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Revoke * scope > button:Request: revoke * access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Revoke Authoring scope": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Revoke * access Authoring scope",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: revoke * ac",
+     "Close",
+     "Request: revoke * access"
+    ],
+    "headings": [
+     "Impact #",
+     "Revoke * access Authoring scope"
+    ]
+   }
+  },
+  "button:Revoke Authoring scope > button:Agent prompt: Prepare this deletion: revoke * ac": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke Authoring scope > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke Authoring scope > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Revoke Authoring scope > button:Request: revoke * access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Schema": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:SecurityWhich vulnerabilities count and how fres": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:approvedagent:claudeda#d#dfc#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:digest": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:refusedagent:claude#b#b#e#d": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:retiredagent:claude#ff#acdd#e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: installation settings",
+    "buttons": [
+     "*",
+     "Close",
+     "Copy",
+     "Download *",
+     "Download the bundle (Kustomize)"
+    ],
+    "headings": [
+     "Audit log of *",
+     "Code: installation settings"
+    ]
+   }
+  },
+  "button:{ } Code > button:*": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Download the bundle (Kustomize)": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:digest": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "link:*": {
    "kind": "link",
    "eff": "nav"
   },
-  "route:console": {
-   "kind": "route",
-   "eff": "error"
+  "link:*, on the way into production": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*@#": {
+   "kind": "link",
+   "eff": "self"
+  },
+  "link:+ New * access": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Edit them in Build › Environments": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:New * access": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Reference": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:See the page as a reader": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:The operation and its open grants": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:With Argo CD": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "select:* version in CI": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Agent identity": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Backstage token": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:For": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Level": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Log format": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Log level": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Scan freshness": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Scope": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Severity threshold": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Trusted root": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "text:* window in min": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Add to Default approvers": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Add to OIDC issuers": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Backstage": {
+   "kind": "text",
+   "eff": "error",
+   "editable": true
+  },
+  "text:Dashboard replicas": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Find a setting": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Keep superseded versions for in days": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:OpenCost on *: currency": {
+   "kind": "text",
+   "eff": "none",
+   "editable": false
+  },
+  "text:OpenCost on hub: currency": {
+   "kind": "text",
+   "eff": "none",
+   "editable": false
+  },
+  "text:Operator CPU in millicores": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Operator memory in Mi": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Operator replicas": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Reason": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Registry": {
+   "kind": "text",
+   "eff": "error",
+   "editable": true
+  },
+  "text:Requests per minute per * in per min": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Backstage": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
+  },
+  "toggle:Expose the UI off: * only": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Identity provider groups": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Off": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:On": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Owner policy": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:xp-to": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
   }
  },
  "x-settings-breakglass@390": {
-  "link:Go to Home": {
+  "button:*#cfded#d#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:*@#imported · #-#-# #*#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:*@#published · #-#-# #repo:*": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:Add to default approvers": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Add to oidc issuers": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Adopt live": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:AdvancedResources, replicas and logging · # sett": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Agent prompt: Export the installation as a Helm ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Export the installation as a Helm  > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Export the installation as a Helm  > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Export the installation as a Helm  > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Export the installation as a Helm  > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Fix: * # Adopt live: Pacto governs": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Agent prompt: Fix: * json, Adopt live: Pacto gov": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Agent prompt: Promote settings version # again": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Promote settings version # again > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Promote settings version # again > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Promote settings version # again > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Promote settings version # again > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Reset overrides to default: overri": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Reset overrides to default: overri > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Reset overrides to default: overri > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Reset overrides to default: overri > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Reset overrides to default: overri > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Revoke: *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an *"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt: Revoke: * > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt: Revoke: * > button:Copy prompt": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:Agent prompt: Revoke: * > button:Not connected yet? Connect an *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt: Revoke: * > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agents and MCPWhat agents may do · # settings": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:DeliveryHow changes reach production · # setting": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Download the chart": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Expose the dashboard": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix: * #": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Fix: * json": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Form": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:History": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Historyversion # is current · # versions": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Identity and trustWho signs in and who may appro": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:IntegrationsWhat Pacto builds on · # settings": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:LevelHow much Pacto writes · # settings": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Owner policy and badgesOwnership rules and what ": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Promote version #": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Promote settings version #",
+    "buttons": [
+     "Cancel",
+     "Promote settings version #"
+    ],
+    "headings": [
+     "Promote settings version #",
+     "What will happen"
+    ]
+   }
+  },
+  "button:Promote version # > button:Cancel": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Promote version # > button:Promote settings version #": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Registries and OCIWhere state lives and how it i": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Remove *": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Remove https://*": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
+  },
+  "button:Request *": {
+   "kind": "button",
+   "eff": "text+focus"
+  },
+  "button:Reset overrides to default": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Reset overrides to default overrides",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: reset overr",
+     "Close",
+     "Request: reset overrides to default"
+    ],
+    "headings": [
+     "Reset overrides to default overrides",
+     "What goes back to the default #"
+    ]
+   }
+  },
+  "button:Reset overrides to default > button:Agent prompt: Prepare this deletion: reset overr": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Reset overrides to default > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Reset overrides to default > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Reset overrides to default > button:Request: reset overrides to default": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Revoke * scope": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Revoke * access * scope",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: revoke * ac",
+     "Close",
+     "Request: revoke * access"
+    ],
+    "headings": [
+     "Impact #",
+     "Revoke * access * scope"
+    ]
+   }
+  },
+  "button:Revoke * scope > button:Agent prompt: Prepare this deletion: revoke * ac": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke * scope > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke * scope > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Revoke * scope > button:Request: revoke * access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Revoke Authoring scope": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Revoke * access Authoring scope",
+    "buttons": [
+     "Agent prompt: Prepare this deletion: revoke * ac",
+     "Close",
+     "Request: revoke * access"
+    ],
+    "headings": [
+     "Impact #",
+     "Revoke * access Authoring scope"
+    ]
+   }
+  },
+  "button:Revoke Authoring scope > button:Agent prompt: Prepare this deletion: revoke * ac": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke Authoring scope > button:Close": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Revoke Authoring scope > button:Code": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Revoke Authoring scope > button:Request: revoke * access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Schema": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:SecurityWhich vulnerabilities count and how fres": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:approvedagent:claudeda#d#dfc#": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:digest": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:refusedagent:claude#b#b#e#d": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:retiredagent:claude#ff#acdd#e": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: installation settings",
+    "buttons": [
+     "*",
+     "Close",
+     "Copy",
+     "Download *",
+     "Download the bundle (Kustomize)"
+    ],
+    "headings": [
+     "Audit log of *",
+     "Code: installation settings"
+    ]
+   }
+  },
+  "button:{ } Code > button:*": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "focus+toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Download the bundle (Kustomize)": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:digest": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "link:*": {
    "kind": "link",
    "eff": "nav"
   },
-  "route:console": {
-   "kind": "route",
-   "eff": "error"
+  "link:*, on the way into production": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*@#": {
+   "kind": "link",
+   "eff": "self"
+  },
+  "link:+ New * access": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Edit them in Build › Environments": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:New * access": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open in Audit log": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Reference": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:See the page as a reader": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:The operation and its open grants": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:With Argo CD": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "select:* version in CI": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Agent identity": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Backstage token": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:For": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Level": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Log format": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Log level": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Scan freshness": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Scope": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Severity threshold": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "select:Trusted root": {
+   "kind": "select",
+   "eff": "value",
+   "editable": true
+  },
+  "text:* window in min": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Add to Default approvers": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Add to OIDC issuers": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Backstage": {
+   "kind": "text",
+   "eff": "error",
+   "editable": true
+  },
+  "text:Dashboard replicas": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Find a setting": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Keep superseded versions for in days": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:OpenCost on *: currency": {
+   "kind": "text",
+   "eff": "none",
+   "editable": false
+  },
+  "text:OpenCost on hub: currency": {
+   "kind": "text",
+   "eff": "none",
+   "editable": false
+  },
+  "text:Operator CPU in millicores": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Operator memory in Mi": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Operator replicas": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "text:Reason": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "text:Registry": {
+   "kind": "text",
+   "eff": "error",
+   "editable": true
+  },
+  "text:Requests per minute per * in per min": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Backstage": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
+  },
+  "toggle:Expose the UI off: * only": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Identity provider groups": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Off": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:On": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:Owner policy": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "toggle:xp-to": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
   }
  },
  "x-sources-cluster@1440": {
