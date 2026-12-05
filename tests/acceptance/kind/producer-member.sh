@@ -31,9 +31,10 @@
 #   4. case_secret_local_hub_holds_none: the connection Secret is in
 #      team-billing on the member, and the hub holds no Secret of that name in
 #      any namespace;
-#   5. case_workload_reads_secret: under platform, the Kustomization of
-#      invoices-staging carries exactly Pacto's envFrom patch, the pod's
-#      environment holds the key and Resources reads wired: yes;
+#   5. case_workload_reads_secret: the harness owns the Kustomization of
+#      invoices-staging, so Pacto leaves its patches alone (it patches only
+#      one it created) and the Deployment reads the connection Secret itself;
+#      the pod reads it through envFrom and Resources reads wired: yes;
 #   6. case_member_delete_refused_while_in_use: once the member advertises
 #      staging (the invoices Pacto it runs carries the environment label),
 #      planning its delete on the hub is refused EnvironmentInUse naming
@@ -244,7 +245,7 @@ spec:
   template:
     metadata: {labels: {app: invoices}}
     spec:
-      containers: [{name: app, image: "${PAUSE_IMG%@*}"}]
+      containers: [{name: app, image: "${PAUSE_IMG%@*}", envFrom: [{secretRef: {name: $RES, optional: true}}]}]
 ---
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
@@ -377,15 +378,10 @@ pass "the connection Secret $RES is in $APP_NS on the member; the hub holds none
 
 section "case_workload_reads_secret"
 TIMING_PHASE=workload_reads
-patched() {
-  mk -n "$APP_NS" get kustomization invoices -o json | jq -e --arg s "$RES" \
-    '(.spec.patches | length) == 1 and (.spec.patches[0].patch | contains($s)) and (.spec.patches[0].patch | contains("envFrom"))' >/dev/null
-}
-patch_diag() {
-  echo "  -- member Stages:"; mk -n "$APP_NS" get stages.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -c '[.items[]? | {n: .metadata.name, env: .spec.environment, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>/dev/null | sed 's/^/    /' || true
-  echo "  -- member promoter log:"; mk -n "$DNS" logs deploy/pacto-operator-delivery --tail=60 2>&1 | grep -v '"level":"info"' | tail -30 | sed 's/^/    /' || true
-}
-eventually 120 patched || { patch_diag; fail "the Kustomization invoices does not carry exactly Pacto's envFrom patch: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"; }
+# Pacto writes the connection patch only on a Kustomization it created for a
+# managed Stage; the harness's own is never touched.
+unpatched() { mk -n "$APP_NS" get kustomization invoices -o json | jq -e '(.spec.patches // []) | length == 0' >/dev/null; }
+always 10 unpatched || fail "Pacto patched the harness's Kustomization invoices: $(mk -n "$APP_NS" get kustomization invoices -o jsonpath='{.spec.patches}')"
 env_has_key() {
   mk -n "$APP_NS" get pods -l app=invoices -o json | jq -e --arg s "$RES" 'any(.items[].spec.containers[].envFrom[]?; .secretRef.name == $s)' >/dev/null
 }
@@ -394,7 +390,7 @@ kubectl config use-context "$CTX_M" >/dev/null
 entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
 wired() { entity | grep -q 'wired: yes'; }
 eventually 60 wired || fail "Resources does not read wired: yes: $(entity | tail -20)"
-pass "the Kustomization carries exactly Pacto's patch, the pod reads $RES and Resources reads wired: yes"
+pass "Pacto left the harness's Kustomization unpatched, the pod reads $RES and Resources reads wired: yes"
 
 section "case_member_delete_refused_while_in_use"
 TIMING_PHASE=member_in_use
