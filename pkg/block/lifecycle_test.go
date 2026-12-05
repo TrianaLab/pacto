@@ -1,6 +1,7 @@
 package block
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,5 +50,39 @@ func TestLifecycleDraft(t *testing.T) {
 	}
 	if !LifecycleChange(Change{Action: ActionRetire}) || LifecycleChange(Change{Edit: &Edit{Values: map[string]any{"a": 1}}}) {
 		t.Error("LifecycleChange: a retire or a set path, never values")
+	}
+}
+
+// TestLifecycleDraftOwner: a published service's next version reassigns its
+// owner (team, dri) and adds, changes or removes its contact routes
+// (service.owner.contacts, the whole list), null dropping a field and an
+// owner left with none dropped whole; any other shape is ArgumentInvalid.
+func TestLifecycleDraftOwner(t *testing.T) {
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	draft := func(set map[string]any) (string, error) {
+		p, err := LifecycleDraft([]byte(lifecycleContract), Change{Name: "pay", Edit: &Edit{Set: set}}, day)
+		return string(p.Declarations), err
+	}
+	got, err := draft(map[string]any{"service.owner.team": "billing", "service.owner.contacts": []any{map[string]any{"type": "chat", "value": "#billing", "purpose": "oncall"}}})
+	if err != nil || !strings.Contains(got, "    team: billing\n") || !strings.Contains(got, "    contacts:\n      - type: chat\n        value: '#billing'\n        purpose: oncall") || !strings.Contains(got, "version: 1.5.0") {
+		t.Fatalf("reassign and route:\n%s %v", got, err)
+	}
+	if !slices.Contains(ServiceEditPaths, "service.owner.team") || !slices.Contains(ServiceEditPaths, "service.owner.contacts") {
+		t.Fatalf("the owner paths are edit paths: %v", ServiceEditPaths)
+	}
+	owned := strings.Replace(lifecycleContract, "  version: 1.4.2 # current\n", "  version: 1.4.2 # current\n  owner:\n    team: pay\n    dri: ana\n", 1)
+	p, err := LifecycleDraft([]byte(owned), Change{Name: "pay", Edit: &Edit{Set: map[string]any{"service.owner.dri": nil}}}, day)
+	if got := string(p.Declarations); err != nil || strings.Contains(got, "dri") || !strings.Contains(got, "team: pay") {
+		t.Fatalf("drop the dri:\n%s %v", got, err)
+	}
+	p, err = LifecycleDraft([]byte(owned), Change{Name: "pay", Edit: &Edit{Set: map[string]any{"service.owner.dri": nil, "service.owner.team": nil}}}, day)
+	if got := string(p.Declarations); err != nil || strings.Contains(got, "owner") {
+		t.Fatalf("an owner with no field left goes:\n%s %v", got, err)
+	}
+	for _, set := range []map[string]any{{"service.owner.team": 3}, {"service.owner.contacts": "x"}, {"service.owner.contacts": []any{}},
+		{"service.owner.contacts": []any{map[string]any{"type": "chat"}}}, {"service.owner.contacts": []any{map[string]any{"type": "chat", "value": "x", "extra": "y"}}}, {"service.owner.name": "x"}} {
+		if _, err := draft(set); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: want ArgumentInvalid, got %v", set, err)
+		}
 	}
 }

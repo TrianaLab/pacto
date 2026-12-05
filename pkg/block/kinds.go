@@ -161,9 +161,11 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 }
 
 // ServiceEditPaths are the paths of a published service's contract a
-// change sets in its next version: its lifecycle, and a dependency it drops
-// (set to null).
-var ServiceEditPaths = []string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>"}
+// change sets in its next version: its lifecycle, a dependency it drops
+// (set to null), and its owner: the team and dri it is reassigned to and its
+// contact routes (the whole service.owner.contacts list).
+var ServiceEditPaths = []string{"service.lifecycle.deprecated", "service.lifecycle.sunset", "service.lifecycle.successor", "dependencies.<name>",
+	"service.owner.team", "service.owner.dri", "service.owner.contacts"}
 
 // installationNA is the reasons a row of the installation's own kinds
 // (settings, gates, agent access, the platform map, placements) records:

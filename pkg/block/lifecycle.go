@@ -27,6 +27,73 @@ func LifecycleChange(c Change) bool {
 	return c.Action == ActionRetire || c.Edit != nil && len(c.Edit.Set) > 0
 }
 
+// ownerFields are the fields of service.owner an edit path sets, and
+// contactFields those of each contact route.
+var (
+	ownerFields   = []string{"team", "dri", "contacts"}
+	contactFields = []string{"type", "value", "purpose"}
+)
+
+// setOwner sets one field of service.owner: team or dri to a string, or
+// contacts to the whole list of contact routes, null dropping it; an owner
+// left with no field is dropped whole. The schema check of the draft judges
+// the values (a contact type outside its enum, a team that is no name).
+func setOwner(svc *yaml.Node, key, field string, v any) error {
+	bad := func(why string) error { return refusal.New(refusal.ArgumentInvalid, "edit."+key, why) }
+	if !slices.Contains(ownerFields, field) {
+		return bad("service.owner takes team, dri or contacts")
+	}
+	owner := ensureMap(svc, "owner")
+	switch s, isString := v.(string); {
+	case v == nil:
+		dropKey(owner, field)
+	case field != "contacts" && isString:
+		setScalar(owner, field, s)
+	case field != "contacts":
+		return bad(key + " takes a string, or null to drop it")
+	default:
+		list, ok := v.([]any)
+		if !ok || len(list) == 0 {
+			return bad("service.owner.contacts takes the whole list of contact routes, each {type, value, purpose}, or null to drop them")
+		}
+		for i, c := range list {
+			m, ok := c.(map[string]any)
+			_, typ := m["type"].(string)
+			_, val := m["value"].(string)
+			if !ok || !typ || !val || slices.ContainsFunc(slices.Collect(maps.Keys(m)), func(k string) bool { return !slices.Contains(contactFields, k) }) {
+				return bad(fmt.Sprintf("contact %d is {type, value, purpose}: type and value are strings", i+1))
+			}
+		}
+		var n yaml.Node
+		_ = n.Encode(contactsOrdered(list)) // strings in ordered maps always encode
+		if old := mapValue(owner, "contacts"); old != nil {
+			*old = n
+		} else {
+			owner.Content = append(owner.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "contacts"}, &n)
+		}
+	}
+	if len(owner.Content) == 0 {
+		dropKey(svc, "owner")
+	}
+	return nil
+}
+
+// contactsOrdered is each contact route with its keys in the schema's
+// order (type, value, purpose), so the draft reads as a person writes it.
+func contactsOrdered(list []any) []yaml.Node {
+	out := make([]yaml.Node, len(list))
+	for i, c := range list {
+		m := c.(map[string]any)
+		out[i] = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		for _, k := range contactFields {
+			if s, ok := m[k].(string); ok {
+				setScalar(&out[i], k, s)
+			}
+		}
+	}
+	return out
+}
+
 // LifecycleDraft is the next version of the contract raw under c, on day
 // now: a retire marks the service deprecated (unless it already is) and
 // sunset on that day; each edit path sets service.lifecycle.<field> (null
@@ -88,6 +155,9 @@ func raiseForLifecycle(root, svc *yaml.Node) {
 
 // setPath applies one edit path of a lifecycle change.
 func setPath(root, svc *yaml.Node, key string, v any) error {
+	if field, ok := strings.CutPrefix(key, "service.owner."); ok {
+		return setOwner(svc, key, field, v)
+	}
 	if field, ok := strings.CutPrefix(key, "service.lifecycle."); ok {
 		lc := ensureMap(svc, "lifecycle")
 		switch s, isString := v.(string); {
