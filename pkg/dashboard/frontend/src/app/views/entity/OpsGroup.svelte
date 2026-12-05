@@ -159,7 +159,9 @@
         plan = u.plan as DeliveryPlan;
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
       } else { body = req(o); plan = await api.deliveryPlan(body as never); }
-      if (plan.predicted === 'Rejected' || !plan.intentDigest) return;
+      // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
+      if (plan.predicted === 'Rejected') { toast(`Rejected: ${plan.conflicts?.join('; ') || (plan.verdicts ?? []).filter((v) => v.result === 'Fail').map((v) => v.message).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 6000); return; }
+      if (!plan.intentDigest) return;
       const r = await api.deliveryPropose({ ...body, intentDigest: plan.intentDigest } as never);
       forget(); closeDialog();
       // what the operation became: held for a person's approval, or admitted and running (the promoter's phase)
