@@ -818,6 +818,8 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 		spec.Params = delivery.Params{From: cmpOr(req.From, string(delivery.CurrentLevel(st.Spec, st.Status))), To: req.To}
 	case t.Facet == delivery.FacetRestore: // as the cluster dashboard plans it: the running revision, restored
 		spec.Params = delivery.Params{From: st.Status.Pointer, To: st.Status.Pointer, Restore: req.Restore}
+	case delivery.IsDay2(typ) && req.Params != nil: // replicas, a secret's claim and key, a break-glass window
+		spec.Params = *req.Params
 	}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	return spec, nil
@@ -841,6 +843,19 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	spec, err := d.spec(req, st, actor)
 	if err != nil {
 		return delivery.Plan{}, spec, err
+	}
+	if delivery.IsDay2(spec.Type) || spec.Type == delivery.TypeFreeze || spec.Type == delivery.TypeRestore {
+		// a day-2 operation, a freeze or a restore moves no pointer: it plans on the Stage as it stands, with no story
+		// beat behind it; a restore reads the revision that runs (the backup it restores is that revision's claim's)
+		in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.now()}
+		if spec.Type == delivery.TypeRestore {
+			in.Running = st.Status.Pointer
+			if in.Spec.Params.To == "" {
+				in.Spec.Params.To = st.Status.Pointer
+			}
+			in.To = d.Describe(context.Background(), st, st.Status.Pointer)
+		}
+		return delivery.PlanFor(context.Background(), in), spec, nil
 	}
 	b := story.Beat{ID: "live", Service: req.Stage, Environment: req.Namespace, Type: spec.Type, Actor: actor,
 		From: versionOf(req.Stage, spec.Params.From), To: versionOf(req.Stage, spec.Params.To),
