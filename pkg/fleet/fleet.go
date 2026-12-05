@@ -1896,6 +1896,14 @@ type FleetSnapshot struct {
 	// that the view dropped one of a cluster it may not read.
 	providerConfigs       []ProviderConfigObservation
 	providerConfigsHidden bool
+	// offeringResources are the platform API instances the sources read,
+	// sorted, each with the services its connection Secrets join;
+	// offeringResourcesCapped says a reader kept only some;
+	// hiddenOfferingResources counts, in a restricted snapshot, those of
+	// each offering the view hides.
+	offeringResources       []offeringResource
+	offeringResourcesCapped bool
+	hiddenOfferingResources map[string]int
 	// stageTies are the Stages the sources read, each with its source.
 	stageTies []sourcedStageTie
 	// declarationSigners is BuildOptions.DeclarationSigners.

@@ -1,0 +1,27 @@
+# The platform team's own API, written before Pacto exists and with no Pacto
+# annotation: a Crossplane v2 namespaced XR in its own group platform.acme.io,
+# a bounded storageGi and nothing that mentions a cloud. brownfield-crossplane.sh
+# proves Pacto infers an offering from it (slug xpostgres, the lowercased
+# kind) and provisions through it without changing it.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xpostgreses.platform.acme.io
+spec:
+  group: platform.acme.io
+  names: {kind: XPostgres, plural: xpostgreses}
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        description: A PostgreSQL database for one service of acme's platform.
+        properties:
+          spec:
+            type: object
+            properties:
+              storageGi: {type: integer, minimum: 10, maximum: 500}
+            required: [storageGi]

@@ -623,3 +623,16 @@ func TestProductRevisionDetail_BreakConsumerHrefs(t *testing.T) {
 		t.Fatalf("breaks = %+v", b)
 	}
 }
+
+// TestProductOfferingResourcesHrefs links each consumer of an offering resource.
+func TestProductOfferingResourcesHrefs(t *testing.T) {
+	svc := fleet.EntityRef{Kind: fleet.KindService, Key: "orders"}
+	od := ToEntityDetail(&fleet.EntityDetail{Entity: fleet.EntityRef{Kind: fleet.KindOffering, Key: "xpostgres"}, Offering: &fleet.OfferingDetailData{
+		Resources: fleet.OfferingResourcesPreview{Total: 1, Count: 1, Items: []fleet.OfferingResource{
+			{Type: "platform.acme.io/XPostgres", Namespace: "shop", Name: "orders-db", Ready: "true", Consumers: []fleet.EntityRef{svc}, Provenance: fleet.ProvenanceObserved}}},
+	}})
+	assertNoEmptyHrefs(t, "offering resources", od)
+	if rs := od.Offering.Resources.Items; len(rs) != 1 || len(rs[0].Consumers) != 1 || rs[0].Consumers[0].Href != "/fleet/services/orders" || rs[0].Name != "orders-db" {
+		t.Errorf("resources = %+v", rs)
+	}
+}

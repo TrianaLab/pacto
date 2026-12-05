@@ -133,6 +133,27 @@
           "tests/acceptance/kind/keylesssign/**"
         ]
       },
+      "brownfield-crossplane": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "integrations/kubernetes/Dockerfile",
+          "release/mirror/push.sh",
+          "release/scripts/retry.sh",
+          "tests/acceptance/kind/argocd-lib.sh",
+          "tests/acceptance/kind/brownfield-crossplane.sh",
+          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/fixtures/brownfield/**",
+          "tests/acceptance/kind/fixtures/provisioning/**",
+          "tests/acceptance/kind/idp-catalog-lib.sh",
+          "tests/acceptance/kind/keylesssign/**"
+        ]
+      },
       "cluster-install": {
         "go": [
           "cmd/pacto",
@@ -862,6 +883,12 @@
         "scenarios": [
           "crossplane-provisioning",
           "idp-starter-vcluster"
+        ]
+      },
+      {
+        "name": "brownfield-crossplane",
+        "scenarios": [
+          "brownfield-crossplane"
         ]
       },
       {

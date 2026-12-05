@@ -186,6 +186,11 @@ type Collection struct {
 	// workloads reference, names only, never a value. [Build] joins a
 	// managed resource's connection Secret to the workloads that use it.
 	SecretRefs []RawSecretRef
+	// OfferingResources are the instances of a platform API a source read
+	// (a Crossplane XR or claim), names only. [Build] lists each under the
+	// offering its API backs and joins its connection Secrets to the
+	// workloads that reference them.
+	OfferingResources []RawOfferingResource
 	// InferredServices are workloads no contract describes. [Build] makes each
 	// an inferred service and never a target, so it never counts in
 	// compliance, link or target tallies. Their cluster is [Collection.Cluster].
@@ -407,6 +412,23 @@ type RawSecretRef struct {
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Secret      string `json:"secret"`
+}
+
+// RawOfferingResource is one instance of a platform API a source read: a
+// Crossplane XR or claim of the XRD that backs Offering (its slug), names
+// only. Type is its <group>/<Kind>; Ready the status of its Ready
+// condition, True or False, empty when it reports none; ConnectionSecrets
+// the <namespace>/<name> of the Secrets it writes its connection to.
+type RawOfferingResource struct {
+	Offering          string     `json:"offering"`
+	Type              string     `json:"type"`
+	Cluster           string     `json:"cluster,omitempty"`
+	ClusterName       string     `json:"clusterName,omitempty"`
+	Namespace         string     `json:"namespace,omitempty"`
+	Name              string     `json:"name"`
+	Ready             string     `json:"ready,omitempty"`
+	ConnectionSecrets []string   `json:"connectionSecrets,omitempty"`
+	ObservedAt        *time.Time `json:"observedAt,omitempty"`
 }
 
 // RawProvisioning is one provider report about the resource a consumer

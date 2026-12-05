@@ -62,6 +62,9 @@ var kindGroups = []group{
 	{"security-attacks", []string{"security-attacks"}},
 	{"operator", []string{"reconcile", "evidence", "export-helm"}},
 	{"crossplane", []string{"crossplane-provisioning", "idp-starter-vcluster"}},
+	// brownfield-crossplane installs the platform team's own Crossplane before
+	// Pacto, an install no other scenario shares.
+	{"brownfield-crossplane", []string{"brownfield-crossplane"}},
 	{"observe", []string{"observe", "operational-graph"}},
 	{"runtime-conformance", []string{"runtime-conformance"}},
 	{"delivery-idp-flux", []string{"delivery-idp-flux"}},

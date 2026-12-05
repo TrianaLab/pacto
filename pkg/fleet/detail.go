@@ -1292,6 +1292,10 @@ type OfferingDetailData struct {
 	// the ProviderConfig each maps to; absent for any other offering and for
 	// one whose targets need no ProviderConfig.
 	Targets *OfferingTargets `json:"targets,omitempty" doc:"The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster"`
+	// Resources are the instances of the platform API the offering is
+	// backed by (Crossplane XRs and claims of its XRD), observed in the
+	// clusters, each with the services that read its connection Secret.
+	Resources OfferingResourcesPreview `json:"resources"`
 }
 
 // UnresolvedUses counts consumers' declared references that may name a
@@ -1843,6 +1847,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
 			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
+			Resources: q.offeringResources(key, MaxDetailPreview),
 		},
 		Actions: []string{"impact"},
 	}, nil

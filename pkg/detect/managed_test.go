@@ -205,3 +205,32 @@ func TestReadsPartial(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestOfferingResourcesBoundedAndCleaned: Encode refuses more offering
+// resources than the bound; a hand-edited list decodes capped, clean and
+// still reads capped, with one MANAGED_RESOURCES_CAPPED limitation.
+func TestOfferingResourcesBoundedAndCleaned(t *testing.T) {
+	if _, err := Encode(Result{OfferingResources: make([]fleet.RawOfferingResource, MaxOfferingResources+1)}); err == nil {
+		t.Error("Encode wrote more offering resources than MaxOfferingResources")
+	}
+	dirty := "a\u202eb"
+	o := fleet.RawOfferingResource{Offering: dirty, Type: dirty, Cluster: dirty, ClusterName: dirty, Namespace: dirty, Name: dirty, Ready: dirty,
+		ConnectionSecrets: []string{dirty}}
+	raw, _ := json.Marshal(Result{SchemaVersion: SchemaVersion, OfferingResources: slices.Repeat([]fleet.RawOfferingResource{o}, MaxOfferingResources+2)})
+	res, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.OfferingResources) != MaxOfferingResources || res.OfferingResourcesTotal != MaxOfferingResources+2 || !res.OfferingResourcesCapped() {
+		t.Fatalf("not capped: %d (total %d)", len(res.OfferingResources), res.OfferingResourcesTotal)
+	}
+	g := res.OfferingResources[0]
+	for _, v := range []string{g.Offering, g.Type, g.Cluster, g.ClusterName, g.Namespace, g.Name, g.Ready, g.ConnectionSecrets[0]} {
+		if v != "ab" {
+			t.Errorf("%q kept a bidi character", v)
+		}
+	}
+	if lims := CappedLimitations(res, "operator"); len(lims) != 1 || lims[0].Code != fleet.LimitationManagedResourcesCapped || !strings.Contains(lims[0].Message, "XRs and claims") {
+		t.Errorf("limitations = %+v", lims)
+	}
+}

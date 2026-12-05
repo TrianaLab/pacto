@@ -180,3 +180,36 @@ func FromClaim(kind string, claim map[string]any) (secret, ref string) {
 	}
 	return secret, fleet.ManagedObjectRef(kind, ns, name)
 }
+
+// OfferingResource is obj, an XR or claim of the kind group/kind whose XRD
+// backs offering, observed at now, as names only: its Ready condition
+// status and the connection Secrets it names, never a value. A claim's
+// Secret is its spec.writeConnectionSecretToRef; an XR's is that ref (its
+// namespace, else the XR's) and every Secret it composes (spec.resourceRefs,
+// or spec.crossplane.resourceRefs on Crossplane v2), in the XR's namespace
+// when the ref names none. A Secret with no namespace to read it in is left out.
+func OfferingResource(offering, group, kind string, obj map[string]any, now time.Time) fleet.RawOfferingResource {
+	ns := anypath.String(obj, "metadata", "namespace")
+	r := fleet.RawOfferingResource{Offering: offering, Type: group + "/" + kind, Namespace: ns, Name: anypath.String(obj, "metadata", "name"), ObservedAt: &now}
+	conds, _ := anypath.Get(obj, "status", "conditions").([]any)
+	for _, c := range conds {
+		if anypath.String(c, "type") == "Ready" {
+			r.Ready = anypath.String(c, "status")
+		}
+	}
+	add := func(secretNS, name string) {
+		if secretNS = cmp.Or(secretNS, ns); secretNS != "" && name != "" {
+			r.ConnectionSecrets = append(r.ConnectionSecrets, secretNS+"/"+name)
+		}
+	}
+	add(anypath.String(obj, "spec", "writeConnectionSecretToRef", "namespace"), anypath.String(obj, "spec", "writeConnectionSecretToRef", "name"))
+	for _, path := range [][]string{{"spec", "resourceRefs"}, {"spec", "crossplane", "resourceRefs"}} {
+		refs, _ := anypath.Get(obj, path...).([]any)
+		for _, ref := range refs {
+			if anypath.String(ref, "kind") == "Secret" && anypath.String(ref, "apiVersion") == "v1" {
+				add(anypath.String(ref, "namespace"), anypath.String(ref, "name"))
+			}
+		}
+	}
+	return r
+}

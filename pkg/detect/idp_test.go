@@ -27,6 +27,17 @@ func TestCrossplaneEntryControllerRunningV2(t *testing.T) {
 	}
 }
 
+func TestCrossplaneEntryFoundOrInstalled(t *testing.T) {
+	found := Crossplane(CrossplaneFacts{API: "v2", Version: "v2.4.3", Controller: CrossplaneControllerFound, Origin: CrossplaneFound}, false)
+	if found.Value != "Crossplane v2.4.3" || found.Evidence != "runs and serves apiextensions.crossplane.io/v2; found, not installed by Pacto" {
+		t.Errorf("found = %+v", found)
+	}
+	ours := Crossplane(CrossplaneFacts{API: "v2", Version: "v2.4.3", Controller: CrossplaneControllerFound, Origin: CrossplaneInstalled}, true)
+	if ours.Evidence != "runs and serves apiextensions.crossplane.io/v2; installed by this Pacto release" || ours.Completeness != Complete {
+		t.Errorf("installed = %+v", ours)
+	}
+}
+
 func TestCrossplaneEntryV1Only(t *testing.T) {
 	e := Crossplane(CrossplaneFacts{API: "v1", Version: "1.20.1", Controller: CrossplaneControllerFound}, false)
 	if e.Value != "Crossplane 1.20.1" || e.Evidence != "runs and serves apiextensions.crossplane.io/v1" || e.Completeness != Complete {

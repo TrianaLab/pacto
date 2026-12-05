@@ -132,6 +132,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	seenSourceIDs := map[string]bool{}
 	var observed []observedInput
 	var ext externalInputs
+	var offeringRes []RawOfferingResource
 	var facts []sourcedFact
 	var templates []sourcedTemplate
 	var inferred []inferredInput
@@ -164,6 +165,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			undeclaredOnly[src.ID()] = r.col.ObservedUndeclaredOnly
 			observed = append(observed, observedEdgesOf(src.ID(), r.col, clusters)...)
 			ext.add(src.ID(), r.col)
+			offeringRes = append(offeringRes, r.col.OfferingResources...)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
 			ingestOfferingObservations(snap, r.col.Offerings)
 			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
@@ -197,6 +199,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	buildRelationships(snap, cat)
 	managedUses := ingestManagedResources(snap, cat, ext.resources, ext.refs)
 	indexSecretReaders(snap, ext.refs)
+	ingestOfferingResources(snap, offeringRes, ext.refs)
 	foldObservedRelationships(snap, observed)
 	foldExternalUses(snap, append(append(ext.uses, managedUses...), recordExternalUses(snap)...))
 	foldServiceFacts(snap, facts)
