@@ -711,3 +711,35 @@ func TestFleetKeepsProducedCluster(t *testing.T) {
 		t.Errorf("a cluster on a non-Observed report kept: %+v", s.Provisioning)
 	}
 }
+
+// The revision running in an environment speaks for its slot: orders 1.3.0
+// is published but runs nowhere in production, where 1.2.0 runs with a
+// Ready report, so production reads Ready; where 1.3.0 runs with no report
+// of its own, the slot reads Unknown, naming the revision that has none.
+func TestOfferingUseProvisioning_RunningRevision(t *testing.T) {
+	runs := func(version string) *Collection {
+		base := ordersFleet()
+		base.Targets = []RawTarget{{Scope: "shop", Kind: "Deployment", Name: "orders", Service: "orders", Domain: acme,
+			Digest: testDigest(acme, "orders", version), Labels: map[string]string{TargetEnvironmentLabel: "production"}}}
+		return base
+	}
+	old := []RawProvisioning{report(func(r *RawProvisioning) { r.Digest = testDigest(acme, "orders", "1.2.0") })}
+	for _, tc := range []struct{ runs, want string }{
+		{"1.2.0", "production Ready reported=Ready stale=false conflict=[] verified=true source=evidence-0/evidence-http rev=1.2.0 reason="},
+		{"1.3.0", "production Unknown reported=Ready stale=false conflict=[] verified=true source=evidence-0/evidence-http rev=1.2.0 reason=last report is for 1.2.0; 1.3.0 has no report yet"},
+	} {
+		u, _ := use(t, NewQuery(provisioningSnap(t, 0, runs(tc.runs), old)), "orders", "postgresql", RelationshipConfigRef)
+		if len(u.Provisioning) != 1 || statusLine(u.Provisioning[0]) != tc.want {
+			t.Errorf("production runs %s:\n got %+v\nwant %q", tc.runs, u.Provisioning, tc.want)
+		}
+	}
+	// Two targets running different revisions name none: the newest speaks.
+	mixed := runs("1.2.0")
+	second := mixed.Targets[0]
+	second.Name, second.Digest = "orders-canary", testDigest(acme, "orders", "1.3.0")
+	mixed.Targets = append(mixed.Targets, second)
+	u, _ := use(t, NewQuery(provisioningSnap(t, 0, mixed, old)), "orders", "postgresql", RelationshipConfigRef)
+	if len(u.Provisioning) != 1 || !strings.HasSuffix(u.Provisioning[0].Reason, "1.3.0 has no report yet") {
+		t.Errorf("mixed targets: %+v", u.Provisioning)
+	}
+}

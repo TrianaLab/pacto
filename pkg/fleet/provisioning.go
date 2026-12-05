@@ -689,6 +689,13 @@ func (snap *FleetSnapshot) ReportStale(t time.Time) bool {
 // current reports (fresh, about the current consumer revision) can disagree or
 // speak for the slot; with none, the newest report explains the Unknown.
 func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs map[string]*ContractRevision, current *ContractRevision) ProvisioningStatus {
+	if current != nil && len(recs) > 0 {
+		// The revision running in env speaks for its slot: a newer one
+		// published but running nowhere there has nothing to report yet.
+		if r := q.runningRevision(recs[0].ServiceKey, env); r != nil {
+			current = r
+		}
+	}
 	st := ProvisioningStatus{Environment: env, Phase: StatusUnknown, Provenance: ProvenanceObserved}
 	latest := latestReports(recs)
 	currentReports := slices.DeleteFunc(slices.Clone(latest), func(r *ProvisioningRecord) bool {
@@ -736,6 +743,29 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 		}
 	}
 	return st
+}
+
+// runningRevision is the one revision every target of svc labelled env runs,
+// linked by digest; nil when env is empty, no target there is linked
+// exactly, or its targets run different revisions.
+func (q *Query) runningRevision(svc ServiceKey, env string) *ContractRevision {
+	s := q.snap.Services[svc]
+	if env == "" || s == nil {
+		return nil
+	}
+	var running *ContractRevision
+	for _, tk := range s.Targets {
+		t := q.snap.Targets[tk]
+		if t == nil || t.Environment != env {
+			continue
+		}
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || t.RevisionMatch != revisionMatchExact || running != nil && running.Key != r.Key {
+			return nil
+		}
+		running = r
+	}
+	return running
 }
 
 // readStatements copies what rec, the report that speaks for st, states about
