@@ -126,17 +126,19 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: Add an environment on a vcluster plans only the ladder, never the environment offering"
+      # Add an environment on a vcluster plans the ladder and the placement that pins its environment offering by digest
+      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "target = d.where === 'vcluster' ? { offering"}
+      pending: "M13c3: no journey adds an environment on a vcluster and plans its environment offering"
     read:
       api: delivery-environments
       mcp: pacto_delivery_environments
       cli: delivery environments
-      pending: "M13c2: no view names an environment's offering"
+      pending: "M13c2: no view names an environment's offering: GET /api/delivery/environments carries no published placement's target (PlacementView has no offering), so the backend reads it first"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: no control edits an environment offering"
+      pending: "M13c2: no control edits an environment offering: it re-plans the placement's target.offering, prefilled once the read above exists"
     delete:
       api: block-plan
       mcp: pacto_block_plan

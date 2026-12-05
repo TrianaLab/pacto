@@ -18,11 +18,11 @@
 
   type Rule = { t: string; n?: number; min?: number; who?: string; days?: string[]; hours?: string; bundle?: string; waves?: string; prov?: string };
   type Draft = { where: string; name: string; cluster: string; ns: string; cpu: number; mem: number; pods: number; defCpu: number; deny: boolean; ingress: string; temp: boolean; days: number;
-    joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; expDays: number; envs: string[]; ids: string; edit: string };
+    joins: Record<string, string>; seg: string; segLad: string; rules: Rule[]; mode: string; expDays: number; envs: string[]; ids: string; edit: string; envOff: string };
   const DEF: Record<string, Partial<Draft>> = { environment: { where: 'namespace', name: '' }, gate: { name: 'production-gate' }, agent: { mode: 'read', name: 'agents-read-only' } };
   const KEY = (g: string) => 'pacto-cf-' + g;
   const fresh = (g: string): Draft => ({ where: 'namespace', name: '', cluster: '', ns: '', cpu: 16, mem: 64, pods: 200, defCpu: 1, deny: true, ingress: 'internal', temp: false, days: 7, joins: {}, seg: '', segLad: '',
-    rules: [], mode: 'read', expDays: 90, envs: [], ids: '', edit: '', ...DEF[g] });
+    rules: [], mode: 'read', expDays: 90, envs: [], ids: '', edit: '', envOff: '', ...DEF[g] });
   function load(g: string): Draft { try { return { ...fresh(g), ...JSON.parse(sessionStorage.getItem(KEY(g)) || '{}') }; } catch { return fresh(g); } }
   // svelte-ignore state_referenced_locally
   let d = $state(load(goal));
@@ -54,6 +54,7 @@
     const out: Err[] = [];
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
     if (goal === 'environment' && d.where !== 'vcluster' && !d.cluster) out.push({ step: 1, f: 'cluster', code: 'ParameterRequired', msg: 'Pick a cluster Pacto reads.' });
+    if (goal === 'environment' && d.where === 'vcluster' && !/^[^@\s]+@sha256:[a-f0-9]{64}$/.test(d.envOff.trim())) out.push({ step: 1, f: 'envOff', code: 'BlockRefNotPinned', msg: 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…' });
     if (goal === 'gate' && !d.seg) out.push({ step: 1, f: 'seg', code: 'ParameterRequired', msg: 'Pick the promotion this gate controls.' });
     if (goal === 'gate' && !d.rules.length) out.push({ step: 2, f: 'rules', code: 'ParameterRequired', msg: 'Add at least one rule.' });
     if (goal === 'gate' && d.edit && d.rules.length > 1) out.push({ step: 2, f: 'rules', code: 'ParameterOutOfRange', msg: `The gate ${d.edit} holds one rule: remove the others, or create a gate for each.` });
@@ -102,7 +103,9 @@
     const limits = d.where === 'vcluster' ? null : { ...(ns ? { resourceQuota: { hard: { 'requests.cpu': String(d.cpu), 'requests.memory': `${d.mem}Gi`, pods: String(d.pods) } }, limitRange: [{ type: 'Container', defaultRequest: { cpu: String(d.defCpu) } }] } : {}), defaultDeny: d.deny, ingressClassName: d.ingress };
     doc.environments.push({ name: d.name, ...(limits ? { limits } : {}) });
     for (const [lid, after] of Object.entries(d.joins)) { const l = lad(lid); if (l) l.path.splice(l.path.indexOf(envName(after)) + 1, 0, d.name); }
-    return [{ kind: 'ladder', name: 'platform-map', values: doc }, ...(d.where === 'vcluster' ? [] : [{ kind: 'placement', name: d.name, values: { environment: d.name, target: { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) } } }])];
+    // a vcluster environment runs on an environment offering pinned by digest: its placement is the one store of that
+    const target = d.where === 'vcluster' ? { offering: d.envOff.trim() } : { cluster: d.cluster, ...(ns ? { namespace: d.ns || d.name } : {}) };
+    return [{ kind: 'ladder', name: 'platform-map', values: doc }, { kind: 'placement', name: d.name, values: { environment: d.name, target } }];
   });
   let plans = $state<{ c: Change; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
   let busy = $state(false);
@@ -146,6 +149,7 @@
     <fieldset class="fld"><legend>It runs on</legend><span class="cf-cards3">{#each [['namespace', 'A namespace on a cluster', 'services share the cluster; quotas keep them apart'], ['cluster', 'A whole cluster', 'the cluster is the environment'], ['vcluster', 'A new cluster per request', 'a virtual cluster for each team or pull request']] as [k, t, s] (k)}<label class="cf-card3" class:on={d.where === k}><input type="radio" name="cfwhere" data-cff="where" value={k} bind:group={d.where}><b>{t}</b><span class="more">{s}</span></label>{/each}</span></fieldset>
     <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} placeholder="staging" autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
     {#if d.where !== 'vcluster'}<label class="fld"><span>Cluster</span><select data-cff="cluster" bind:value={d.cluster} aria-describedby="cf-e-cluster">{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only.' : 'Pacto could not read the joined clusters: unknown, not none.'} Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{@render ferr('cluster')}{/if}
+    {#if d.where === 'vcluster'}<label class="fld"><span>Environment offering</span><input data-cff="envOff" bind:value={d.envOff} oninput={() => (touched.envOff = true)} placeholder="registry.example.com/offerings/vcluster@sha256:…" autocomplete="off" spellcheck="false" aria-describedby="cf-e-envOff" aria-invalid={fe('envOff') ? 'true' : undefined}><small>The offering that creates each cluster, pinned by digest.</small></label>{@render ferr('envOff')}{/if}
     {#if d.where === 'namespace'}<label class="fld"><span>Namespace</span><input data-cff="ns" bind:value={d.ns} placeholder="the name" autocomplete="off" spellcheck="false"><small>Pacto creates it if it does not exist</small></label>{/if}
   {:else if goal === 'gate'}
     <h2 id="cf-h" tabindex="-1">Which promotions should this control?</h2><p class="more">A change waits at this gate on its way into the environment you pick, on one ladder.</p>

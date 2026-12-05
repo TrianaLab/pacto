@@ -429,6 +429,27 @@ describe('the arrives-with routes (M10)', () => {
     unmount(four);
   });
 
+  it('plans a vcluster environment with its placement on the environment offering, pinned by digest (M13c2)', async () => {
+    sessionStorage.clear();
+    const map = mapOf({ ...ENV, ...meta } as never);
+    const off = 'r.io/offerings/vcluster@sha256:' + 'a'.repeat(64);
+    sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ where: 'vcluster', name: 'preview', envOff: 'r.io/offerings/vcluster:1.0.0' }));
+    api.blockPlan.mockResolvedValue({ kind: 'placement', declarations: 'x', intentDigest: 'sha256:p', refusals: [] });
+    const one = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=1'), map, clusters: ['hub'] } });
+    flushSync();
+    expect(document.body.querySelector('[data-cff="envOff"]')).not.toBeNull();
+    unmount(one); document.body.innerHTML = '';
+    // a tag is no digest: the plan waits for a pinned reference
+    const bad = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=4'), map, clusters: ['hub'] } });
+    flushSync();
+    expect(api.blockPlan).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'placement' }));
+    unmount(bad); document.body.innerHTML = '';
+    sessionStorage.setItem('pacto-cf-environment', JSON.stringify({ where: 'vcluster', name: 'preview', envOff: off }));
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=environment&step=4'), map, clusters: ['hub'] } });
+    await vi.waitFor(() => expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'preview', values: { environment: 'preview', target: { offering: off } } }));
+    unmount(four);
+  });
+
   it('takes a gate off a step from the Build map step card, as a draft the map plans without it (M13c2)', () => {
     sessionStorage.clear();
     const app = mount(Page, { target: document.body, props: { route: at('#/build?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...ENV, ...meta } as never), cat: null } });
