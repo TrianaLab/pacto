@@ -987,6 +987,13 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 // version in its verify window, then concludes.
 func (d *demoDelivery) start(o *delivery.OperationObject) {
 	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
+	if delivery.IsDay2(o.Spec.Type) || o.Spec.Facet == delivery.FacetFreeze || o.Spec.Facet == delivery.FacetRestore {
+		// as the promoter does: a day-2 operation, a freeze or a restore moves no pointer; the demo has no workload to
+		// restart or backup to read, so it concludes as the adapter reports it done, unverified
+		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
+		d.conclude(o, delivery.Succeeded, delivery.Unverified)
+		return
+	}
 	if o.Spec.Facet == delivery.FacetLevel { // a level change is the swap itself: nothing to check after it
 		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
 		d.conclude(o, delivery.Succeeded, "")

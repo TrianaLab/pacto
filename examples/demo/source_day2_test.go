@@ -12,7 +12,8 @@ import (
 // proposed with the plan's intent: the service page's one confirm reaches its end in the demo. A restore of a
 // configuration whose offering keeps no backup is refused at its gate.
 func TestDay2OperationsPlanAndPropose(t *testing.T) {
-	d, err := newDemoDelivery(time.Now, func(func()) {})
+	var later []func()
+	d, err := newDemoDelivery(time.Now, func(f func()) { later = append(later, f) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +34,12 @@ func TestDay2OperationsPlanAndPropose(t *testing.T) {
 		if o, _, err := d.Propose(t.Context(), req); err != nil || o == nil {
 			t.Fatalf("%s: propose %v", req.Type, err)
 		}
+	}
+	// the promoter's next moves run (a day-2 operation once crashed here, moving the pointer to no revision)
+	for len(later) > 0 {
+		f := later[0]
+		later = later[1:]
+		f()
 	}
 	p, err := d.Plan(t.Context(), delivery.Request{Namespace: story.Prod, Stage: orgShowcase, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "nothing"}})
 	if err != nil || p.Predicted != delivery.PredictRejected {
