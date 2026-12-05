@@ -22,20 +22,25 @@
   import type { CodeSpec } from '../../ui.svelte.ts';
   import Sw from './Sw.svelte';
   import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv, type Tune } from '../../data/api/offerings.ts';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
   let { off, offerings, name, route }: { off: Off | null; offerings: Off[]; name: string; route: Route } = $props();
   const CI2 = ['What', 'Choices', 'Review the change', 'Review the impact', 'Publish the request', 'Applied', 'Evidence'];
   const NEXT = [null, 'See the contract change', 'Preview the impact', 'Review the request', 'I published it', 'See evidence', null];
-  const svc = $derived(route.query.get('svc') || '');
+  // the service the request is for: the address's, else the first choice (yours first), as the mockup starts on one
+  let mineFirst = $state('');
+  $effect(() => { if (!route.query.get('svc')) untrack(() => serviceChoices('').then((l) => (mineFirst = l[0]?.n ?? ''), () => {})); });
+  const svc = $derived(route.query.get('svc') || mineFirst);
   // the step the address asks for, held at Choices until a service is named and the offering is one you may consume, so
   // the stepper never ticks a step that did not pass
   const s = $derived.by(() => { const want = Math.min(6, Math.max(0, +(route.query.get('step') ?? '') || 0)); return want > 1 && (!svc || !off?.requestable) ? 1 : want; });
   const code = $derived<CodeSpec | null>(off?.snippet ? { title: off.n, ref: off.snippet.ref, digest: off.snippet.digest, cmd: 'pacto fleet offerings --consumable', mcp: 'pacto_fleet_entities', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: off.snippet.yaml }] } : null);
   // a step's address from the route, so its link carries what the address holds now (svc, p.<path>), not what it held
   // when the link first rendered
-  const stepHref = (i: number) => { const q = new URLSearchParams(route.query); q.set('step', String(i)); return `#${route.path}?${q}`; };
+  const stepHref = (i: number) => { const q = new URLSearchParams(route.query); q.set('step', String(i)); if (svc && i > 0) q.set('svc', svc); return `#${route.path}?${q}`; };
   const setSvc = (e: Event) => (location.hash = withQ(pathOf(), { svc: (e.target as HTMLInputElement).value.trim() }));
 
   // The service field's suggestions, read again as the person types; a late answer for an older prefix is dropped. When
@@ -55,7 +60,10 @@
   // The values, one per parameter, from the address (p.<path>); the form starts an empty one at its schema default. A value
   // goes into the address on change, so Review the change and a shared link carry it, and the check judges it there too.
   const qk = (t: Tune) => 'p.' + t.k;
-  let vals = $state<Record<string, string>>(untrack(() => Object.fromEntries((off?.tune ?? []).flatMap((t) => { const v = route.query.get(qk(t)); return v == null ? [] : [[t.k, v]]; }))));
+  // A required value the address does not set starts at the one the server's snippet proposes (a value its schema
+  // accepts), so the request can pass without the person typing what the offering already suggests.
+  const proposed = (k: string) => { for (const c of off?.snippet?.entries?.configurations ?? []) { const v = k.split('.').reduce<unknown>((o, x) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[x] : undefined), c.values); if (v != null && typeof v !== 'object') return String(v); } return undefined; };
+  let vals = $state<Record<string, string>>(untrack(() => Object.fromEntries((off?.tune ?? []).flatMap((t) => { const v = route.query.get(qk(t)) ?? proposed(t.k); return v == null ? [] : [[t.k, v]]; }))));
   // an address that changes a value while the page stays mounted (a shared link, Back) sets it
   let seen: Record<string, string | null> = untrack(() => Object.fromEntries((off?.tune ?? []).map((t) => [t.k, route.query.get(qk(t))])));
   $effect(() => {
@@ -106,6 +114,11 @@
   const team = $derived(svcs.find((c) => c.n === svc)?.team || '');
   // forward is refused until the request can pass: a service named, no value refused, an offering you may consume
   const blocked = $derived(s >= 1 && (!off?.requestable || (s <= 3 && (!svc || !!refused))));
+  // Publish the request: the change and an agent path to prepare it. A service's contract change is published from its
+  // folder by its owners (block.LifecycleFromFolder), so the page hands it over instead of publishing it
+  const envWord = $derived(picked.length ? picked.map((e) => e.name).join(', ') : 'every environment');
+  const params = (h: Record<string, string>) => (off?.tune ?? []).flatMap((t) => { const v = h[t.k] ?? t.def; return v == null || v === '' || t.p?.sensitive ? [] : [`${t.k}: ${v}`]; }).join(', ') || 'the defaults';
+  const reqAp = $derived(off ? promptOf({ kind: 'request', name: `${off.n} for ${svc || 'the service'}`, goal: `Apply ${off.n} for ${svc || 'the service'} in ${envWord}`, cmd: 'pacto publish', mcp: 'pacto_edit', ev: [`values: ${params(vals)}`, `environments: ${envWord}`, plan ? `the change:\n${plan}` : null], steps: [`Add the change to ${svc || 'the service'}'s pacto.yaml (pacto_edit).`, 'Run pacto check and fix what it refuses.', 'Stop before publishing: a person publishes the change.'], person: true, personAct: `publish ${svc || 'the service'} with ${off.n}` }) : null);
   const STW: Record<string, string> = { ok: 'compliant', err: 'not compliant', warn: 'warning', unknown: 'Unknown', reference: 'not evaluated' };
 </script>
 
@@ -138,9 +151,11 @@
           <li><span class="t1"><Sw status="unknown" word="the gate decides" /> Who may publish</span><span class="s">{svc ? `${svc}'s owners${team ? ` (${team})` : ''} publish it as they publish any contract change; the gate checks it there.` : 'Pick the service first.'}</span></li>
         </ul>{/if}
       {:else if s === 4 && off}
+        <dl class="kvg"><dt>Service</dt><dd>{svc}</dd><dt>Offering</dt><dd>{off.n} {off.v}</dd><dt>{picked.length > 1 ? 'Environments' : 'Environment'}</dt><dd>{envWord}</dd><dt>Parameters</dt><dd>{#if picked.length}{#each picked as e, i (e.name)}{#if i}<br>{/if}{e.name}: {params(ev[e.name] ?? vals)}{/each}{:else}{params(vals)}{/if}</dd><dt>Impact</dt><dd>{already ? `sets the values ${svc} already uses` : 'adds a claim; no interface changes'}</dd></dl>
         <p class="lede">Add this to {svc || 'the service'}'s contract and publish it as you publish any contract change. CI checks it, publishes it signed and the gate checks it before it reaches an environment.</p>
         {#if plan}<div class="su-cmd"><pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre><button type="button" class="btn sm" onclick={() => copyText(plan, 'Copied the change')}>Copy</button></div>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot write the change for you.</p>{/if}
-        <p class="more">From your terminal, in the service's folder: <span class="mono">pacto publish</span>. An agent prepares the same change with the Code view's snippet; a person publishes it.</p>
+        <p class="more">From your terminal, in the service's folder: <span class="mono">pacto publish</span>. An agent prepares the same change; a person publishes it.</p>
+        {#if reqAp}<div class="actions"><AgentPrompt spec={reqAp} /></div>{/if}
       {:else if s === 5 && off}
         {#if users === undefined}<p class="more" role="status">Pacto is reading who uses {off.n}…</p>
         {:else if mine}<div class="gate"><Sw status="ok" word="applied" /><div><b>{svc} uses {off.n}.</b> Pacto read it in {svc}'s published contract.</div></div>

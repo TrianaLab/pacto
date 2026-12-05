@@ -162,7 +162,7 @@ func storyReplayed(t *testing.T, d *demoDelivery) {
 		cands[s.Metadata.Name] = versionOf(s.Metadata.Name, s.Status.Candidate)
 	}
 	// audit-log and notification-worker travel paths of their own (SPEC 21) and offer nothing yet.
-	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: ""}; !maps.Equal(cands, want) {
+	if want := map[string]string{"payments": "3.0.0", "checkout": "1.9.0", "fraud": "1.0.0", "orders": "1.4.1", "pay-agent": "", "audit-log": "", "notification-worker": "", rampService: ""}; !maps.Equal(cands, want) {
 		t.Fatalf("prod candidates %v, want %v", cands, want)
 	}
 
@@ -376,7 +376,7 @@ func TestReplaySignedEvals(t *testing.T) {
 // admitted operation on a recorded Stage names its intent record.
 func TestDemoApprovalSigners(t *testing.T) {
 	d, _ := demoServer(t)
-	if r := d.op(story.Test, "pay-agent-promote-17").Status.IntentRecord; r == nil || !strings.HasPrefix(r.Ref, "registry.example/story/records@sha256:") {
+	if r := d.op(story.Test, "pay-agent-promote-17").Status.IntentRecord; r == nil || !strings.HasPrefix(r.Ref, "registry.pacto.demo/story/records@sha256:") {
 		t.Fatalf("pay-agent 1.1.0 names its intent record: %+v", r)
 	}
 	if r := d.op("prod-us", "checkout-promote-20").Status.IntentRecord; r != nil {
@@ -635,7 +635,7 @@ func TestDemoNotReadyStage(t *testing.T) {
 	}
 }
 
-// TestDemoPausedStage: the demo has one paused Stage, checkout in prod-us,
+// TestDemoPausedStage: the demo has one paused Stage, pay-agent in prod-us,
 // whose promoter reported its applier watch failing; the others run.
 func TestDemoPausedStage(t *testing.T) {
 	_, h := demoServer(t)
@@ -645,9 +645,9 @@ func TestDemoPausedStage(t *testing.T) {
 			paused++
 		}
 	}
-	r := rowOf(t, environments(t, h, "checkout"), "prod-us", "checkout")
+	r := rowOf(t, environments(t, h, "pay-agent"), "prod-us", "pay-agent")
 	if paused != 1 || r.State != "paused" || r.Paused == nil || r.Paused.Reason != delivery.PausedWatchFailed || r.Paused.AsOf == "" {
-		t.Fatalf("%d paused, prod-us/checkout %+v", paused, r.Paused)
+		t.Fatalf("%d paused, prod-us/pay-agent %+v", paused, r.Paused)
 	}
 }
 

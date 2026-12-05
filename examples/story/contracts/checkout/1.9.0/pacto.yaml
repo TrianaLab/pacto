@@ -8,19 +8,19 @@ service:
 workload: service
 dependencies:
   - name: payments
-    ref: oci://registry.example/story/payments
+    ref: oci://registry.pacto.demo/story/payments
     required: true
     compatibility: "^2 || ^3"
     requires:
       - interface: http
         idempotent: true
 publish:
-  bundle: oci://registry.example/story/checkout
+  bundle: oci://registry.pacto.demo/story/checkout
   deploy: manifests
   artifacts:
     - name: manifests
       type: manifests
-      ref: oci://registry.example/story/deploy/checkout
+      ref: oci://registry.pacto.demo/story/deploy/checkout
       build:
         command: [sh, -c, 'cp deploy/*.yaml "$PACTO_OUT"/']
   sign:

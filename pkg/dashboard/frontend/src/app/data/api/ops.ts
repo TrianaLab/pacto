@@ -89,7 +89,11 @@ export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.
 // The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
 export type Cost = S['Fleet.CostResult'];
 export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
-export const readCost = (by: (typeof COST_BY)[number][1]) => cached(`cost:${by}`, () => api.fleetCost({ by, limit: 100 }));
+// the window the address asks (7, 30 or 90 days, 90 by default as Metrics), as fleet-cost names it
+export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+// the grouping the address asks; with none, by service when the scope covers one team and by team otherwise (the mockup's)
+export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
+export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d') => cached(`cost:${by}:${window}`, () => api.fleetCost({ by, window, limit: 100 }));
 
 // Data sources: the snapshot's sources and detected providers (fleet-providers, whose meta lists every source with its
 // status, as fleet-status does), the host's source switches (get-sources) and the member clusters (get-fleet-clusters;
@@ -104,3 +108,51 @@ export const readSources = () =>
     return { providers, sources: sources.sources ?? [], clusters, caps, evidence };
   });
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
+
+// ── Data sources: the mockup's model of the kinds of source and their instances (the Data sources page and the sidebar count) ──
+export type SrcData = Awaited<ReturnType<typeof readSources>>;
+type Caps = S['CapabilitiesOutputBody'];
+// One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
+export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string; cl?: string };
+// A node of the map is a kind with its instances.
+export type SrcKind = { id: string; t: string; g: string; I: SrcInst[]; pc?: boolean };
+// The mockup's SRC_GROUPS: each role and the kinds it holds.
+export const SRC_GROUPS: [gid: string, title: string, ids: string[]][] = [['clu', 'Clusters', ['k8s']], ['reg', 'Registry', ['oci']], ['ci', 'CI', ['ci']], ['dlv', 'Delivery', ['flux', 'argocd']], ['por', 'Portals', ['backstage']], ['prv', 'Provisioning', ['crossplane']], ['inv', 'Inventory', ['tfstate', 'cloud']], ['obs', 'Observability', ['traces', 'opencost']], ['ins', 'Pacto installations', ['pacto']]];
+// Which snapshot source kinds each node reads.
+const KIND_OF: Record<string, string> = { kubernetes: 'k8s', 'kubernetes-workloads': 'k8s', 'kubernetes-linked': 'k8s', mesh: 'k8s', observation: 'k8s', 'target-snapshot': 'k8s', detection: 'k8s', oci: 'oci', local: 'oci', 'evidence-http': 'oci', 'backstage-catalog': 'backstage', traces: 'traces', 'otlp-receiver': 'traces', opencost: 'opencost' };
+// The tools installed per cluster (the mockup's SRC_PERCL).
+const PERCL = ['opencost'];
+const SRC_META: Record<string, [string, string]> = { k8s: ['Kubernetes cluster', 'workloads, mesh edges and egress'], oci: ['Registry (OCI)', 'contracts, blocks and evidence'], ci: ['CI', 'a plan and a publish on every push'], argocd: ['Argo CD', 'what it applies, and candidate clusters'], flux: ['Flux', 'what a Stage applies'], backstage: ['Backstage', 'catalog links and inferred owners'], crossplane: ['Crossplane', 'offerings created as cloud resources'], tfstate: ['Terraform state', 'managed cloud resources and their owners'], cloud: ['Cloud inventory', 'resources no contract declares'], traces: ['Traces', 'observed calls between services'], opencost: ['OpenCost', 'cost per namespace, workload and label'], pacto: ['Pacto installations', 'other installations read into this one'] };
+const stOf = (s: string): SrcInst['st'] => (s === 'available' ? 'ok' : s === 'partial' || s === 'stale' ? 'partial' : 'unknown');
+export function srcModel(d: SrcData): SrcKind[] {
+  const caps = d.caps as Caps | null;
+  const I: Record<string, SrcInst[]> = {};
+  const add = (id: string, x: SrcInst) => (I[id] ??= []).push(x);
+  for (const s of d.providers.meta.sources ?? []) {
+    const id = KIND_OF[s.kind];
+    if (id) add(id, { n: s.id, ep: s.ref || s.kind, scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
+  }
+  // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
+  // (catalog-26)
+  const where = (id: string) => {
+    const c = [...new Set((d.providers.providers ?? []).filter((p) => p.name.toLowerCase() === id && p.cluster).map((p) => `cluster ${p.cluster}`))];
+    return c.length ? c : ['the clusters Pacto reads'];
+  };
+  for (const a of caps?.installation?.delivery?.appliers ?? []) add(a.manager, { n: a.manager, ep: '', scope: where(a.manager), why: a.source || undefined, st: 'ok', prov: `${a.mode}, ${a.provenance}` });
+  const pv = caps?.installation?.provisioning;
+  if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: where(pv.engine), why: pv.source || undefined, st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
+  for (const s of d.sources) {
+    const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
+    if (id) add(id, { n: s.type, ep: '', scope: [s.cluster ? `cluster ${s.cluster}` : 'the clusters Pacto reads'], prov: s.reason || undefined, st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
+  }
+  // the mockup's SRC_PERCL: a tool installed per cluster (OpenCost) is one instance per joined cluster, installed where a
+  // source of it reads that cluster and missing elsewhere; a source of a cluster that has not joined is listed too
+  const joined = d.clusters ? [d.clusters.hub.name || 'hub', ...(d.clusters.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)] : [];
+  for (const id of PERCL) {
+    const on = new Map((I[id] ?? []).map((x) => [x.cl || x.n, x] as const));
+    if (!joined.length) continue;
+    I[id] = [...new Set([...joined, ...on.keys()])].map((c) => on.get(c) ?? { n: c, ep: '', scope: [`cluster ${c}`], st: 'none' });
+  }
+  return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [], pc: PERCL.includes(id) && !!joined.length }));
+}
+export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.st === 'ok' || x.st === 'partial')).length;

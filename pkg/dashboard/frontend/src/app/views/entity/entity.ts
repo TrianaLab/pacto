@@ -21,6 +21,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   const notyet = { ...base, notyet: legacyHref(r.path) };
   if (!name && area === 'owners') return { ...base, ...(await loadOwners()) };
   if (!name && area === 'domains') return { ...base, ...(await loadDomains()) };
+  // the mockup's #/clusters is viewCluster with no name: the cluster page, here the hub's, and like every address
+  // outside the routeCode registry it has no Code button
+  if (!name && area === 'clusters') { const c = await loadCluster(''); return 'model' in c && c.model ? { ...base, name: c.model.name, model: { ...c.model, code: null } } : { ...base, ...c }; }
   if (!name || sub === 'changes' || sub === 'upgrade-origin') return notyet;
   switch (area) {
     case 'services': {

@@ -214,8 +214,9 @@ const CIRef = "refs/heads/main"
 func CIRepository(service string) string { return "trianalab/" + service }
 
 // ciRecord is a diff, impact or publish record as the CLI writes it with
-// --stats-context repository,ref: diff and impact name bundle digests,
-// publish names versions, and impact and publish name the ref they ran on.
+// --stats-context repository,ref,ciRunUrl: diff and impact name bundle
+// digests, publish names versions and the image the bundle deploys, and
+// impact and publish name the ref and the CI run they ran on.
 func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevision) runrecord.Record {
 	at := now.Add(-ev.At).UTC().Truncate(time.Second)
 	r := runrecord.Record{Version: runrecord.Version, Kind: ev.Kind, Service: s.Name, OldRevision: from.Digest, NewRevision: to.Digest,
@@ -239,13 +240,30 @@ func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevisi
 			r.Gate, r.Outcome = &runrecord.Gate{Verdict: ev.Verdict, Reason: ev.Reason}, runrecord.OutcomeRefused
 		} else {
 			r.Outcome, r.BundleDigest, r.DeployDigest = runrecord.OutcomePublished, to.Digest, to.Artifact
+			r.Images = []string{storyImage(s.Name, to.Version)}
 		}
 	}
 	if ev.Actor.User != "" { // a run the event names a persona for, such as pay-agent's PACTO_AGENT diff
 		r.ActorClass = string(ev.Actor.Class())
 	}
+	if r.Ref != "" {
+		r.CIRunURL = ciRunURL(r)
+	}
 	r.ID = runrecord.ID(r.Kind, r.Service, r.OldRevision, r.NewRevision)
 	return r
+}
+
+// ciRunURL is the GitHub Actions run of the record r: its run id is over
+// what ran, never over when, so the records shift with the story's clock.
+func ciRunURL(r runrecord.Record) string {
+	d := sha256.Sum256([]byte(r.Kind + r.Service + r.OldRevision + r.NewRevision))
+	return "https://github.com/" + CIRepository(r.Service) + "/actions/runs/" + strconv.FormatUint(uint64(d[0])<<24|uint64(d[1])<<16|uint64(d[2])<<8|uint64(d[3]), 10)
+}
+
+// storyImage is the image a story service's version deploys, by digest.
+func storyImage(service, version string) string {
+	d := sha256.Sum256([]byte("image:" + service + "@" + version))
+	return "ghcr.io/" + CIRepository(service) + "@sha256:" + hex.EncodeToString(d[:])
 }
 
 var verifyResults = map[string]delivery.Result{

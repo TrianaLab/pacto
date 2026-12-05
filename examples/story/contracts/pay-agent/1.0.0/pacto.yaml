@@ -21,12 +21,12 @@ checks:
   - name: evals
     file: evals/suite.yaml
 publish:
-  bundle: oci://registry.example/story/pay-agent
+  bundle: oci://registry.pacto.demo/story/pay-agent
   deploy: manifests
   artifacts:
     - name: manifests
       type: manifests
-      ref: oci://registry.example/story/deploy/pay-agent
+      ref: oci://registry.pacto.demo/story/deploy/pay-agent
       build:
         command: [sh, -c, 'cp deploy/*.yaml "$PACTO_OUT"/']
   sign:

@@ -64,11 +64,12 @@ test.describe('UC-FEED', () => {
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');
-    const scope = (await view(page).getByText(/^Showing:/).first().innerText()).trim();
+    // Now draws the filter (its ▾ opens it); History and Published name the same teams
+    const scope = (await view(page).getByText(/^Showing:/).first().innerText()).replace('▾', '').trim();
     for (const tab of ['History', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(`/delivery/${tab.toLowerCase()}`));
-      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(scope, { timeout: 3000 });
+      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(new RegExp(`^${scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*▾?$`), { timeout: 3000 });
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
@@ -161,9 +162,7 @@ test.describe('UC-CONTRACT', () => {
     const claims = await view(page).locator('#svc-infra li').count();
     expect(claims, 'the service has claims').toBeGreaterThan(0);
     expect((t.match(/sha256:[0-9a-f]{8,}/g) ?? []).length, 'every claim names the digest it is pinned to').toBeGreaterThanOrEqual(claims);
-    await known('D-219', async () => {
-      expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);
-    });
+    expect(t, 'every claim names its phase').not.toMatch(/phase unknown/);
   });
 });
 
