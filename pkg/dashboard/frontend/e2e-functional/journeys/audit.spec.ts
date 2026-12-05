@@ -268,7 +268,7 @@ test.describe('UC-PUBLISH', () => {
   test('[UC-PUBLISH] edge: published versions are real versions, never synthetic refs (delivery-26, delivery-28)', async ({ page }) => {
     let t = '';
     for (const h of ['#/delivery/published', '#/audit']) { await open(page, h); t += await view(page).innerText(); }
-    await known('D-131', async () => expect(t.match(/@ref-[\w.-]+|\bref-\d+\.\d+\.\d+-\d+\b/g) ?? [], 'synthetic refs').toEqual([]));
+    expect(t.match(/@ref-[\w.-]+|\bref-\d+\.\d+\.\d+-\d+\b/g) ?? [], 'synthetic refs').toEqual([]);
   });
 });
 
@@ -336,7 +336,8 @@ test.describe('UC-FEED', () => {
     await open(page, '#/delivery');
     await view(page).getByRole('button', { name: /Code/ }).first().click();
     const d = dialog(page);
-    await expect(d).toContainText(/environments\.yaml/);
+    // the mockup's codeFor: the environments and ladders as one ladder.yaml
+    await expect(d).toContainText(/ladder\.yaml/);
     await expect(d, 'an oci:// reference or registry path to pull it from').toContainText(/oci:\/\/|ghcr\.io\/|\bregistry\.[\w.-]+\//, { timeout: 2000 });
   });
 });

@@ -73,7 +73,6 @@ the journeys in `journeys/audit.spec.ts`.
 | D-114 | sources | Approving a found cluster (ap-dev) does not end at Joined [catalog-31]. | audit UC-ADD-CLUSTER happy |
 | D-124 | delivery | Confirm perf copies a command instead of recording the confirmation [delivery-02]. | audit UC-PROMOTE happy; crawl overlay confirm > end |
 | D-130 | demo data | One team appears under several names (payments, payments-team, team-payments, team/payments) [home-22, delivery-21, metrics-17]. | audit UC-OWNERS edge |
-| D-131 | demo data | Published versions show synthetic `@ref-*` references [delivery-26, delivery-28]. | audit UC-PUBLISH edge |
 | D-140 | copy | A Copy or Copy prompt button fails without clipboard permission ("Copy failed: open Preview and copy the text"); the mockup copies. [delivery-27] | crawl every Copy button |
 | D-145 | copy | An example host shown as real data: the agent command on a service's Changes names the demo story's registry, oci://registry.example/story, which the story contracts and their digests carry. [contracts-15, contracts-29] | journey lint (guard in journeys/lib.ts) |
 | D-160 | layout | The page is wider than the 390 px viewport. [metrics-16] | crawl layout:page-overflow |
@@ -149,7 +148,8 @@ a finding a journey title names that is neither in a row nor here.
 - [delivery-18] Delivery names its ladder rule in words: invariants `[UC-FEED] edge: Delivery names its ladder rule in words`.
 - [delivery-19] The Showing scope chosen on Now stays on History and Published: invariants `[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs`.
 - [delivery-20] The sidebar's Delivery badge equals the page's "N need you": audit `[UC-PROMOTE] edge: the sidebar badge equals the changes that need you`.
-- [delivery-22] The delivery Code dialog names environments.yaml and the settings declaration it is published in: audit `[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference`.
+- [delivery-26, delivery-28] Published versions and the Audit log name real versions, never synthetic references: audit `[UC-PUBLISH] edge: published versions are real versions, never synthetic refs`.
+- [delivery-22] The delivery Code dialog names ladder.yaml and the settings declaration it is published in: audit `[UC-FEED] edge: the delivery Code dialog names the files and the OCI reference`.
 - [metrics-01] The command palette lists actions on an empty query and Enter runs a typed command (settings): audit `[UC-SEARCH] happy: the palette lists commands and Enter runs them`.
 - [home-02] j and k walk the queue with an "n of N" status line: audit `[UC-HOME] happy: j and k walk the queue`.
 - [home-05] Full screen hides the sidebar and Escape leaves it: audit `[UC-HOME] happy: Full screen hides the sidebar`.
