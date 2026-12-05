@@ -150,6 +150,15 @@ jobs:
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
+              - 'pkg/anypath/**'
+              - 'pkg/boundio/**'
+              - 'pkg/digest/**'
+              - 'pkg/k8sname/**'
+              - 'pkg/predicate/**'
+              - 'pkg/secretshape/**'
+              - 'pkg/textcap/**'
+              - 'pkg/words/**'
+              - 'pkg/wrapgen/**'
             release:
               - 'release/**'
               - '.github/workflows/**'
@@ -308,6 +317,15 @@ jobs:
               - 'pkg/strictjson/**'
               - 'pkg/validation/**'
               - 'pkg/vuln/**'
+              - 'pkg/anypath/**'
+              - 'pkg/boundio/**'
+              - 'pkg/digest/**'
+              - 'pkg/k8sname/**'
+              - 'pkg/predicate/**'
+              - 'pkg/secretshape/**'
+              - 'pkg/textcap/**'
+              - 'pkg/words/**'
+              - 'pkg/wrapgen/**'
             # The delivery demo (delivery-demo below) proves what only a live run
             # can: Argo CD applying a digest, a second cluster following the first
             # through its signed records, and the dashboard's delivery journeys
