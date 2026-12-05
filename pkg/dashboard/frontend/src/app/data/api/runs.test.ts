@@ -30,4 +30,9 @@ describe('obsUrlOf (D-76)', () => {
     expect(obsUrlOf(rev([{ category: 'observability', evidence: 'see the wiki' }]))).toBe('');
     expect(obsUrlOf({} as never)).toBe('');
   });
+  it('else reads a metadata entry named observability, never another key', () => {
+    const meta = (items: { key: string; value: string }[]) => ({ metadata: { items } }) as never;
+    expect(obsUrlOf(meta([{ key: 'acme.io/tier', value: 'https://x.example' }, { key: 'acme.io/observability', value: 'https://grafana.example/d/b' }]))).toBe('https://grafana.example/d/b');
+    expect(obsUrlOf(meta([{ key: 'acme.io/observability-team', value: 'https://x.example' }]))).toBe('');
+  });
 });

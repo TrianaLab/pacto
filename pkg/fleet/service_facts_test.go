@@ -102,6 +102,20 @@ func TestServiceFactOwnerWhenNoneDeclared(t *testing.T) {
 	}
 }
 
+// An owner file (CODEOWNERS) outranks a catalog's owner for the same service: its owner is the inferred one, even
+// when they disagree, and only owner files that disagree with each other give none.
+func TestServiceFactOwnerFileOutranksCatalog(t *testing.T) {
+	codeowners := func(team string) Source {
+		f := fact("cache", team)
+		f.OwnerFile, f.Entity = true, "acme/shop .github/CODEOWNERS:7"
+		return NewMemorySource("codeowners", "repository", &Collection{Advisory: true, ServiceFacts: []RawServiceFact{f}})
+	}
+	q := shopFleet(t, workloadsSource("k8s-workloads", nil, rawInferred("shop", "StatefulSet", "cache")), factCatalog(fact("cache", "team-ledger")), codeowners("team-core"))
+	if s := q.snap.Services[NewServiceKey(cacheName)]; s.InferredOwner == nil || s.InferredOwner.Value != "team:team-core" || s.InferredOwner.Source != "codeowners" {
+		t.Errorf("owner file: %+v", s.InferredOwner)
+	}
+}
+
 // invoicesWith builds invoices declaring declared, attesting attested and
 // running on a target whose source read viaTarget, with a catalog fact when
 // withFact is set.
