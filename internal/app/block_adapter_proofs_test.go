@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,5 +44,21 @@ func TestAdapterProofsReadsSignedProofs(t *testing.T) {
 	}
 	if got := e.svc.adapterProofs(WithBlockCaller(t.Context(), BlockCaller{}), ref); got.Err == "" {
 		t.Fatal("a trust list not read read as no proofs")
+	}
+}
+
+// TestDetectedAdapterProofs: a client reads adapter proofs under the trust
+// its operator's detection advertises; with no detection it reads none,
+// and a detection it cannot read leaves each adapter's conformance
+// unknown, never unproven.
+func TestDetectedAdapterProofs(t *testing.T) {
+	svc := NewService(nil, nil)
+	if svc.DetectedAdapterProofs("") != nil {
+		t.Fatal("no detection reads no proofs")
+	}
+	ref := "oci://r.test/catalog/adapters/postgresql/aws-rds@sha256:" + strings.Repeat("a", 64)
+	got := svc.DetectedAdapterProofs(filepath.Join(t.TempDir(), "none.json"))(t.Context(), []string{ref})
+	if len(got) != 1 || got[0].Ref != ref || got[0].Err == "" || got[0].Proofs != nil {
+		t.Fatalf("%+v", got)
 	}
 }

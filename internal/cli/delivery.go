@@ -123,6 +123,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	detected, _ := cmd.Flags().GetString("detected")
 	c.Interfaces = app.DetectedInterfaces(dyn, detected, d.newDeliveryRegistry(), time.Now)
+	c.AdapterProofs = app.NewService(nil, nil).DetectedAdapterProofs(detected)
 	return c, ns, nil
 }
 

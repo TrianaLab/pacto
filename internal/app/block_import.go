@@ -373,6 +373,25 @@ func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proo
 	return out
 }
 
+// DetectedAdapterProofs is Delivery.AdapterProofs for the installation the
+// operator's detection at ref advertises: each adapter's conformance proofs
+// read as the offering plan reads them (adapterProofs), under the trust that
+// installation advertises; nil without ref, so the plan asks a person.
+func (s *Service) DetectedAdapterProofs(ref string) func(ctx context.Context, refs []string) []delivery.AdapterProofs {
+	config := s.InstallationConfig(ref)
+	if config == nil {
+		return nil
+	}
+	return func(ctx context.Context, refs []string) []delivery.AdapterProofs {
+		ctx = WithBlockCaller(ctx, BlockCaller{Facts: InstallationFacts(config(ctx))})
+		out := make([]delivery.AdapterProofs, len(refs))
+		for i, r := range refs {
+			out[i] = s.adapterProofs(ctx, r)
+		}
+		return out
+	}
+}
+
 func importNotTrusted(at, msg string) *refusal.Refusal {
 	return refusal.New(refusal.BlockPublisherNotTrusted, at, msg).
 		WithCLI("add the publisher to blocks.publishers, or import once with --trust-publisher <identity> --trust-issuer <issuer>, or --trust-key <key>")
