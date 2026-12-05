@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -248,6 +249,50 @@ func TestNoAffectedPackageRunsNone(t *testing.T) {
 	for _, kv := range outputs(result{All: true}) {
 		if kv[0] == "go_root" && kv[1] != "" {
 			t.Errorf("a full run narrows go_root to %q", kv[1])
+		}
+	}
+}
+
+// TestCIWiresTheSelection: ci.yml runs what the selector picks. The kind job
+// has one step per group slot, each run even after an earlier one failed;
+// the narrowed jobs read their outputs; and `required` still waits for every
+// one of them, so a selected job that fails fails the gate.
+func TestCIWiresTheSelection(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(b)
+	for i := range maxGroup {
+		step := fmt.Sprintf("if: ${{ !cancelled() && matrix.scenarios[%d] }}", i)
+		if !strings.Contains(wf, step) {
+			t.Errorf("ci-e2e-kind has no step %q: a group of %d scenarios would drop one", step, maxGroup)
+		}
+	}
+	for _, want := range []string{
+		"git diff --name-only HEAD^1 HEAD; fi | go run ./tests/ciselect",
+		"include: ${{ fromJSON(needs.changes.outputs.kind_groups) }}",
+		"include: ${{ fromJSON(needs.changes.outputs.dashboard_e2e) }}",
+		"shard: ${{ fromJSON(needs.changes.outputs.engine_shards) }}",
+		"GO_AFFECTED: ${{ needs.changes.outputs.go_root }}",
+		"GO_AFFECTED: ${{ needs.changes.outputs.go_k8s }}",
+		"VITEST_RELATED: ${{ needs.changes.outputs.vitest_related }}",
+		"PW_SPECS: ${{ matrix.specs }}",
+		"if: needs.changes.outputs.kind_delivery == 'true'",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Errorf("ci.yml lost %q", want)
+		}
+	}
+	for _, k := range outputs(result{}) {
+		if !strings.Contains(wf, k[0]+": ${{ steps.select.outputs."+k[0]+" }}") {
+			t.Errorf("the changes job does not expose the selector output %s", k[0])
+		}
+	}
+	_, req, _ := strings.Cut(wf, "\n  required:\n")
+	for _, job := range []string{"ci-engine", "ci-dashboard", "dashboard-e2e", "ci-integration-kubernetes", "ci-e2e-envtest", "ci-e2e-kind", "ci-e2e-kind-delivery"} {
+		if !strings.Contains(req, "      - "+job+"\n") {
+			t.Errorf("required does not need %s", job)
 		}
 	}
 }
