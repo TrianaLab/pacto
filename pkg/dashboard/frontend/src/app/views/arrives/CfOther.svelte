@@ -61,6 +61,7 @@
     if (goal === 'agent' && !d.ids.trim()) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: 'Name at least one agent identity.' });
     return out;
   });
+  const kindWord = $derived(kind === 'policy' ? 'gate' : kind.replace(/-/g, ' '));
   const fe = (f: string) => errs.find((e) => e.f === f && (tried[e.step] || touched[f]));
   let tried = $state<Record<number, boolean>>({});
   let touched = $state<Record<string, boolean>>({});
@@ -136,7 +137,7 @@
 
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}
 
-{#if goal === 'gate' && d.edit && !published}<div class="callout" role="status"><b>Editing gate {d.edit}</b> Changes plan the published gate again. <button type="button" class="btn sm" data-cfstopedit="1" onclick={() => { d = fresh('gate'); location.hash = cfHref('gate', 1); }}>Stop editing</button></div>{/if}
+{#if d.edit && !published}<div class="callout" role="status"><b>Editing {kindWord} {d.edit}</b> Changes plan the published {kindWord} again. <button type="button" class="btn sm" data-cfstopedit="1" onclick={() => { d = fresh(goal); location.hash = cfHref(goal, 1); }}>Stop editing</button></div>{/if}
 {#if published}
   <section class="peak" aria-labelledby="cf-h"><h2 id="cf-h" tabindex="-1"><span class="g g-ok" aria-hidden="true">✓</span> {d.name} is published</h2><p>Written to <code class="mono">{published}</code>.</p><div class="actions"><a class="btn primary" href="#/build">Back to your platform</a></div></section>
 {:else if step === 1}
@@ -154,7 +155,7 @@
   {:else}
     <h2 id="cf-h" tabindex="-1">What should agents be able to do?</h2>
     <fieldset class="fld"><legend>Agents may</legend><span class="cf-cards3">{#each [['read', 'Read only', 'look up services, impact and status'], ['propose', 'Draft and propose', 'people approve every change']] as [k, t, s] (k)}<label class="cf-card3" class:on={d.mode === k}><input type="radio" name="cfmode" data-cff="mode" value={k} bind:group={d.mode}><b>{t}</b><span class="more">{s}</span></label>{/each}</span></fieldset>
-    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
+    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}></label>{@render ferr('name')}
   {/if}
 {:else if step === 2}
   {#if goal === 'environment'}

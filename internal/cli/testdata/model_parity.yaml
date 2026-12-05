@@ -242,7 +242,10 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      pending: "M13c2: an agent access row opens no Edit (identities, tools, environments)"
+      # Edit opens the agent access form prefilled from the published document and named as it is; it replans that
+      # document and lists the keys it changes
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: data-agedit}
+      pending: "M13c3: no journey edits an agent access and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan

@@ -19,7 +19,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
-  import { readSettingsDecl, installSettingsActs } from '../../data/api/arrives.ts';
+  import { readSettingsDecl, installSettingsActs, cfHref } from '../../data/api/arrives.ts';
   installSettingsActs();
   import { SETG, SETI, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../../data/api/settings.ts';
   import type { components } from '../../../lib/generated/schema';
@@ -120,6 +120,13 @@
   let bgWho = $state(''), bgDur = $state('60'), bgReason = $state(''), bgErr = $state(''), bgSaid = $state('');
   let bgIn = $state<HTMLInputElement>();
   // the agent identities the agent access documents name: the identities a grant may be for
+  // Edit (#600 M13c2): the agent access form prefilled with the document as published, named as it is, so its plan is
+  // the next version of the same document
+  const editAgent = (g: BlockView) => {
+    const v = g.values ?? {}; const tools = Array.isArray(v.tools) ? (v.tools as unknown[]).map(String) : [];
+    try { sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: g.name, edit: g.name, mode: tools.includes('pacto_block_plan') ? 'propose' : 'read', ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] })); } catch { /* storage off: the form opens empty */ }
+    location.hash = cfHref('agent', 1);
+  };
   const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);
   const agentIds = $derived([...new Set((D.agents ?? []).flatMap(idsOf))]);
   $effect(() => { if (!bgWho && agentIds.length) bgWho = agentIds[0]; });
@@ -199,7 +206,7 @@
   <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status">The export reads each cluster with your own credentials, so it runs where your kubeconfig reaches them: <span class="mono">{xsaid}</span></p>{/if}
 </section>
 
-<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}<li class="src-i"><span class="t1"><b>{scopeOf(g)}</b></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'} · operates through Pacto</span><span class="actions"><DelMenu items={[revokeOf(g)]} /></span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
+<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}<li class="src-i"><span class="t1"><b>{scopeOf(g)}</b></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'} · operates through Pacto</span><span class="actions"><button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={[revokeOf(g)]} /></span><span class="s mono">{g.ref}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
   <section class="card bg" id="breakglass" aria-labelledby="bg-h"><h3 class="h4" id="bg-h">Break-glass <span class="more">elevated cluster access, time-boxed</span></h3><p class="more">Agents operate through Pacto. When nothing else works, request elevated access: a person approves it, it revokes itself and every step lands in the Audit log.</p>
     <div class="form bg-f"><label class="fld"><span>Agent identity</span>{#if agentIds.length}<select bind:value={bgWho}>{#each agentIds as a (a)}<option value={a}>{a}</option>{/each}</select>{:else}<input bind:value={bgWho} autocomplete="off" spellcheck="false" placeholder="system:serviceaccount:agents:reviewer">{/if}</label><label class="fld"><span>For</span><select bind:value={bgDur}><option value="15">15 min</option><option value="60">1 hour</option><option value="240">4 hours</option></select></label><label class="fld bg-r"><span>Reason</span><input bind:this={bgIn} bind:value={bgReason} autocomplete="off" placeholder="the incident and why Pacto operations are not enough" aria-invalid={bgErr ? 'true' : undefined} aria-describedby="bg-err"></label></div><div class="actions"><button type="button" class="btn" data-bg-req="1" onclick={bgReq}>Request break-glass</button></div>{#if bgErr}<p class="ferr" id="bg-err"><b>ParameterRequired</b> {bgErr}</p>{/if}{#if bgSaid}<p class="more" role="status" data-arrives="511-S9">{bgSaid}</p>{/if}
     <h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto does not read break-glass grants yet, so whether one is open is unknown.</p></section>

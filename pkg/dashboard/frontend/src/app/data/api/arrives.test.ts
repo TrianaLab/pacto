@@ -179,6 +179,23 @@ describe('the arrives-with routes (M10)', () => {
   ];
   const declOf = (write: boolean): SetDecl => ({ schema: SCHEMA, history: HIST, write, agents: [] });
 
+  it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
+    sessionStorage.clear();
+    const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
+    const app = mount(Page, { target: document.body, props: { route: at('#/settings'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
+    document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
+    expect(JSON.parse(sessionStorage.getItem('pacto-cf-agent')!)).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
+    expect(location.hash).toBe('#/build/new?goal=agent&step=1');
+    unmount(app);
+    document.body.innerHTML = '';
+    api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=agent&step=4'), map: null, clusters: null } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfchanged]')?.textContent).toBe('Changes tools'));
+    expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'agent-access', name: 'reviewers', values: expect.objectContaining({ identities: ['sa:agents:reviewer'], environments: ['dev'] }) }));
+    expect(document.body.textContent).toContain('Editing agent access reviewers');
+    unmount(four);
+  });
+
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
     location.hash = '#/settings';
     const app = mount(Page, { target: document.body, props: { route: at('#/settings'), inst: null, audit: null, clusters: ['hub'], decl: declOf(false) } }); flushSync();
