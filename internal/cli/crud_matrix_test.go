@@ -1,0 +1,261 @@
+package cli
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/block"
+)
+
+// crudControl is the dashboard control of a CRUD cell: the route that
+// reaches it, its file under pkg/dashboard/frontend/src/app and a literal of
+// the control in that file.
+type crudControl struct {
+	Route  string `yaml:"route"`
+	File   string `yaml:"file"`
+	Marker string `yaml:"marker"`
+}
+
+// crudCell is one operation of a kind in testdata/model_parity.yaml's crud
+// section.
+type crudCell struct {
+	NA        string       `yaml:"na"`
+	API       string       `yaml:"api"`
+	MCP       string       `yaml:"mcp"`
+	CLI       string       `yaml:"cli"`
+	Dashboard *crudControl `yaml:"dashboard"`
+	Journey   string       `yaml:"journey"`
+	Pending   string       `yaml:"pending"`
+}
+
+type crudRow struct {
+	Block  string   `yaml:"block"`
+	Create crudCell `yaml:"create"`
+	Read   crudCell `yaml:"read"`
+	Update crudCell `yaml:"update"`
+	Delete crudCell `yaml:"delete"`
+}
+
+func (r crudRow) cells() map[string]crudCell {
+	return map[string]crudCell{"create": r.Create, "read": r.Read, "update": r.Update, "delete": r.Delete}
+}
+
+var crudOps = []string{"create", "read", "update", "delete"}
+
+// crudPendingOwner is who owes a pending cell: a later #600 phase, a story or
+// the merge of a branch.
+var crudPendingOwner = regexp.MustCompile(`^(M13c[23]|\d{3}-S\d+[a-z]?|merge feat/[\w./-]+): \S`)
+
+func crudMatrix(t *testing.T) map[string]crudRow {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/model_parity.yaml")
+	expect(t, err == nil, "read model_parity.yaml: %v", err)
+	var doc struct {
+		CRUD map[string]crudRow `yaml:"crud"`
+	}
+	expect(t, yaml.Unmarshal(raw, &doc) == nil, "parse model_parity.yaml")
+	return doc.CRUD
+}
+
+// crudRefs is what a cell may name: the dashboard's operationIds, the MCP
+// tools, the CLI command paths and flags, and the frontend files read so far.
+type crudRefs struct {
+	ops, tools, cli map[string]bool
+	files           map[string]string
+}
+
+func (c *crudRefs) file(t *testing.T, rel string) (string, bool) {
+	t.Helper()
+	if s, ok := c.files[rel]; ok {
+		return s, true
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "pkg", "dashboard", "frontend", filepath.FromSlash(rel)))
+	if err != nil {
+		return "", false
+	}
+	c.files[rel] = string(b)
+	return string(b), true
+}
+
+func newCRUDRefs(t *testing.T) *crudRefs {
+	t.Helper()
+	s := collectSurfaces(t)
+	r := &crudRefs{ops: map[string]bool{}, tools: map[string]bool{}, cli: s.cli, files: map[string]string{}}
+	// every command, with those only a person runs (cluster approve and remove)
+	for path := range commandTree(newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())) {
+		r.cli[path] = true
+	}
+	for _, id := range dashboardOperationIDs(t) {
+		r.ops[id] = true
+	}
+	for name := range s.mcp {
+		tool, _, _ := strings.Cut(name, ".")
+		r.tools[tool] = true
+	}
+	return r
+}
+
+// crudCellProblems is what is wrong with one cell, and whether it is owed.
+func crudCellProblems(t *testing.T, refs *crudRefs, c crudCell) (problems []string, owed bool) {
+	t.Helper()
+	if c.NA != "" {
+		if c.API != "" || c.Dashboard != nil || c.Journey != "" || c.Pending != "" {
+			problems = append(problems, "an na cell names nothing else")
+		}
+		return problems, false
+	}
+	if c.Pending != "" && !crudPendingOwner.MatchString(c.Pending) {
+		problems = append(problems, fmt.Sprintf("pending %q names no owner (M13c2, M13c3, a story or merge <branch>)", c.Pending))
+	}
+	problems = append(problems, crudBackendProblems(refs, c)...)
+	problems = append(problems, crudFrontProblems(t, refs, c)...)
+	if (c.Dashboard == nil || c.Journey == "") && c.Pending == "" {
+		problems = append(problems, "no dashboard control or no journey, and no pending owner")
+	}
+	return problems, c.Pending != ""
+}
+
+func crudBackendProblems(refs *crudRefs, c crudCell) []string {
+	var out []string
+	na := func(v string) bool { return strings.HasPrefix(v, "n/a: ") }
+	if c.API != "" && !na(c.API) && !refs.ops[c.API] {
+		out = append(out, c.API+" is no dashboard operationId")
+	}
+	if c.MCP != "" && !na(c.MCP) && !refs.tools[c.MCP] {
+		out = append(out, c.MCP+" is no registered MCP tool")
+	}
+	if c.CLI != "" && !na(c.CLI) && !refs.cli[c.CLI] {
+		out = append(out, c.CLI+" is no CLI command or flag")
+	}
+	if (c.API == "" || c.MCP == "" || c.CLI == "") && c.Pending == "" {
+		out = append(out, "a live cell names its api, mcp and cli")
+	}
+	return out
+}
+
+func crudFrontProblems(t *testing.T, refs *crudRefs, c crudCell) []string {
+	t.Helper()
+	var out []string
+	if d := c.Dashboard; d != nil {
+		src, ok := refs.file(t, "src/app/"+d.File)
+		switch {
+		case !strings.HasPrefix(d.Route, "#/"):
+			out = append(out, fmt.Sprintf("control route %q is no dashboard hash", d.Route))
+		case !ok:
+			out = append(out, "control file src/app/"+d.File+" is missing")
+		case d.Marker == "" || !strings.Contains(src, d.Marker):
+			out = append(out, fmt.Sprintf("src/app/%s lacks the control %q", d.File, d.Marker))
+		}
+	}
+	if c.Journey != "" {
+		spec, title, _ := strings.Cut(c.Journey, ": ")
+		src, ok := refs.file(t, spec)
+		switch {
+		case !strings.HasPrefix(spec, "e2e-functional/journeys/") || !strings.HasSuffix(spec, ".spec.ts"):
+			out = append(out, spec+" is no functional journey spec")
+		case !ok:
+			out = append(out, "journey "+spec+" is missing")
+		case title == "" || !strings.Contains(src, title):
+			out = append(out, fmt.Sprintf("%s has no journey %q", spec, title))
+		}
+	}
+	return out
+}
+
+// TestCRUDMatrix checks every kind the product creates or holds has a create,
+// read, update and delete cell whose backend, dashboard control and journey
+// exist, or an owner for what is missing, and logs the missing cells.
+func TestCRUDMatrix(t *testing.T) {
+	rows := crudMatrix(t)
+	expect(t, len(rows) > 0, "model_parity.yaml has no crud section")
+	for _, k := range block.Kinds() {
+		found := false
+		for _, r := range rows {
+			found = found || r.Block == string(k.Kind)
+		}
+		if !found {
+			t.Errorf("block kind %s has no crud row", k.Kind)
+		}
+	}
+	refs := newCRUDRefs(t)
+	var owed []string
+	for _, kind := range slices.Sorted(maps.Keys(rows)) {
+		r := rows[kind]
+		if !strings.HasPrefix(r.Block, "n/a: ") && !slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == r.Block }) {
+			t.Errorf("crud %s: block %q is no block kind and no n/a reason", kind, r.Block)
+		}
+		cells := r.cells()
+		for _, op := range crudOps {
+			problems, pending := crudCellProblems(t, refs, cells[op])
+			for _, p := range problems {
+				t.Errorf("crud %s %s: %s", kind, op, p)
+			}
+			if pending {
+				owed = append(owed, kind+" "+op+" ("+cells[op].Pending+")")
+			}
+		}
+	}
+	t.Logf("%d missing CRUD cells:\n%s", len(owed), strings.Join(owed, "\n"))
+}
+
+// TestCRUDCellProblems shows the matrix test fails a cell with no control
+// and no owner, a control literal its file lacks, an unknown backend name, a
+// journey that does not exist and an ownerless pending.
+func TestCRUDCellProblems(t *testing.T) {
+	refs := &crudRefs{ops: map[string]bool{"block-plan": true}, tools: map[string]bool{"pacto_block_plan": true},
+		cli: map[string]bool{"block plan": true}, files: map[string]string{"src/app/views/x.svelte": "<button>Edit gate</button>",
+			"e2e-functional/journeys/x.spec.ts": "test('[UC-X] happy: edit a gate'"}}
+	live := crudCell{API: "block-plan", MCP: "pacto_block_plan", CLI: "block plan"}
+	for _, c := range []struct {
+		name string
+		cell crudCell
+		want string
+	}{
+		{"complete", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Dashboard: &crudControl{"#/x", "views/x.svelte", "Edit gate"},
+			Journey: "e2e-functional/journeys/x.spec.ts: edit a gate"}, ""},
+		{"na", crudCell{NA: "never"}, ""},
+		{"no control", live, "no dashboard control or no journey, and no pending owner"},
+		{"owned", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Pending: "M13c2: build it"}, ""},
+		{"ownerless pending", crudCell{Pending: "later"}, "names no owner"},
+		{"stale control", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Dashboard: &crudControl{"#/x", "views/x.svelte", "Delete gate"}, Pending: "M13c3: j"}, "lacks the control"},
+		{"no journey", crudCell{API: live.API, MCP: live.MCP, CLI: live.CLI, Journey: "e2e-functional/journeys/x.spec.ts: delete", Pending: "M13c2: c"}, "has no journey"},
+		{"unknown op", crudCell{API: "nope", MCP: live.MCP, CLI: live.CLI, Pending: "M13c2: c"}, "no dashboard operationId"},
+		{"na with more", crudCell{NA: "never", API: "block-plan"}, "names nothing else"},
+	} {
+		got, _ := crudCellProblems(t, refs, c.cell)
+		joined := strings.Join(got, "; ")
+		if c.want == "" && joined != "" || c.want != "" && !strings.Contains(joined, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, joined, c.want)
+		}
+	}
+}
+
+// TestNoCRUDCellIsPending fails the release's final gate (PACTO_WAVE_FINAL=1)
+// on any CRUD cell still owed; #600 M13c3 closes with none.
+func TestNoCRUDCellIsPending(t *testing.T) {
+	var owed []string
+	for kind, r := range crudMatrix(t) {
+		for op, c := range r.cells() {
+			if c.Pending != "" {
+				owed = append(owed, kind+" "+op)
+			}
+		}
+	}
+	if len(owed) == 0 {
+		return
+	}
+	slices.Sort(owed)
+	if os.Getenv("PACTO_WAVE_FINAL") != "1" {
+		t.Skip("pending until the release's final gate: " + strings.Join(owed, ", "))
+	}
+	t.Errorf("CRUD cells still owed: %s", strings.Join(owed, ", "))
+}

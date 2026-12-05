@@ -1,0 +1,494 @@
+# Model parity. This branch carries its crud section; the enums, distinct and
+# fields sections (TestModelParity) arrive with feat/452-adoption-w8b, and the
+# merge keeps both: each section is read by its own test. On that merge the
+# block-action enum's dashboard home ("pending: #600") points at this section.
+#
+# crud.<kind>: every kind the product creates or holds, by operation (#600
+# M13c1, "everything must have CRUD operations in the frontend"). block names
+# the pkg/block kind the row plans, or "n/a: <reason>" for a kind the block
+# kernel does not plan. Each of create, read, update and delete (delete covers
+# retire, deprecate, revoke and withdraw where that is the product's delete)
+# is one cell, either
+#   na: <why the operation does not exist for the kind>
+# or
+#   api        the dashboard OpenAPI operationId that serves it
+#   mcp        the MCP tool an agent calls for it (the agent path)
+#   cli        the command path a person runs ("block plan --action" names a flag)
+#              (api, mcp and cli each take "n/a: <reason>" where that surface has none)
+#   dashboard  {route, file, marker}: the route that reaches the control, its
+#              file under pkg/dashboard/frontend/src/app and a literal of the
+#              control in that file
+#   journey    "<spec under pkg/dashboard/frontend>: <literal of its test>"
+#   pending    "<owner>: <what is owed>" while the dashboard control, the
+#              journey or the backend op is missing; owner is M13c2 (control
+#              or backend), M13c3 (journey), a story id, or "merge <branch>"
+#              for a backend on a branch not merged yet
+#
+# TestCRUDMatrix fails on a kind of block.Kinds() with no row, an unknown
+# operationId, tool or command, a control or journey literal its file lacks,
+# and a cell with no dashboard control or no journey and no pending owner.
+# TestNoCRUDCellIsPending fails the release's final gate (PACTO_WAVE_FINAL=1)
+# on any pending cell; M13c3 closes with none.
+crud:
+  service:
+    block: service
+    create:
+      api: fleet-create-service
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/golden-paths/<name>/create", file: views/offerings/ViewCreateService.svelte, marker: api.fleetCreateServiceAccept}
+      journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
+    read:
+      api: fleet-service-detail
+      mcp: pacto_fleet_get
+      cli: fleet get
+      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "<DelMenu items={dels} />"}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE] happy: a service shows its claims"
+    update:
+      api: block-check
+      mcp: pacto_block_check
+      cli: block check
+      dashboard: {route: "#/offerings/<offering>/create?svc=<name>", file: views/offerings/ViewCreateInfra.svelte, marker: planPreview}
+      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every step of a request leads to the next"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      dashboard: {route: "#/services/<name>", file: views/entity/DelMenu.svelte, marker: "action: 'retire', version"}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE-LIFECYCLE] happy: deprecating a service asks first"
+
+  offering:
+    block: offering
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: api.blockPublish}
+      journey: "e2e-functional/journeys/invariants.spec.ts: an offering walked to Publish ends published by digest"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet get
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "<DelActions"}
+      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: no Edit opens the create form prefilled from the published offering"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "label: 'Delete offering'"}
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first"
+
+  golden-path:
+    block: golden-path
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: views/arrives/CfView.svelte, marker: api.blockPublish}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['a golden path', async"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet get
+      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "<DelActions"}
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: the golden paths tab lists paths"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: no Edit opens the create form prefilled from the published golden path"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/del.ts, marker: "label: 'Delete golden path'"}
+      pending: "M13c3: no journey retires or deletes a golden path"
+
+  environment-offering:
+    block: environment-offering
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: Add an environment on a vcluster plans only the ladder, never the environment offering"
+    read:
+      api: delivery-environments
+      mcp: pacto_delivery_environments
+      cli: delivery environments
+      pending: "M13c2: no view names an environment's offering"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: no control edits an environment offering"
+    delete:
+      na: "an environment is deleted once no accepted revision or rung declares it, or its expiry passes; never by a delete of its own (pkg/block kinds.go)"
+
+  environment:
+    block: ladder
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "doc.environments.push"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
+    read:
+      api: delivery-environments
+      mcp: pacto_delivery_environments
+      cli: delivery environments
+      dashboard: {route: "#/delivery", file: views/delivery/EnvDialog.svelte, marker: "<h2 tabindex=\"-1\""}
+      journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: the ladders draw their environments in order"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function addEnv"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delEnv"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
+
+  ladder:
+    block: ladder
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function newLadder"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['a ladder', async"
+    read:
+      api: delivery-environments
+      mcp: pacto_delivery_environments
+      cli: delivery environments
+      dashboard: {route: "#/delivery", file: views/delivery/LmMap.svelte, marker: "promotes to {r.name}"}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-ENVIRONMENTS] happy: the Build map draws every ladder"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: api.blockPublish}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-ENVIRONMENTS] edge: reordering an environment changes the ladder"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delLadder"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: Delete ladder"
+
+  gate:
+    block: policy
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/new?goal=gate&step=1", file: views/arrives/CfOther.svelte, marker: "kind: 'policy'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['a gate', async"
+    read:
+      api: delivery-environments
+      mcp: pacto_delivery_environments
+      cli: delivery environments
+      dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "<Gico k={g.type} />"}
+      journey: "e2e-functional/journeys/delivery.spec.ts: [UC-GITOPS-GATE] happy: a gate sits on its ladder step"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: a gate on the Delivery map, in Build environments and in the ladder drill opens no Edit (rules, threshold, approvers)"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      pending: "M13c2: a gate opens no Delete, and the Build map removes no gate from a step"
+
+  agent-access:
+    block: agent-access
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/new?goal=agent&step=1", file: views/arrives/CfOther.svelte, marker: "kind: 'agent-access'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['an agent access', async"
+    read:
+      api: block-list
+      mcp: pacto_block_list
+      cli: block list
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "id=\"set-agents\""}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: an agent access row opens no Edit (identities, tools, environments)"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "label: 'Revoke agent access'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access"
+
+  settings:
+    block: settings
+    create:
+      na: "one settings document per installation: its first publish is an update over the chart defaults"
+    read:
+      api: block-get
+      mcp: pacto_block_get
+      cli: block get
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "<PageHeader title=\"Settings\""}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
+    update:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "api.blockPublish({ kind: 'settings'"}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "label: 'Reset overrides to default'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: Reset overrides to default"
+
+  adoption:
+    block: adoption
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: no control plans adopting a found workload (Data sources, Touched lens)"
+    read:
+      api: block-list
+      mcp: pacto_block_list
+      cli: block list
+      dashboard: {route: "#/sources?lens=touched", file: views/ops/TouchedLens.svelte, marker: "'adopted'"}
+      pending: "M13c3: no journey reads the Touched lens"
+    update:
+      na: "an adoption is two annotation keys a person commits in Git; a new plan replaces it (pkg/block kinds.go)"
+    delete:
+      na: "a person removes the annotation in Git and the release operation hands the workload back; nothing is published (pkg/block kinds.go)"
+
+  source:
+    block: source
+    create:
+      api: block-publish
+      mcp: pacto_block_publish
+      cli: block publish
+      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: api.blockPublish}
+      journey: "e2e-functional/journeys/audit.spec.ts: [UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish"
+    read:
+      api: get-sources
+      mcp: pacto_fleet_status
+      cli: fleet status
+      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceCode(s)"}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-CONNECT-SOURCE] happy: connect a data source walks"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: a source page opens no Edit (endpoint, scope, credentials reference)"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      pending: "M13c2: a source page offers no Disconnect"
+
+  producer:
+    block: producer
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: no control installs a producer from Detected providers"
+    read:
+      api: fleet-providers
+      mcp: pacto_fleet_status
+      cli: fleet providers
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "made by"}
+      pending: "M13c3: no journey reads a producer"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      pending: "M13c2: no control edits a producer"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      pending: "M13c2: no control removes a producer"
+
+  cluster-member:
+    block: cluster-member
+    create:
+      api: get-fleet-clusters-install
+      mcp: "n/a: a person's signed decision; agents never approve (#452)"
+      cli: cluster approve
+      dashboard: {route: "#/sources?approve=<name>", file: views/ops/SrcHub.svelte, marker: approveCommand}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: Add a cluster gives the install command"
+    read:
+      api: get-fleet-clusters
+      mcp: pacto_fleet_clusters
+      cli: cluster list
+      dashboard: {route: "#/clusters/<name>", file: views/entity/ViewCluster.svelte, marker: "<h1>{m.name}"}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: the cluster page shows what Pacto sees"
+    update:
+      na: "a member's state is its own signed snapshot; a person approves or removes it, never edits it"
+    delete:
+      api: "n/a: a person signs the removal at a shell prompt"
+      mcp: "n/a: a person's signed decision; agents never approve (#452)"
+      cli: cluster remove
+      pending: "M13c2: a joined cluster offers no Remove that hands off the signed removal"
+
+  placement:
+    block: placement
+    create:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "kind: 'placement'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
+    read:
+      api: delivery-environments
+      mcp: pacto_delivery_environments
+      cli: delivery environments
+      dashboard: {route: "#/delivery", file: views/delivery/EnvChip.svelte, marker: placement}
+      pending: "M13c3: no journey reads where an environment is placed"
+    update:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "kind: 'placement'"}
+      pending: "M13c3: no journey changes an environment's Runs on"
+    delete:
+      api: block-plan
+      mcp: pacto_block_plan
+      cli: block plan --action
+      pending: "M13c2: removing an environment plans no placement delete"
+
+  catalog:
+    block: catalog
+    create:
+      pending: "515-S14: the catalog kind is pending in the kernel (pkg/block kinds.go); no import control"
+    read:
+      api: block-list
+      mcp: pacto_block_list
+      cli: block list
+      dashboard: {route: "#/build/registry", file: views/arrives/ViewRegistry.svelte, marker: "<PageHeader title=\"Where your platform lives\""}
+      journey: "e2e-functional/journeys/platform.spec.ts: [UC-SHARE-CATALOG] happy: the registry view shows what it holds"
+    update:
+      pending: "515-S14: the catalog kind is pending in the kernel"
+    delete:
+      pending: "515-S14: the catalog kind is pending in the kernel; Remove imported catalog is known defect D-17.1"
+
+  operation:
+    block: "n/a: a delivery operation is proposed to the promoter, never planned as a block"
+    create:
+      api: delivery-propose
+      mcp: pacto_delivery_operation_propose
+      cli: delivery propose
+      dashboard: {route: "#/services/<name>", file: views/entity/OpsGroup.svelte, marker: api.deliveryPropose}
+      journey: "e2e-functional/journeys/delivery.spec.ts: [UC-DAY2-OP] happy: each day-2 operation opens its governed dialog"
+    read:
+      api: delivery-operation
+      mcp: pacto_delivery_get
+      cli: delivery get
+      dashboard: {route: "#/delivery/decisions/<id>", file: views/delivery/DlvDecision.svelte, marker: "<PageHeader title={D.title}"}
+      journey: "e2e-functional/journeys/delivery.spec.ts: [UC-APPROVE] happy: a decision waiting for me shows where it is"
+    update:
+      na: "an operation is immutable once proposed; a person decides it (delivery-decide, person-only) or withdraws it"
+    delete:
+      api: delivery-cancel
+      mcp: pacto_delivery_cancel
+      cli: delivery cancel
+      dashboard: {route: "#/delivery/decisions/<id>", file: views/delivery/DlvDecision.svelte, marker: "D.withdraw"}
+      pending: "M13c3: no journey withdraws a request"
+
+  declaration-draft:
+    block: "n/a: a declaration draft is saved through fleet-declare and accepted as the service it describes"
+    create:
+      api: fleet-declare
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/services/<inferred>?declare=1", file: views/entity/ViewInferred.svelte, marker: Save draft}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
+    read:
+      api: fleet-entity-detail
+      mcp: pacto_fleet_entity
+      cli: fleet get
+      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
+    update:
+      na: "a saved draft is immutable: a person saves a new one or accepts it field by field (fleet-declare-accept)"
+    delete:
+      api: fleet-declare
+      mcp: pacto_block_plan
+      cli: block plan
+      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: "label: 'Withdraw draft'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
+
+  owner:
+    block: "n/a: an owner is the ownership field of each service's contract"
+    create:
+      na: "a team exists once a contract names it as owner; it is set with the service (service update)"
+    read:
+      api: fleet-team
+      mcp: pacto_fleet_get
+      cli: fleet get
+      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<h1>{m.name}"}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-OWNERS] happy: a team, a person and a domain each show what they own"
+    update:
+      na: "a team's services change owner with each service's contract (service update)"
+    delete:
+      na: "a team disappears when no contract names it"
+
+  interface:
+    block: "n/a: a canonical interface is a contract classification of the catalog"
+    create: {pending: "merge feat/aw8-interfaces: canonical interfaces are not merged"}
+    read: {pending: "merge feat/aw8-interfaces: canonical interfaces are not merged"}
+    update: {pending: "merge feat/aw8-interfaces: canonical interfaces are not merged"}
+    delete: {pending: "merge feat/aw8-interfaces: canonical interfaces are not merged"}
+
+  adapter:
+    block: "n/a: an adapter binds a canonical interface to a producer's Composition"
+    create: {pending: "merge feat/aw8-interfaces: interface adapters are not merged"}
+    read: {pending: "merge feat/aw8-interfaces: interface adapters are not merged"}
+    update: {pending: "merge feat/aw8-interfaces: interface adapters are not merged"}
+    delete: {pending: "merge feat/aw8-interfaces: interface adapters are not merged"}
+
+  vulnerability-exception:
+    block: "n/a: an exception is a service edit (block plan service/<ref> --accept-vulnerability)"
+    create:
+      dashboard: {route: "#/vulnerabilities/<id>", file: views/arrives/ViewVuln.svelte, marker: "kind: 'vulnerability-exception'"}
+      journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception"
+      pending: "merge feat/452-adoption-w8b: the exception backend (30-day cap, installation limits); the control is an Agent prompt only"
+    read: {pending: "merge feat/452-adoption-w8b: the vulnerability reads are not merged"}
+    update: {pending: "merge feat/452-adoption-w8b: the vulnerability exception backend is not merged"}
+    delete: {pending: "merge feat/452-adoption-w8b: the vulnerability exception backend is not merged"}
+
+  vex-statement:
+    block: "n/a: a VEX statement is an evidence referrer pacto publish attaches from the contract's vex/ folder"
+    create: {pending: "merge feat/452-adoption-w8b: the VEX backend is not merged"}
+    read: {pending: "merge feat/452-adoption-w8b: the VEX backend is not merged"}
+    update: {pending: "merge feat/452-adoption-w8b: the VEX backend is not merged"}
+    delete: {pending: "merge feat/452-adoption-w8b: the VEX backend is not merged"}
+
+  agent-draft:
+    block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"
+    create: {pending: "merge feat/452-adoption-w8b: agent HTTP MCP drafts are not merged"}
+    read: {pending: "merge feat/452-adoption-w8b: agent HTTP MCP drafts are not merged"}
+    update: {pending: "merge feat/452-adoption-w8b: agent HTTP MCP drafts are not merged"}
+    delete: {pending: "merge feat/452-adoption-w8b: agent HTTP MCP drafts are not merged"}
+
+  wave:
+    block: "n/a: a Stage's waves and error budget are delivery reads of the promoter"
+    create: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
+    read: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
+    update: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
+    delete: {pending: "merge feat/452-adoption-w8b: waves and the error budget are not merged"}
