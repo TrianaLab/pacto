@@ -98,6 +98,23 @@
   const runsOn = (sel: string) => selMatch(sel, clusters, labels);
   const placements = $derived(d.envs.flatMap((e) => (e.sel ? runsOn(e.sel).map((c) => ({ kind: 'placement', name: slug(`${e.name}-${c}`), values: { environment: slugName(e.name), target: { cluster: c } } })) : [])));
   let pPlans = $state<{ c: (typeof placements)[number]; plan: BlockPlan | null; refused: { code: string; message: string } | null }[]>([]);
+  // An environment the draft deletes (#600 M13c2): the Stages into it retire with it, and where it runs goes once the ladders
+  // publish (a placement is kept while the map lists its environment): each placement Pacto writes for it (its own name,
+  // or <environment>-<cluster> per target) is planned as a delete then, and one never published is not there to remove.
+  const gone = $derived((map?.rungs ?? []).filter((r) => !d.envs.some((e) => e.id === r.id)).map((r) => ({ r,
+    stages: Math.max(0, ...(map?.ladders ?? []).flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
+    places: [...new Set([slugName(r.name), ...r.envs.map((t) => slug(`${r.name}-${t.name}`))])] })));
+  let removed = $state<string[]>([]);
+  async function unplace() {
+    for (const p of gone.flatMap((x) => x.places)) {
+      const c = { kind: 'placement', name: p, action: 'delete' as const };
+      const pl = await api.blockPlan(c).catch((e) => ({ refusals: [refusalOf(e)], intentDigest: '' }));
+      const r = pl.refusals?.[0];
+      if (r?.code === 'NotFound') continue;
+      if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
+      await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' }); removed = [...removed, p];
+    }
+  }
   const change = () => { const c = G ? ladderChange(G, d, src) : { code: 'NotFound', message: 'Pacto could not read the platform map.' }; if ('code' in c) throw c; return c; };
   async function preview() {
     busy = true; refused = null; plan = null;
@@ -107,7 +124,7 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; for (const p of pPlans) await api.blockPublish({ ...p.c, intentDigest: p.plan?.intentDigest ?? '' }); edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    try { published = (await api.blockPublish({ ...change(), intentDigest: plan.intentDigest })).ref; for (const p of pPlans) await api.blockPublish({ ...p.c, intentDigest: p.plan?.intentDigest ?? '' }); await unplace(); edSave(null); } catch (e) { refused = refusalOf(e); } finally { busy = false; }
   }
   $effect(() => { if (step > 2 && map && !errs.length && !plan && !refused && !busy && !published) void preview(); });
   const all = $derived([...errs.map(([code, message]) => ({ code, message })), ...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message })),
@@ -135,12 +152,12 @@
   {#snippet nav(next: number, label: string)}<div class="actions flow-nav"><a class="btn" href={step === 2 ? '#/build' : withQ(pathOf(), { step: step - 1 })}>Back</a>{#if next}<a class="btn primary" href={withQ(pathOf(), { step: next })}>{label}</a>{/if}<AgentPrompt {spec} /></div>{/snippet}
   {#if step === 3}
     {@render errBox()}{@render graph()}
-    <section class="sec" aria-labelledby="edi-h"><h2 id="edi-h" class="h4">What changes</h2>{#if diff.length}<ul class="rows">{#each diff as x (x)}<li><span class="t1">{x}</span></li>{/each}</ul>{:else}<p class="more">Nothing yet.</p>{/if}
+    <section class="sec" aria-labelledby="edi-h"><h2 id="edi-h" class="h4">What changes</h2>{#if diff.length}<ul class="rows">{#each diff as x (x)}<li><span class="t1">{x}</span></li>{/each}{#each gone as x (x.r.id)}<li data-edgone={x.r.id}><span class="t1">{x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}</span><span class="s">where it runs goes once the ladders publish: placement {x.places.join(', ')}</span></li>{/each}</ul>{:else}<p class="more">Nothing yet.</p>{/if}
       {#if busy}<p class="more">Planning the ladders…</p>{:else if plan && !all.length}<dl class="kv"><dt>declarations</dt><dd><pre class="code cv-snip">{plan.declarations}</pre></dd>{#if plan.needsPerson?.length}<dt>a person clears</dt><dd>{plan.needsPerson.join(', ')}</dd>{/if}</dl>{/if}
       <h3 class="h4">Services per ladder</h3><ul class="rows ed-cnts">{#each G.ladders as l (l.id)}<li><span class="t1">{l.name}</span><span class="r">{l.services}</span></li>{/each}</ul></section>
     {@render nav(4, 'Review and publish')}<Cli s="pacto block plan ladder/{NAME}" mcp="pacto_block_plan {'{'}kind: ladder{'}'}" />
   {:else if step === 4 && published}
-    <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {NAME} is published</h2><p>Signed to <span class="mono">{published}</span>; Delivery and every Stage now use it.</p><div class="actions"><a class="btn primary" href="#/delivery">See it in Delivery</a><a class="btn" href={withQ(pathOf(), { step: 2 })}>Edit again</a></div></section><Cli s="pacto block publish ladder/{NAME}" mcp="pacto_block_publish" />
+    <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {NAME} is published</h2><p>Signed to <span class="mono">{published}</span>; Delivery and every Stage now use it.{#if removed.length} Removed {plural(removed.length, 'placement')}: {removed.join(', ')}.{/if}</p>{#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}<div class="actions"><a class="btn primary" href="#/delivery">See it in Delivery</a><a class="btn" href={withQ(pathOf(), { step: 2 })}>Edit again</a></div></section><Cli s="pacto block publish ladder/{NAME}" mcp="pacto_block_publish" />
   {:else if step === 4}
     {@render errBox()}
     <section class="card"><h2>Publish the ladders</h2><ul class="rows">{#each diff as x (x)}<li><span class="t1">{x}</span></li>{:else}<li><span class="t1">No changes</span></li>{/each}</ul><p class="more">Sensitive: a second person approves.</p>{#if plan?.needsPerson?.length}<p class="more">{#each plan.needsPerson as c, i (c)}{#if i}, {/if}<span class="mono">{c}</span>{/each}: only a person clears {plan.needsPerson.length > 1 ? 'these' : 'this'}.</p>{/if}

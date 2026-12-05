@@ -406,7 +406,10 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      pending: "M13c2: removing an environment plans no placement delete"
+      # a placement is kept while the platform map lists its environment (EnvironmentInUse); once the ladders publish
+      # without it, Build environments plans each placement it writes for the environment as a delete
+      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "action: 'delete' as const"}
+      pending: "M13c3: no journey deletes an environment and removes where it ran"
 
   catalog:
     block: catalog
@@ -565,8 +568,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function delEnv"}
-      pending: "M13c2: removing an environment from the ladder retires its Stages, but Remove environment names none of the Stages it retires"
+      dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "Retires ${plural(x.stages, 'Stage')}"}
+      pending: "M13c3: no journey deletes an environment and reads the Stages it retires"
 
   notification-route:
     block: "n/a: a notification route is the owner.contacts (on-call, escalation, chat) of a service's contract"

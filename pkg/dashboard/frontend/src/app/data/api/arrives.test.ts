@@ -442,6 +442,29 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
+  it('deleting an environment names the Stages it retires and removes where it ran once the ladders publish (M13c2)', async () => {
+    sessionStorage.clear();
+    const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3 }] }] }], ...meta } as never);
+    const d0 = edFrom(m);
+    sessionStorage.setItem('pacto-ladder-draft', JSON.stringify({ envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') }));
+    api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
+    api.blockPlan.mockImplementation(async (c: { kind: string; action?: string }) => (c.kind === 'placement' ? { kind: 'placement', intentDigest: 'sha256:p', refusals: [] } : { kind: 'ladder', declarations: 'ladders: []', intentDigest: 'sha256:l', refusals: [] }));
+    api.blockPublish.mockResolvedValue({ ref: 'oci://r/x:1' });
+    const three = mount(Page, { target: document.body, props: { route: at('#/build/environments?step=3'), map: m } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-edgone="qa"]')?.textContent).toContain('Retires 3 Stages into qa'));
+    expect(document.body.textContent).toContain('Delete environment qa');
+    unmount(three);
+    document.body.innerHTML = '';
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/environments?step=4'), map: m } });
+    const pub = () => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Publish the ladders' && !b.disabled);
+    await vi.waitFor(() => expect(pub()).toBeTruthy());
+    pub()!.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Removed 1 placement: qa'));
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'placement', name: 'qa', action: 'delete' });
+    expect(api.blockPublish.mock.calls.map((c) => c[0].kind)).toEqual(['ladder', 'placement']);
+    unmount(four);
+  });
+
   it('edits a gate: plans its one gate block again, lists what changes and leaves the platform map (M13c2)', async () => {
     sessionStorage.clear();
     const map = mapOf({ ...ENV, ...meta } as never);
