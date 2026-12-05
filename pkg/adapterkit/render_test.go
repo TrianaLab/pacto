@@ -19,7 +19,7 @@ import (
 // (dotted spec paths) and otherwise prints the XR with its status, a
 // composed connection Secret holding keys and an RDS Instance.
 func fakeRender(keys []string, needs ...string) RenderRunner {
-	return func(_ context.Context, xr, comp []byte) ([]byte, error) {
+	return func(_ context.Context, xr, comp, _ []byte) ([]byte, error) {
 		var x map[string]any
 		if err := yaml.Unmarshal(xr, &x); err != nil || len(comp) == 0 {
 			return nil, errors.New("no composite or no Composition")
@@ -97,7 +97,17 @@ func TestRenderLeg(t *testing.T) {
 		}
 	}
 
-	gone := func(context.Context, []byte, []byte) ([]byte, error) {
+	var got []byte
+	keep := func(ctx context.Context, xr, comp, required []byte) ([]byte, error) {
+		got = required
+		return fakeRender(keys)(ctx, xr, comp, required)
+	}
+	const lists = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: allowed}\n"
+	if r, _ := Render(t.Context(), iface, withFile(rds, RequiredFile, lists), 7, keep); r.Result != ResultPassed || string(got) != lists {
+		t.Errorf("the required resources: %+v, passed %q", r, got)
+	}
+
+	gone := func(context.Context, []byte, []byte, []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: no crossplane", ErrRendererUnavailable)
 	}
 	if r, err := Render(t.Context(), iface, rds, 7, gone); !errors.Is(err, ErrRendererUnavailable) || r.Result != "" || len(r.Refusals) != 0 {

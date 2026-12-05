@@ -28,10 +28,17 @@ import (
 // would set them.
 const PlatformFile = "conformance/platform.yaml"
 
+// RequiredFile is the adapter bundle file holding the objects of the
+// platform's installation its Compositions read (the resources they
+// require, such as an allowed-lists ConfigMap), as a YAML stream: the render
+// leg renders with them, the live leg with the real ones.
+const RequiredFile = "conformance/required.yaml"
+
 // RenderRunner renders the composite xr through the Composition comp (both
-// YAML) and answers what it renders: a YAML stream whose first document is
+// YAML), with the required resources required (a YAML stream, empty for
+// none), and answers what it renders: a YAML stream whose first document is
 // the composite, as crossplane render prints it.
-type RenderRunner func(ctx context.Context, xr, comp []byte) ([]byte, error)
+type RenderRunner func(ctx context.Context, xr, comp, required []byte) ([]byte, error)
 
 // ErrRendererUnavailable marks a RenderRunner that could not render at all
 // (no renderer installed, no container runtime): the render leg then did
@@ -59,8 +66,9 @@ type RenderReport struct {
 // each core-only fixture of the interface (conformance/*.yaml), one fixture
 // setting every consumer-owned extension and one with every core value
 // drawn within its bounds from seed, each with the adapter's platform
-// values (PlatformFile), render through the Composition the adapter picks
-// for its class (an absent class picks classes.default). A fixture of a
+// values (PlatformFile) and the installation objects it reads
+// (RequiredFile), render through the Composition the adapter picks for its
+// class (an absent class picks classes.default). A fixture of a
 // class the adapter does not serve is skipped. Every render must succeed,
 // compose only the kinds the adapter's creates lists, write every core
 // connection key when it composes the connection Secret and write every
@@ -100,7 +108,7 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 		xr, err := composite(*doc.Target, comp, Spec(values, doc))
 		if err == nil {
 			var out []byte
-			if out, err = run(ctx, xr, comps[comp]); err == nil {
+			if out, err = run(ctx, xr, comps[comp], adapter.Files[RequiredFile]); err == nil {
 				rep.Rendered = append(rep.Rendered, f.Name)
 				for _, r := range judgeRender(ic.Interface, doc, out) {
 					refuse(r.Code, f.Name, f.Name+": "+r.Message)

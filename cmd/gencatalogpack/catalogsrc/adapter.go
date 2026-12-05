@@ -74,9 +74,10 @@ func (s *Source) renderLeg(ctx context.Context, adapter adapterkit.Bundle, run R
 }
 
 // kitRunner renders one composite through one Composition with the
-// crossplane CLI (run), with the functions the package pkg depends on.
+// crossplane CLI (run), with the functions the package pkg depends on and
+// the required resources the kit passes.
 func (s *Source) kitRunner(run RenderRunner, pkg Entry) adapterkit.RenderRunner {
-	return func(ctx context.Context, xr, comp []byte) ([]byte, error) {
+	return func(ctx context.Context, xr, comp, required []byte) ([]byte, error) {
 		var meta struct {
 			Spec struct {
 				DependsOn []dependency `yaml:"dependsOn"`
@@ -96,7 +97,15 @@ func (s *Source) kitRunner(run RenderRunner, pkg Entry) adapterkit.RenderRunner 
 				return nil, err
 			}
 		}
-		return run(ctx, "render", files[0], files[1], files[2])
+		args := []string{"render", files[0], files[1], files[2]}
+		if len(required) > 0 {
+			req := filepath.Join(dir, "required.yaml")
+			if err := os.WriteFile(req, required, 0o600); err != nil {
+				return nil, err
+			}
+			args = append(args, "-e", req)
+		}
+		return run(ctx, args...)
 	}
 }
 

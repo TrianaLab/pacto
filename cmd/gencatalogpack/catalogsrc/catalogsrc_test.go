@@ -113,13 +113,19 @@ func TestBuildPinsInterfacesAndAdapters(t *testing.T) {
 }
 
 // fakeCLI is a crossplane render that prints the XR with its status and a
-// connection Secret holding every key of both fixture interfaces, and
-// refuses a PostgreSQL composite missing any of needs (text of the XR).
+// connection Secret holding every key of both fixture interfaces, refuses
+// a PostgreSQL composite missing any of needs (text of the XR) and a Queue
+// composite rendered without the required resources its adapter ships.
 func fakeCLI(needs ...string) RenderRunner {
 	return func(_ context.Context, args ...string) ([]byte, error) {
 		raw, err := os.ReadFile(args[1])
 		if err != nil {
 			return nil, err
+		}
+		if strings.Contains(string(raw), "kind: Queue") {
+			if req, err := os.ReadFile(args[len(args)-1]); args[len(args)-2] != "-e" || err != nil || !strings.Contains(string(req), "nats-account") {
+				return nil, os.ErrNotExist
+			}
 		}
 		for _, n := range needs {
 			if strings.Contains(string(raw), "kind: PostgreSQL") && !strings.Contains(string(raw), n) {

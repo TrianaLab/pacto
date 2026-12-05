@@ -49,8 +49,10 @@ built with, under the base it builds for:
 adapter, check 15 runs the static leg of the conformance kit and check 9 its
 render leg: each core-only fixture of the interface, one fixture setting
 every consumer-owned extension and one with core values drawn from a seed
-(the adapter's canonical digest), each with the adapter's platform values,
-render through `crossplane render` and must pass the kit's assertions.
+(the adapter's canonical digest), each with the adapter's platform values
+and the installation objects its Compositions read
+(`conformance/required.yaml`, such as an allowed-lists ConfigMap), render
+through `crossplane render` and must pass the kit's assertions.
 
 `gencatalogpack build` writes each adapter's conformance proof predicate to
 `proofs/<adapter>.json`. The release job attests each one keyless as a
